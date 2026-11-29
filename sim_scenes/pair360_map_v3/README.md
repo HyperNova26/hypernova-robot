@@ -2,6 +2,12 @@
 
 2026-11-19 기준입니다. 지형 팀이 2026-11-18에 전달한 MuJoCo용 PAIR360 장면(`PAIR360-Go2-MuJoCo_mesh_v3.zip`)과, 이것을 MuJoCo, Isaac Sim, Isaac Lab이 같이 쓰도록 바꾸는 방법을 적습니다. 원본과 생성 파일은 Git에 올리지 않습니다(데이터 폴더 `~/hypernova-data/pair360_map_v3/`). 이 폴더에는 문서, 경로 파일, 해시만 있습니다.
 
+## 출처와 라이선스
+
+mesh_v3는 지형 팀이 PAIR360 T1 점군과 2026-11-15 팀 촬영 점군으로 만든 파생 지형입니다. PAIR360 원본은 Geunu Kim, Daeho Kim, Jaeyun Jang, Hyoseok Hwang의 *PAIR360: A Paired Dataset of High-Resolution 360° Panoramic Images and LiDAR Scans*, IEEE RA-L, 2024입니다. [논문](https://doi.org/10.1109/LRA.2024.3460418), [데이터 및 ODbL 안내](https://airlabkhu.github.io/PAIR-360-Dataset/)를 확인합니다.
+
+PAIR360 데이터의 라이선스는 ODbL 1.0입니다. 이 폴더의 경로 파일과 데이터 폴더의 파생 USD·지면 격자도 파생 데이터이므로, 공유할 때 원저자·논문·원본 위치·변경 내용과 적용 조건을 함께 밝힙니다. 저장소 도구의 Apache-2.0, 문서의 CC BY 4.0과 데이터 라이선스를 구분합니다.
+
 ## 좌표
 
 `pair360_map`(PAIR360 T1 원시 XYZ, m, Z-up)을 **변환 없이** 씁니다. 팀 공통 원점(M-002)은 적용 전입니다. 이유와 대안은 [ADR-0006](../../docs/decisions/0006-pair360-map-frame.md)(Proposed)에 있습니다.
