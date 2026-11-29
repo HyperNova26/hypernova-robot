@@ -33,6 +33,12 @@
 #     ROS_DOMAIN(같은 PC에서 시뮬레이터를 둘 이상 띄울 때 서로 다른 ROS 도메인으로. 서비스를 부르는 셸도 export ROS_DOMAIN_ID=<같은 값>),
 #     LOG(JSONL 기록, 기본 컨테이너 /data/state_logger/<시각>_<sim>_<고장>.jsonl), STATE_ARGS(하네스 옵션을 그대로 추가, 예: "--tilt-deg -50 --stamp sim")
 #
+# Nav2 연결(G-009, v1만). 경로 추종기 대신 Nav2의 /cmd_vel로 걷고, odom·TF·S-005 위치추정 토픽·LiDAR 점군을 냅니다(policies/route_walk/sim_nav.py)
+#   NAV=1 ./tools/demo/run_route.sh isaaclab        # T1: 시뮬레이터(점군은 isaaclab, mujoco. isaacsim은 cmd_vel·odom·TF만)
+#   ./docker/hn sim ros2 launch hn_nav2_sim sim_nav2.launch.py   # T2: Nav2(ros_pkgs/hn_nav2_sim/README.md. 처음 한 번 colcon build)
+#   환경 변수: NAV_START(x,y[,yaw_deg], 기본 S-009 데모 출발점 -48.46,119.61,0), BOXES("x,y,sx,sy,sz[,yaw_deg];...", 충돌 있는 박스 장애물),
+#     NAV_LIDAR(점군 가로deg,채널,거리m. 기본 0,0,0 = 정책 LiDAR와 같은 ML-X 120 설정). NAV=1이면 ROS를 켜고 창 없는 모드도 실시간으로 돕니다
+#
 # 필요한 것
 #   - 로봇 mesh(Git 밖): python3 tools/description/fetch_go2_meshes.py --convert  (description/hn_v0_go2/meshes/)
 #   - 데이터 폴더(HN_DATA_DIR, docker/.env.local) 안의 PAIR360 데모 자료(Git 밖): pair360_demo_frame/ 아래
@@ -54,6 +60,11 @@ STATE="${STATE:-1}"
 [ -n "$FAULT" ] && STATE=1
 # 창 없는 모드는 ROS를 기본으로 끕니다(켜면 사람이 서비스를 부를 수 있게 실시간으로 늦춰 돌아서, 측정·자동 검사가 몇 배 느려짐)
 if [ "$HEADLESS" = 1 ]; then ROS="${ROS:-0}"; else ROS="${ROS:-1}"; fi
+NAV="${NAV:-0}"
+[ "$NAV" = 1 ] && ROS=1 && STATE=1                         # Nav2 연결은 하네스의 ROS 노드가 합니다
+NAV_START="${NAV_START:--48.46,119.61,0}"                  # S-009 데모 출발점(11-15 녹화 출발점), 방향 deg
+NAV_LIDAR="${NAV_LIDAR:-0,0,0}"
+BOXES="${BOXES:-}"
 ROS_LOCAL="${ROS_LOCAL:-1}"
 ENVP=()   # 시뮬레이터의 ROS 탐색 범위. 같은 ROS_DOMAIN_ID를 쓰는 다른 PC에 시험용 FALLEN이 퍼지지 않게 기본은 이 PC 안(같은 PC의 다른 셸에서는 보임)
 [ "$ROS_LOCAL" = 1 ] && ENVP=(env ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST)
@@ -85,7 +96,9 @@ D_CTR=/data/pair360_demo_frame               # 컨테이너에서 본 경로(데
 MAP="${MAP:-v3}"
 case "$MAP" in
   v3)
-    M_HOST="$DATA_HOST/pair360_map_v3/derived"; M_CTR=/data/pair360_map_v3/derived
+    # Isaac 지형 메시: 기본은 경로 A 둘레 30 m(derived). NAV=1은 도로 전체를 다니므로 지도 전체(derived_full, hfield_scene_import.py --margin 1000)
+    V3_DERIVED="${V3_DERIVED:-$([ "$NAV" = 1 ] && echo derived_full || echo derived)}"
+    M_HOST="$DATA_HOST/pair360_map_v3/$V3_DERIVED"; M_CTR="/data/pair360_map_v3/$V3_DERIVED"
     GRID_NAME=ground_grid.npz
     MJ_SCENE_REL=../src/PAIR360-Go2-mesh_v3/scene/scene.xml            # 지형 팀이 준 scene.xml을 그대로 씁니다
     TERRAIN_REL=isaac/terrain_ground.usdc; OBST_REL=isaac/terrain_obstacles.usdc; SCENE_FMT="$M_HOST/isaac/scene_%s.usda"; SCENE_FMT_CTR="$M_CTR/isaac/scene_%s.usda"
@@ -160,7 +173,9 @@ fi
 
 # ROUTE=none이면 경로 파일 없이 고정 명령(vx = --vmax, 시작 (0,0), +x 방향)으로 걷습니다. 합성 지형 비교 실험용입니다. 길이는 --max-steps(Isaac Lab은 --max_steps)로 정합니다.
 RT_MJ=(); RT_IS=(); RT_IL=()
-if [ "$ROUTE" != none ]; then
+if [ "$NAV" = 1 ]; then                                    # 경유점 없이 출발점만(명령은 Nav2가 줌)
+  RT_MJ=("--start=$NAV_START"); RT_IS=("--start=$NAV_START"); RT_IL=("--hn-start=$NAV_START")
+elif [ "$ROUTE" != none ]; then
   RT_MJ=(--route-file "$ROUTES_CTR" --route "$ROUTE"); RT_IS=("--route-file=$ROUTES_CTR" "--route=$ROUTE"); RT_IL=("--hn-route-file=$ROUTES_CTR" "--hn-route=$ROUTE")
 fi
 
@@ -179,7 +194,12 @@ if [ "$STATE" = 1 ]; then
   [ -n "${UNTIL:-}" ] && H+=(--until "$UNTIL")
   [ "${STAND_S:-0}" != 0 ] && H+=(--stand-s "$STAND_S")
   [ "$ROS" = 1 ] && H+=(--ros)
-  [ "$ROS" = 1 ] && [ "$HEADLESS" = 1 ] && H+=(--realtime)    # 창 없는 모드는 실시간보다 빨라서, ROS로 볼 때는 실시간(50 Hz)으로 늦춥니다
+  if [ "$NAV" = 1 ]; then
+    [ "$POLICY" = v1 ] || { echo "NAV=1은 POLICY=v1(LiDAR가 있는 로봇)에서만 됩니다" >&2; exit 2; }
+    IFS=, read -r NL_H NL_C NL_R <<< "$NAV_LIDAR"
+    H+=(--nav --nav-lidar-hres "$NL_H" --nav-lidar-channels "$NL_C" --nav-lidar-range "$NL_R")
+  fi
+  [ "$ROS" = 1 ] && [ "$HEADLESS" = 1 ] && H+=(--realtime)     # NAV=1도 여기서 실시간이 됩니다(Nav2는 시뮬레이션 시간을 따라가도 실시간 처리 속도가 필요)    # 창 없는 모드는 실시간보다 빨라서, ROS로 볼 때는 실시간(50 Hz)으로 늦춥니다
   # 하네스는 넘어짐을 관찰하려고 재생기의 넘어짐 종료를 뺍니다. 창 없는 모드에서 고장 없이 넘어지면 예전처럼 끝나도록 3 s 뒤에 끝냅니다
   [ "$HEADLESS" = 1 ] && [ -z "$FAULT" ] && H+=(--exit-on-fall 3)
   mkdir -p "$DATA_HOST/state_logger"
@@ -187,6 +207,9 @@ if [ "$STATE" = 1 ]; then
   # shellcheck disable=SC2206  # STATE_ARGS는 공백으로 나눈 옵션 목록입니다
   H+=(${STATE_ARGS:-})
 fi
+BOX_MJ=(); BOX_IS=(); NAV_IL=()
+[ -n "$BOXES" ] && BOX_MJ=("--boxes=$BOXES") && BOX_IS=("--boxes=$BOXES") && NAV_IL=("--hn-boxes=$BOXES")
+[ "$NAV" = 1 ] && NAV_IL+=("--hn-nav-lidar=$NAV_LIDAR")
 harness() {   # harness <재생기 파일 이름>: 하네스를 쓰면 실행할 스크립트와 하네스 옵션, 아니면 재생기 경로를 냅니다
   if [ "$STATE" = 1 ]; then printf '%s\n' "$CODE_CTR/state_scenarios.py" --player "$1" "${H[@]}" ":::"; else printf '%s\n' "$CODE_CTR/$1"; fi
 }
@@ -253,7 +276,7 @@ case "$MODE" in
       --task "$TASK" --num_envs 1 \
       "--hn-yaml=$YAML_CTR" "--hn-actor=$ACTOR_CTR" "--hn-ground=$GRID_CTR" \
       "--hn-terrain-usd=$TERRAIN_CTR" "${OBST_ARGS[@]}" \
-      "${RT_IL[@]}" --hn-follow=2 --hn-cam=5,-5,3.5 "${EXIT[@]}" \
+      "${RT_IL[@]}" --hn-follow=2 --hn-cam=5,-5,3.5 "${EXIT[@]}" "${NAV_IL[@]}" \
       "$@" --visualizer "$VIZ" physics=isaacsim_physx ;;
   isaacsim)
     check_data isaacsim
@@ -263,7 +286,7 @@ case "$MODE" in
     cd "$REPO"
     exec ./docker/hn sim "${ENVP[@]}" /workspace/isaaclab/isaaclab.sh -p "${RUN[@]}" \
       "--yaml=$YAML_CTR" "--actor=$ACTOR_CTR" "--scene=$SCENE_CTR" "--self-collision=$SELFCOL" \
-      "--ground-grid=$GRID_CTR" "${RT_IS[@]}" "${HL[@]}" "${IS_CAL[@]}" "$@" ;;
+      "--ground-grid=$GRID_CTR" "${RT_IS[@]}" "${HL[@]}" "${IS_CAL[@]}" "${BOX_IS[@]}" "$@" ;;
   mujoco)
     check_data mujoco
     HL=(); [ "$HEADLESS" = 1 ] && HL=(--headless --exit-on-arrival)
@@ -273,7 +296,7 @@ case "$MODE" in
     exec ./docker/hn sim "${ENVP[@]}" /opt/hn-venv/bin/python "${RUN[@]}" \
       --yaml "$YAML_CTR" --actor "$ACTOR_CTR" \
       --scene "$MJ_SCENE_CTR" --urdf "$URDF_CTR" --self-collision "$SELFCOL" --visuals "$VISUALS" \
-      "${RT_MJ[@]}" "${HL[@]}" "${MJ_CAL[@]}" "$@" ;;
+      "${RT_MJ[@]}" "${HL[@]}" "${MJ_CAL[@]}" "${BOX_MJ[@]}" "$@" ;;
   *)
     sed -n '3,33p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
     [ -n "$MODE" ] && { echo "알 수 없는 모드: $MODE" >&2; exit 2; } || exit 0 ;;

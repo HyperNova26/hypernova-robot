@@ -34,6 +34,8 @@ collapse, stale, tilt는 지속 시간(0이면 clear나 실행 끝까지)이 있
 Isaac Lab은 몸통 접촉 시 환경이 자동 리셋되어 낙상을 볼 수 없으므로 종료 조건(base_contact)만 끄고 실행합니다(apply_policy_io를 감쌈).
 끝나면(--until, 도착, 창 닫기, Ctrl+C) 요약과 PASS/FAIL 검사를 출력합니다. 고장마다 기대 상태가 나왔는지, 고장 전 오탐이 없었는지 봅니다.
 
+Nav2(--nav, --ros와 같이, G-009): /cmd_vel을 정책 속도 명령으로 쓰고(경로 추종기 명령을 덮어씀, 0.5 s 안 오면 정지),
+  odom·TF·S-005 위치추정 토픽과 LiDAR 점군을 냅니다(sim_nav.py, nav_lidar.py). 점군은 MuJoCo와 Isaac Lab만 냅니다.
 ROS(--ros): 판정 상태를 /locomotion/status(hn_interfaces/LocomotionStatus)로 발행하고, /clock(시뮬레이션 시간)을 정책 스텝마다 내고,
   고장 주입 서비스 /sim/inject_fault를 엽니다. hn_interfaces는 colcon으로 먼저 빌드합니다. 창 없는 모드는 실시간보다 빠르므로
   ROS 쪽에서 타이밍을 보려면 --realtime을 함께 씁니다.
@@ -138,6 +140,11 @@ def parse_args(argv):
                     help="상태 메시지 header.stamp: system = 시스템 시간(ADR-0004 기본), sim = 시뮬레이션 시간(/clock과 같은 시간)")
     ap.add_argument("--robot-id", default="hn_v1_hyper", help="발행 메시지의 robot_id")
     ap.add_argument("--realtime", action="store_true", help="창 없는 모드를 실시간(50 Hz)으로 돌립니다(ROS 쪽에서 타이밍을 관찰할 때)")
+    ap.add_argument("--nav", action="store_true", help="Nav2 연결(--ros 필요): /cmd_vel → 정책 명령, odom·TF·LiDAR 점군 발행(sim_nav.py)")
+    ap.add_argument("--nav-cmd-timeout", type=float, default=0.5, help="--nav: /cmd_vel이 이 시간(wall) [s] 넘게 안 오면 정지 명령")
+    ap.add_argument("--nav-lidar-hres", type=float, default=0.0, help="--nav: 점군 가로 간격 [deg](0이면 정책 LiDAR와 같게)")
+    ap.add_argument("--nav-lidar-channels", type=int, default=0, help="--nav: 점군 세로 채널 수(0이면 정책 LiDAR와 같게)")
+    ap.add_argument("--nav-lidar-range", type=float, default=0.0, help="--nav: 점군 최대 거리 [m](0이면 정책 LiDAR와 같게)")
     ap.add_argument("--exit-on-fall", type=float, default=0.0,
                     help="고장을 넣지 않았는데 FALLEN이 이 시간 [s] 이어지면 끝냅니다(0이면 끄기). 창 없는 경로 보행이 넘어진 채 끝나지 않는 것을 막습니다")
     a = ap.parse_args(own)
@@ -151,6 +158,8 @@ def parse_args(argv):
         ap.error("--push-n, --push-s는 0보다 커야 합니다")
     if a.stand_s < 0.0 or 0.0 < a.stand_s < 3.0:
         ap.error("--stand-s는 0(바로 걷기)이거나 3 s 이상이어야 합니다(초기화 약 1 s와 정지 판정 0.5 s가 지나야 STANDING이 나옵니다)")
+    if a.nav and not a.ros:
+        ap.error("--nav는 --ros와 같이 써야 합니다(/clock, ROS 연결)")
     if a.duration is None:
         a.duration = DEFAULT_DURATION_S.get(a.scenario, 0.0)
     if a.duration < 0.0:
@@ -176,6 +185,10 @@ class Run:
         self._shown_state = None
         self.pub = None               # StatusPublisher(--ros)
         self.ros = None               # SimRos: /clock, 고장 주입 서비스(--ros)
+        self.nav = None               # SimNav: Nav2 연결(--nav)
+        self._nav_lidar = None        # MuJoCo 점군 생성기(nav_lidar.MujocoNavLidar), Isaac Lab은 env 센서
+        self._nav_tick = -1
+        self._nav_warned = False
         self._t_next = None           # --realtime 페이싱
         self._ui_labels = None        # Isaac Sim/Lab 창의 상태 표시(omni.ui)
         self._player_args = ()
@@ -214,9 +227,15 @@ class Run:
                 raise KeyboardInterrupt()          # 재생기들이 자기 정리 경로로 정상 종료하도록 Ctrl+C와 같은 방식으로 끝냅니다
             run._prev_roll, run._roll_deg = run._roll_deg, run._roll_of(state)
             run._process_faults()
+            if run.nav is not None:                        # Nav2 /cmd_vel을 정책 명령으로(경로 추종기 명령 대신)
+                cmd = run.nav.command()
+                old = state["command"]
+                state = {**state, "command": cmd if isinstance(old, np.ndarray) or not hasattr(old, "new_tensor") else old.new_tensor(cmd)}
             if run.t < run.a.stand_s:                      # 대기: 정책과 판정기가 속도 명령 0을 받음(`* 0`은 ndarray·torch 모두 타입을 유지)
                 state = {**state, "command": state["command"] * 0}
             run._observe(state, run.t)
+            if run.nav is not None:
+                run._nav_step(state)
             if run._fell_without_fault():
                 run.finish()
                 raise KeyboardInterrupt()
@@ -322,12 +341,82 @@ class Run:
             self.ros = SimRos(on_request=self.request, sim_time=lambda: self.t, service=self.a.fault_service)
             print(f"[STATE] ROS: 상태 {self.a.ros_topic}(hn_interfaces/LocomotionStatus, stamp={self.a.stamp}), /clock, "
                   f"고장 주입 서비스 {self.a.fault_service}(hn_interfaces/srv/InjectFault). robot_id={self.a.robot_id}", flush=True)
+            if self.a.nav:
+                self._start_nav()
         if self.a.log:
             header = {"as_of": datetime.now(timezone.utc).isoformat(timespec="seconds"), "scenario": self.a.scenario,
                       "label": self.a.label, "player": self.a.player, "policy_dt_s": self.io.policy_dt,
                       "scan_shape": list(self.io.hs_shape), "args": {k: v for k, v in vars(self.a).items()},
                       "thresholds": dataclasses.asdict(self.cfg)}
             self.logger = JsonlLogger(self.a.log, sample_hz=self.a.sample_hz, header=header)
+
+    def _start_nav(self) -> None:
+        from lidar_memory import lidar_mount_from_urdf
+        from nav_lidar import nav_lidar_pattern
+        from sim_nav import SimNav
+
+        io = self.io
+        if io.lidar is None or not io.urdf:
+            raise SystemExit("[STATE] --nav에는 LiDAR가 있는 정책 yaml(schema 2, v1)이 필요합니다")
+        self._nav_pattern = nav_lidar_pattern(io, self.a.nav_lidar_hres, self.a.nav_lidar_channels, self.a.nav_lidar_range)
+        mpos, mrot = lidar_mount_from_urdf(REPO / io.urdf, io.root_link, io.lidar["frame"])
+        ranges = io.raw.get("training", {}).get("command_ranges", {})
+        lim = [max(abs(v) for v in ranges.get(k, (1.0, 1.0))) for k in ("lin_vel_x", "lin_vel_y", "ang_vel_z")]
+        self.nav = SimNav(mount_pos=mpos, mount_rot=mrot, cmd_limits=lim, cmd_timeout_s=self.a.nav_cmd_timeout)
+        p = self._nav_pattern
+        print(f"[STATE] Nav2 연결: /cmd_vel → 정책 명령(범위 ±{lim}, {self.a.nav_cmd_timeout:g} s 안 오면 정지), /odom, /tf(pair360_map → odom → trunk → mlx_lidar), "
+              f"/localization/odometry·status, /lidar/points·obstacle_points(가로 {p['h_res_deg']:g}°, {p['channels']}채널, {p['max_distance_m']:g} m, "
+              f"{p['scan_period_s'] * 1e3:.0f} ms마다)", flush=True)
+
+    def _root_pos(self) -> np.ndarray:
+        g, player = self.player_globals, Path(self.a.player).name
+        if player == "play_mujoco.py":
+            return np.asarray(g["data"].xpos[g["bid"]], dtype=float).copy()
+        if player == "play_isaacsim.py":
+            return np.asarray(g["view"].get_root_transforms()[0][:3], dtype=float)
+        robot, tt = g["robot"], g["tt"]
+        return tt(robot.data.root_pos_w)[0].cpu().numpy().astype(float)
+
+    def _nav_step(self, state) -> None:
+        """정책 스텝마다 odom·TF를 내고, scan 주기가 되면 점군을 냅니다."""
+        pos, R = self._root_pos(), self._root_rot()
+        v_b = np.asarray(state["base_lin_vel_b"], dtype=float).reshape(-1)[:3]
+        w_b = np.asarray(state["base_ang_vel_b"], dtype=float).reshape(-1)[:3]
+        self.nav.publish_state(self.t, pos, R, v_b, w_b)
+        tick = int(self.t / self._nav_pattern["scan_period_s"] + 1e-6)
+        if tick == self._nav_tick:
+            return
+        self._nav_tick = tick
+        scan = self._nav_scan(pos, R)
+        if scan is not None:
+            self.nav.publish_scan(self.t, *scan)
+
+    def _nav_scan(self, pos, R):
+        g, player = self.player_globals, Path(self.a.player).name
+        if player == "play_mujoco.py":
+            if self._nav_lidar is None:
+                from nav_lidar import MujocoNavLidar
+
+                self._nav_lidar = MujocoNavLidar(self.io, g["urdf"], g["model"], g["data"], self._nav_pattern)
+            return self._nav_lidar.scan(pos, R)
+        if player == "play_isaaclab.py":
+            sensor = g["u"].scene.sensors.get("nav_lidar")
+            if sensor is not None:
+                tt = g["tt"]
+                hits = tt(sensor.data.ray_hits_w)[0].cpu().numpy().astype(np.float64)
+                sp = tt(sensor.data.pos_w)[0].cpu().numpy().astype(np.float64)
+                sR = _rot_from_quat_xyzw(tt(sensor.data.quat_w)[0].cpu().numpy())
+                ok = np.isfinite(hits).all(1)
+                mesh_ids = getattr(sensor.data, "ray_mesh_ids", None)
+                if mesh_ids is not None:   # 0 = 지면(/World/ground, demo_task_cfg.py의 nav_lidar 첫 대상)
+                    obstacle = tt(mesh_ids)[0].cpu().numpy().reshape(-1) != 0
+                else:
+                    obstacle = np.zeros(len(hits), bool)
+                return ((hits[ok] - sp) @ sR).astype(np.float32), obstacle[ok]
+        if not self._nav_warned:
+            self._nav_warned = True
+            print(f"[STATE] Nav2 점군: {player}에서는 아직 내지 않습니다(MuJoCo, Isaac Lab만). odom·TF·cmd_vel은 그대로 됩니다", flush=True)
+        return None
 
     def _stale_provider(self):
         """heartbeat 스레드가 부릅니다: 입력이 끊겼으면 STALE_INPUT 보고, 아니면 None."""
@@ -741,7 +830,7 @@ class Run:
         try:
             self._rc = self._finish()
         finally:
-            for side in (self.pub, self.ros):
+            for side in (self.pub, self.ros, self.nav):
                 if side is not None:
                     side.close()
         return self._rc
@@ -795,6 +884,8 @@ class Run:
         if self.pub is not None:
             print(f"[STATE] ROS 발행 {self.pub.sent_count}건({self.a.ros_topic})" + (f", 오류: {self.pub.error!r}" if self.pub.error else "")
                   + (f", 고장 주입 요청 {self.ros.requests}건" if self.ros is not None else ""), flush=True)
+        if self.nav is not None:
+            print(f"[STATE] Nav2: /cmd_vel 수신 {self.nav.n_cmd}건, odom 발행 {self.nav.n_state}건, 점군 {self.nav.n_scan}건", flush=True)
         if self.logger:
             self.logger.event("summary", ok=ok, metrics=metrics, events=self.events, infos=self._push_infos(),
                               checks=[{"name": n, "pass": p, "detail": d} for n, p, d in checks])
