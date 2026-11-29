@@ -9,7 +9,7 @@
 - `interfaces`: message, service, action과 외부 protocol. 첫 package로 [`hn_interfaces`](hn_interfaces/)를 만들었습니다(2026-11-18, `LocomotionStatus`와 S-005의 `LocalizationStatus`. 2026-11-19에 시뮬레이터 고장 주입 서비스 `InjectFault` 추가)
 - `bringup`: 기체·센서 구성별 통합 실행
 - `locomotion`: 이동 제어와 state estimation
-- `localization` / `navigation`: 지도, 위치 추정, 경로와 임무 실행
+- `localization` / `navigation`: 지도, 위치 추정, 경로와 임무 실행. 시뮬레이터와 Nav2를 잇는 [`hn_nav2_sim`](hn_nav2_sim/)을 만들었습니다(2026-11-30, G-009)
 - `perception`: camera·LiDAR 처리
 - `monitoring`: 진단, 기록, 상태 전달
 - `operator`: 관제 UI와 원격 개입
