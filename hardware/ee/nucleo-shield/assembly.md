@@ -2,11 +2,11 @@
 
 # Nucleo 캐리어 조립과 하네스
 
-2026-11-28 기준 P2.3 시제품 조립 안내입니다. 2층 베어 PCB를 발주하고 캐리어 커넥터와 필수 부품을 손납땜합니다. RS-485 트랜시버와 외부 센서는 커넥터나 헤더가 실장된 완성 모듈과 변환 하네스로 연결합니다. 전원과 하네스는 이 문서의 핀 배정을 적용합니다. [Notion EE 요구사항][requirements]
+2026-11-29 기준 P2.4 조립 안내입니다. 2층 베어 PCB에 커넥터와 부품을 손납땜합니다. BMI088 완성 모듈은 캐리어의 두 암소켓에 바로 꽂습니다. RS-485·ToF 등 외장 모듈은 각 포트의 하네스로 연결합니다. [Notion EE 요구사항][requirements]
 
 ## 기판과 실장면
 
-최종 외곽·적층은 [PCB 검증 기록](verification.md)에 기재합니다. 앞면에 Nucleo용 J1·J2, 뒷면에 하네스 포트와 손납땜 부품을 실장합니다. 커넥터 잠금턱과 케이블 굽힘, 지지대·모듈 간격을 확인합니다.
+최종 외곽·적층은 [PCB 검증 기록](verification.md)에 기재합니다. 앞면에 Nucleo용 J1·J2와 IMU용 J11 두 소켓을, 뒷면에 하네스 포트와 손납땜 부품을 실장합니다. 커넥터 잠금턱과 케이블 굽힘, 지지대·모듈 간격을 확인합니다.
 
 CN7·CN10 소켓의 1번 간격은 60.96 mm이고, 각 소켓은 2.54 mm 피치입니다. 실장면에서 ST-LINK가 위를 향할 때 두 소켓 모두 1번은 왼쪽이고 2번은 오른쪽입니다. 3개의 Ø3.2 mm 고정홀을 MB1367 위치에 맞췄으며, 각 홀 중심의 양면 **8 × 8 mm** 구역에 배선·비아·동박 채우기를 제한했습니다. 소켓은 Samtec `SSW-119-03-G-D` 기준입니다. 실제 Nucleo·소켓·지지대를 결합해 핀 삽입 깊이와 부품 간섭을 확인하고, 나사 머리와 와셔의 외곽이 동박 금지 영역 안에 드는지 확인합니다. [ST MB1367 설계 원본][mb1367] · [Samtec SSW 소켓][ssw]
 
@@ -19,7 +19,7 @@ CN7·CN10 소켓의 1번 간격은 60.96 mm이고, 각 소켓은 2.54 mm 피치�
 | J1, J2 | 2.54 mm 2×19 암소켓, Nucleo CN7·CN10 하부 헤더와 결합 | 회로도의 CN7·CN10 핀 번호 |
 | J3–J6 | 측면 삽입형 JST XH `S3B-XH-A`, `XHP-3` | RS-485 A, RS-485 B, 신호 GND |
 | J7–J10 | 측면 삽입형 JST PH `S5B-PH-K-S`, `PHR-5` | 3.3 V, GND, `TOF_SCL`, `TOF_SDA`, 채널별 XSHUT |
-| J11 | 2.54 mm 1×9 수직 수헤더 Harwin `M20-9990945`, 암 하우징 `M20-1060900` 및 `M20-1180042` 단자 | 3.3 V, GND, SCK, MOSI, MISO, CSB1, CSB2, INT1, INT3 |
+| J11 (P1/P2) | 1.27 mm 관통형 암소켓 1×7과 1×9. 두 열 중심 간격 17.78 mm | J11 패드 1–7은 Bosch P1.1–7, 패드 8–16은 Bosch P2.1–9. 핀별 연결은 아래 표에 기재합니다. |
 | J13 | JST PH `B4B-PH-K-S`, `PHR-4` | 3.3 V, GND, `LOCAL_SCL`, `LOCAL_SDA` |
 | J14 | JST XH `B6B-XH-A`, `XHP-6` | VIO 3.3 V, GND, `CAN_TX`, `CAN_RX`, `CAN_STB`, 보호 E5V |
 | J15 | 1.25 mm 측면 삽입형 SMT JST GH `SM04B-GHS-TB`, `GHR-04V-S` 및 `SSHL-002T-P0.2` 단자 | LiDAR `EX_OUT`, `EX_OUT_GND`, 예비 `EX_IN`, 예비 `EX_IN_GND` |
@@ -30,9 +30,31 @@ CN7·CN10 소켓의 1번 간격은 60.96 mm이고, 각 소켓은 2.54 mm 피치�
 | J23 | JST XH `B8B-XH-A`, `XHP-8` | PG, EN, 보호 VIN, GND_IN, +3V3_RS485 VOUT, GND_OUT, 미연결, 미연결 (7·8번은 단자 미삽입) |
 | J24 | 2.54 mm 1×3 암소켓과 #4942 선실장 수직 수헤더 | 보호 VIN, 공통 GND, 승압 6 V VOUT (핀 1과 양끝 라벨을 맞춤) |
 
-PH는 2.00 mm, XH는 2.50 mm, GH는 1.25 mm 피치입니다. ToF, RS-485 모듈, 모터 하네스 양쪽 끝에 채널 번호를 표시합니다. 전선 규격에 맞는 압착 단자나 기성 피그테일을 씁니다. J11은 방향 키가 없어 하네스 양쪽에 1번을 표시하고 전원을 넣기 전 3.3 V와 GND의 도통을 확인합니다. [JST PH 제품 정보][ph] · [JST XH 데이터시트][xh] · [Harwin 수헤더][imu-header] · [Harwin 암 하우징][imu-housing] · [Harwin 압착 단자][imu-contact]
+PH는 2.00 mm, XH는 2.50 mm, GH는 1.25 mm 피치입니다. ToF, RS-485 모듈, 모터 하네스 양쪽 끝에 채널 번호를 표시합니다. 전선 규격에 맞는 압착 단자나 기성 피그테일을 씁니다. [JST PH 제품 정보][ph] · [JST XH 데이터시트][xh]
 
 J15는 표면실장 커넥터입니다. 기판 뒷면에 GH 4핀의 신호 패드와 금속 고정 탭을 납땜하고, 확대 검사와 하네스 도통 검사를 합니다. 첫 시제품은 1·2번만 사용하며, 3·4번은 예약합니다. [JST GH 제품 정보][gh]
+
+## J11 BMI088 암소켓 손납땜
+
+캐리어 J11의 P1에는 Sullins `LPPB071NFFN-RC` (7핀), P2에는 `LPPB091NFFN-RC` (9핀)를 각각 1개 사용합니다. 두 소켓은 수직 관통형이며, 완성 도금홀은 Ø0.70 ±0.05 mm입니다. 두 줄 모두 피치는 1.27 mm이고 열 간격은 17.78 mm입니다. [암소켓 홀 도면][imu-socket] · [셔틀 외형·전기 도면][imu]
+
+| 셔틀 핀 | KiCad J11 패드 | 연결 |
+| --- | --- | --- |
+| P1.1, P1.2 | 1, 2 | Nucleo +3.3 V → VDD, VDDIO |
+| P1.3 | 3 | GND |
+| P1.4, P1.5 | 4, 5 | 예비, 미연결 |
+| P1.6, P1.7 | 6, 7 | 가속도 INT1 → PC2, 자이로 INT3 → PC3 |
+| P2.1 | 8 | PA4 → 가속도 CS |
+| P2.2 | 9 | PA5 → SCK |
+| P2.3 | 10 | PA6 ← SDO (MISO) |
+| P2.4 | 11 | PA7 → SDI (MOSI) |
+| P2.5 | 12 | PB0 → 자이로 CS |
+| P2.6 | 13 | GND → PS, 자이로 SPI 선택 |
+| P2.7, P2.8, P2.9 | 14, 15, 16 | 예비 2개와 셔틀 ID 메모리 단자, 미연결 |
+
+모듈을 빼고 두 암소켓을 캐리어 앞면의 P1·P2 구멍에 끼웁니다. 소켓 바닥이 기판에 밀착한 상태로 임시 고정합니다. 반대면에서 각 소켓 양 끝을 먼저 납땜한 뒤 두 열이 평행하고 수직인지 확인하고 나머지 핀을 납땜합니다. 총 16곳입니다. 모듈 아래에 들어오는 뒷면 ToF 커넥터의 리드는 캐리어 앞면에서 돌출 높이 1.5 mm 이내로 다듬고, 실물에서 셔틀 하부와의 간격을 확인합니다. 무전원에서 인접 패드 브리지, P1.1·P1.2 전원 및 P1.3·P2.6 접지, 독립 CS와 SCK/SDO/SDI 도통을 검사합니다. 셔틀 1번과 캐리어 P1/P2의 1번 표시를 맞춰 수직으로 꽂고 두 열이 모두 안착했는지 확인합니다. 실물 조립에서 돌출 높이와 고정 상태를 확인하고, 센서 축을 로봇 좌표계에 기록합니다.
+
+셔틀은 Nucleo 아래쪽 기판 가장자리에 놓이며, CAD에서 셔틀 끝과 캐리어 끝의 간격은 1.25 mm입니다. 캐리어를 섀시에 고정한 뒤에도 모듈을 위에서 뽑을 공간이 있는지 확인합니다. 첫 기판에서는 두 암소켓을 납땜하기 전에 각 핀이 도금홀에 무리 없이 들어가는지 확인합니다.
 
 ## 전원과 조립 순서
 
@@ -55,7 +77,7 @@ DIP 조립품의 상면 1번 표식과 캐리어의 사각 패드를 맞춥니�
 | 포트·부품 | 시제품 조립 기준 |
 | --- | --- |
 | J7~J10 | Pololu 3415에 2.54 mm 1×7 수직 수헤더를 **출하 전 실장한 구성**으로 4개 조달합니다. 소매 표준품은 헤더가 동봉됩니다. 구매 발주에 헤더 실장·도통 검사·센서면 방향을 명시하고 견적에서 이 항목을 확인합니다. [Pololu 제품 사양][tof] |
-| J11 | Bosch BMI088 Shuttle Board 3.0, `BST00767`의 실장된 1.27 mm 두 줄을 전용 분기 하네스로 받습니다. P1/P2, 두 1번 표식, 3.3 V→VDD·VDDIO, PS→GND를 확인합니다. [제조사 도면][imu] |
+| J11 | Bosch BMI088 Shuttle Board 3.0, `BST00767` 1개. 모듈의 7핀과 9핀 수헤더를 J11의 두 소켓에 직접 체결합니다. [Bosch 도면][imu] |
 | J13 | TI 주문품번 `INA228EVM`, SENS063의 INA228AIDGSR 탑재형을 씁니다. SENS063의 공통 기판명으로 237/238 변형을 구별할 수 없어 구매 품번과 DIE_ID의 상위 12비트(0x228)를 확인합니다. 2 mm J3 수헤더의 **짝수 핀**을 쓰고 J1에는 켈빈 센스·VBUS만 배선합니다. [TI EVM 사용자 가이드][ina228] |
 | J14·Jetson | `MIKROE-3992` CAN FD 3 Click을 양쪽에 각 1개 사용합니다. 두 모듈에 로컬 5 V와 3.3 V VIO를 각각 공급합니다. 캐리어 PB15가 STB를 제어하며 Jetson STB는 GND입니다. 내장 분할 종단은 약 120.8 Ω입니다. [제조사 회로도][can] |
 | J15 | GH 네 신호 패드와 두 금속 고정 탭을 모두 납땜하고 확대 검사합니다. 1번은 EX_OUT, 2번은 반환선, 3·4번은 예비로 비워 둡니다. |
@@ -73,7 +95,7 @@ TI 평가보드와 해당 전용 하네스는 고정 시험대 시제품을 대�
 | 센서 | 모듈 조건 | 계산된 최저 단자 전압 / 하한 여유 |
 | --- | --- | --- |
 | ToF 3415 | VIN 2.6~5.5 V, 모듈 측정 피크 약 40 mA | 3.20 − 0.030 − 0.040×0.25 = **3.160 V / 0.560 V**. XSHUT을 MCU 오픈드레인으로 구동합니다. [Pololu 사양][tof] |
-| BMI088 BST00767 | 모듈 도면의 공급 경로는 P1→JP1/JP2→IC입니다. JP1/JP2 도통 확인, VDD 2.4~3.6 V, VDDIO 1.2~3.6 V. 여유를 둔 10 mA 예산입니다. | 3.20 − 0.030 − 0.010×0.25 = **3.1675 V / 0.7675 V**. 공급 상한과 SPI/인터럽트 양쪽 유효 레벨도 확인합니다. [Bosch 셔틀 회로][imu] · [BMI088 전기 사양](https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bmi088-ds001.pdf) |
+| BMI088 BST00767 | 모듈 도면의 공급 경로는 P1→JP1/JP2→IC입니다. JP1/JP2 도통 확인, VDD 2.4~3.6 V, VDDIO 1.2~3.6 V. 여유를 둔 10 mA 예산입니다. | CN7-16 ≥3.20 V, 캐리어 공급·리턴·소켓 접점 합계 ≤30 mV 기준 **3.170 V / 0.770 V**. 공급 상한과 SPI/인터럽트 양쪽 유효 레벨도 확인합니다. [Bosch 셔틀 회로][imu] · [BMI088 전기 사양](https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bmi088-ds001.pdf) |
 
 R9/R10과 R11/R12 모두 기본 미실장입니다. 아래는 4개 ToF가 모두 연결된 400 kHz 설계의 상한 배분입니다. C는 각 SCL·SDA **한 선당 총합**입니다. 저항 오차 ±5%, 최고 로직 전압 3.40 V 및 Low 0.4 V를 사용합니다. [NXP I²C 규격][i2c]
 
@@ -119,15 +141,13 @@ Jetson에서 배터리 SOC와 측정 유효 상태를 표시합니다. 이를 �
 [ph]: https://www.jst.com/products/crimp-style-connectors-wire-to-board-type/ph-connector/
 [xh]: https://www.jst.com/wp-content/uploads/2025/06/eXH.pdf
 [gh]: https://www.jst-mfg.com/product/index.php?lang=2&series=105
-[imu-header]: https://www.harwin.com/products/M20-9990945
-[imu-housing]: https://www.harwin.com/products/M20-1060900
-[imu-contact]: https://www.harwin.com/products/M20-1180042
 [lt3086]: https://www.analog.com/media/en/technical-documentation/data-sheets/lt3086.pdf
 [rs485-manual]: https://www.ti.com/lit/ug/sllu356/sllu356.pdf
 
 [rs485-ic]: https://www.ti.com/lit/ds/symlink/thvd1424.pdf
 [rs485-guide]: https://www.ti.com/lit/an/slla272d/slla272d.pdf
 [tof]: https://www.pololu.com/product/3415
+[imu-socket]: https://www.sullinscorp.com/drawings/72_LPPB___1NFFN-RC%2C_10955.pdf
 [imu]: https://www.bosch-sensortec.com/media/boschsensortec/downloads/shuttle_board_flyer/application_board_3_1/bst-bmi088-sf000.pdf
 [piezo]: https://api.puiaudio.com/filename/AT-1740-TT-3-R.pdf
 [ina228]: https://www.ti.com/lit/ug/sbou241e/sbou241e.pdf

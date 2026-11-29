@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: CERN-OHL-S-2.0
-"""Recalculate P2.3 DC and single-step input-network design bounds.
+"""Recalculate P2.4 DC and single-step input-network design bounds.
 
 Run with Python 3. The component values and measurement conditions used here
 are documented in power-validation.md. The RLC calculation covers the
@@ -73,6 +73,8 @@ def main():
     check("Settled supply at farthest transceiver (V)", monitor_min - 0.040, 3.0, minimum=True)
     check("Boost minimum output minus U6 dropout (V)",
           6.0 * 0.96 - 0.080 - 0.235, 5.173, minimum=True)
+    check("BMI088 supply at J11 including both socket contacts (V)",
+          3.20 - 0.030, 2.40, minimum=True)
     check("CN7-6 at 380 mA including contacts, copper and U14 (V)",
           4.938 - 0.380 * (0.135 + 0.020 + 0.020) - 0.030,
           4.75, minimum=True)

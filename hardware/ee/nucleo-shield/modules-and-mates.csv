@@ -6,9 +6,8 @@ J3–J6,하네스 압착 단자,기본,JST,SXH-001T-P0.6,12,개,22–28 AWG 단�
 J7–J10,기판 커넥터,기본,JST,S5B-PH-K-S,4,개,2.00 mm PH 5핀 측면 삽입. 핀 순서는 3.3 V → GND → SCL → SDA → XSHUT입니다.,https://www.jst.com/wp-content/uploads/2021/09/ePH.pdf,2026-11-28
 J7–J10,하네스 하우징,기본,JST,PHR-5,4,개,ToF 하네스의 캐리어 쪽입니다.,https://www.jst.com/wp-content/uploads/2021/09/ePH.pdf,2026-11-28
 J7–J10,하네스 압착 단자,기본,JST,SPH-002T-P0.5S,20,개,24–30 AWG 단자입니다. 하우징당 5개입니다.,https://www.jst.com/wp-content/uploads/2021/09/ePH.pdf,2026-11-28
-J11,기판 커넥터,기본,Harwin,M20-9990945,1,개,2.54 mm 1×9 수직 수헤더. 키가 없으므로 양쪽 핀 1을 표시합니다.,https://www.harwin.com/products/M20-9990945,2026-11-28
-J11,하네스 하우징,기본,Harwin,M20-1060900,1,개,2.54 mm 1×9 암 압착 하우징입니다.,https://www.harwin.com/products/M20-1060900,2026-11-28
-J11,하네스 압착 단자,기본,Harwin,M20-1180042,9,개,22–30 AWG 암 압착 단자입니다.,https://www.harwin.com/products/M20-1180042,2026-11-28
+J11 P1,캐리어 관통형 암소켓,기본,Sullins Connector Solutions,LPPB071NFFN-RC,1,개,1×7 수직 암소켓. 1.27 mm 피치·0.40 mm 사각 수핀 대응. J11 패드 1–7에 손납땜.,https://www.sullinscorp.com/drawings/72_LPPB___1NFFN-RC%2C_10955.pdf,2026-11-29
+J11 P2,캐리어 관통형 암소켓,기본,Sullins Connector Solutions,LPPB091NFFN-RC,1,개,1×9 수직 암소켓. 1.27 mm 피치·0.40 mm 사각 수핀 대응. J11 패드 8–16에 손납땜.,https://www.sullinscorp.com/drawings/72_LPPB___1NFFN-RC%2C_10955.pdf,2026-11-29
 J13,기판 커넥터,기본,JST,B4B-PH-K-S,1,개,2.00 mm PH 4핀 상부 삽입. 3.3 V → GND → SCL → SDA 순서입니다.,https://www.jst.com/wp-content/uploads/2021/09/ePH.pdf,2026-11-28
 J13,하네스 하우징,기본,JST,PHR-4,1,개,INA228 디지털 하네스의 캐리어 쪽입니다.,https://www.jst.com/wp-content/uploads/2021/09/ePH.pdf,2026-11-28
 J13,하네스 압착 단자,기본,JST,SPH-002T-P0.5S,4,개,24–30 AWG 단자 4개입니다.,https://www.jst.com/wp-content/uploads/2021/09/ePH.pdf,2026-11-28
@@ -50,10 +49,7 @@ J24,6 V 승압 완성 모듈,기본,Pololu,4942 U3V16F6,1,개,"동봉 수직 1×
 J7–J10,ToF 완성 모듈,헤더 실장 납품,Pololu,3415 VL53L1X carrier,4,개,"VIN 2.6–5.5 V, 7핀 수직 수헤더 실장·도통 검사 납품으로 견적 확인. 표준 소매품은 헤더 동봉.",https://www.pololu.com/product/3415,2026-11-28
 J7–J10,모듈측 하우징,기본,Harwin,M20-1060700,4,개,"2.54 mm 1×7. 2,3,5,4,6번 접점을 사용하고 1·7번을 비웁니다.",https://www.harwin.com/products/M20-1060700,2026-11-28
 J7–J10,모듈측 압착 단자,기본,Harwin,M20-1180042,20,개,"26 AWG, 각 모듈에 5개.",https://www.harwin.com/products/M20-1180042,2026-11-28
-J11,IMU 완성 모듈,기본,Bosch Sensortec,BST00767 BMI088 Shuttle Board 3.0,1,개,"VDD/VDDIO 직접 공급. 두 줄 수헤더와 션트 JP1/JP2, 두 CS·두 INT를 검사.",https://www.bosch-sensortec.com/media/boschsensortec/downloads/shuttle_board_flyer/application_board_3_1/bst-bmi088-sf000.pdf,2026-11-28
-J11,모듈측 소켓,기본,Samtec,CLP-107-02-L-S,1,개,"P1 (7핀) 1.27 mm, 0.4 mm 각핀용 암소켓. 하네스 공급사가 지지기판에 실장해 두 소켓 간격을 고정합니다.",https://www.samtec.com/products/clp-107-02-l-s,2026-11-28
-J11,모듈측 소켓,기본,Samtec,CLP-109-02-L-S,1,개,"P2 (9핀) 1.27 mm, 0.4 mm 각핀용 암소켓. 하네스 공급사가 지지기판에 실장해 두 소켓 간격을 고정합니다.",https://www.samtec.com/products/clp-109-02-l-s,2026-11-28
-J11,모듈측 분기 어댑터,기본,하네스 제작처,BST00767 두 소켓 공통 지지기판과 절연·장력완화,1,세트,"Bosch 기구 도면에 맞춘 완성 하네스로 납품. 1번 공급과 기준 GND를 각각 두 개로 분기, PS=GND.",https://www.bosch-sensortec.com/media/boschsensortec/downloads/shuttle_board_flyer/application_board_3_1/bst-bmi088-sf000.pdf,2026-11-28
+J11,IMU 완성 모듈,기본,Bosch Sensortec,BST00767 BMI088 Shuttle Board 3.0,1,개,공장 실장 수헤더 두 줄을 캐리어 암소켓에 직접 삽입. JP1·JP2 및 두 CS·두 INT를 검사.,https://www.bosch-sensortec.com/media/boschsensortec/downloads/shuttle_board_flyer/application_board_3_1/bst-bmi088-sf000.pdf,2026-11-29
 J13,전류계 완성 모듈,기본,Texas Instruments,"INA228EVM (SENS063, INA228AIDGSR)",1,개,현물 R1 미실장. J3 2×6에 외부 제어기를 연결하고 SCB/PAMB를 분리합니다. J1 켈빈 핀은 하네스 표 참조.,https://www.ti.com/lit/ug/sbou241e/sbou241e.pdf,2026-11-28
 J13,EVM J3 암 하우징,기본,Harwin,M22-3020600,1,개,"2×6 2.00 mm, EVM J3의 6/4/10/12번을 사용.",https://www.harwin.com/products/M22-3020600,2026-11-28
 J13,EVM측 압착 단자,기본,Harwin,M22-3050042,4,개,26 AWG 디지털 하네스.,https://www.harwin.com/products/M22-3050042,2026-11-28

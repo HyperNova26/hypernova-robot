@@ -35,7 +35,7 @@
 "J8","TOF2","Connector_JST:JST_PH_S5B-PH-K_1x05_P2.00mm_Horizontal","1",""
 "J9","TOF3","Connector_JST:JST_PH_S5B-PH-K_1x05_P2.00mm_Horizontal","1",""
 "J10","TOF4","Connector_JST:JST_PH_S5B-PH-K_1x05_P2.00mm_Horizontal","1",""
-"J11","BMI088","Connector_PinHeader_2.54mm:PinHeader_1x09_P2.54mm_Vertical","1",""
+"J11","BST00767 sockets","HyperNova:Bosch_BST00767_Dual_Socket_THT","1",""
 "J13","INA228 LOGIC","Connector_JST:JST_PH_B4B-PH-K_1x04_P2.00mm_Vertical","1",""
 "J14","CAN FD 3 CLICK","Connector_JST:JST_XH_B6B-XH-A_1x06_P2.50mm_Vertical","1",""
 "J15","JST-GH SYNC","Connector_JST:JST_GH_SM04B-GHS-TB_1x04-1MP_P1.25mm_Horizontal","1",""
