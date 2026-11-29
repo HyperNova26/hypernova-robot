@@ -1,19 +1,61 @@
 # 시뮬레이터 사이 보행 차이
 
-2026-11-19 기준입니다. 같은 정책을 MuJoCo, Isaac Sim, Isaac Lab에서 돌릴 때 도착 시간이 서로 다른 이유를 찾고, 학습 환경인 Isaac Lab에 가깝게 맞춘 기록입니다. 환경은 `hn:sim`(MuJoCo 3.12.0, Isaac Lab 3.0.0, PhysX)이고 정책은 HYPER v1 Rough GT(model_2998)이며, v0(model_3849)로 영향을 확인했습니다. 창 없이 돌렸고 명령 속도 0.5 m/s에서만 확인했습니다.
+같은 정책을 MuJoCo, Isaac Sim, Isaac Lab에서 돌릴 때 도착 시간이 서로 다른 이유를 찾고, 학습 환경인 Isaac Lab에 가깝게 맞춘 기록입니다. 환경은 `hn:sim`(MuJoCo 3.12.0, Isaac Lab 3.0.0, PhysX)입니다. 창 없이 돌렸고 명령 속도 0.5 m/s에서만 확인했습니다.
 
-## 요약
+- **지금 기본(2026-11-30)**: v1 배포용 정책 Rough-Lidar `model_4999`. [아래 첫 절](#v1-model_4999로-바꾼-뒤-2026-11-30)입니다.
+- **원인 조사와 보정(2026-11-19)**: 예전 v1 정책 Rough GT `model_2998`과 v0(`model_3849`)로 했습니다. 그 아래 절들입니다.
+
+## v1 model_4999로 바꾼 뒤 (2026-11-30)
+
+v1의 기본 정책을 Rough-Lidar `model_4999`(Policy IO schema 2, [ADR-0005](../decisions/0005-policy-io-schema-2.md))로 바꿨습니다. 이 정책의 height map은 LiDAR 기억으로 만듭니다.
+
+### height map을 만드는 방법
+
+세 시뮬레이터 모두 같은 numpy 코드(`policies/route_walk/lidar_memory.py`)로 기억 height map을 만들고, 지면에 맞은 LiDAR 점만 시뮬레이터마다 다르게 얻습니다. 학습과 같이 광선은 지면에만 맞습니다(로봇 자신, 이동 금지 장애물, 나무는 가리지 않음).
+
+| 시뮬레이터 | LiDAR 점 | 센서 위치 |
+| --- | --- | --- |
+| Isaac Lab | task의 `mlx_lidar` 센서(학습과 같은 warp 광선, 지형 메시) | URDF `front_lidar` link |
+| Isaac Sim | 지면 격자(`ground_grid.npz`)의 삼각형 면에 numpy로 광선 교차 | 몸통 자세 × URDF 장착 위치 |
+| MuJoCo | 지면 hfield의 삼각형 면에 numpy로 광선 교차 | 몸통 자세 × URDF 장착 위치 |
+
+- MuJoCo의 `mj_ray`, `mj_multiRay`는 맵 v3 hfield에서 긴 경사 광선 915개에 약 2.2 s가 걸려 쓰지 않았습니다. 대신 쓰는 numpy 교차는 같은 광선에서 `mj_ray`와 7e-14 m까지 같고 한 번에 6.6 ms입니다.
+- numpy 기억 height map은 같은 입력을 넣으면 학습 구현(`policies/common/heightmap.py`)과 3e-8 m 안에서 같습니다(`tests/route_walk/test_lidar_memory.py`).
+- Isaac Lab에서 env가 계산한 정책 관측과 numpy가 만든 입력을 매 스텝 비교하면(`--hn-compare-obs=1`, 1500 스텝) height map 말고는 모두 같고, height map은 최대 1.1 cm 다릅니다. 학습 구현이 세계 좌표를 float32로 계산해서, 원점에서 약 125 m 떨어진 지도 좌표에서는 칸 경계의 점이 옆 칸으로 들어가기 때문입니다(원점 근처에서 같은 비교는 3e-8 m). numpy 쪽은 float64입니다.
+- `check_env`가 Isaac Lab의 LiDAR 센서 위치와 "몸통 자세 × URDF 장착 위치"가 1 mm 안에서 같은지도 봅니다.
+- 상태 판정기는 정책 입력과 상관없이 계속 몸통 바로 아래의 지면 격자(GT)를 봅니다.
+
+### 결과와 보정 결정
+
+경로 A 도착과, 합성 지형에서 명령을 고정해 걸은 속도 비율(40 s, 처음 10 s 제외)입니다. 괄호 안은 Isaac Lab 대비입니다.
+
+| 구성 | 평지 | 10° 경사로 | 경로 A |
+| --- | --- | --- | --- |
+| Isaac Lab (학습 환경) | 0.999 | 0.934 | 205.9 s |
+| Isaac Sim, 보정 없음 (**기본**) | 0.993 (−0.6%) | 0.934 (0.0%) | 207.4 s (+0.7%) |
+| Isaac Sim, 토크 1스텝 지연 | 1.010 (+1.1%) | 0.947 (+1.4%) | 203.4 s (−1.2%) |
+| MuJoCo, 접촉 보정 (**기본**) | 0.994 (−0.5%) | 0.935 (+0.1%) | 207.1 s (+0.6%) |
+| MuJoCo, 접촉 보정 + 토크 6.25 ms 지연 | 1.014 (+1.5%) | 0.957 (+2.5%) | 202.1 s (−1.8%) |
+| MuJoCo, 보정 없음 | 0.990 (−0.9%) | 0.938 (+0.4%) | 208.1 s (+1.1%) |
+
+- `model_4999`는 보정 없이도 세 시뮬레이터가 1% 안팎으로 같습니다. 예전 정책에 맞춘 토크 지연 보정은 이제 반대로 Isaac Lab보다 빠르게 만들어서, `run_route.sh`의 v1 기본에서 껐습니다(`MJ_DELAY`, `IS_DELAY`로 다시 켤 수 있음. 예전 값은 `MJ_DELAY=5 IS_DELAY=1`).
+- MuJoCo 접촉 보정은 Isaac Lab에 조금 더 가까워서 켜 둡니다(실행 시간 약 1.35배).
+- 정상 보행 최대 기울기는 6.7°에서 7.9°로, 예전 정책(12.7°에서 13.6°)보다 작습니다.
+- 지연 보정이 왜 이 정책에는 필요 없는지는 조사하지 않았습니다. 아래 "Newton 액추에이터 경로" 절의 지연 효과가 정책의 걸음에 따라 다르게 나타난다는 것만 확인했습니다(v0, `model_2998`, `model_4999` 세 정책이 각각 다름).
+- 로봇 USD: Isaac Lab은 URDF가 바뀌면(이번에는 `front_lidar` 추가) 같은 폴더에 덮어쓰지 않고 번호를 붙인 새 폴더(`/data/usd/hn_v1_hyper/hypernova_hyper_1/`)에 변환합니다. Isaac Sim 장면(`scene_v1.usda`)의 로봇 참조를 그 폴더로 바꾼 뒤 쟀습니다. 예전 USD로 잰 Isaac Sim 경로 A(토크 지연 켬)도 203.4 s로 같았습니다.
+
+## 요약(2026-11-19, model_2998)
 
 - 정책은 Isaac Lab에서 학습했으므로 **Isaac Lab을 기준**으로 삼습니다. 다른 두 시뮬레이터는 같은 정책이 더 느리게 걷습니다.
 - 가장 큰 원인은 **Isaac Lab 3.0의 Newton 액추에이터 경로**입니다. 토크 계산은 우리 모터 모델과 정확히 같은데, 걸음이 학습 환경에서 더 빠르고 이를 지연으로 재현할 수 있습니다. 다음은 **MuJoCo의 연한 접촉**입니다. GPU와 CPU PhysX의 차이는 원인이 아니었습니다(아래 정정).
-- 두 보정을 `tools/demo/run_route.sh`의 기본값으로 켰습니다. v3 경로 A(101 m) 도착은 Isaac Lab 207.5 s, Isaac Sim 209.8 s(+1.1%), MuJoCo 211.4 s(+1.9%)입니다.
+- 두 보정을 `tools/demo/run_route.sh`의 기본값으로 켰습니다(2026-11-30부터 토크 지연은 기본에서 끔, 위 절). v3 경로 A(101 m) 도착은 Isaac Lab 207.5 s, Isaac Sim 209.8 s(+1.1%), MuJoCo 211.4 s(+1.9%)입니다.
 - 토크 지연 보정은 **v1의 걸음에 맞춘 경험적 모델**입니다. v0에는 맞지 않아서(오히려 4.6% 멀어짐) v1에만 켰습니다. 정책을 바꾸면 이 절차를 다시 해야 합니다.
 
-## 정정
+## 정정(2026-11-19)
 
 같은 날 오전 판에서 "GPU와 CPU PhysX의 차이(−2.1%)"를 원인으로 적었는데 틀렸습니다. Isaac Lab을 CPU로 돌리면 느려지는 것은 맞지만, **Isaac Sim 단독은 CPU와 GPU가 같습니다**(속도 비율 0.921, 0.921, 각 6회 반복). Isaac Lab에서 장치를 바꾸면 달라지는 것은 PhysX가 아니라 Isaac Lab의 액추에이터 경로였습니다.
 
-## 결과
+## 결과(2026-11-19, model_2998)
 
 v3 경로 A에서 v1 로봇이 넘어짐 없이 걸어 목표 0.30 m 안에 도착한 시간입니다.
 
@@ -93,7 +135,7 @@ python3 tools/map/synthetic_hfield_scene.py --kind flat --out ~/hypernova-data/s
   --robot-usd v1=/data/usd/hn_v1_hyper/hypernova_hyper/hypernova_hyper.usda
 
 # 경로 없이 명령 고정(ROUTE=none), 2000 스텝(40 s), 기록 저장. 보정은 기본으로 켜져 있습니다
-T=/data/sim_parity/traces
+T=/data/sim_parity/traces   # 2026-11-30 model_4999 기록은 /data/sim_parity/traces_4999
 MAP=flat ROUTE=none HEADLESS=1 ./tools/demo/run_route.sh mujoco   --max-steps 2000 --trace $T/flat_mujoco.bin
 MAP=flat ROUTE=none HEADLESS=1 ./tools/demo/run_route.sh isaacsim --max-steps 2000 --trace $T/flat_isaacsim.bin
 MAP=flat ROUTE=none HEADLESS=1 ./tools/demo/run_route.sh isaaclab --max_steps 2000 --hn-trace=$T/flat_isaaclab.bin
@@ -102,7 +144,7 @@ python3 tools/demo/compare_traces.py 10 40 "MuJoCo=.../flat_mujoco.bin" "Isaac S
 
 2026-11-20부터 `run_route.sh`는 기본으로 상태 판정 하네스(`policies/route_walk/state_scenarios.py`)를 거칩니다. 위 MuJoCo 평지 기록은 하네스가 있을 때와 없을 때(`STATE=0`) 바이트까지 같았습니다(1000 스텝). 하네스 없이 돌리려면 `STATE=0`을 붙입니다.
 
-보정은 `MJ_CALIB=0`(MuJoCo 접촉)과 `ACT_DELAY=0`(토크 지연)으로 끕니다. 둘 다 끄면 2026-11-15 이전 기록값(예: v0 예전 지형 MuJoCo 348.0 s)이 재현됩니다.
+보정은 `MJ_CALIB=0`(MuJoCo 접촉)과 `ACT_DELAY=0`(토크 지연)으로 끕니다. 둘 다 끄면 2026-11-15 이전 기록값(예: v0 예전 지형 MuJoCo 348.0 s)이 재현됩니다. 토크 지연은 2026-11-30부터 v0, v1 모두 기본이 0이고 `MJ_DELAY`(MuJoCo 1.25 ms 단위), `IS_DELAY`(Isaac Sim 5 ms 단위)로 줍니다.
 
 비교용 옵션입니다. 모두 기본값이면 기존 동작과 같습니다.
 

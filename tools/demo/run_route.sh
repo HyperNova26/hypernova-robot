@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # PAIR360 데모 지형에서 팀원 정책으로 로봇이 경로를 걷는 것을 Isaac Lab, MuJoCo, Isaac Sim에서 재생합니다.
-# 로봇·정책은 POLICY로 고릅니다: v1(기본) = HYPER v1 + Rough GT 정책 model_2998, v0 = Go2 v0 + model_3849.
+# 로봇·정책은 POLICY로 고릅니다: v1(기본) = HYPER v1 + Rough-Lidar 정책 model_4999(LiDAR 기억 height map, policy_io schema 2), v0 = Go2 v0 + model_3849.
 #
 # 사용법 (저장소 최상위에서)
 #   POLICY=v0 ./tools/demo/run_route.sh mujoco    # v0(Go2) 로봇으로 같은 경로를 재생(비교·회귀용)
-#   MJ_CALIB=0 ACT_DELAY=0 ./tools/demo/run_route.sh mujoco   # 시뮬레이터 보정을 모두 끔(기본은 켬. docs/development/sim-parity.md). 2026-11-15 이전 기록값 재현용
+#   MJ_CALIB=0 ./tools/demo/run_route.sh mujoco   # MuJoCo 접촉 보정을 끔(기본은 켬. docs/development/sim-parity.md). 2026-11-15 이전 기록값 재현용
+#   MJ_DELAY=5 IS_DELAY=1 ./tools/demo/run_route.sh mujoco   # 토크 지연 보정(예전 v1 정책 model_2998에 맞춘 값, 기본은 끔)
 #   MAP=demo  ./tools/demo/run_route.sh mujoco    # 예전 데모 지형(데모 프레임)에서 재생(비교·회귀용). 기본 MAP=v3(PAIR360 mesh_v3)
 #   ./tools/demo/run_route.sh check               # 필요한 파일이 있는지 점검
 #   ./tools/demo/run_route.sh export              # 저장소 체크포인트에서 actor 가중치(.npz)를 만듭니다(컨테이너 hn:sim, 처음 한 번)
@@ -115,7 +116,8 @@ OBST_HOST="";  OBST_ARGS=()
 if [ -n "$OBST_REL" ]; then OBST_HOST="$M_HOST/$OBST_REL"; OBST_ARGS=("--hn-obstacles-usd=$M_CTR/$OBST_REL"); fi
 
 # ---- 로봇·정책 버전 선택 ---------------------------------------------------------------------------------------------
-# POLICY=v1(기본): HYPER v1 + Rough GT 정책 model_2998 / POLICY=v0: Go2 v0 + model_3849. 정책 yaml·체크포인트·URDF·task는 같은 버전끼리만 맞습니다.
+# POLICY=v1(기본): HYPER v1 + Rough-Lidar 정책 model_4999 / POLICY=v0: Go2 v0 + model_3849. 정책 yaml·체크포인트·URDF·task는 같은 버전끼리만 맞습니다.
+# v1의 height map은 LiDAR 기억(policies/route_walk/lidar_memory.py)이라 지면 격자가 hfield_scene_import.py 형식(꼭짓점 격자 + 대각선)이어야 합니다(MAP=v3, sim_parity).
 POLICY="${POLICY:-v1}"
 case "$POLICY" in
   v0)
@@ -123,14 +125,14 @@ case "$POLICY" in
     URDF_REL=description/hn_v0_go2/hypernova_go2.urdf; MESH_CHECK=description/hn_v0_go2/meshes/base.stl
     MESH_HINT="python3 tools/description/fetch_go2_meshes.py --convert"
     TASK=HN-Velocity-Demo-Rough-Go2v0; SELFCOL=0; VISUALS=1; ROBOT_ID=hn_v0_go2
-    MJ_DELAY=0; IS_DELAY=0 ;;                                                       # v0: 토크 지연 보정 없음(넣으면 Isaac Lab에서 멀어짐, docs/development/sim-parity.md)
+    DEF_MJ_DELAY=0; DEF_IS_DELAY=0 ;;                                               # v0: 토크 지연 보정 없음(넣으면 Isaac Lab에서 멀어짐, docs/development/sim-parity.md)
   v1)
-    VER=urdf_v1;  CKPT=hn_hyperv1_rough_model_2998.pt; ACTOR_NAME=actor_hyperv1_rough_model_2998.npz
+    VER=urdf_v1;  CKPT=hn_hyperv1_rough_lidar_model_4999.pt; ACTOR_NAME=actor_hyperv1_rough_lidar_model_4999.npz
     URDF_REL=description/hn_v1_hyper/hypernova_hyper.urdf; MESH_CHECK=description/hn_v1_hyper/meshes/trunk.stl
     MESH_HINT="python3 tools/description/fetch_hyper_v1_meshes.py"
     TASK=HN-Velocity-Demo-Rough-HYPERv1; SELFCOL=1; ROBOT_ID=hn_v1_hyper   # v1은 자기충돌을 켜고 학습했습니다
     VISUALS=0                                                                       # MuJoCo는 trunk.stl(25.6만 면)을 못 읽어(한도 20만) 충돌 메시로 그립니다
-    MJ_DELAY=5; IS_DELAY=1 ;;                                                       # v1: 토크 지연 보정(MuJoCo 1.25 ms x 5, Isaac Sim 5 ms x 1)
+    DEF_MJ_DELAY=0; DEF_IS_DELAY=0 ;;                                               # v1 model_4999: 토크 지연 보정 없음(2026-11-30. 예전 model_2998은 MuJoCo 5, Isaac Sim 1)
   *) echo "POLICY는 v0 또는 v1이어야 합니다(받은 값: $POLICY)" >&2; exit 2 ;;
 esac
 
@@ -145,8 +147,10 @@ SCENE_HOST="${HN_ISAACSIM_SCENE:-$(printf "$SCENE_FMT" "$POLICY")}"
 SCENE_CTR="${HN_ISAACSIM_SCENE_CTR:-$(printf "$SCENE_FMT_CTR" "$POLICY")}"
 
 # 시뮬레이터 보정(기본 켬). Isaac Lab(학습 환경)에 가깝게 맞추는 경험적 보정이고, 근거와 한계는 docs/development/sim-parity.md입니다.
-#   MuJoCo 접촉(MJ_CALIB=0이면 끔): 접촉을 PhysX처럼 딱딱하게(물리 스텝 4분할 + solref 0.002 + solimp 0.99,0.999,0.001). 실행 시간이 약 2배 늘어납니다.
-#   토크 지연(ACT_DELAY=0이면 끔, v1만): Isaac Lab의 Newton 액추에이터 경로는 토크를 늦게 적용하는 것처럼 행동합니다. MuJoCo는 MJ_CALIB가 켜졌을 때만 씁니다.
+#   MuJoCo 접촉(MJ_CALIB=0이면 끔): 접촉을 PhysX처럼 딱딱하게(물리 스텝 4분할 + solref 0.002 + solimp 0.99,0.999,0.001). 실행 시간이 약 1.4~2배 늘어납니다.
+#   토크 지연(MJ_DELAY: MuJoCo 1.25 ms 단위, IS_DELAY: Isaac Sim 5 ms 단위, ACT_DELAY=0이면 모두 끔): Isaac Lab의 Newton 액추에이터 경로가
+#     토크를 늦게 적용하는 것처럼 행동하는 것을 흉내 냅니다. 정책마다 효과가 달라 지금 기본 정책(v0, v1 model_4999)은 모두 0입니다. MuJoCo는 MJ_CALIB가 켜졌을 때만 씁니다.
+MJ_DELAY="${MJ_DELAY:-$DEF_MJ_DELAY}"; IS_DELAY="${IS_DELAY:-$DEF_IS_DELAY}"
 MJ_CAL=(); IS_CAL=()
 if [ "${MJ_CALIB:-1}" = 1 ]; then
   MJ_CAL=(--substeps 4 --solref 0.002,1 --solimp 0.99,0.999,0.001)
@@ -166,8 +170,9 @@ H=()
 case "$FAULT" in ""|collapse|flip|stale|tilt|push) ;; *) echo "FAULT는 collapse, flip, stale, tilt, push 중 하나여야 합니다(받은 값: $FAULT)" >&2; exit 2 ;; esac
 if [ "$STATE" = 1 ]; then
   # flip 충격 기본값 [rad/s]: 같은 몸체 프레임 충격이라도 시뮬레이터마다 로봇이 버티는 정도가 달라, 각 시뮬레이터에서 v1이 누운 채로 남는 구간의 가운데를 씁니다
-  # (2026-11-19, 맵 v3 경로 A의 8 s: MuJoCo 32~40, Isaac Sim 36~44, Isaac Lab 40 이상. 더 약하면 버티고, 더 세면 한 바퀴 돌아 다시 섭니다)
-  case "$MODE" in mujoco) FLIP_RATE=36 ;; isaacsim) FLIP_RATE=40 ;; *) FLIP_RATE=42 ;; esac
+  # (맵 v3 경로 A의 8 s. v1 model_4999, 2026-11-30: MuJoCo 36·Isaac Sim 40에서 누운 채 남음, Isaac Lab은 62까지 버티고 70~95에서 누운 채 남음.
+  #  예전 model_2998(11-19)은 MuJoCo 32~40, Isaac Sim 36~44, Isaac Lab 40 이상. 더 약하면 버티고, 더 세면 한 바퀴 돌아 다시 설 수 있습니다)
+  case "$MODE" in mujoco) FLIP_RATE=36 ;; isaacsim) FLIP_RATE=40 ;; *) FLIP_RATE=80 ;; esac
   H=(--scenario "${FAULT:-baseline}" --robot-id "$ROBOT_ID" --label "${MAP}_${POLICY}_${ROUTE}" --flip-rate "$FLIP_RATE")
   [ -n "$FAULT" ] && H+=(--at "${AT:-8}")
   [ -n "${FAULT_S:-}" ] && H+=(--duration "$FAULT_S")
