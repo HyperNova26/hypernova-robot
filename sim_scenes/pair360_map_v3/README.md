@@ -4,7 +4,7 @@
 
 ## 좌표
 
-`pair360_map`(PAIR360 T1 원시 XYZ, m, Z-up)을 **변환 없이** 씁니다. 팀 공통 원점(M-002)은 적용 전입니다. 이유와 대안은 [ADR-0005](../../docs/decisions/0005-pair360-map-frame.md)(Proposed)에 있습니다.
+`pair360_map`(PAIR360 T1 원시 XYZ, m, Z-up)을 **변환 없이** 씁니다. 팀 공통 원점(M-002)은 적용 전입니다. 이유와 대안은 [ADR-0006](../../docs/decisions/0006-pair360-map-frame.md)(Proposed)에 있습니다.
 
 ## 받은 것
 

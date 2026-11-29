@@ -4,7 +4,7 @@
 로봇·액추에이터·접촉·height scanner 설정은 각 버전의 env.py(policies/urdf_v0/env.py, policies/urdf_v1/env.py)를 그대로 쓰고,
 지형만 USD 충돌 메시로 바꿉니다(지형·장애물 파일은 재생기의 --hn-terrain-usd, --hn-obstacles-usd).
 좌표는 지형 파일의 좌표 그대로입니다. env origin (0, 0, 0)은 그 좌표의 원점이고 로봇은 재생기가 시작점으로 옮깁니다.
-기본 지형(MAP=v3, pair360_map 좌표)은 docs/decisions/0005-pair360-map-frame.md, 예전 데모 지형(MAP=demo)은 0003을 따릅니다.
+기본 지형(MAP=v3, pair360_map 좌표)은 docs/decisions/0006-pair360-map-frame.md, 예전 데모 지형(MAP=demo)은 0003을 따릅니다.
 """
 import os
 

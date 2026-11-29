@@ -1,7 +1,8 @@
-# ADR-0005: PAIR360 mesh_v3 지형은 pair360_map 좌표를 변환 없이 쓴다
+# ADR-0006: PAIR360 mesh_v3 지형은 pair360_map 좌표를 변환 없이 쓴다
 
 - 상태: **Proposed**
 - 제안: 2026-11-19 (보행팀 작업 중 정함. 인식팀·공통팀과는 아직 합의하지 않았습니다)
+- 번호: 처음에는 ADR-0005로 제안했지만, main에 먼저 들어간 [ADR-0005](./0005-policy-io-schema-2.md)(Policy IO schema 2)와 겹쳐 2026-11-29에 0006으로 바꿨습니다. 내용은 같습니다.
 - 대체: [ADR-0003](./0003-pair360-demo-frame.md)(기본 데모 지형에 한해)
 - 관련: [PAIR360 mesh_v3 안내](../../sim_scenes/pair360_map_v3/README.md), S-005 localization 인터페이스([hn_interfaces 고정 토픽 목록](../../ros_pkgs/hn_interfaces/README.md)), M-002 팀 공통 원점
 

@@ -41,7 +41,7 @@
 #   - Isaac Sim 단독(isaacsim) 모드의 장면 USD: pair360_demo_frame/isaac/scene_demo_v0.usda (환경 변수 HN_ISAACSIM_SCENE로 바꿉니다).
 #     지형 + /World/Robot이 든 장면이고, 로봇은 Isaac Lab이 저장소 URDF를 변환해 /data/usd/hn_v0_go2/에 만든 USD를 참조합니다.
 #     그래서 isaaclab 모드를 한 번 실행해 그 USD가 만들어진 뒤에 씁니다.
-# 좌표는 지도를 따릅니다: MAP=v3은 pair360_map(docs/decisions/0005-pair360-map-frame.md), MAP=demo는 데모 프레임(0003). 단위 m.
+# 좌표는 지도를 따릅니다: MAP=v3은 pair360_map(docs/decisions/0006-pair360-map-frame.md), MAP=demo는 데모 프레임(0003). 단위 m.
 set -euo pipefail
 
 MODE="${1:-}"
