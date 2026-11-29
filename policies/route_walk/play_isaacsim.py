@@ -5,7 +5,9 @@
 장면 USD(지형 충돌 메시 + 로봇)를 열고, PhysX 텐서 API로 관절 상태를 읽어 관측을 만들고, 정책(50 Hz)이 낸 관절 목표를
 DC 모터 모델(policies/actuator_model.py)로 토크로 바꿔 매 물리 스텝(200 Hz) 가합니다. USD 드라이브의 강성·감쇠는 0으로 둡니다.
 Isaac Lab 환경(play_isaaclab.py)과 달리 관리자(manager) 계층이 없어, 같은 정책이 순수 Isaac Sim 물리에서도 걷는지 확인하는 도구입니다.
-height scan은 지면 높이 격자(.npz)에서 읽습니다(Isaac Lab의 RayCaster는 지형 메시 하나만 맞히므로 같은 값에 가깝습니다).
+height map은 yaml의 height_scan.method를 따릅니다. gt_raycast(schema 1, v0)는 지면 높이 격자(.npz)에서 칸마다 읽고(Isaac Lab의 RayCaster는
+지형 메시 하나만 맞히므로 같은 값에 가깝습니다), lidar_memory(schema 2, v1)는 몸통에 단 LiDAR 광선을 같은 격자의 삼각형 면에 쏘아
+LiDAR 기억 height map(lidar_memory.py)을 만듭니다. 상태 판정기용 몸통 아래 지면은 어느 쪽이든 격자에서 읽습니다(height_hits_z).
 
   ./docker/hn sim /workspace/isaaclab/isaaclab.sh -p <이 파일> --scene <scene_demo_v0.usda> --actor <actor.npz> \
       --ground-grid <ground_grid_demo.npz> --route-file <pair360_demo.yaml> --route A             # 창
@@ -70,6 +72,7 @@ from pxr import Gf, PhysxSchema, UsdGeom, UsdPhysics, UsdShade  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from actuator_model import DCMotor  # noqa: E402
+from lidar_memory import HeightfieldRaycaster, LidarMemoryHeightMap, LidarSensor  # noqa: E402
 from policy_io import load_policy_io  # noqa: E402
 from route_nav import RouteFollower, load_route, parse_xy_list  # noqa: E402
 from runner import PolicyRunner  # noqa: E402
@@ -274,7 +277,31 @@ if args.dump_physx:
 
 motor = DCMotor(io)
 _tau_q = [np.zeros(len(io.joints)) for _ in range(args.torque_delay)]   # 토크 지연 버퍼(--torque-delay)
+
+# LiDAR 기억 height map(schema 2). 광선은 지면 격자(--ground-grid)의 삼각형 면에만 맞습니다(학습과 같이 로봇·장애물 가림 없음).
+# 센서 장착 위치는 yaml의 robot.urdf에서 읽고, 발 위치는 articulation의 발 link에서 읽습니다.
+lidar = hmem = None
+if io.hs_method == "lidar_memory":
+    lidar = LidarSensor(io, Path(__file__).resolve().parents[2] / io.urdf, HeightfieldRaycaster.from_ground_grid(args.ground_grid))
+    hmem = LidarMemoryHeightMap(io)
+    _links = list(view.shared_metatype.link_names)
+    _missing = [f for f in io.foot_links if f not in _links]
+    if _missing:
+        raise SystemExit(f"로봇 USD에 발 link {_missing}가 없습니다(link {len(_links)}개)")
+    foot_lids = np.array([_links.index(f) for f in io.foot_links])
+    print(f"[ISAACSIM] height map: LiDAR 기억({io.lidar['frame']} 광선 {len(lidar.dirs)}개, {io.lidar['scan_period_s'] * 1e3:.0f} ms마다, 기억 {io.lidar['memory_s']:.1f} s), "
+          f"grid 중심 앞 {io.hs_center[0]:.2f} m", flush=True)
+
+
+def root_rot(q_xyzw) -> np.ndarray:
+    qx, qy, qz_, qw = (float(v) for v in q_xyzw)
+    return np.array([[1 - 2 * (qy * qy + qz_ * qz_), 2 * (qx * qy - qz_ * qw), 2 * (qx * qz_ + qy * qw)],
+                     [2 * (qx * qy + qz_ * qw), 1 - 2 * (qx * qx + qz_ * qz_), 2 * (qy * qz_ - qx * qw)],
+                     [2 * (qx * qz_ - qy * qw), 2 * (qy * qz_ + qx * qw), 1 - 2 * (qx * qx + qy * qy)]])   # body -> world
+
+
 runner = PolicyRunner(io, args.actor)
+runner.height_memory = hmem
 runner.reset()
 runner.hold_default = args.hold_default
 if args.trace:
@@ -305,12 +332,10 @@ if not args.headless:
 def read_state(command):
     pos_q = view.get_root_transforms()[0].astype(np.float64)
     vel = view.get_root_velocities()[0].astype(np.float64)
-    x, y, z, qx, qy, qz_, qw = pos_q
-    R = np.array([[1 - 2 * (qy * qy + qz_ * qz_), 2 * (qx * qy - qz_ * qw), 2 * (qx * qz_ + qy * qw)],
-                  [2 * (qx * qy + qz_ * qw), 1 - 2 * (qx * qx + qz_ * qz_), 2 * (qy * qz_ - qx * qw)],
-                  [2 * (qx * qz_ - qy * qw), 2 * (qy * qz_ + qx * qw), 1 - 2 * (qx * qx + qy * qy)]])   # body -> world
+    x, y, z = pos_q[:3]
+    R = root_rot(pos_q[3:])
     yaw = math.atan2(R[1, 0], R[0, 0])
-    hit = ground_z(*io.height_scan_world_xy([x, y], yaw).T)
+    hit = ground_z(*io.height_scan_world_xy([x, y], yaw, center=(0.0, 0.0)).T)   # 몸통 중심 격자(schema 1 정책 입력, 상태 판정기)
     hit = np.where(np.isfinite(hit), hit, 1.0e3)                # 지형 밖은 아주 높은 값 -> 관측 -1로 clip
     qv = view.get_dof_positions()[0]
     qdv = view.get_dof_velocities()[0]
@@ -342,6 +367,10 @@ try:
         else:
             cmd = (args.vmax, 0.0, 0.0)
         state, pos, yaw, up = read_state(cmd)
+        if hmem is not None:                           # 정책 스텝마다 한 번: 발끝 평면 갱신, scan 시각이면 LiDAR를 쏨
+            _R = root_rot(view.get_root_transforms()[0][3:].astype(np.float64))
+            _feet = view.get_link_transforms()[0][foot_lids, :3].astype(np.float64)
+            state["height_scan"] = hmem.update(pos[:2], yaw, _feet, lambda: lidar.scan(pos, _R))
         q_target = runner.act(state).astype(np.float64)
         for _ in range(io.decimation):
             tau = motor(q_target, view.get_dof_positions()[0][perm], view.get_dof_velocities()[0][perm])

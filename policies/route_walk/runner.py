@@ -5,7 +5,7 @@ torch·Isaac Lab·ROS 없이 numpy만 씁니다(robot venv에서 그대로 실�
 감싸서 `ros_pkgs/`에 두고, 센서 값을 `act()`의 state dict로 넘기면 됩니다.
 
 사용:
-    io = load_policy_io("policies/urdf_v0/policy_io.yaml")
+    io = load_policy_io("policies/urdf_v1/policy_io.yaml")
     runner = PolicyRunner(io, "actor.npz")          # 가중치는 export_actor.py로 만듭니다
     runner.reset()
     q_target = runner.act(state)                    # 50 Hz(io.policy_dt)로 호출, 정책 조인트 순서의 목표 위치 [rad]
@@ -67,6 +67,9 @@ class PolicyRunner:
         self._trace_n = 0
         self.hold_default = False  # True면 정책을 쓰지 않고 항상 기본 자세를 목표로 냅니다(물리만 비교하는 통제 실험)
         self.trace_aux = None     # 기록 중이면, 플레이어가 직전 스텝의 관절 토크 |tau| [N·m](정책 조인트 순서)를 넣어 두면 다음 act()가 같이 기록합니다
+        # schema 2(LiDAR 기억 height map)면 재생기가 lidar_memory.LidarMemoryHeightMap을 여기에 두고, 매 스텝 그 값을 상태의 height_scan에 넣습니다.
+        # reset()이 기억도 같이 비웁니다.
+        self.height_memory = None
 
     def enable_trace(self, path: str | Path, meta: dict | None = None) -> None:
         """매 act()마다 정책 입출력 한 줄(float32)을 path에 이어 씁니다. 열 이름은 path + '.json'에 적습니다.
@@ -82,11 +85,14 @@ class PolicyRunner:
         self._trace_n = 0
 
     def reset(self) -> None:
-        """에피소드 시작(또는 정책 재시작) 때 호출합니다. 직전 행동 관측을 0으로 되돌립니다."""
+        """에피소드 시작(또는 정책 재시작) 때 호출합니다. 직전 행동 관측을 0으로 되돌리고, LiDAR 기억이 있으면 비웁니다."""
         self.last_action[:] = 0.0
+        if self.height_memory is not None:
+            self.height_memory.reset()
 
     def act(self, state: Mapping[str, np.ndarray]) -> np.ndarray:
         """state: observations.terms의 source 키(last_action 제외, 러너가 보관) + base_pos_z.
+        height map은 칸마다의 지면 높이 z입니다(schema 1 height_hits_z, schema 2 LiDAR 기억 height_scan).
         반환: 정책 조인트 순서의 목표 위치 [rad]."""
         full = dict(state)
         full["last_action"] = self.last_action

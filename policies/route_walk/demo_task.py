@@ -17,7 +17,7 @@ TASKS = {
     ),
     "HN-Velocity-Demo-Rough-HYPERv1": (
         "policies.route_walk.demo_task_cfg:HnHyperV1DemoRoughEnvCfg",
-        "policies.urdf_v1.env:HnHyperV1RoughPPORunnerCfg",
+        "policies.urdf_v1.env:HnHyperV1RoughLidarPPORunnerCfg",
     ),
 }
 TASK_ID = "HN-Velocity-Demo-Rough-Go2v0"   # 이전 호환(v0)

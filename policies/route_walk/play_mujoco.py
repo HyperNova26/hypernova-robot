@@ -3,7 +3,10 @@
 """MuJoCo에서 policy_io.yaml + numpy 러너(배포 경로)로 로봇이 경로를 걷게 합니다. Isaac Lab 없이 MuJoCo만 필요합니다.
 
 PAIR360 데모 지형(높이맵 타일)과 URDF를 불러오고, 정책(50 Hz) -> 관절 목표 -> DC 모터 모델의 PD(200 Hz) 순으로 구동합니다.
-정책이 Isaac Lab에서 본 것과 같게 관측을 만들고(height scan은 mj_ray), 모터는 Isaac Lab DCMotor와 같은 토크·속도 한계로 자릅니다.
+정책이 Isaac Lab에서 본 것과 같게 관측을 만들고, 모터는 Isaac Lab DCMotor와 같은 토크·속도 한계로 자릅니다.
+height map은 yaml의 height_scan.method를 따릅니다. gt_raycast(schema 1, v0)는 칸마다 mj_ray로 지면을 조회하고, lidar_memory(schema 2, v1)는
+몸통에 단 LiDAR(URDF의 센서 link) 광선을 지면 hfield에 쏘아 LiDAR 기억 height map(lidar_memory.py)을 만듭니다. 상태 판정기용 몸통 아래 지면은
+어느 쪽이든 mj_ray로 조회합니다(height_hits_z).
 다만 접촉 모델이 달라(PhysX와 MuJoCo) 정책이 같은 만큼 안정적으로 걷는다는 보장은 없습니다. 이 스크립트가 그 확인 도구입니다.
 
   <robot venv python> policies/play_mujoco.py --scene <mujoco/scene.xml> --urdf <hypernova_go2.urdf> --actor <actor.npz> \
@@ -29,6 +32,7 @@ from policy_io import load_policy_io  # noqa: E402
 from route_nav import RouteFollower, load_route, parse_xy_list  # noqa: E402
 from runner import PolicyRunner  # noqa: E402
 from actuator_model import DCMotor  # noqa: E402
+from lidar_memory import HeightfieldRaycaster, LidarMemoryHeightMap, LidarSensor  # noqa: E402
 
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 ap.add_argument("--yaml", default=str(Path(__file__).resolve().parents[1] / "urdf_v0" / "policy_io.yaml"))
@@ -189,13 +193,22 @@ terrain_mask[0] = 1                                        # 지형 geom은 grou
 
 motor = DCMotor(io)                                         # Isaac Lab DCMotor와 같은 PD + 토크·속도 한계(policies/actuator_model.py)
 
+# LiDAR 기억 height map(schema 2). 광선은 지면 hfield(group 0)에만 맞습니다(학습과 같이 로봇·장애물 가림 없음).
+lidar = hmem = None
+if io.hs_method == "lidar_memory":
+    lidar = LidarSensor(io, urdf, HeightfieldRaycaster.from_mujoco(model, data, group=0))
+    hmem = LidarMemoryHeightMap(io)
+    foot_bids = np.array([model.body("go2_" + f).id for f in io.foot_links])
+    print(f"[MJ] height map: LiDAR 기억({io.lidar['frame']} 광선 {len(lidar.dirs)}개, {io.lidar['scan_period_s'] * 1e3:.0f} ms마다, 기억 {io.lidar['memory_s']:.1f} s), "
+          f"grid 중심 앞 {io.hs_center[0]:.2f} m", flush=True)
+
 
 def read_state(command):
     R = data.xmat[bid].reshape(3, 3)                       # body -> world
     pos = data.xpos[bid].copy()
     yaw = math.atan2(R[1, 0], R[0, 0])
     hits = np.empty(io.hs_shape[0] * io.hs_shape[1])
-    xy = io.height_scan_world_xy(pos[:2], yaw)
+    xy = io.height_scan_world_xy(pos[:2], yaw, center=(0.0, 0.0))   # 몸통 중심 격자(schema 1 정책 입력, 상태 판정기)
     geom = np.zeros(1, np.int32)
     for i, (x, y) in enumerate(xy):
         d = mujoco.mj_ray(model, data, np.array([x, y, pos[2] + io.hs_start_height]), np.array([0, 0, -1.0]), terrain_mask, 1, -1, geom)
@@ -210,6 +223,7 @@ def read_state(command):
 
 
 runner = PolicyRunner(io, args.actor)
+runner.height_memory = hmem
 runner.reset()
 _tau_q = [np.zeros(len(io.joints)) for _ in range(args.torque_delay)]   # 토크 지연 버퍼(--torque-delay)
 runner.hold_default = args.hold_default
@@ -253,6 +267,9 @@ try:
             cmd = fixed_cmd
         # 2) 정책 -> 관절 목표 -> 모터 모델 PD로 decimation번 적분
         state, pos, yaw, up = read_state(cmd)
+        if hmem is not None:                           # 정책 스텝마다 한 번: 발끝 평면 갱신, scan 시각이면 LiDAR를 쏨
+            _R = data.xmat[bid].reshape(3, 3).copy()
+            state["height_scan"] = hmem.update(pos[:2], yaw, data.xpos[foot_bids], lambda: lidar.scan(pos, _R))
         q_target = runner.act(state).astype(np.float64)
         for _ in range(io.decimation * args.substeps):
             _tau = motor(q_target, data.qpos[qadr], data.qvel[dadr])
