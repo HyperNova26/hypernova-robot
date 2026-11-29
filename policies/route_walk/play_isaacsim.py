@@ -29,7 +29,7 @@ ap.add_argument("--robot", default="/World/Robot")
 ap.add_argument("--ground-grid", required=True, help="지면 높이 격자 .npz(시작 높이와 height scan에 씀)")
 ap.add_argument("--route-file")
 ap.add_argument("--route", default="A")
-ap.add_argument("--start")
+ap.add_argument("--start", help="x,y[,yaw_deg] (경로 파일 대신. 경유점이 없으면 그 자리에서 고정 명령으로 걷습니다)")
 ap.add_argument("--waypoints")
 ap.add_argument("--vmax", type=float, default=0.5)
 ap.add_argument("--lookahead", type=float, default=1.5)
@@ -54,6 +54,7 @@ ap.add_argument("--rigid-props", type=int, default=0, choices=(0, 1),
                 help="1: 로봇 링크에 Isaac Lab 로봇 설정(policies/urdf_v1/robot.py의 rigid_props)과 같은 PhysX 강체 속성을 적습니다. 단독 Isaac Sim은 적지 않은 값에 PhysX 기본(예: angularDamping 0.05)이 적용됩니다")
 ap.add_argument("--dump-physx", help="런타임 PhysX 파라미터(링크 질량·관성, 관절 속성, 재질, 스테이지 속성)를 이 JSON에 쓰고 끝냅니다(시뮬레이터 비교용)")
 ap.add_argument("--trace", help="정책 입출력을 매 스텝 이 파일에 기록합니다(runner.enable_trace). 시뮬레이터 사이 비교용")
+ap.add_argument("--boxes", default="", help="충돌 있는 박스 장애물 'x,y,sx,sy,sz[,yaw_deg];...'(크기는 전체 길이 m, 바닥은 그 자리 지면)")
 ap.add_argument("--self-collision", type=int, default=0, choices=(0, 1),
                 help="1: articulation 자기충돌 켬. v1(HYPER)은 자기충돌을 켜고 학습했으므로 1, v0는 0")
 args = ap.parse_args()
@@ -73,6 +74,7 @@ from pxr import Gf, PhysxSchema, UsdGeom, UsdPhysics, UsdShade  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from actuator_model import DCMotor  # noqa: E402
 from lidar_memory import HeightfieldRaycaster, LidarMemoryHeightMap, LidarSensor  # noqa: E402
+from nav_lidar import parse_boxes  # noqa: E402
 from policy_io import load_policy_io  # noqa: E402
 from route_nav import RouteFollower, load_route, parse_xy_list  # noqa: E402
 from runner import PolicyRunner  # noqa: E402
@@ -81,12 +83,12 @@ io = load_policy_io(args.yaml)
 if args.route_file:
     route = load_route(args.route_file, args.route)
     start, wps = route.start, [list(w) for w in route.waypoints]
-elif args.waypoints:
-    start = tuple(float(v) for v in (args.start or "0,0").split(","))
-    wps = parse_xy_list(args.waypoints)
 else:
-    start, wps = (0.0, 0.0), []
+    _s = [float(v) for v in (args.start or "0,0").split(",")]
+    start, wps = (_s[0], _s[1]), (parse_xy_list(args.waypoints) if args.waypoints else [])
 yaw0 = math.atan2(wps[0][1] - start[1], wps[0][0] - start[0]) if wps else 0.0
+if not args.route_file and args.start and len(args.start.split(",")) > 2:
+    yaw0 = math.radians(float(args.start.split(",")[2]))
 
 # ---------------------------------------------------------------- 지면 높이 격자
 _g = np.load(args.ground_grid)
@@ -206,6 +208,21 @@ if not args.no_markers:
         sphere.AddTranslateOp().Set(Gf.Vec3d(wx, wy, (0.0 if math.isnan(gz) else gz) + 0.3))
         sphere.CreateDisplayColorAttr([Gf.Vec3f(1.0, 0.1, 0.1)])
     print(f"[ISAACSIM] 경유점 표시 {len(wps)}개(빨간 구, 시각 전용, /World/RouteMarkers)", flush=True)
+
+# 박스 장애물(회피 시험용). 충돌만 있는 정적 물체이고 정책 LiDAR(지면 격자)에는 보이지 않습니다.
+for i, (bx, by, sx, sy, sz, byaw) in enumerate(parse_boxes(args.boxes)):
+    gz = float(ground_z(bx, by))
+    if math.isnan(gz):
+        raise SystemExit(f"박스 {i + 1} ({bx}, {by}) 아래에 지면이 없습니다")
+    cube = UsdGeom.Cube.Define(stage, f"/World/NavBoxes/box_{i + 1:02d}")
+    cube.CreateSizeAttr(1.0)
+    xf = UsdGeom.Xformable(cube)
+    xf.AddTranslateOp().Set(Gf.Vec3d(bx, by, gz + sz / 2))
+    xf.AddRotateZOp().Set(math.degrees(byaw))
+    xf.AddScaleOp().Set(Gf.Vec3f(sx, sy, sz))
+    cube.CreateDisplayColorAttr([Gf.Vec3f(0.95, 0.55, 0.1)])
+    UsdPhysics.CollisionAPI.Apply(cube.GetPrim())
+    print(f"[ISAACSIM] 박스 장애물 {i + 1}: ({bx}, {by}) 크기 {sx}x{sy}x{sz} m, 지면 z {gz:+.2f}", flush=True)
 
 GPU = args.device == "cuda"
 sim = SimulationContext(physics_dt=io.sim_dt, rendering_dt=io.policy_dt, stage_units_in_meters=1.0,

@@ -34,6 +34,8 @@
   --hn-no-newton=1             Newton 액추에이터를 끄고 예전(torch) 액추에이터 경로를 씁니다(학습 설정은 켬. 시뮬레이터 비교 실험용)
   --hn-trace=<파일>            정책 입출력을 매 스텝 이 파일에 기록합니다(env 0만. runner.enable_trace). 시뮬레이터 사이 비교용
   --hn-compare-obs=1           매 스텝 numpy 러너가 만든 정책 입력과 Isaac Lab env의 정책 관측(policy 그룹)을 비교해 최대 차이를 출력합니다(배포 경로 점검용)
+  --hn-boxes="x,y,sx,sy,sz[,yaw_deg];..."  충돌 있는 박스 장애물(크기는 전체 길이 m, 바닥은 --hn-ground 격자의 지면). 회피 시험용
+  --hn-nav-lidar=가로deg,채널,거리m       Nav2용 점군 센서(nav_lidar)를 더합니다. 0은 정책 LiDAR(yaml)와 같게. 하네스 --nav가 읽습니다
 
 height map은 yaml의 height_scan.method를 따릅니다. lidar_memory(schema 2, v1)면 env의 LiDAR 센서(mlx_lidar)가 지형에 맞은 점으로
 numpy LiDAR 기억(lidar_memory.py)을 만들어 정책에 넣습니다(MuJoCo·Isaac Sim과 같은 코드). 상태 판정기용 몸통 아래 지면은 몸통 중심
@@ -93,6 +95,7 @@ HOLD_DEFAULT = pop_opt("hn-hold-default", "0") == "1"
 SUBSTEP_PROBE = pop_opt("hn-substep-probe")
 NO_NEWTON = pop_opt("hn-no-newton", "0") == "1"
 COMPARE_OBS = pop_opt("hn-compare-obs", "0") == "1"
+BOXES, NAV_LIDAR = pop_opt("hn-boxes", ""), pop_opt("hn-nav-lidar")
 for _opt, _env in (("hn-terrain-usd", "HN_TERRAIN_USD"), ("hn-obstacles-usd", "HN_OBSTACLES_USD")):   # demo_task_cfg.py가 env cfg를 만들 때 읽음
     _val = pop_opt(_opt)
     if _val:
@@ -176,6 +179,22 @@ if ground is not None:
 
 # ------------------------------------------------------------------ env 구성
 io = load_policy_io(YAML)
+if BOXES or NAV_LIDAR:   # demo_task_cfg.py가 env cfg를 만들 때 읽음
+    import json
+
+    from nav_lidar import nav_lidar_pattern, parse_boxes
+
+    _boxes = []
+    for _i, (_bx, _by, _sx, _sy, _sz, _yaw) in enumerate(parse_boxes(BOXES)):
+        _gz = ground_z(_bx, _by) if ground is not None else float("nan")
+        if math.isnan(_gz):
+            raise SystemExit(f"박스 {_i + 1} ({_bx}, {_by}) 아래 지면 높이를 모릅니다(--hn-ground 격자 밖이거나 격자 없음)")
+        _boxes.append([_bx, _by, _gz + _sz / 2, _sx, _sy, _sz, _yaw])
+        print(f"[PLAY] 박스 장애물 {_i + 1}: ({_bx}, {_by}) 크기 {_sx}x{_sy}x{_sz} m, 지면 z {_gz:+.2f}", flush=True)
+    os.environ["HN_NAV_BOXES"] = json.dumps(_boxes)
+    if NAV_LIDAR:
+        _h, _c, _r = (float(v) for v in NAV_LIDAR.split(","))
+        os.environ["HN_NAV_LIDAR"] = json.dumps(nav_lidar_pattern(io, _h, int(_c), _r))
 with np.load(ACTOR, allow_pickle=False) as _z:
     _sha, _it = str(_z["source_sha256"]), int(_z["source_iteration"])
 _want = io.raw["policy"]["checkpoint"]

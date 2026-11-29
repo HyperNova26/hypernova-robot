@@ -13,7 +13,9 @@ height map은 yaml의 height_scan.method를 따릅니다. gt_raycast(schema 1, v
       --route-file policies/urdf_v0/routes/pair360_demo.yaml --route A            # 창
   ... --headless --exit-on-arrival --max-steps 40000                                          # 창 없이 시험
 
-경로 지정: --route-file + --route <이름>, 또는 --start x,y --waypoints "x,y;x,y". 좌표는 데모 프레임(x=동, y=북, m).
+경로 지정: --route-file + --route <이름>, 또는 --start x,y[,yaw_deg] --waypoints "x,y;x,y". 좌표는 지도 좌표(m).
+경유점 없이 --start만 주면 그 자리에서 고정 명령(--vmax)으로 걷습니다(Nav2 연결 때는 하네스가 /cmd_vel로 덮어씀).
+--boxes "x,y,sx,sy,sz[,yaw_deg];..."로 충돌 있는 박스 장애물을 지면 위에 놓습니다(회피 시험용, geom group 2라 정책 LiDAR에는 안 보임).
 창에서는 마우스로 돌리고 휠로 줌할 수 있고, --follow가 켜져 있으면(기본) 카메라 중심이 로봇을 따라가며 거리·각도는 유지됩니다.
 """
 import argparse
@@ -33,6 +35,7 @@ from route_nav import RouteFollower, load_route, parse_xy_list  # noqa: E402
 from runner import PolicyRunner  # noqa: E402
 from actuator_model import DCMotor  # noqa: E402
 from lidar_memory import HeightfieldRaycaster, LidarMemoryHeightMap, LidarSensor  # noqa: E402
+from nav_lidar import parse_boxes, yaw_quat_wxyz  # noqa: E402
 
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 ap.add_argument("--yaml", default=str(Path(__file__).resolve().parents[1] / "urdf_v0" / "policy_io.yaml"))
@@ -42,7 +45,7 @@ ap.add_argument("--urdf", default=str(Path(__file__).resolve().parents[2] / "des
                 help="로봇 URDF(기본: 저장소 description/hn_v0_go2, 루트 base). 같은 폴더의 meshes/를 씁니다(mesh는 Git 밖: tools/description/fetch_go2_meshes.py)")
 ap.add_argument("--route-file")
 ap.add_argument("--route", default="A")
-ap.add_argument("--start", help="x,y (경로 파일 대신)")
+ap.add_argument("--start", help="x,y[,yaw_deg] (경로 파일 대신)")
 ap.add_argument("--waypoints", help="'x,y;x,y;...' (경로 파일 대신)")
 ap.add_argument("--vmax", type=float, default=0.5)
 ap.add_argument("--lookahead", type=float, default=1.5)
@@ -69,18 +72,19 @@ ap.add_argument("--solimp", help="모든 geom의 접촉 solimp를 dmin,dmax,widt
 ap.add_argument("--solref", help="모든 geom의 접촉 solref를 a,b로 바꿉니다(실험용). MuJoCo 기본은 0.02,1")
 ap.add_argument("--dump-model", help="컴파일한 로봇 모델(링크 질량·관성·무게중심, 관절 속성, 접촉 설정)을 이 JSON에 쓰고 끝냅니다(시뮬레이터 비교용)")
 ap.add_argument("--trace", help="정책 입출력을 매 스텝 이 파일에 기록합니다(runner.enable_trace). 시뮬레이터 사이 비교용")
+ap.add_argument("--boxes", default="", help="박스 장애물 'x,y,sx,sy,sz[,yaw_deg];...'(크기는 전체 길이 m, 바닥은 그 자리 지면)")
 args = ap.parse_args()
 
 io = load_policy_io(args.yaml)
 if args.route_file:
     route = load_route(args.route_file, args.route)
     start, wps = route.start, [list(w) for w in route.waypoints]
-elif args.waypoints:
-    start = tuple(float(v) for v in (args.start or "0,0").split(","))
-    wps = parse_xy_list(args.waypoints)
 else:
-    start, wps = (0.0, 0.0), []
+    _s = [float(v) for v in (args.start or "0,0").split(",")]
+    start, wps = (_s[0], _s[1]), (parse_xy_list(args.waypoints) if args.waypoints else [])
 yaw0 = math.atan2(wps[0][1] - start[1], wps[0][0] - start[0]) if wps else 0.0
+if not args.route_file and args.start and len(args.start.split(",")) > 2:
+    yaw0 = math.radians(float(args.start.split(",")[2]))
 
 # ---------------------------------------------------------------- 모델
 terrain = mujoco.MjSpec.from_file(str(args.scene))
@@ -145,6 +149,14 @@ if not args.no_markers:
                                    pos=[wx, wy, (0.0 if gz is None else gz) + 0.3], rgba=[1.0, 0.1, 0.1, 1.0],
                                    contype=0, conaffinity=0, group=2)
     print(f"[MJ] 경유점 표시 {len(wps)}개(빨간 구, 시각 전용)", flush=True)
+for i, (bx, by, sx, sy, sz, byaw) in enumerate(parse_boxes(args.boxes)):
+    gz = ground_at(bx, by)
+    if gz is None:
+        raise SystemExit(f"박스 {i + 1} ({bx}, {by}) 아래에 지면이 없습니다")
+    terrain.worldbody.add_geom(name=f"nav_box{i + 1:02d}", type=mujoco.mjtGeom.mjGEOM_BOX, size=[sx / 2, sy / 2, sz / 2],
+                               pos=[bx, by, gz + sz / 2], quat=list(yaw_quat_wxyz(byaw)), rgba=[0.95, 0.55, 0.1, 1.0],
+                               contype=1, conaffinity=1, group=2, friction=[args.friction, 0.005, 0.0001])
+    print(f"[MJ] 박스 장애물 {i + 1}: ({bx}, {by}) 크기 {sx}x{sy}x{sz} m, 지면 z {gz:+.2f}", flush=True)
 model = terrain.compile()
 model.opt.timestep = io.sim_dt / args.substeps
 for _item in args.mj_opt:

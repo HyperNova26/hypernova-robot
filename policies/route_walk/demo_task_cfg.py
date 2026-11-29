@@ -4,14 +4,19 @@
 로봇·액추에이터·접촉·height scanner 설정은 각 버전의 env.py(policies/urdf_v0/env.py, policies/urdf_v1/env.py)를 그대로 쓰고,
 지형만 USD 충돌 메시로 바꿉니다(지형·장애물 파일은 재생기의 --hn-terrain-usd, --hn-obstacles-usd).
 v1은 배포용 정책(Rough-Lidar, LiDAR 기억 height map)의 과제를 씁니다. LiDAR 광선도 height scanner처럼 지형(/World/ground)에만 맞습니다.
+Nav2 연결(G-009): 재생기가 환경 변수로 넘기면 박스 장애물(HN_NAV_BOXES, 충돌 있음)과 Nav2용 점군 센서(HN_NAV_LIDAR, v1만)를 더합니다.
+점군 센서는 정책 LiDAR와 같은 자리·시야에 달고 지형, 장애물·나무, 박스에 모두 맞습니다(맞은 대상 번호로 지면과 장애물을 나눔).
 좌표는 지형 파일의 좌표 그대로입니다. env origin (0, 0, 0)은 그 좌표의 원점이고 로봇은 재생기가 시작점으로 옮깁니다.
 기본 지형(MAP=v3, pair360_map 좌표)은 docs/decisions/0006-pair360-map-frame.md, 예전 데모 지형(MAP=demo)은 0003을 따릅니다.
 """
 import copy
+import json
+import math
 import os
 
 import isaaclab.sim as sim_utils
 from isaaclab.assets import AssetBaseCfg
+from isaaclab.sensors import MultiMeshRayCasterCfg, patterns
 from isaaclab.terrains import TerrainImporterCfg
 from isaaclab.utils import configclass
 
@@ -31,6 +36,30 @@ def _use_demo_terrain(cfg) -> None:
     if obstacles_usd:
         cfg.scene.obstacles = AssetBaseCfg(prim_path="/World/obstacles", spawn=sim_utils.UsdFileCfg(usd_path=obstacles_usd))
     cfg.curriculum.terrain_levels = None  # 지형 생성기가 없으므로 난이도 curriculum 끔
+    # 박스 장애물(회피 시험용): [[x, y, 중심 z, sx, sy, sz, yaw rad], ...]. 정적 충돌체이고 height scanner·정책 LiDAR(/World/ground만 봄)에는 안 보입니다.
+    for i, (x, y, zc, sx, sy, sz, yaw) in enumerate(json.loads(os.environ.get("HN_NAV_BOXES", "[]"))):
+        setattr(cfg.scene, f"nav_box_{i + 1:02d}", AssetBaseCfg(
+            prim_path=f"/World/NavBoxes/box_{i + 1:02d}",
+            spawn=sim_utils.CuboidCfg(size=(sx, sy, sz), collision_props=sim_utils.CollisionPropertiesCfg(),
+                                      visual_material=sim_utils.PreviewSurfaceCfg(diffuse_color=(0.95, 0.55, 0.1))),
+            init_state=AssetBaseCfg.InitialStateCfg(pos=(x, y, zc), rot=(0.0, 0.0, math.sin(yaw / 2), math.cos(yaw / 2)))))   # (x, y, z, w)
+
+
+def _use_nav_lidar(cfg, lidar_prim: str) -> None:
+    """Nav2용 점군 센서(nav_lidar). HN_NAV_LIDAR = {"h_fov_deg", "v_fov_deg", "h_res_deg", "channels", "max_distance_m"}."""
+    p = json.loads(os.environ.get("HN_NAV_LIDAR", "null") or "null")
+    if not p:
+        return
+    targets = ["/World/ground"]                                   # 대상 0 = 지면(하네스가 이 번호로 지면 점을 가림)
+    if os.environ.get("HN_OBSTACLES_USD"):
+        targets.append("/World/obstacles")
+    if json.loads(os.environ.get("HN_NAV_BOXES", "[]")):
+        targets.append("/World/NavBoxes")
+    cfg.scene.nav_lidar = MultiMeshRayCasterCfg(
+        prim_path=lidar_prim, ray_alignment="base", max_distance=p["max_distance_m"], update_mesh_ids=True,
+        pattern_cfg=patterns.LidarPatternCfg(channels=p["channels"], vertical_fov_range=tuple(p["v_fov_deg"]),
+                                             horizontal_fov_range=tuple(p["h_fov_deg"]), horizontal_res=p["h_res_deg"]),
+        mesh_prim_paths=targets, update_period=0.0, debug_vis=False)
 
 
 @configclass
@@ -53,3 +82,4 @@ class HnHyperV1DemoRoughEnvCfg(HnHyperV1RoughLidarEnvCfg):
         # 같은 모양의 몸통 중심 GT scanner를 하나 더 둡니다(재생기가 height_hits_z로 씀. MuJoCo·Isaac Sim의 몸통 중심 조회와 같은 역할).
         self.scene.state_scanner = copy.deepcopy(self.scene.height_scanner)
         self.scene.state_scanner.offset.pos = (0.0, 0.0, self.scene.height_scanner.offset.pos[2])
+        _use_nav_lidar(self, self.scene.mlx_lidar.prim_path)
