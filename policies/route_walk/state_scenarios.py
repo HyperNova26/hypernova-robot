@@ -35,7 +35,7 @@ Isaac Lab은 몸통 접촉 시 환경이 자동 리셋되어 낙상을 볼 수 �
 끝나면(--until, 도착, 창 닫기, Ctrl+C) 요약과 PASS/FAIL 검사를 출력합니다. 고장마다 기대 상태가 나왔는지, 고장 전 오탐이 없었는지 봅니다.
 
 Nav2(--nav, --ros와 같이, G-009): /cmd_vel을 정책 속도 명령으로 쓰고(경로 추종기 명령을 덮어씀, 0.5 s 안 오면 정지),
-  odom·TF·S-005 위치추정 토픽과 LiDAR 점군을 냅니다(sim_nav.py, nav_lidar.py). 점군은 MuJoCo와 Isaac Lab만 냅니다.
+  odom·TF·S-005 위치추정 토픽과 LiDAR 점군을 냅니다(sim_nav.py, nav_lidar.py). 점군은 세 시뮬레이터 모두 냅니다.
   명령이 0(판정기의 정지 기준 아래)인 채로 --nav-stand-after초가 지나면 정책 출력 대신 기본 자세로 섭니다(--nav-stand-ramp초에 걸쳐 옮김).
   정책(model_4999)은 명령 0에서도 제자리걸음을 해서 도착 뒤 STANDING으로 돌아오지 않기 때문입니다. 명령이 다시 오면 그 스텝부터 정책이 걷습니다.
 ROS(--ros): 판정 상태를 /locomotion/status(hn_interfaces/LocomotionStatus)로 발행하고, /clock(시뮬레이션 시간)을 정책 스텝마다 내고,
@@ -193,7 +193,7 @@ class Run:
         self.pub = None               # StatusPublisher(--ros)
         self.ros = None               # SimRos: /clock, 고장 주입 서비스(--ros)
         self.nav = None               # SimNav: Nav2 연결(--nav)
-        self._nav_lidar = None        # MuJoCo 점군 생성기(nav_lidar.MujocoNavLidar), Isaac Lab은 env 센서
+        self._nav_lidar = None        # 점군 생성기(nav_lidar.MujocoNavLidar, IsaacSimNavLidar), Isaac Lab은 env 센서
         self._nav_tick = -1
         self._nav_warned = False
         self._t_next = None           # --realtime 페이싱
@@ -413,6 +413,12 @@ class Run:
 
                 self._nav_lidar = MujocoNavLidar(self.io, g["urdf"], g["model"], g["data"], self._nav_pattern)
             return self._nav_lidar.scan(pos, R)
+        if player == "play_isaacsim.py":
+            if self._nav_lidar is None:
+                from nav_lidar import IsaacSimNavLidar
+
+                self._nav_lidar = IsaacSimNavLidar(self.io, REPO / self.io.urdf, self._nav_pattern, robot_path=g["args"].robot)
+            return self._nav_lidar.scan(pos, R)
         if player == "play_isaaclab.py":
             sensor = g["u"].scene.sensors.get("nav_lidar")
             if sensor is not None:
@@ -429,7 +435,7 @@ class Run:
                 return ((hits[ok] - sp) @ sR).astype(np.float32), obstacle[ok]
         if not self._nav_warned:
             self._nav_warned = True
-            print(f"[STATE] Nav2 점군: {player}에서는 아직 내지 않습니다(MuJoCo, Isaac Lab만). odom·TF·cmd_vel은 그대로 됩니다", flush=True)
+            print(f"[STATE] Nav2 점군: {player}에서 점군 센서를 찾지 못해 내지 않습니다. odom·TF·cmd_vel은 그대로 됩니다", flush=True)
         return None
 
     def _stale_provider(self):

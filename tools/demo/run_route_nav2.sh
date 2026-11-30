@@ -6,7 +6,7 @@
 # 사용법 (저장소 최상위에서)
 #   ./tools/demo/run_route_nav2.sh isaaclab                    # Isaac Lab 창. S-009 데모 출발점(-48.46, 119.61), 박스 1개
 #   ./tools/demo/run_route_nav2.sh mujoco                      # MuJoCo 창
-#   ./tools/demo/run_route_nav2.sh isaacsim                    # Isaac Sim 창(점군 없음, cmd_vel·odom·TF만)
+#   ./tools/demo/run_route_nav2.sh isaacsim                    # Isaac Sim 창
 #   BOXES=none ./tools/demo/run_route_nav2.sh isaaclab         # 박스 없이
 #   BOXES="x,y,sx,sy,sz[,yaw_deg];..." ./tools/demo/run_route_nav2.sh isaaclab   # 다른 박스(지도 좌표 m, 크기 m)
 #   HEADLESS=1 UNTIL=300 ./tools/demo/run_route_nav2.sh mujoco # 창 없이(실시간), 시뮬레이션 300 s에 끝냄

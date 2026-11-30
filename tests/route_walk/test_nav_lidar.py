@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import math
 import sys
+import types
 from pathlib import Path
 
 import numpy as np
@@ -64,6 +65,47 @@ def test_mujoco_nav_lidar_separates_ground_and_box():
     assert flat.sum() > 100 and not obstacle[flat].any()                 # 평지(z = 0)에 맞은 점은 지면
     assert np.linalg.norm(pts, axis=1).max() <= 6.0 + 1e-6               # 최대 거리 안
     assert not (np.linalg.norm(w - [0, 0, 0.3], axis=1) < 0.11).any()   # 로봇 몸(group 3)에는 맞지 않음
+
+
+class _FakeSceneQuery:
+    """PhysX scene query 흉내: 평지 z = 0(지면), 박스 x 1.7..2.3·y ±0.3·z 0..0.8, 모든 광선이 0.05 m에서 맞는 로봇 몸."""
+
+    def raycast_all(self, origin, direction, distance, report):
+        o, d = np.asarray(origin, float), np.asarray(direction, float)
+        hits = [(0.05, "/World/Robot/Geometry/FR_calf")]              # 로봇 몸이 먼저 맞음(걸러져야 함)
+        if d[2] < 0:
+            hits.append((-o[2] / d[2], "/World/PAIR360Ground"))
+        lo, hi = np.array([1.7, -0.3, 0.0]), np.array([2.3, 0.3, 0.8])
+        with np.errstate(divide="ignore", invalid="ignore"):
+            t1, t2 = (lo - o) / d, (hi - o) / d
+        tn, tf = np.nanmax(np.minimum(t1, t2)), np.nanmin(np.maximum(t1, t2))
+        if tn <= tf and tn > 0:
+            hits.append((tn, "/World/NavBoxes/box_01"))
+        for dist, path in hits:
+            if dist <= distance and not report(types.SimpleNamespace(distance=dist, collision=path)):
+                break
+        return True
+
+
+def test_isaacsim_nav_lidar_filters_robot_and_separates_ground(monkeypatch):
+    physx = types.ModuleType("omni.physx")
+    physx.get_physx_scene_query_interface = lambda: _FakeSceneQuery()
+    monkeypatch.setitem(sys.modules, "omni", types.ModuleType("omni"))
+    monkeypatch.setitem(sys.modules, "omni.physx", physx)
+    from nav_lidar import IsaacSimNavLidar
+
+    io = load_policy_io(V1)
+    nl = IsaacSimNavLidar(io, V1_URDF, nav_lidar_pattern(io))
+    pos, R = np.array([0.0, 0.0, 0.30]), np.eye(3)
+    pts, obstacle = nl.scan(pos, R)
+    p, Rl = nl.pose(pos, R)
+    w = pts.astype(float) @ Rl.T + p
+    assert np.linalg.norm(pts, axis=1).min() > 0.06                      # 로봇 몸(0.05 m)에 맞은 점은 없음
+    on_box = (np.abs(w[:, 0] - 2.0) <= 0.31) & (np.abs(w[:, 1]) <= 0.31) & (w[:, 2] > 1e-3)
+    assert on_box.sum() > 20 and obstacle[on_box].all()                 # 박스에 맞은 점은 모두 장애물
+    flat = np.abs(w[:, 2]) < 1e-6
+    assert flat.sum() > 100 and not obstacle[flat].any()                 # 지면에 맞은 점은 지면
+    assert on_box.sum() + flat.sum() == len(pts)
 
 
 def test_quat_from_rot():

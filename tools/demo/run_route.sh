@@ -34,7 +34,7 @@
 #     LOG(JSONL 기록, 기본 컨테이너 /data/state_logger/<시각>_<sim>_<고장>.jsonl), STATE_ARGS(하네스 옵션을 그대로 추가, 예: "--tilt-deg -50 --stamp sim")
 #
 # Nav2 연결(G-009, v1만). 경로 추종기 대신 Nav2의 /cmd_vel로 걷고, odom·TF·S-005 위치추정 토픽·LiDAR 점군을 냅니다(policies/route_walk/sim_nav.py)
-#   ./tools/demo/run_route_nav2.sh isaaclab         # T1: 시뮬레이터. NAV=1과 기본 박스 장애물을 넣고 이 스크립트를 부릅니다(점군은 isaaclab, mujoco. isaacsim은 cmd_vel·odom·TF만)
+#   ./tools/demo/run_route_nav2.sh isaaclab         # T1: 시뮬레이터. NAV=1과 기본 박스 장애물을 넣고 이 스크립트를 부릅니다(isaaclab, mujoco, isaacsim)
 #   ./docker/hn sim ros2 launch hn_nav2_sim sim_nav2.launch.py   # T2: Nav2(ros_pkgs/hn_nav2_sim/README.md. 처음 한 번 colcon build)
 #   환경 변수: NAV_START(x,y[,yaw_deg], 기본 S-009 데모 출발점 -48.46,119.61,0), BOXES("x,y,sx,sy,sz[,yaw_deg];...", 충돌 있는 박스 장애물),
 #     NAV_LIDAR(점군 가로deg,채널,거리m. 기본 0,0,0 = 정책 LiDAR와 같은 ML-X 120 설정),
