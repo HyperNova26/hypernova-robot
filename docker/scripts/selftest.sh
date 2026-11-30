@@ -32,7 +32,8 @@ check "RMW_IMPLEMENTATION=${RMW_IMPLEMENTATION:-}" test "${RMW_IMPLEMENTATION:-}
 check "ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-(기본 0)}" true
 
 section "ROS 패키지"
-pkgs=(rclpy rviz2 rqt rosbag2 rosbag2_storage_mcap rosbridge_server foxglove_bridge joy teleop_twist_joy pcl_ros tf2_tools)
+pkgs=(rclpy rviz2 rqt rosbag2 rosbag2_storage_mcap rosbridge_server foxglove_bridge joy teleop_twist_joy pcl_ros tf2_tools
+      nav2_bringup nav2_map_server nav2_costmap_2d nav2_regulated_pure_pursuit_controller)   # Nav2(install_nav2.sh, 2026-11-30)
 if [ "${HN_TARGET:-}" = ros ]; then
   pkgs+=(rko_lio fast_lio livox_ros_driver2)
 fi
