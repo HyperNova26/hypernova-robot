@@ -2,16 +2,18 @@
 # Copyright 2026 HYPERNOVA contributors
 """시뮬레이터(tools/demo/run_route.sh NAV=1)와 연결하는 Nav2(G-009).
 
-  ros2 launch hn_nav2_sim sim_nav2.launch.py [map_dir:=<map.yaml·keepout_mask.yaml 폴더>] [check:=true]
+  ros2 launch hn_nav2_sim sim_nav2.launch.py [map_dir:=<map.yaml·keepout_mask.yaml 폴더>] [check:=true] [rviz:=true]
 
 노드는 모두 autostart 없이 뜨고, hn_nav2_sim bringup이 순서대로 켭니다(필터 → costmap → 시뮬레이터 이동 금지 층·map_server).
 그 뒤 금지 구역·지도 밖이 global costmap에서 100% 통행 불가인지 검사하고, 실패하면 launch 전체를 내립니다.
+rviz:=true이면 RViz(config/sim_nav2.rviz)를 시뮬레이션 시간으로 같이 띄웁니다. RViz를 닫아도 Nav2는 계속 돕니다.
 """
 import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, EmitEvent, LogInfo, RegisterEventHandler
+from launch.conditions import IfCondition
 from launch.event_handlers import OnProcessExit
 from launch.events import Shutdown
 from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
@@ -25,6 +27,7 @@ DEFAULT_SIM_NOGO = "/data/pair360_map_v3/derived/nav2_sim_nogo/sim_nogo.yaml"
 
 
 def generate_launch_description():
+    share = get_package_share_directory(PKG)
     params = LaunchConfiguration("params_file")
     map_dir = LaunchConfiguration("map_dir")
     common = [params, {"use_sim_time": True}]
@@ -34,11 +37,18 @@ def generate_launch_description():
 
     bringup = Node(package=PKG, executable="bringup", name="hn_nav2_bringup", output="screen",
                    parameters=[{"use_sim_time": True, "check": LaunchConfiguration("check")}])
+    # 목표('2D Goal Pose')의 시각이 Nav2와 같은 시뮬레이션 시간이어야 하므로 use_sim_time을 줍니다.
+    rviz = Node(package="rviz2", executable="rviz2", name="rviz2", output="screen",
+                arguments=["-d", LaunchConfiguration("rviz_config")], parameters=[{"use_sim_time": True}],
+                condition=IfCondition(LaunchConfiguration("rviz")))
     return LaunchDescription([
         DeclareLaunchArgument("map_dir", default_value=DEFAULT_MAP_DIR, description="map.yaml과 keepout_mask.yaml이 있는 폴더"),
-        DeclareLaunchArgument("params_file", default_value=os.path.join(get_package_share_directory(PKG), "config", "nav2_params.yaml")),
+        DeclareLaunchArgument("params_file", default_value=os.path.join(share, "config", "nav2_params.yaml")),
         DeclareLaunchArgument("check", default_value="true", description="기동 뒤 금지 구역 100% 통행 불가 검사"),
         DeclareLaunchArgument("sim_nogo_yaml", default_value=DEFAULT_SIM_NOGO, description="시뮬레이터 이동 금지 층(tools/map/sim_nogo_mask.py)"),
+        DeclareLaunchArgument("rviz", default_value="false", description="RViz 창을 같이 띄움(시뮬레이션 시간, Fixed Frame pair360_map, 시점은 로봇을 따라감)"),
+        DeclareLaunchArgument("rviz_config", default_value=os.path.join(share, "config", "sim_nav2.rviz")),
+        rviz,
         nav_node("nav2_map_server", "map_server", "filter_mask_server",
                  [{"yaml_filename": PathJoinSubstitution([map_dir, "keepout_mask.yaml"])}]),
         nav_node("nav2_map_server", "costmap_filter_info_server", "costmap_filter_info_server"),

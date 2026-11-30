@@ -34,10 +34,10 @@ NAV=1 ./tools/demo/run_route.sh isaaclab
 # 박스 장애물(충돌 있음)을 놓으려면: BOXES="x,y,sx,sy,sz[,yaw_deg];..."
 NAV=1 BOXES="-40,121,0.6,0.6,0.8" ./tools/demo/run_route.sh mujoco
 
-# T2: Nav2
-./docker/hn sim ros2 launch hn_nav2_sim sim_nav2.launch.py
+# T2: Nav2. RViz 창도 같이 띄우려면 rviz:=true(아래 "RViz")
+./docker/hn sim ros2 launch hn_nav2_sim sim_nav2.launch.py rviz:=true
 
-# T3: 목표(S-009 데모 목표). RViz의 '2D Goal Pose'(Fixed Frame pair360_map)로 줘도 됩니다
+# T3: 목표(S-009 데모 목표). RViz의 '2D Goal Pose'로 줘도 됩니다
 ./docker/hn sim ros2 action send_goal /navigate_to_pose nav2_msgs/action/NavigateToPose \
   "{pose: {header: {frame_id: pair360_map}, pose: {position: {x: 21.9, y: 184.4}, orientation: {w: 1.0}}}}"
 ```
@@ -45,6 +45,20 @@ NAV=1 BOXES="-40,121,0.6,0.6,0.8" ./tools/demo/run_route.sh mujoco
 - T2는 지도와 금지 구역을 `map_dir`(기본 `sim_scenes/pair360_v3/nav2/`, S-017·PR #29)에서 읽습니다. 그 폴더가 아직 없는 브랜치에서는 PR #29의 두 파일(`map.yaml`·`map.png`, `keepout_mask.yaml`·`keepout_mask.png`)을 받아 둔 폴더를 `map_dir:=<폴더>`로 줍니다.
 - 시뮬레이터와 Nav2는 같은 ROS 도메인이어야 합니다. 같은 PC에서 다른 시뮬레이터와 겹치지 않게 하려면 T1에 `ROS_DOMAIN=<n>`, T2·T3 셸에 `export ROS_DOMAIN_ID=<n>`을 같이 줍니다.
 - `NAV=1`이면 시뮬레이터가 창 없는 모드에서도 실시간(50 Hz)으로 돕니다. Nav2가 실시간으로 명령을 내기 때문입니다.
+
+## RViz
+
+`rviz:=true`는 [`config/sim_nav2.rviz`](config/sim_nav2.rviz)로 RViz를 띄웁니다(rviz2 기본 플러그인만 씀). Nav2가 이미 떠 있으면 RViz만 따로 띄웁니다.
+
+```bash
+./docker/hn sim bash -c 'rviz2 -d $(ros2 pkg prefix --share hn_nav2_sim)/config/sim_nav2.rviz --ros-args -p use_sim_time:=true'
+```
+
+- **Fixed Frame `pair360_map`, 시점은 `trunk`를 따라감(TopDownOrtho, 1 m = 20 px):** 지도는 x −82.5..78.5, y 63.5..225 m라 지도 좌표 원점 (0, 0)이 지도 밖입니다. 시점을 원점에 두면 지도가 안 보이고, 거기 찍은 목표는 플래너가 `Goal Coordinates ... was outside bounds`로 거절합니다.
+- **`use_sim_time:=true`가 꼭 필요합니다:** rviz2는 기본으로 시스템 시간을 씁니다. 그러면 '2D Goal Pose'의 시각이 Nav2(시뮬레이션 시간, 수백 s)보다 훨씬 미래라서, `pair360_map`이 아닌 frame(예: Fixed Frame `trunk`)으로 찍은 목표는 `bt_navigator`가 `Lookup would require extrapolation into the future`로 변환하지 못하고 버립니다(2026-11-30, MuJoCo에서 재현).
+- **목표는 '2D Goal Pose'(단축키 `G`)로 지도의 흰 칸(도로)에 찍습니다.** 회색은 지도 밖, 검정은 막힌 칸입니다. Global Costmap 층에서 진한 칸은 금지 구역·이동 금지·장애물입니다. '2D Pose Estimate'는 뺐습니다. 위치추정 노드가 없고 시뮬레이터가 정답 위치를 내기 때문입니다.
+- 표시: S-017 지도, global·local costmap, NavFn 경로(`/plan`, 빨강), RPP가 따르는 경로(`/received_global_plan`, 파랑), RPP 충돌 검사 호(`/lookahead_collision_arc`, 노랑), footprint, LiDAR 점군(`/lidar/points` 높이 색, `/lidar/obstacle_points` 빨강), TF(`trunk`, `mlx_lidar`). 금지 구역 마스크와 시뮬레이터 이동 금지 층은 꺼 두었습니다(Displays에서 켤 수 있음).
+- RViz에서 'Save Config'를 하면 설치 폴더의 복사본에 저장되고 저장소 파일은 그대로입니다. 저장소 파일을 바꾸려면 직접 고칩니다.
 
 ## 시뮬레이터 이동 금지 층
 
@@ -101,7 +115,7 @@ launch의 노드는 모두 `autostart: false`로 뜨고, `bringup`(이 패키지
 - **기동 요청 재시도**: Isaac Lab과 같이 돌리면 서비스가 보인 직후의 첫 lifecycle 요청이 사라지는 일이 한 번 있었습니다. `bringup`이 15 s 동안 응답이 없으면 `is_active`로 확인하고 다시 요청합니다.
 - **지도 범위**: Isaac 지형 메시는 `NAV=1`이면 지도 전체(`pair360_map_v3/derived_full`, `tools/map/hfield_scene_import.py --margin 1000`)를 씁니다. 경로 A용 메시(30 m 둘레)로는 S-009 출발점이 메시 밖이라 시작하자마자 `FALLEN(off_ground)`가 납니다.
 - **목표가 이동 금지 칸에 있을 때:** 플래너는 0.5 m 안의 가장 가까운 통행 가능 지점까지만 경로를 냅니다. 목표를 통행 가능한 칸에 줘야 합니다.
-- 실기 연결, RViz 화면, SW팀 앱의 목표 전달은 확인하지 않았습니다.
+- 실기 연결, SW팀 앱의 목표 전달은 확인하지 않았습니다. RViz 설정은 플러그인 이름(설치된 rviz2와 대조)과 토픽 이름(`ros2 topic list`)만 확인했고, 창을 띄워 클릭하는 것은 확인하지 않았습니다.
 
 ## 설정
 
@@ -119,4 +133,4 @@ launch의 노드는 모두 `autostart: false`로 뜨고, `bringup`(이 패키지
 ./docker/hn sim bash -c 'cd /workspace/hypernova && PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python3 -m pytest -p no:cacheprovider -q ros_pkgs/hn_nav2_sim/test'
 ```
 
-설정의 frame·토픽이 시뮬레이터와 맞는지, 모든 노드가 시뮬레이션 시간을 쓰는지, lifecycle 관리 대상이 빠짐없는지 봅니다.
+설정의 frame·토픽이 시뮬레이터와 맞는지, 모든 노드가 시뮬레이션 시간을 쓰는지, lifecycle 관리 대상이 빠짐없는지, RViz 설정의 frame·토픽이 Nav2 설정과 맞는지 봅니다.
