@@ -14,7 +14,7 @@ setup(
         ("share/ament_index/resource_index/packages", [f"resource/{PKG}"]),
         (f"share/{PKG}", ["package.xml", "README.md"]),
         (f"share/{PKG}/launch", glob("launch/*.launch.py")),
-        (f"share/{PKG}/config", glob("config/*.yaml")),
+        (f"share/{PKG}/config", glob("config/*.yaml") + glob("config/*.rviz")),
     ],
     install_requires=["setuptools"],
     zip_safe=True,
