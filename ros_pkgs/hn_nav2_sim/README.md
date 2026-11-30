@@ -1,6 +1,6 @@
 # hn_nav2_sim
 
-2026-11-30 기준입니다. 시뮬레이터와 Nav2(ROS 2 Jazzy)를 이어 waypoint 주행을 시뮬레이터 안에서 돌리는 launch와 설정입니다(G-009). 시뮬레이터 쪽 연결(`/cmd_vel` → 정책 명령, odometry·TF·LiDAR 점군 발행)은 [`policies/route_walk/sim_nav.py`](../../policies/route_walk/sim_nav.py)가 하고, `tools/demo/run_route.sh`의 `NAV=1`로 켭니다.
+2026-11-30 기준입니다. 시뮬레이터와 Nav2(ROS 2 Jazzy)를 이어 waypoint 주행을 시뮬레이터 안에서 돌리는 launch와 설정입니다(G-009). 시뮬레이터 쪽 연결(`/cmd_vel` → 정책 명령, odometry·TF·LiDAR 점군 발행)은 [`policies/route_walk/sim_nav.py`](../../policies/route_walk/sim_nav.py)가 하고, `tools/demo/run_route_nav2.sh`(= `run_route.sh`의 `NAV=1` + 기본 박스)로 켭니다.
 
 ## 준비 (처음 한 번)
 
@@ -14,7 +14,15 @@
 # 2) 시뮬레이터 이동 금지 층(아래 "시뮬레이터 이동 금지 층")
 ./docker/hn sim /opt/hn-venv/bin/python /workspace/hypernova/tools/map/sim_nogo_mask.py \
   --grid /data/pair360_map_v3/derived/ground_grid.npz --out /data/pair360_map_v3/derived/nav2_sim_nogo
+# 3) Nav2 지도·금지 구역(S-017). D는 호스트의 데이터 폴더(docker/.env.local의 HN_DATA_DIR, 없으면 ~/hypernova-data)이고 컨테이너의 /data입니다
+D=~/hypernova-data
+git fetch origin ai/s017-nav2-keepout
+mkdir -p "$D/nav2_v3"
+git archive f9f7686 sim_scenes/pair360_v3/nav2 | tar -x -C "$D/nav2_v3" --strip-components=3
+echo f9f768693186f2307ce558199164d331739ef90f > "$D/nav2_v3/SOURCE_COMMIT"
 ```
+
+S-017 지도는 PR #29(`ai/s017-nav2-keepout`)에 있었는데, 그 PR은 병합되지 않고 닫혔습니다(2026-11-30). 그래서 저장소에는 없고, 3)은 그 브랜치의 커밋 `f9f7686`에서 `sim_scenes/pair360_v3/nav2/`를 데이터 폴더의 `nav2_v3/`로 꺼냅니다. launch는 기본으로 컨테이너의 `/data/nav2_v3`을 읽습니다. 지도가 저장소에 들어오면 기본 경로를 그쪽으로 바꿉니다.
 
 `--robot-usd`는 Isaac Lab이 v1 URDF를 변환한 폴더입니다. URDF가 바뀌면 Isaac Lab이 번호를 붙인 새 폴더를 만드니 가장 최근 것을 줍니다.
 
@@ -29,26 +37,26 @@ ROS 패키지를 빌드합니다.
 컨테이너의 기본 작업 폴더는 `/workspace/isaaclab`이라서 `cd /workspace/hypernova`가 필요합니다. 그래야 결과가 셸이 자동으로 source하는 `/workspace/hypernova/install`에 생깁니다.
 
 ```bash
-# T1: 시뮬레이터. 로봇은 v1, 출발점은 S-009 데모 출발점(-48.46, 119.61)
-NAV=1 ./tools/demo/run_route.sh isaaclab
-# 박스 장애물(충돌 있음)을 놓으려면: BOXES="x,y,sx,sy,sz[,yaw_deg];..."
-NAV=1 BOXES="-40,121,0.6,0.6,0.8" ./tools/demo/run_route.sh mujoco
+# T1: 시뮬레이터. 로봇은 v1, 출발점은 S-009 데모 출발점(-48.46, 119.61), 동쪽 6 m 경로 위에 박스(0.6 x 0.6 x 0.8 m, 충돌 있음)
+./tools/demo/run_route_nav2.sh isaaclab          # 또는 mujoco, isaacsim
+# 박스 없이: BOXES=none, 다른 박스: BOXES="x,y,sx,sy,sz[,yaw_deg];..."
+BOXES="-40,121,0.6,0.6,0.8" ./tools/demo/run_route_nav2.sh mujoco
 
-# T2: Nav2. RViz 창도 같이 띄우려면 rviz:=true(아래 "RViz")
-./docker/hn sim ros2 launch hn_nav2_sim sim_nav2.launch.py rviz:=true
+# T2: Nav2와 RViz(T1에서 로봇이 선 뒤). 창이 없는 곳에서는 rviz:=false
+./docker/hn sim ros2 launch hn_nav2_sim sim_nav2.launch.py
 
 # T3: 목표(S-009 데모 목표). RViz의 '2D Goal Pose'로 줘도 됩니다
 ./docker/hn sim ros2 action send_goal /navigate_to_pose nav2_msgs/action/NavigateToPose \
   "{pose: {header: {frame_id: pair360_map}, pose: {position: {x: 21.9, y: 184.4}, orientation: {w: 1.0}}}}"
 ```
 
-- T2는 지도와 금지 구역을 `map_dir`(기본 `sim_scenes/pair360_v3/nav2/`, S-017·PR #29)에서 읽습니다. 그 폴더가 아직 없는 브랜치에서는 PR #29의 두 파일(`map.yaml`·`map.png`, `keepout_mask.yaml`·`keepout_mask.png`)을 받아 둔 폴더를 `map_dir:=<폴더>`로 줍니다.
+- T2는 지도와 금지 구역을 `map_dir`(기본 컨테이너 `/data/nav2_v3`, 위 "준비" 3)에서 읽습니다. 다른 폴더는 `map_dir:=<폴더>`로 줍니다. 파일이 없으면 노드를 띄우기 전에 멈추고 없는 파일을 알려 줍니다.
 - 시뮬레이터와 Nav2는 같은 ROS 도메인이어야 합니다. 같은 PC에서 다른 시뮬레이터와 겹치지 않게 하려면 T1에 `ROS_DOMAIN=<n>`, T2·T3 셸에 `export ROS_DOMAIN_ID=<n>`을 같이 줍니다.
 - `NAV=1`이면 시뮬레이터가 창 없는 모드에서도 실시간(50 Hz)으로 돕니다. Nav2가 실시간으로 명령을 내기 때문입니다.
 
 ## RViz
 
-`rviz:=true`는 [`config/sim_nav2.rviz`](config/sim_nav2.rviz)로 RViz를 띄웁니다(rviz2 기본 플러그인만 씀). Nav2가 이미 떠 있으면 RViz만 따로 띄웁니다.
+launch는 기본으로 [`config/sim_nav2.rviz`](config/sim_nav2.rviz)로 RViz를 띄웁니다(rviz2 기본 플러그인만 씀, 끄려면 `rviz:=false`). Nav2가 이미 떠 있으면 RViz만 따로 띄웁니다.
 
 ```bash
 ./docker/hn sim bash -c 'rviz2 -d $(ros2 pkg prefix --share hn_nav2_sim)/config/sim_nav2.rviz --ros-args -p use_sim_time:=true'
