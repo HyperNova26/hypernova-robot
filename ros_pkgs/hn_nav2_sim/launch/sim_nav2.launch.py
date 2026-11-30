@@ -2,17 +2,17 @@
 # Copyright 2026 HYPERNOVA contributors
 """시뮬레이터(tools/demo/run_route.sh NAV=1)와 연결하는 Nav2(G-009).
 
-  ros2 launch hn_nav2_sim sim_nav2.launch.py [map_dir:=<map.yaml·keepout_mask.yaml 폴더>] [check:=true] [rviz:=true]
+  ros2 launch hn_nav2_sim sim_nav2.launch.py [map_dir:=<map.yaml·keepout_mask.yaml 폴더>] [check:=true] [rviz:=false]
 
 노드는 모두 autostart 없이 뜨고, hn_nav2_sim bringup이 순서대로 켭니다(필터 → costmap → 시뮬레이터 이동 금지 층·map_server).
 그 뒤 금지 구역·지도 밖이 global costmap에서 100% 통행 불가인지 검사하고, 실패하면 launch 전체를 내립니다.
-rviz:=true이면 RViz(config/sim_nav2.rviz)를 시뮬레이션 시간으로 같이 띄웁니다. RViz를 닫아도 Nav2는 계속 돕니다.
+RViz(config/sim_nav2.rviz)를 시뮬레이션 시간으로 같이 띄웁니다(기본, 창이 없는 곳에서는 rviz:=false). RViz를 닫아도 Nav2는 계속 돕니다.
 """
 import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, EmitEvent, LogInfo, RegisterEventHandler
+from launch.actions import DeclareLaunchArgument, EmitEvent, LogInfo, OpaqueFunction, RegisterEventHandler
 from launch.conditions import IfCondition
 from launch.event_handlers import OnProcessExit
 from launch.events import Shutdown
@@ -20,10 +20,21 @@ from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
 from launch_ros.actions import Node
 
 PKG = "hn_nav2_sim"
-# 지도·금지 구역(S-017, PR #29). 저장소를 컨테이너에 마운트한 경로 기준입니다.
-DEFAULT_MAP_DIR = "/workspace/hypernova/sim_scenes/pair360_v3/nav2"
+# 지도·금지 구역(S-017 PR #29 브랜치의 sim_scenes/pair360_v3/nav2/를 Git 밖에 받아 둔 것, README "준비"). 컨테이너의 데이터 폴더(/data) 기준입니다.
+DEFAULT_MAP_DIR = "/data/nav2_v3"
 # 시뮬레이터 이동 금지 층(Git 밖, tools/map/sim_nogo_mask.py로 만듦). 컨테이너의 데이터 폴더(/data) 기준입니다.
 DEFAULT_SIM_NOGO = "/data/pair360_map_v3/derived/nav2_sim_nogo/sim_nogo.yaml"
+
+
+def _check_inputs(context):
+    """지도 파일이 없으면 노드를 띄우기 전에 무엇을 준비할지 알리고 멈춥니다(map_server는 파일이 없으면 기동 단계에서 멈춰 bringup이 오래 기다림)."""
+    map_dir = LaunchConfiguration("map_dir").perform(context)
+    files = [os.path.join(map_dir, "map.yaml"), os.path.join(map_dir, "keepout_mask.yaml"), LaunchConfiguration("sim_nogo_yaml").perform(context)]
+    missing = [f for f in files if not os.path.isfile(f)]
+    if missing:
+        raise RuntimeError(f"[NAV2] 지도 파일이 없습니다: {', '.join(missing)}. "
+                           "ros_pkgs/hn_nav2_sim/README.md의 '준비'를 따라 만들거나 map_dir:=, sim_nogo_yaml:=로 다른 위치를 줍니다")
+    return []
 
 
 def generate_launch_description():
@@ -46,8 +57,9 @@ def generate_launch_description():
         DeclareLaunchArgument("params_file", default_value=os.path.join(share, "config", "nav2_params.yaml")),
         DeclareLaunchArgument("check", default_value="true", description="기동 뒤 금지 구역 100% 통행 불가 검사"),
         DeclareLaunchArgument("sim_nogo_yaml", default_value=DEFAULT_SIM_NOGO, description="시뮬레이터 이동 금지 층(tools/map/sim_nogo_mask.py)"),
-        DeclareLaunchArgument("rviz", default_value="false", description="RViz 창을 같이 띄움(시뮬레이션 시간, Fixed Frame pair360_map, 시점은 로봇을 따라감)"),
+        DeclareLaunchArgument("rviz", default_value="true", description="RViz 창을 같이 띄움(시뮬레이션 시간, Fixed Frame pair360_map, 시점은 로봇을 따라감). 창이 없는 곳에서는 false"),
         DeclareLaunchArgument("rviz_config", default_value=os.path.join(share, "config", "sim_nav2.rviz")),
+        OpaqueFunction(function=_check_inputs),
         rviz,
         nav_node("nav2_map_server", "map_server", "filter_mask_server",
                  [{"yaml_filename": PathJoinSubstitution([map_dir, "keepout_mask.yaml"])}]),
