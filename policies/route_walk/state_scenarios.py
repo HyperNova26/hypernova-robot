@@ -36,6 +36,8 @@ Isaac Lab은 몸통 접촉 시 환경이 자동 리셋되어 낙상을 볼 수 �
 
 Nav2(--nav, --ros와 같이, G-009): /cmd_vel을 정책 속도 명령으로 쓰고(경로 추종기 명령을 덮어씀, 0.5 s 안 오면 정지),
   odom·TF·S-005 위치추정 토픽과 LiDAR 점군을 냅니다(sim_nav.py, nav_lidar.py). 점군은 MuJoCo와 Isaac Lab만 냅니다.
+  명령이 0(판정기의 정지 기준 아래)인 채로 --nav-stand-after초가 지나면 정책 출력 대신 기본 자세로 섭니다(--nav-stand-ramp초에 걸쳐 옮김).
+  정책(model_4999)은 명령 0에서도 제자리걸음을 해서 도착 뒤 STANDING으로 돌아오지 않기 때문입니다. 명령이 다시 오면 그 스텝부터 정책이 걷습니다.
 ROS(--ros): 판정 상태를 /locomotion/status(hn_interfaces/LocomotionStatus)로 발행하고, /clock(시뮬레이션 시간)을 정책 스텝마다 내고,
   고장 주입 서비스 /sim/inject_fault를 엽니다. hn_interfaces는 colcon으로 먼저 빌드합니다. 창 없는 모드는 실시간보다 빠르므로
   ROS 쪽에서 타이밍을 보려면 --realtime을 함께 씁니다.
@@ -142,6 +144,9 @@ def parse_args(argv):
     ap.add_argument("--realtime", action="store_true", help="창 없는 모드를 실시간(50 Hz)으로 돌립니다(ROS 쪽에서 타이밍을 관찰할 때)")
     ap.add_argument("--nav", action="store_true", help="Nav2 연결(--ros 필요): /cmd_vel → 정책 명령, odom·TF·LiDAR 점군 발행(sim_nav.py)")
     ap.add_argument("--nav-cmd-timeout", type=float, default=0.5, help="--nav: /cmd_vel이 이 시간(wall) [s] 넘게 안 오면 정지 명령")
+    ap.add_argument("--nav-stand-after", type=float, default=0.5,
+                    help="--nav: 속도 명령 0이 이 시간 [s] 이어지면 정책 대신 기본 자세로 섭니다(0이면 끄고 정책이 계속 제자리걸음)")
+    ap.add_argument("--nav-stand-ramp", type=float, default=0.5, help="--nav: 정책 자세에서 기본 자세로 옮기는 시간 [s]")
     ap.add_argument("--nav-lidar-hres", type=float, default=0.0, help="--nav: 점군 가로 간격 [deg](0이면 정책 LiDAR와 같게)")
     ap.add_argument("--nav-lidar-channels", type=int, default=0, help="--nav: 점군 세로 채널 수(0이면 정책 LiDAR와 같게)")
     ap.add_argument("--nav-lidar-range", type=float, default=0.0, help="--nav: 점군 최대 거리 [m](0이면 정책 LiDAR와 같게)")
@@ -158,6 +163,8 @@ def parse_args(argv):
         ap.error("--push-n, --push-s는 0보다 커야 합니다")
     if a.stand_s < 0.0 or 0.0 < a.stand_s < 3.0:
         ap.error("--stand-s는 0(바로 걷기)이거나 3 s 이상이어야 합니다(초기화 약 1 s와 정지 판정 0.5 s가 지나야 STANDING이 나옵니다)")
+    if a.nav_stand_after < 0.0 or a.nav_stand_ramp <= 0.0:
+        ap.error("--nav-stand-after는 0 이상, --nav-stand-ramp는 0보다 커야 합니다")
     if a.nav and not a.ros:
         ap.error("--nav는 --ros와 같이 써야 합니다(/clock, ROS 연결)")
     if a.duration is None:
@@ -204,6 +211,8 @@ class Run:
         self._push_force = None        # push: world 좌표계 힘 [N](Isaac Sim은 물리 스텝마다 이 값을 다시 겁니다)
         self._push_ctx = None          # push: 시뮬레이터별 준비물(Isaac Sim 링크 번호, Isaac Lab 몸통 번호 등)
         self._hold_default_once = False  # reset 직후 한 스텝은 정책 대신 기본 자세를 냅니다(정책 입력이 reset 전 상태이므로)
+        self._idle_since = None        # --nav: 속도 명령이 0이 된 시각 [s]
+        self._stand_w = 0.0            # --nav: 기본 자세 비율(0 = 정책 출력, 1 = 기본 자세로 섬)
 
     # ------------------------------------------------------------------ 설치
     def install(self, player_args=()) -> None:
@@ -227,8 +236,9 @@ class Run:
                 raise KeyboardInterrupt()          # 재생기들이 자기 정리 경로로 정상 종료하도록 Ctrl+C와 같은 방식으로 끝냅니다
             run._prev_roll, run._roll_deg = run._roll_deg, run._roll_of(state)
             run._process_faults()
+            nav_cmd = None
             if run.nav is not None:                        # Nav2 /cmd_vel을 정책 명령으로(경로 추종기 명령 대신)
-                cmd = run.nav.command()
+                cmd = nav_cmd = run.nav.command()
                 old = state["command"]
                 state = {**state, "command": cmd if isinstance(old, np.ndarray) or not hasattr(old, "new_tensor") else old.new_tensor(cmd)}
             if run.t < run.a.stand_s:                      # 대기: 정책과 판정기가 속도 명령 0을 받음(`* 0`은 ndarray·torch 모두 타입을 유지)
@@ -247,6 +257,8 @@ class Run:
             if run._hold_default_once:
                 run._hold_default_once = False
                 q = run._override(rs, rs.io.default_pos.astype(np.float64).copy())
+            elif nav_cmd is not None and run.a.nav_stand_after > 0.0:
+                q = run._nav_stand(rs, q, nav_cmd)
             return q
 
         runner_mod.PolicyRunner.act = act
@@ -366,7 +378,9 @@ class Run:
         p = self._nav_pattern
         print(f"[STATE] Nav2 연결: /cmd_vel → 정책 명령(범위 ±{lim}, {self.a.nav_cmd_timeout:g} s 안 오면 정지), /odom, /tf(pair360_map → odom → trunk → mlx_lidar), "
               f"/localization/odometry·status, /lidar/points·obstacle_points(가로 {p['h_res_deg']:g}°, {p['channels']}채널, {p['max_distance_m']:g} m, "
-              f"{p['scan_period_s'] * 1e3:.0f} ms마다)", flush=True)
+              f"{p['scan_period_s'] * 1e3:.0f} ms마다)"
+              + (f", 명령 0이 {self.a.nav_stand_after:g} s 이어지면 기본 자세로 섬" if self.a.nav_stand_after > 0 else ", 명령 0에서도 정책이 계속 걸음(--nav-stand-after 0)"),
+              flush=True)
 
     def _root_pos(self) -> np.ndarray:
         g, player = self.player_globals, Path(self.a.player).name
@@ -540,6 +554,27 @@ class Run:
         action = ((target - io.default_pos) / io.action_scale).astype(np.float32)
         rs.last_action = action                              # Isaac Lab 재생기는 act()의 반환값이 아니라 last_action을 씁니다
         return io.decode_action(action)
+
+    def _nav_stand(self, rs, q: np.ndarray, cmd: np.ndarray) -> np.ndarray:
+        """--nav: 명령 0이 --nav-stand-after초 이어지면 기본 자세로 섭니다. 명령이 오거나 다리 자세를 바꾸는 고장이 있으면 바로 정책으로 돌아갑니다.
+        섰을 때도 정책은 매 스텝 돌리고(LiDAR 기억 갱신) 출력만 바꿉니다. 직전 행동 관측은 실제로 낸 자세가 되므로(_override)
+        다시 걸을 때 정책은 시작할 때와 같은 상태(기본 자세, 직전 행동 약 0)에서 출발합니다."""
+        c = self.cfg
+        idle = float(np.hypot(cmd[0], cmd[1])) < c.stand_cmd_lin_mps and abs(float(cmd[2])) < c.stand_cmd_ang_rps
+        if not idle or self.active.keys() & {"collapse", "tilt", "push"}:
+            if self._stand_w > 0.0:
+                print(f"[STATE] t={self.t:7.2f} s  Nav2 명령이 와서 정책으로 걷습니다", flush=True)
+            self._idle_since, self._stand_w = None, 0.0
+            return q
+        if self._idle_since is None:
+            self._idle_since = self.t
+        if self.t - self._idle_since < self.a.nav_stand_after:
+            return q
+        if self._stand_w == 0.0:
+            print(f"[STATE] t={self.t:7.2f} s  Nav2 명령 0이 {self.a.nav_stand_after:g} s 이어져 기본 자세로 섭니다", flush=True)
+        self._stand_w = min(1.0, self._stand_w + self.io.policy_dt / self.a.nav_stand_ramp)
+        target = (1.0 - self._stand_w) * np.asarray(q, np.float64) + self._stand_w * rs.io.default_pos.astype(np.float64)
+        return self._override(rs, target)
 
     def _collapse_target(self, io) -> np.ndarray:
         target = io.default_pos.astype(np.float64).copy()
