@@ -10,7 +10,7 @@
 #   BOXES=none ./tools/demo/run_route_nav2.sh isaaclab         # 박스 없이
 #   BOXES="x,y,sx,sy,sz[,yaw_deg];..." ./tools/demo/run_route_nav2.sh isaaclab   # 다른 박스(지도 좌표 m, 크기 m)
 #   HEADLESS=1 UNTIL=300 ./tools/demo/run_route_nav2.sh mujoco # 창 없이(실시간), 시뮬레이션 300 s에 끝냄
-# 그 밖의 환경 변수(NAV_START, NAV_LIDAR, ROS_DOMAIN 등)는 run_route.sh 머리말을 봅니다.
+# 그 밖의 환경 변수(NAV_START, NAV_LIDAR, NAV_STAND, ROS_DOMAIN 등)는 run_route.sh 머리말을 봅니다.
 set -euo pipefail
 [ $# -eq 0 ] && { sed -n '3,13p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0; }
 

@@ -37,7 +37,8 @@
 #   ./tools/demo/run_route_nav2.sh isaaclab         # T1: 시뮬레이터. NAV=1과 기본 박스 장애물을 넣고 이 스크립트를 부릅니다(점군은 isaaclab, mujoco. isaacsim은 cmd_vel·odom·TF만)
 #   ./docker/hn sim ros2 launch hn_nav2_sim sim_nav2.launch.py   # T2: Nav2(ros_pkgs/hn_nav2_sim/README.md. 처음 한 번 colcon build)
 #   환경 변수: NAV_START(x,y[,yaw_deg], 기본 S-009 데모 출발점 -48.46,119.61,0), BOXES("x,y,sx,sy,sz[,yaw_deg];...", 충돌 있는 박스 장애물),
-#     NAV_LIDAR(점군 가로deg,채널,거리m. 기본 0,0,0 = 정책 LiDAR와 같은 ML-X 120 설정). NAV=1이면 ROS를 켜고 창 없는 모드도 실시간으로 돕니다
+#     NAV_LIDAR(점군 가로deg,채널,거리m. 기본 0,0,0 = 정책 LiDAR와 같은 ML-X 120 설정),
+#     NAV_STAND(명령 0이 이 시간 s 이어지면 기본 자세로 섬, 기본 0.5. 0이면 정책이 제자리걸음). NAV=1이면 ROS를 켜고 창 없는 모드도 실시간으로 돕니다
 #
 # 필요한 것
 #   - 로봇 mesh(Git 밖): python3 tools/description/fetch_go2_meshes.py --convert  (description/hn_v0_go2/meshes/)
@@ -64,6 +65,7 @@ NAV="${NAV:-0}"
 [ "$NAV" = 1 ] && ROS=1 && STATE=1                         # Nav2 연결은 하네스의 ROS 노드가 합니다
 NAV_START="${NAV_START:--48.46,119.61,0}"                  # S-009 데모 출발점(11-15 녹화 출발점), 방향 deg
 NAV_LIDAR="${NAV_LIDAR:-0,0,0}"
+NAV_STAND="${NAV_STAND:-0.5}"                              # 정책이 명령 0에서도 제자리걸음을 해서, 도착 뒤에는 기본 자세로 세웁니다
 BOXES="${BOXES:-}"
 ROS_LOCAL="${ROS_LOCAL:-1}"
 ENVP=()   # 시뮬레이터의 ROS 탐색 범위. 같은 ROS_DOMAIN_ID를 쓰는 다른 PC에 시험용 FALLEN이 퍼지지 않게 기본은 이 PC 안(같은 PC의 다른 셸에서는 보임)
@@ -197,7 +199,7 @@ if [ "$STATE" = 1 ]; then
   if [ "$NAV" = 1 ]; then
     [ "$POLICY" = v1 ] || { echo "NAV=1은 POLICY=v1(LiDAR가 있는 로봇)에서만 됩니다" >&2; exit 2; }
     IFS=, read -r NL_H NL_C NL_R <<< "$NAV_LIDAR"
-    H+=(--nav --nav-lidar-hres "$NL_H" --nav-lidar-channels "$NL_C" --nav-lidar-range "$NL_R")
+    H+=(--nav --nav-lidar-hres "$NL_H" --nav-lidar-channels "$NL_C" --nav-lidar-range "$NL_R" --nav-stand-after "$NAV_STAND")
   fi
   [ "$ROS" = 1 ] && [ "$HEADLESS" = 1 ] && H+=(--realtime)     # NAV=1도 여기서 실시간이 됩니다(Nav2는 시뮬레이션 시간을 따라가도 실시간 처리 속도가 필요)    # 창 없는 모드는 실시간보다 빨라서, ROS로 볼 때는 실시간(50 Hz)으로 늦춥니다
   # 하네스는 넘어짐을 관찰하려고 재생기의 넘어짐 종료를 뺍니다. 창 없는 모드에서 고장 없이 넘어지면 예전처럼 끝나도록 3 s 뒤에 끝냅니다

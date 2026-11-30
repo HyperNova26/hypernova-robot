@@ -53,6 +53,7 @@ BOXES="-40,121,0.6,0.6,0.8" ./tools/demo/run_route_nav2.sh mujoco
 - T2는 지도와 금지 구역을 `map_dir`(기본 컨테이너 `/data/nav2_v3`, 위 "준비" 3)에서 읽습니다. 다른 폴더는 `map_dir:=<폴더>`로 줍니다. 파일이 없으면 노드를 띄우기 전에 멈추고 없는 파일을 알려 줍니다.
 - 시뮬레이터와 Nav2는 같은 ROS 도메인이어야 합니다. 같은 PC에서 다른 시뮬레이터와 겹치지 않게 하려면 T1에 `ROS_DOMAIN=<n>`, T2·T3 셸에 `export ROS_DOMAIN_ID=<n>`을 같이 줍니다.
 - `NAV=1`이면 시뮬레이터가 창 없는 모드에서도 실시간(50 Hz)으로 돕니다. Nav2가 실시간으로 명령을 내기 때문입니다.
+- 도착하면 섭니다. 속도 명령이 0(판정기의 정지 기준 0.05 m/s·0.05 rad/s 아래)인 채로 0.5 s가 지나면, 시뮬레이터가 정책 출력 대신 0.5 s에 걸쳐 기본 자세로 옮겨 세웁니다. 판정은 `STANDING`이 됩니다. 새 목표로 명령이 오면 그 스텝부터 정책이 다시 걷습니다. 이유는 아래 "알려진 한계"이고, `NAV_STAND=0`이면 끕니다.
 
 ## RViz
 
@@ -114,12 +115,13 @@ launch의 노드는 모두 `autostart: false`로 뜨고, `bringup`(이 패키지
 | S-009 데모 전체(출발 (−48.46, 119.61) → 목표 (21.9, 184.4)), 경로 위 박스 0.6 × 0.6 × 0.8 m | Isaac Lab | `SUCCEEDED`. 132.2 m를 약 284 s(평균 0.47 m/s), "진전 없음" 0번. 박스 중심까지 최소 0.91 m(박스 옆을 y 120.33~120.72로 지남, 박스 y 119.3~119.9). 상태 판정 `FALLEN`·`TILTING` 0 |
 | 12 m 목표, 박스 없음 / 있음 | MuJoCo / Isaac Lab | 둘 다 `SUCCEEDED`, 목표 0.3 m 안 |
 | `/cmd_vel` 추종(직접 발행) | MuJoCo, Isaac Lab | 명령이 있으면 `WALKING`, 0.5 s 끊기면 섬. `/odom` 50 Hz, 점군 20 Hz |
+| 도착 뒤 정지(`run_route_nav2.sh`, 기본 박스, 목표 (−36.46, 119.61) 12 m) | MuJoCo, Isaac Lab | 둘 다 `SUCCEEDED`(목표 0.46·0.47 m 앞). 도착 1.1·0.6 s 뒤 `STANDING`, 도착 5 s 뒤부터 55 s 동안 0.3·0.1 cm 이동. 넣기 전에는 약 2 cm/s로 밀리며 `WALKING`으로 남았음. 시작할 때 선 자세에서 정책으로 넘어가 걷는 것도 정상 |
 
 시뮬레이터 이동 금지 층을 넣기 전에는 같은 S-009 구간에서 (−9.8, 184.5)에 멈춰 실패했습니다(위 "시뮬레이터 이동 금지 층").
 
 ## 알려진 한계
 
-- **도착 뒤 제자리걸음**: Nav2가 목표에 도착해 명령을 0으로 두면, 정책(`model_4999`)이 제자리걸음을 하며 몸통이 약 2 cm/s로 밀립니다(MuJoCo, 2026-11-30). 속도가 0.01~0.14 m/s로 흔들려 상태 판정은 `STANDING`으로 돌아오지 않고 `WALKING`으로 남습니다. 정책의 정지 동작 문제이고, 이 연결과는 따로 다룹니다.
+- **정책은 명령 0에서 서지 못함**: 정책(`model_4999`)은 걷다가 명령이 0이 되면 제자리걸음을 하며 몸통이 약 2 cm/s로 밀립니다(MuJoCo, 2026-11-30). 속도가 0.01~0.14 m/s로 흔들려 판정이 `STANDING`으로 돌아오지 않고 `WALKING`으로 남습니다. 그래서 시뮬레이터 쪽에서 명령 0이 이어지면 기본 자세로 세웁니다(위 "실행"). 이것은 시뮬레이터 하네스의 처리라 실기 보행 러너에는 없습니다. 실기에도 같은 정지 처리를 둘지, 정책이 명령 0에서 서도록 학습할지는 보행 정책 담당과 정할 일입니다.
 - **기동 요청 재시도**: Isaac Lab과 같이 돌리면 서비스가 보인 직후의 첫 lifecycle 요청이 사라지는 일이 한 번 있었습니다. `bringup`이 15 s 동안 응답이 없으면 `is_active`로 확인하고 다시 요청합니다.
 - **지도 범위**: Isaac 지형 메시는 `NAV=1`이면 지도 전체(`pair360_map_v3/derived_full`, `tools/map/hfield_scene_import.py --margin 1000`)를 씁니다. 경로 A용 메시(30 m 둘레)로는 S-009 출발점이 메시 밖이라 시작하자마자 `FALLEN(off_ground)`가 납니다.
 - **목표가 이동 금지 칸에 있을 때:** 플래너는 0.5 m 안의 가장 가까운 통행 가능 지점까지만 경로를 냅니다. 목표를 통행 가능한 칸에 줘야 합니다.
@@ -139,6 +141,7 @@ launch의 노드는 모두 `autostart: false`로 뜨고, `bringup`(이 패키지
 
 ```bash
 ./docker/hn sim bash -c 'cd /workspace/hypernova && PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python3 -m pytest -p no:cacheprovider -q ros_pkgs/hn_nav2_sim/test'
+./docker/hn sim bash -c 'cd /workspace/hypernova && PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 /opt/hn-venv/bin/python -m pytest -p no:cacheprovider -q tests/route_walk'
 ```
 
-설정의 frame·토픽이 시뮬레이터와 맞는지, 모든 노드가 시뮬레이션 시간을 쓰는지, lifecycle 관리 대상이 빠짐없는지, RViz 설정의 frame·토픽이 Nav2 설정과 맞는지 봅니다.
+앞의 것은 설정의 frame·토픽이 시뮬레이터와 맞는지, 모든 노드가 시뮬레이션 시간을 쓰는지, lifecycle 관리 대상이 빠짐없는지, RViz 설정의 frame·토픽이 Nav2 설정과 맞는지 봅니다. 뒤의 것은 시뮬레이터 쪽 코드(박스 지정, 점군, 도착 뒤 정지 처리)를 봅니다.
