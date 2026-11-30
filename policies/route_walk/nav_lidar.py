@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Nav2용 시뮬레이터 LiDAR 점군(G-009). ROS 없이 numpy·MuJoCo만 씁니다.
+"""Nav2용 시뮬레이터 LiDAR 점군(G-009). ROS 없이 numpy와 시뮬레이터 API(MuJoCo, Isaac Sim PhysX)만 씁니다.
 
 정책의 LiDAR 기억(lidar_memory.py)은 학습과 같이 지면에만 맞지만, Nav2에 줄 점군은 장애물·나무·박스에도 맞아야 합니다.
 센서 설정은 정책과 같은 ML-X 120(G-012, yaml의 height_scan.lidar_memory.sensor: 장착 위치, 시야 120° x 35°, 가로 2°,
 세로 15채널, 6 m)이고, 가로 간격·채널 수·최대 거리만 바꿀 수 있습니다.
 
 점마다 지면인지 장애물인지를 시뮬레이터 정답으로 나눕니다(지면 hfield에 먼저 맞으면 지면). 실기에서는 지면 분리를
-따로 해야 합니다(S-013). Isaac Lab은 env의 MultiMeshRayCaster(`nav_lidar`, demo_task_cfg.py)가 같은 일을 합니다.
+따로 해야 합니다(S-013). Isaac Lab은 env의 MultiMeshRayCaster(`nav_lidar`, demo_task_cfg.py)가 같은 일을 하고,
+Isaac Sim은 PhysX scene query(IsaacSimNavLidar)로 장면의 충돌체에 쏩니다.
 """
 from __future__ import annotations
 
@@ -42,6 +43,12 @@ def pattern_directions(p: dict) -> np.ndarray:
     return np.stack([np.cos(vv) * np.cos(hh), np.cos(vv) * np.sin(hh), np.sin(vv)], -1).reshape(-1, 3)
 
 
+def _mount_pose(mount_pos, mount_rot, root_pos, root_rot):
+    """몸통 world 위치·회전(몸체 → world)에서 센서 world 위치와 회전(센서 → world)."""
+    R = np.asarray(root_rot, np.float64).reshape(3, 3)
+    return np.asarray(root_pos, np.float64) + R @ mount_pos, R @ mount_rot
+
+
 class MujocoNavLidar:
     """MuJoCo 장면에서 Nav2용 점군을 만듭니다.
 
@@ -68,8 +75,7 @@ class MujocoNavLidar:
         self._dist = np.zeros(len(self.dirs))
 
     def pose(self, root_pos, root_rot):
-        R = np.asarray(root_rot, np.float64).reshape(3, 3)
-        return np.asarray(root_pos, np.float64) + R @ self.mount_pos, R @ self.mount_rot
+        return _mount_pose(self.mount_pos, self.mount_rot, root_pos, root_rot)
 
     def scan(self, root_pos, root_rot):
         p, R = self.pose(root_pos, root_rot)
@@ -87,6 +93,49 @@ class MujocoNavLidar:
         obstacle = ok & (d_all < d_ground - OBSTACLE_MARGIN_M)
         pts_sensor = (self.dirs[ok] * d_all[ok, None])        # 센서 frame에서 방향 x 거리
         return pts_sensor.astype(np.float32), obstacle[ok]
+
+
+class IsaacSimNavLidar:
+    """Isaac Sim 장면에서 Nav2용 점군을 만듭니다. PhysX scene query(raycast_all)로 장면의 모든 충돌체에 쏘고,
+    로봇(robot_path 아래) 충돌체는 뺍니다(MuJoCo·Isaac Lab 점군도 로봇에는 맞지 않음). 처음 맞은 충돌체가 지면(ground_paths)이면 지면,
+    아니면 장애물입니다(맵 v3: 이동 금지 /World/Nogo, 나무 /World/Trees, 박스 /World/NavBoxes).
+    광선 915개(ML-X 120 설정)에 약 6 ms입니다(CPU PhysX, 2026-12-01). scan()의 반환은 MujocoNavLidar와 같습니다.
+    """
+
+    def __init__(self, io: PolicyIO, urdf: str | Path, pattern: dict, robot_path: str = "/World/Robot",
+                 ground_paths: tuple[str, ...] = ("/World/PAIR360Ground",)):
+        from omni.physx import get_physx_scene_query_interface
+
+        self._sqi = get_physx_scene_query_interface()
+        self.mount_pos, self.mount_rot = lidar_mount_from_urdf(urdf, io.root_link, pattern["frame"])
+        self.dirs = pattern_directions(pattern)
+        self.max_dist = pattern["max_distance_m"]
+        self.robot_path = robot_path.rstrip("/")
+        self.ground_paths = tuple(ground_paths)
+
+    def pose(self, root_pos, root_rot):
+        return _mount_pose(self.mount_pos, self.mount_rot, root_pos, root_rot)
+
+    def _is_robot(self, path: str) -> bool:
+        return path == self.robot_path or path.startswith(self.robot_path + "/")
+
+    def scan(self, root_pos, root_rot):
+        p, R = self.pose(root_pos, root_rot)
+        origin = tuple(float(v) for v in p)
+        dist = np.full(len(self.dirs), np.inf)
+        ground = np.zeros(len(self.dirs), bool)
+        for i, di in enumerate(self.dirs @ R.T):
+            best = [math.inf, False]
+
+            def report(hit, best=best):
+                if hit.distance < best[0] and not self._is_robot(hit.collision):
+                    best[0], best[1] = hit.distance, hit.collision.startswith(self.ground_paths)
+                return True                                    # 다음 맞은 것도 받음(로봇 뒤의 지면·장애물)
+
+            self._sqi.raycast_all(origin, (float(di[0]), float(di[1]), float(di[2])), self.max_dist, report)
+            dist[i], ground[i] = best
+        ok = np.isfinite(dist)
+        return (self.dirs[ok] * dist[ok, None]).astype(np.float32), ~ground[ok]
 
 
 def yaw_quat_wxyz(yaw: float) -> tuple[float, float, float, float]:

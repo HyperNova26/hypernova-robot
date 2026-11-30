@@ -103,7 +103,7 @@ launch의 노드는 모두 `autostart: false`로 뜨고, `bringup`(이 패키지
 - `pair360_map` → `odom`이 항등인 것은 시뮬레이터가 정답 위치를 알기 때문입니다. 실기에서는 위치추정(S-005)이 이 변환을 냅니다.
 - LiDAR 점군은 정책 LiDAR와 같은 ML-X 120 설정(G-012: 장착 위치, 시야 120° × 35°, 가로 2°, 15채널, 6 m, 20 Hz)입니다. 정책 입력과 달리 지형, 이동 금지 구역, 나무, 박스에 모두 맞습니다. 해상도는 `NAV_LIDAR="가로deg,채널,거리m"`로 바꿀 수 있지만, MuJoCo는 높이면 실시간보다 느려집니다(가로 1°, 29채널, 15 m에서 scan 한 번 191 ms).
 - 지면과 장애물의 구분은 시뮬레이터 정답(지면 메시에 먼저 맞았는지)입니다. 지형이 경사라서 costmap의 높이 기준으로는 지면을 가를 수 없습니다. 실기에서는 지면 분리를 따로 해야 합니다(S-013).
-- 점군은 MuJoCo와 Isaac Lab만 냅니다. Isaac Sim은 `/cmd_vel`, odometry, TF만 됩니다.
+- 점군은 세 시뮬레이터가 모두 냅니다. MuJoCo는 hfield와 도형에 직접 교차 계산, Isaac Lab은 env의 `MultiMeshRayCaster`, Isaac Sim은 PhysX scene query(`raycast_all`)로 장면의 충돌체에 쏩니다. 어느 쪽도 로봇 몸에는 맞지 않습니다.
 
 ## 확인한 것
 
@@ -116,6 +116,7 @@ launch의 노드는 모두 `autostart: false`로 뜨고, `bringup`(이 패키지
 | 12 m 목표, 박스 없음 / 있음 | MuJoCo / Isaac Lab | 둘 다 `SUCCEEDED`, 목표 0.3 m 안 |
 | `/cmd_vel` 추종(직접 발행) | MuJoCo, Isaac Lab | 명령이 있으면 `WALKING`, 0.5 s 끊기면 섬. `/odom` 50 Hz, 점군 20 Hz |
 | 도착 뒤 정지(`run_route_nav2.sh`, 기본 박스, 목표 (−36.46, 119.61) 12 m) | MuJoCo, Isaac Lab | 둘 다 `SUCCEEDED`(목표 0.46·0.47 m 앞). 도착 1.1·0.6 s 뒤 `STANDING`, 도착 5 s 뒤부터 55 s 동안 0.3·0.1 cm 이동. 넣기 전에는 약 2 cm/s로 밀리며 `WALKING`으로 남았음. 시작할 때 선 자세에서 정책으로 넘어가 걷는 것도 정상 |
+| Isaac Sim 점군과 박스 회피(같은 조건, 2026-12-01) | Isaac Sim | `SUCCEEDED`(목표 0.50 m 앞). 점군 20 Hz(200 s에 4,000건), 박스 중심까지 최소 0.86 m(박스 옆을 y 120.21~120.53으로 지남, 박스 y 119.3~119.9). 도착 0.9 s 뒤 `STANDING`. 실시간 대비 약 3.6% 느림(시뮬레이션 200 s에 207 s) |
 
 시뮬레이터 이동 금지 층을 넣기 전에는 같은 S-009 구간에서 (−9.8, 184.5)에 멈춰 실패했습니다(위 "시뮬레이터 이동 금지 층").
 
