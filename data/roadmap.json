@@ -257,7 +257,7 @@
       "area": "walk",
       "milestone": "S4",
       "title": "학습에 LiDAR 적용",
-      "status": "진행",
+      "status": "완료",
       "due": "2026-11-26",
       "url": "https://app.notion.com/p/41b45bd8717881a597dbd2c1b027a811",
       "owners": [
@@ -407,7 +407,7 @@
       "area": "walk",
       "milestone": "S4",
       "title": "sim–Nav2 연결",
-      "status": "예정",
+      "status": "완료",
       "priority": "보통",
       "due": "2026-11-29",
       "url": "https://app.notion.com/p/41c45bd87178819dbd69d6af952b42ab",
@@ -560,11 +560,11 @@
     {
       "id": "G-018",
       "area": "walk",
-      "milestone": "S4",
+      "milestone": "S5",
       "title": "Teacher–Student 증류",
-      "status": "예정",
+      "status": "진행",
       "priority": "낮음",
-      "due": "2026-11-29",
+      "due": "2026-12-02",
       "url": "https://app.notion.com/p/42145bd87178818ea97bfb45efbefe75",
       "owners": [
         "조재대"
