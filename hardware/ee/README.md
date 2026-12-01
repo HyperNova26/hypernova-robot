@@ -1,6 +1,21 @@
 <!-- SPDX-License-Identifier: CC-BY-4.0 -->
 
-# HyperNova Nucleo 캐리어 P2.4
+# HyperNova Nucleo 캐리어 PCB
+
+## P2.5 시제품 검토본
+
+현재 설계는 121 × 99 mm 4층 NUCLEO-G474RE 캐리어입니다. SparkFun BOB-10124를 처음 두 채널에 연결하고 최대 네 채널로 확장합니다. 캐리어와 Jetson의 CAN FD는 TCAN3413DR/FA249를 사용합니다. 몸통의 외장 션트는 6S 주 팩을 계측하고, 라이다는 독립 Anker 팩에서 20 V PD 계약 후 전원을 받습니다. [P2.5 변경 요약](nucleo-shield-p25/change-summary.md)
+
+| 팀 작업 | 파일 |
+| --- | --- |
+| 회로·PCB 검토 | [KiCad 10.0.6 프로젝트](nucleo-shield-p25/nucleo-shield.kicad_pro) · [회로도 PDF](nucleo-shield-p25/P2.5-schematic.pdf) · [PCB 원본](nucleo-shield-p25/nucleo-shield.kicad_pcb) |
+| 구매·조립 | [캐리어 실장 BOM](nucleo-shield-p25/carrier-bom.csv) · [완성 모듈·외장 부품 구매 BOM](nucleo-shield-p25/modules-and-mates.csv) · [조립서](nucleo-shield-p25/assembly.md) |
+| 몸통·하네스 | [R10 션트 및 라이다 배치도](nucleo-shield-p25/mechanical/R10_전원_배치.png) · [고정 위치와 치수](nucleo-shield-p25/mechanical/R10_내부_배치안.md) · [몸통 배선표](nucleo-shield-p25/mechanical/R10_내부_배선표.csv) · [모터 전원·RS-485 배선도](nucleo-shield-p25/mechanical/motor-harness.svg) · [캐리어 핀맵과 하네스](nucleo-shield-p25/harnesses.md) |
+| 제작·인수 | [Gerber·드릴과 내층 이미지](nucleo-shield-p25/fab/README.md) · [KiCad 검증 결과](nucleo-shield-p25/verification.md) · [전원 계산](nucleo-shield-p25/power-validation.md) · [시제품 벤치 시험표](nucleo-shield-p25/bench-test.md) |
+
+KiCad ERC·DRC·미연결·회로도 대조는 모두 0건입니다. 라이다 원단 전압과 션트 고정부의 동작 여유는 설계 계산값이며, 제작·주행 판정에는 [라이다 실부하 시험](nucleo-shield-p25/mechanical/lidar-power.md)과 몸통 가조립 결과가 필요합니다.
+
+## P2.4 보존본
 
 2026-11-29 시제품 발주 전 설계 검토본입니다. NUCLEO-G474RE가 다리별 RS-485 버스 4개로 모터 12대를 제어합니다. KiCad 10.0.6에서 [전용 라이브러리를 포함한 프로젝트](nucleo-shield/nucleo-shield.kicad_pro)를 엽니다.
 

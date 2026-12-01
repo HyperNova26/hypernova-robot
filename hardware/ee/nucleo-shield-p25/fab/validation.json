@@ -1,0 +1,162 @@
+{
+  "package_status": "final",
+  "pcb_sha256": "12293a3209b605174f5c06a1725a684634ced1be4198553ffa43cc83e351876d",
+  "KiCad": "10.0.6",
+  "independent_Gerbonara": "1.6.3",
+  "stack_copper_mm": {
+    "F.Cu": 0.035,
+    "In1.Cu": 0.0175,
+    "In2.Cu": 0.0175,
+    "B.Cu": 0.035
+  },
+  "board_thickness_mm": 1.6,
+  "copper": {
+    "F.Cu": {
+      "component_pads": 569,
+      "via_annuli": 468,
+      "routed_segments": 3434,
+      "zone_boundary_comparison": {
+        "/GND": {
+          "native_segments": 31542,
+          "CAM_segments": 31542,
+          "exact_segments_in_both": 31542,
+          "bidirectional_tolerance_nm": 2
+        }
+      },
+      "zone_native_mm2": {
+        "/GND": 6398.363008
+      },
+      "zone_CAM_mm2": {
+        "/GND": 6398.363008
+      }
+    },
+    "In1.Cu": {
+      "component_pads": 569,
+      "via_annuli": 468,
+      "routed_segments": 82,
+      "zone_boundary_comparison": {
+        "/+3V3_RS485": {
+          "native_segments": 50395,
+          "CAM_segments": 50395,
+          "exact_segments_in_both": 50395,
+          "bidirectional_tolerance_nm": 2
+        },
+        "/+3V3": {
+          "native_segments": 6324,
+          "CAM_segments": 6324,
+          "exact_segments_in_both": 6324,
+          "bidirectional_tolerance_nm": 2
+        }
+      },
+      "zone_native_mm2": {
+        "/+3V3_RS485": 7529.58849,
+        "/+3V3": 1278.410146
+      },
+      "zone_CAM_mm2": {
+        "/+3V3_RS485": 7529.58849,
+        "/+3V3": 1278.410146
+      }
+    },
+    "In2.Cu": {
+      "component_pads": 569,
+      "via_annuli": 468,
+      "routed_segments": 0,
+      "zone_boundary_comparison": {
+        "/GND": {
+          "native_segments": 35715,
+          "CAM_segments": 35715,
+          "exact_segments_in_both": 35715,
+          "bidirectional_tolerance_nm": 2
+        }
+      },
+      "zone_native_mm2": {
+        "/GND": 9286.568588
+      },
+      "zone_CAM_mm2": {
+        "/GND": 9286.568588
+      }
+    },
+    "B.Cu": {
+      "component_pads": 575,
+      "via_annuli": 468,
+      "routed_segments": 2376,
+      "zone_boundary_comparison": {
+        "/GND": {
+          "native_segments": 25302,
+          "CAM_segments": 25302,
+          "exact_segments_in_both": 25302,
+          "bidirectional_tolerance_nm": 2
+        }
+      },
+      "zone_native_mm2": {
+        "/GND": 5487.435398
+      },
+      "zone_CAM_mm2": {
+        "/GND": 5487.435398
+      }
+    }
+  },
+  "mask": {
+    "top": 572,
+    "bottom": 578
+  },
+  "silk": {
+    "Legend,Top": 1573,
+    "Legend,Bot": 5794
+  },
+  "drills": {
+    "PTH": {
+      "count": 1037,
+      "count_by_diameter_mm": {
+        "0.3": 468,
+        "0.7": 19,
+        "0.75": 51,
+        "0.8": 297,
+        "0.9": 6,
+        "0.95": 48,
+        "1.0": 42,
+        "1.05": 79,
+        "1.1": 17,
+        "1.15": 2,
+        "1.2": 2,
+        "1.25": 4,
+        "1.7": 2
+      },
+      "parser_absolute_G90_after_header_warnings": 1
+    },
+    "NPTH": {
+      "count": 3,
+      "count_by_diameter_mm": {
+        "3.2": 3
+      },
+      "parser_absolute_G90_after_header_warnings": 1
+    }
+  },
+  "outline_centerline_mm": [
+    121,
+    99
+  ],
+  "J11_verified_plated_0p70mm_holes": 16,
+  "CAM_file_SHA256": {
+    "drill-report.txt": "0c060b68fc0768e8bd98fbbd0d3307369e7535741a8ae620c56beffd9150da7f",
+    "FABRICATION.txt": "3fe765e61c826fb121aac50b5a10a6725b8bc88221d703dcc369f0a87b2d08b4",
+    "nucleo-shield-B_Cu.gbr": "cb02946e978504186d75bd5fca4e48fbf4d77ecf2bd46c151cd22c5b3ba19df4",
+    "nucleo-shield-B_Mask.gbr": "7c290f2eed0f53887ba6010d47a169b0396de8540c1cc3b5d0481fe975f74eaa",
+    "nucleo-shield-B_Silkscreen.gbr": "71a8684de8b3d2765f923ad2a5d8b365f87f8babc3db001476785dd5327c07dd",
+    "nucleo-shield-Edge_Cuts.gbr": "1b16d96d57e8e8f5a524de3f952adfa287d28bd7d3ca89382bb5188b014d1465",
+    "nucleo-shield-F_Cu.gbr": "1f6d1e0677845cd801a155bd8351f31811db779c38a899a164807f8cdd577277",
+    "nucleo-shield-F_Mask.gbr": "c3064c3bc1f49635b75c64f4d166b4cdeb869799b5d4741286694ebf4de88814",
+    "nucleo-shield-F_Silkscreen.gbr": "a6c50bc190dfebb7c2411de69af60906457766c9e077581d94f463c831922f9a",
+    "nucleo-shield-In1_Cu.gbr": "d1c662186715d361b88db83a04eb4b7caf9e03ea8eb0cef09794986d750d1b7a",
+    "nucleo-shield-In2_Cu.gbr": "6792c8cc5d6be7e06184e1de3d1d7f072ef428724cec289f9e0bf73648a52bf4",
+    "nucleo-shield-job.gbrjob": "81b6cd951ff2800711f13b7ac2bc9d859bb85fe3b68dad8013a2992bef5e7540",
+    "nucleo-shield-NPTH.drl": "51a565be85cfbbc7f474ca49fd90ed647f986bc3b47b9d18627a3b5c83c79fec",
+    "nucleo-shield-PTH.drl": "dfeb491013cb1a7096b73cd9be0e030898a2bb615917a803c03c3ced69df2db5"
+  },
+  "deliverable_SHA256": {
+    "P2.5-gerber-drill.zip": "4c9fca660095eb6d669fef7d399000d0063a70deb0bc3b3ddc87cd870ba1afd7",
+    "P2.5-In1.Cu.png": "23a1fb07f9d8903e7b6713dc684a57ee76f1b4f9efcd906d4aa5dc986f5bb684",
+    "P2.5-In2.Cu.png": "f2e69aaccd38dae22d8301109e1afe13f2d79bf45329d3c9f6800eb561278151",
+    "P2.5-inner-layers.png": "9998e1235fdd03b43e8985f62786389542e368db7a4b9899a751dab4ac137598"
+  }
+}

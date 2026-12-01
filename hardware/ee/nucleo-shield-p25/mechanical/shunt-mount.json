@@ -1,0 +1,1983 @@
+{
+  "revision": "P2.5 R10 / local mechanical design, 2026-12-02",
+  "units": "millimetres; R10 installed world X, Y, Z; all boxes [[xmin,ymin,zmin],[xmax,ymax,zmax]]",
+  "disposition_ko": "실물 션트를 몸통 상부에 탈착식 횡방향 카세트로 배치한다. 설치 전 기구·공구·복원성·배선·게이트 퓨즈 및 구조 강도는 실물 인수한다. R10 원본 F3D에는 이 형상이 없다.",
+  "datum": {
+    "part": "Bourns RSN-250-50B",
+    "drawing": "https://www.bourns.com/docs/product-datasheets/rsn.pdf",
+    "drawing_revision": "08/25, p. 2, RSN-250 group",
+    "base_center": [
+      0,
+      150,
+      175
+    ],
+    "length_axis": [
+      1,
+      0,
+      0
+    ],
+    "width_axis": [
+      0,
+      1,
+      0
+    ],
+    "terminal_normal": [
+      0,
+      0,
+      1
+    ],
+    "base_length_width_mm": [
+      152.4,
+      31.75
+    ],
+    "height_ref_mm": 41.4,
+    "terminal_face_above_base_mm": 33.02,
+    "3_8_screw_centers_mm": 91.26,
+    "3_8_center_spacing_tolerance_mm": 0.89,
+    "base_screw_spacing_mm": 133.35,
+    "base_through_hole_nominal_mm": 5.08,
+    "base_counterbore_diameter_mm": 11.89,
+    "base_mount_holes": [
+      [
+        -66.675,
+        150,
+        175
+      ],
+      [
+        66.675,
+        150,
+        175
+      ]
+    ],
+    "current_lug_seats": {
+      "LINE": [
+        -45.63,
+        150,
+        208.02
+      ],
+      "LOAD": [
+        45.63,
+        150,
+        208.02
+      ]
+    },
+    "kelvin_lug_seats_estimate": {
+      "LINE": [
+        -19,
+        150,
+        208.02
+      ],
+      "LOAD": [
+        19,
+        150,
+        208.02
+      ]
+    },
+    "kelvin_caveat_ko": "10-32 켈빈 나사 사이 거리는 제조사 공차 치수가 없어 도면 축척에서 잡은 조립 기준값이다. 전류단의 91.26 mm는 제조사 치수다. 실물 측정값으로 러그·퓨즈 위치를 재확인한다."
+  },
+  "budget": {
+    "shunt_bare_bbox": [
+      [
+        -76.2,
+        134.125,
+        175
+      ],
+      [
+        76.2,
+        165.875,
+        216.4
+      ]
+    ],
+    "upper_limit_z": 250,
+    "carrier_base_underside_z": 170,
+    "old_tray_upper_lip_z": 66.5,
+    "height_added_over_original_tray_lip_mm": 183.5,
+    "added_above_existing_lidar_max_z_mm": 113,
+    "maximum_protected_x": [
+      -100,
+      100
+    ],
+    "top_beam_total_width_mm": 202,
+    "existing_pose_motion_scope_ko": "원래 다리 A의 실제 Fusion 변환 170개를 기준으로, 전후/좌우 대칭 배치를 검사했다. 반대쪽 실제 장착 편차, 관절 사이 연속 궤적·탄성·유선 다리 끝 해석은 별도다."
+  },
+  "mounting": {
+    "load_path_ko": "션트 베이클라이트 → G10 절연 받침/횡보 → 좌측 직접 포스트·우측 연결보/포스트 → 트레이 상단 1.5 mm 접힌 립을 걸치는 보강 후크와 체결판 → 기존 R10 상부 새들 → Ø30 몸통 튜브. 튜브와 기존 새들에는 드릴 가공을 하지 않는다.",
+    "qty_and_material": [
+      {
+        "qty": 1,
+        "part": "5 mm composite base stack",
+        "detail": "3 mm G10/FR-4 upper insulator, 2 mm structural backing or equivalent in validated z=170..175; machined flush inserts, radius and deburr edges."
+      },
+      {
+        "qty": 2,
+        "part": "M4 shunt base screws and flush captive inserts",
+        "detail": "Fit actual counterbores, washers and screw reach. Minimum design engagement 4 mm; do not protrude below z170. This pair does not carry bus current."
+      },
+      {
+        "qty": 2,
+        "part": "6061-T6 posts, nominal 10 × 12 section",
+        "detail": "100–103 mm exposed spans. Pinned/bolted rigid connection to bases and top beam, no adhesive-only connection."
+      },
+      {
+        "qty": 1,
+        "part": "6061-T6 upper transverse beam, 202 × 12 × 5 mm",
+        "detail": "World x−101..101, y144..156, z170..175; central overlap with G10 base stack is a stepped/rebated joint, not double thickness. Maintain insulating layer beneath terminals."
+      },
+      {
+        "qty": 1,
+        "part": "6061-T6 right fore–aft tie",
+        "detail": "x75..85, y118..156, z170..175. Dog-leg from right fore post to crossbeam keeps emergency mushroom and OEM cable clear."
+      },
+      {
+        "qty": 2,
+        "part": "Machined or formed upper-lip hook/cleat with spreader",
+        "detail": "Bearing via 0.5 mm shim over lip; structural wall at x±79..80.5. Design inboard cleat 3..4 mm and minimum 3 mm captive steel locking threaded engagement. Make exterior strap and recess as one fitted set."
+      },
+      {
+        "qty": 2,
+        "part": "1 mm 304 stainless outer backing strip",
+        "detail": "Flush M3 countersink through combined strap/1.5 mm wall. Holding faces must seat flat. New backing maximum outside x±81.5."
+      },
+      {
+        "qty": 5,
+        "part": "M3 countersunk screws with captive locking threads",
+        "detail": "Three left and two right. Hole Ø3.4 through lip, register backing, countersink to actual head ISO 10642 size. Select length for engagement and keep full head/tail within boxes."
+      },
+      {
+        "qty": 1,
+        "part": "Tool-released electrically insulating cover set, local fuse pockets and power bend guards",
+        "detail": "Flame-rated polycarbonate or equivalent electrical/mechanical rating; touch protection and cooling are prototype acceptance items. Independent local insulation for exposed LINE and LOAD."
+      },
+      {
+        "qty": 1,
+        "part": "INA228EVM insulating side bracket, edge capture and anti-lift retainer",
+        "detail": "Use datum envelope with retained EVM orientation. Verify actual PCB mounting/connector clearance before machining; retain both upper and lower edges without pad contact."
+      },
+      {
+        "qty": 3,
+        "part": "Separate 31 × 18 × 1.6 mm FR-4 fuse daughterboards, Keystone 3557-2 holders and 1 A ATOF links",
+        "detail": "Tap-to-protection input path ≤50 mm. Fit mechanical holders, clip leads and rated insulation as in harness schedule; fuse extraction envelope ends at z250."
+      }
+    ],
+    "shell_drilling": {
+      "new_holes_nominal_diameter": 3.4,
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "left_wall_midplane_x": -79.75,
+      "right_wall_midplane_x": 79.75,
+      "centers": [
+        [
+          -79.75,
+          140,
+          60.5
+        ],
+        [
+          -79.75,
+          150,
+          60.5
+        ],
+        [
+          -79.75,
+          160,
+          60.5
+        ],
+        [
+          79.75,
+          113,
+          60.5
+        ],
+        [
+          79.75,
+          123,
+          60.5
+        ]
+      ],
+      "notes_ko": "벽 상단까지 공칭 6 mm. 실물 셸 재질·판두께·유효 가장자리·기존 새들/전선 위치를 확인한 뒤 셸을 탈거해 드릴·버 제거한다. 조립된 장치 안에서 드릴 가공하지 않는다."
+    },
+    "post_centerlines": {
+      "left": [
+        [
+          -96,
+          150,
+          67
+        ],
+        [
+          -96,
+          150,
+          170
+        ]
+      ],
+      "right": [
+        [
+          80,
+          124,
+          67
+        ],
+        [
+          80,
+          124,
+          170
+        ]
+      ]
+    },
+    "through_bolts_ko": "포스트·횡보 체결은 잡아주는 나사/맞춤턱을 써서 풀림·회전을 막는다. 상세 체결장치의 강도·나사 풀림, 카세트 진동/충격과 급정지 하중은 실물 설계 승인 전 검증한다.",
+    "hole_reuse_warning_ko": "다섯 위치는 P2.5 신규 타공이다. R10 셸에 기존 체결홀이 있는 것으로 보아 미리 가공해서는 안 된다."
+  },
+  "ina_remote": {
+    "part": "TI INA228EVM SENS063",
+    "new_body_center": [
+      -82,
+      150,
+      135
+    ],
+    "basis_old_center": [
+      -52,
+      226,
+      7.14
+    ],
+    "rotation_matrix_old_world_delta_to_new_world_delta": [
+      [
+        0,
+        0,
+        1
+      ],
+      [
+        1,
+        0,
+        0
+      ],
+      [
+        0,
+        1,
+        0
+      ]
+    ],
+    "wire_exit_datum_from_R10": {
+      "J1.5_IN+": [
+        -81.44,
+        170.5,
+        129.25
+      ],
+      "J1.3_IN-": [
+        -81.44,
+        170.5,
+        140.75
+      ],
+      "J1.2_VBUS": [
+        -81.44,
+        170.5,
+        146.5
+      ],
+      "J3_digital": [
+        -84.14,
+        142.25,
+        104
+      ]
+    },
+    "body_envelope": [
+      [
+        -89,
+        129.5,
+        104
+      ],
+      [
+        -75,
+        170.5,
+        166
+      ]
+    ],
+    "supply": "J13/200 mm physical maximum; route and crimp acceptance separate"
+  },
+  "fuse_boards": {
+    "IN+": {
+      "top_center": [
+        -19,
+        179,
+        206.1
+      ],
+      "nominal_pcb_size": [
+        31,
+        18,
+        1.6
+      ],
+      "clip_axis": [
+        1,
+        0,
+        0
+      ],
+      "installed_bbox": [
+        [
+          -34.5,
+          170,
+          202
+        ],
+        [
+          -3.5,
+          188,
+          232
+        ]
+      ]
+    },
+    "IN-": {
+      "top_center": [
+        19,
+        179,
+        206.1
+      ],
+      "nominal_pcb_size": [
+        31,
+        18,
+        1.6
+      ],
+      "clip_axis": [
+        1,
+        0,
+        0
+      ],
+      "installed_bbox": [
+        [
+          3.5,
+          170,
+          202
+        ],
+        [
+          34.5,
+          188,
+          232
+        ]
+      ]
+    },
+    "VBUS": {
+      "top_center": [
+        -19,
+        121,
+        206.1
+      ],
+      "nominal_pcb_size": [
+        31,
+        18,
+        1.6
+      ],
+      "clip_axis": [
+        1,
+        0,
+        0
+      ],
+      "installed_bbox": [
+        [
+          -34.5,
+          112,
+          202
+        ],
+        [
+          -3.5,
+          130,
+          232
+        ]
+      ]
+    }
+  },
+  "parts_and_keepouts_mm": {
+    "cover": [
+      [
+        -94,
+        125,
+        170
+      ],
+      [
+        94,
+        175,
+        250
+      ]
+    ],
+    "beam": [
+      [
+        -101,
+        144,
+        170
+      ],
+      [
+        101,
+        156,
+        175
+      ]
+    ],
+    "backing-1": [
+      [
+        -81.5,
+        135,
+        57
+      ],
+      [
+        -80.5,
+        165,
+        66.5
+      ]
+    ],
+    "inner_cleat-1": [
+      [
+        -79,
+        135,
+        53
+      ],
+      [
+        -75,
+        165,
+        70.5
+      ]
+    ],
+    "lipbearing-1": [
+      [
+        -81.5,
+        135,
+        66.5
+      ],
+      [
+        -75,
+        165,
+        67
+      ]
+    ],
+    "head-1": [
+      [
+        -101,
+        140,
+        67
+      ],
+      [
+        -75,
+        160,
+        71
+      ]
+    ],
+    "post-1": [
+      [
+        -101,
+        144,
+        67
+      ],
+      [
+        -91,
+        156,
+        170
+      ]
+    ],
+    "inboard_nuts-1": [
+      [
+        -75,
+        135,
+        56
+      ],
+      [
+        -71,
+        165,
+        65
+      ]
+    ],
+    "ina": [
+      [
+        -89,
+        129.5,
+        104
+      ],
+      [
+        -75,
+        170.5,
+        166
+      ]
+    ],
+    "ina_back": [
+      [
+        -91,
+        128,
+        103
+      ],
+      [
+        -87.5,
+        172,
+        167
+      ]
+    ],
+    "upper_cable": [
+      [
+        -98,
+        115,
+        202
+      ],
+      [
+        98,
+        185,
+        226
+      ]
+    ],
+    "ina_service_rest": [
+      [
+        -92,
+        125,
+        99
+      ],
+      [
+        -69,
+        181,
+        168
+      ]
+    ],
+    "fuse_IN+": [
+      [
+        -34.5,
+        170,
+        202
+      ],
+      [
+        -3.5,
+        188,
+        232
+      ]
+    ],
+    "fuse_IN-": [
+      [
+        3.5,
+        170,
+        202
+      ],
+      [
+        34.5,
+        188,
+        232
+      ]
+    ],
+    "fuse_VBUS": [
+      [
+        -34.5,
+        112,
+        202
+      ],
+      [
+        -3.5,
+        130,
+        232
+      ]
+    ],
+    "fuse_clearance": [
+      [
+        -35,
+        112,
+        232
+      ],
+      [
+        35,
+        188,
+        250
+      ]
+    ],
+    "backing_R": [
+      [
+        80.5,
+        108,
+        58
+      ],
+      [
+        81.5,
+        128,
+        66.5
+      ]
+    ],
+    "inner_cleat_R": [
+      [
+        75,
+        108,
+        56
+      ],
+      [
+        79,
+        128,
+        70.5
+      ]
+    ],
+    "nuts_R": [
+      [
+        73.5,
+        108,
+        57
+      ],
+      [
+        75,
+        128,
+        64
+      ]
+    ],
+    "lipbearing_R": [
+      [
+        75,
+        108,
+        66.5
+      ],
+      [
+        81.5,
+        128,
+        67
+      ]
+    ],
+    "head_R": [
+      [
+        75,
+        108,
+        67
+      ],
+      [
+        85,
+        130,
+        71
+      ]
+    ],
+    "post_R": [
+      [
+        75,
+        118,
+        67
+      ],
+      [
+        85,
+        130,
+        170
+      ]
+    ],
+    "upper_tie_R": [
+      [
+        75,
+        118,
+        170
+      ],
+      [
+        85,
+        156,
+        175
+      ]
+    ],
+    "fuse_housing_and_relief": [
+      [
+        -37,
+        109,
+        198
+      ],
+      [
+        37,
+        191,
+        250
+      ]
+    ],
+    "power_bend_guards": [
+      [
+        -100,
+        113,
+        198
+      ],
+      [
+        100,
+        187,
+        231
+      ]
+    ]
+  },
+  "screening": {
+    "source_files": {
+      "outputs/HyperNova_Torso_Internal_R10/wire_routes.json": "c5c9eaf530f01504d33ef5588a4b4b0405b9f6575701753f1670b7a3adc0a5bb",
+      "outputs/HyperNova_Torso_Internal_R10/netlist.json": "ffe5c2c51a6ae5cacb4282b70fd3d90b9107e8ebc7ea6015bbce1f06bd7dcd5e",
+      "outputs/HyperNova_Torso_Internal_R10/r09_equipment.json": "ba33c38ffb97b34a543b3de61aed8fabb6638a52808ae1672e2da81cfd5d15b5",
+      "outputs/HyperNova_Torso_Internal_R10/obstacles.json.gz": "a91214d527d821ff479931ae9372e8980fed9643d1f9c16b57217b44c6cd49c8",
+      "outputs/HyperNova_Torso_Internal_R10/pack_installation_check.json": "5255701dba20da9370f19a33d20e5f731d3e6aa4011d3989fe65a9bd351bdef1",
+      "outputs/Leg_A_Harness_R06/motion.json": "6517b40f50eeccc23b7c6aa50c3ef3c8ab3b85e7d51b0885b67448051e1a6d0c",
+      "outputs/Leg_A_Harness_R06/obstacles.json.gz": "011ff031f6375d4dc9718068249ef2eb77931ad76de6e8333fad772b1f85c1b3"
+    },
+    "p25_front_routing_inputs": {
+      "front.json": "c1ad40111946ddad6be2e5c6f06bbc1d645f9cb56123524aab759bc23da680be",
+      "front-wire.json": "87b65a814fc544f5d9ac562f4b0b229d0167e391049644d195297b0b8461954a"
+    },
+    "interior_search": {
+      "package_size_mm": [
+        168,
+        48,
+        56
+      ],
+      "centers_grid_mm": 3,
+      "yaw_deg": [
+        0,
+        15,
+        30,
+        45,
+        60,
+        75,
+        90,
+        105,
+        120,
+        135,
+        150,
+        165
+      ],
+      "pitch_deg": [
+        -20,
+        0,
+        20
+      ],
+      "roll_about_long_axis_deg": [
+        0,
+        45,
+        90,
+        135
+      ],
+      "attempted_orientations_per_configuration": 144,
+      "clear_candidates": [
+        {
+          "mode": "retained",
+          "minimum_occupied_cells": 6055,
+          "best_angles_deg": [
+            90,
+            0,
+            90
+          ],
+          "best_center": [
+            -65.0,
+            126.0,
+            -26.5
+          ],
+          "zero_count": 0
+        },
+        {
+          "mode": "minor_relocation",
+          "minimum_occupied_cells": 5823,
+          "best_angles_deg": [
+            90,
+            0,
+            90
+          ],
+          "best_center": [
+            -65.0,
+            126.0,
+            -26.5
+          ],
+          "zero_count": 0
+        },
+        {
+          "mode": "all_wires_rerouted",
+          "minimum_occupied_cells": 3079,
+          "best_angles_deg": [
+            90,
+            0,
+            90
+          ],
+          "best_center": [
+            -65.0,
+            174.0,
+            -2.5
+          ],
+          "zero_count": 0
+        }
+      ],
+      "method_ko": "삼각형/부품의 보수적 AABB, 외피를 더한 유지 배선, 상부 서비스·팩 인출 볼륨 및 새 라이다 부품 4개·신규 하네스 3개. 후보 범위 안에서 무간섭 표본이 없었다. 전 공간에 대한 불가능 증명은 아니다."
+    },
+    "left_lower_cart_rejected": {
+      "trial_bbox": [
+        [
+          -154.5,
+          84,
+          -44
+        ],
+        [
+          -96.5,
+          252,
+          4
+        ]
+      ],
+      "leg_A_front_left_mirrored_intersecting_samples": 23,
+      "rear_left_mirrored_intersecting_samples": 24,
+      "example_deg": [
+        0,
+        -60,
+        0
+      ]
+    },
+    "leg_pose_screen": {
+      "actual_native_poses": 170,
+      "distinct_poses": 170,
+      "instances": [
+        "front-right source",
+        "front-left mirrored X",
+        "rear-right mirrored Y about 150",
+        "rear-left mirrored both"
+      ],
+      "effective_checks_per_part": 680,
+      "mesh_tolerance_mm": 0.1,
+      "method_ko": "M2/M3/lower의 초기 세계변환의 역행렬을 적용한 후 각 Fusion 자세의 세계변환 적용. 움직이는 메시 삼각형과 각 장착 상자의 분리축(SAT) 교차 검사. 기준면 X=0 및 Y=150 대칭 오차와 여유를 포함해 각 상자의 모든 면을 별도 팽창한다.",
+      "inflation_2mm_physical_intersections": 0,
+      "inflation_3mm_physical_intersections": 0,
+      "inflation_5mm_contacts": {
+        "head-1": 6,
+        "post_R": 1
+      },
+      "maintenance_in_motion_prohibited": "ina_service_rest is a temporary operator access volume, not installed hardware. At 2 mm expansion one pose intersects that volume. Unplug, immobilize and de-energize the robot before service."
+    },
+    "static_selected_clearances": {
+      "cover": {
+        "nearest_conservative": [
+          [
+            "lidarA",
+            39.982
+          ],
+          [
+            "Anker_pack_removal",
+            41.0
+          ],
+          [
+            "lidar_mate installed",
+            48.5
+          ],
+          [
+            "MLX-C1",
+            53.85
+          ],
+          [
+            "lidar_mount_plane",
+            95.383
+          ],
+          [
+            "upper_saddle_right_front",
+            102.391
+          ]
+        ],
+        "specific": {
+          "frame": 105.482,
+          "u_shell": 103.5,
+          "Anker_pack_removal": 41.0,
+          "main_pack_service": 175.5,
+          "PD plate/board": 116.0,
+          "XA carrier, mated latch and exit": 118.0,
+          "shell_exit_L_front": 154.26,
+          "shell_exit_L_rear": 154.26,
+          "shell_exit_R_front": 154.26,
+          "shell_exit_R_rear": 154.26,
+          "estop": 115.0,
+          "estop_head": 105.0,
+          "new_usb": 132.837,
+          "new_dc": 121.5,
+          "new_xa": 125.5
+        }
+      },
+      "beam": {
+        "nearest_conservative": [
+          [
+            "Anker_pack_removal",
+            41.0
+          ],
+          [
+            "lidar_mate installed",
+            48.5
+          ],
+          [
+            "lidarA",
+            53.078
+          ],
+          [
+            "MLX-C1",
+            53.85
+          ],
+          [
+            "u_shell",
+            103.5
+          ],
+          [
+            "estop_head",
+            105.0
+          ]
+        ],
+        "specific": {
+          "frame": 105.477,
+          "u_shell": 103.5,
+          "Anker_pack_removal": 41.0,
+          "main_pack_service": 175.5,
+          "PD plate/board": 116.039,
+          "XA carrier, mated latch and exit": 118.0,
+          "shell_exit_L_front": 161.893,
+          "shell_exit_L_rear": 161.893,
+          "shell_exit_R_front": 161.893,
+          "shell_exit_R_rear": 161.893,
+          "estop": 115.0,
+          "estop_head": 105.0,
+          "new_usb": 139.704,
+          "new_dc": 121.5,
+          "new_xa": 125.5
+        }
+      },
+      "backing-1": {
+        "nearest_conservative": [
+          [
+            "u_shell",
+            0.0
+          ],
+          [
+            "frame",
+            0.969
+          ],
+          [
+            "PD plate/board",
+            11.885
+          ],
+          [
+            "jetson_io",
+            22.606
+          ],
+          [
+            "DC lead exit",
+            24.418
+          ],
+          [
+            "p2",
+            27.926
+          ]
+        ],
+        "specific": {
+          "frame": 0.969,
+          "u_shell": 0.0,
+          "Anker_pack_removal": 101.0,
+          "main_pack_service": 81.624,
+          "PD plate/board": 11.885,
+          "XA carrier, mated latch and exit": 54.729,
+          "shell_exit_L_front": 71.332,
+          "shell_exit_L_rear": 71.332,
+          "shell_exit_R_front": 174.724,
+          "shell_exit_R_rear": 174.724,
+          "estop": 131.073,
+          "estop_head": 128.595,
+          "new_usb": 71.98,
+          "new_dc": 30.22,
+          "new_xa": 56.403
+        }
+      },
+      "inner_cleat-1": {
+        "nearest_conservative": [
+          [
+            "u_shell",
+            0.0
+          ],
+          [
+            "frame",
+            2.006
+          ],
+          [
+            "PD plate/board",
+            6.0
+          ],
+          [
+            "DC lead exit",
+            18.507
+          ],
+          [
+            "jetson_io",
+            18.6
+          ],
+          [
+            "p2",
+            21.218
+          ]
+        ],
+        "specific": {
+          "frame": 2.006,
+          "u_shell": 0.0,
+          "Anker_pack_removal": 95.5,
+          "main_pack_service": 75.042,
+          "PD plate/board": 6.0,
+          "XA carrier, mated latch and exit": 49.01,
+          "shell_exit_L_front": 69.658,
+          "shell_exit_L_rear": 69.658,
+          "shell_exit_R_front": 169.021,
+          "shell_exit_R_rear": 169.021,
+          "estop": 125.272,
+          "estop_head": 123.095,
+          "new_usb": 69.676,
+          "new_dc": 23.927,
+          "new_xa": 50.224
+        }
+      },
+      "lipbearing-1": {
+        "nearest_conservative": [
+          [
+            "u_shell",
+            0.0
+          ],
+          [
+            "frame",
+            5.937
+          ],
+          [
+            "PD plate/board",
+            13.865
+          ],
+          [
+            "DC lead exit",
+            23.2
+          ],
+          [
+            "new_dc",
+            29.602
+          ],
+          [
+            "upper_saddle_left_front",
+            32.0
+          ]
+        ],
+        "specific": {
+          "frame": 5.937,
+          "u_shell": 0.0,
+          "Anker_pack_removal": 95.5,
+          "main_pack_service": 85.983,
+          "PD plate/board": 13.865,
+          "XA carrier, mated latch and exit": 51.1,
+          "shell_exit_L_front": 76.007,
+          "shell_exit_L_rear": 76.007,
+          "shell_exit_R_front": 171.735,
+          "shell_exit_R_rear": 171.735,
+          "estop": 126.828,
+          "estop_head": 123.135,
+          "new_usb": 71.681,
+          "new_dc": 29.602,
+          "new_xa": 54.169
+        }
+      },
+      "head-1": {
+        "nearest_conservative": [
+          [
+            "u_shell",
+            0.5
+          ],
+          [
+            "frame",
+            2.477
+          ],
+          [
+            "PD plate/board",
+            14.318
+          ],
+          [
+            "DC lead exit",
+            23.505
+          ],
+          [
+            "new_dc",
+            29.908
+          ],
+          [
+            "jetson_io",
+            32.661
+          ]
+        ],
+        "specific": {
+          "frame": 2.477,
+          "u_shell": 0.5,
+          "Anker_pack_removal": 95.5,
+          "main_pack_service": 86.402,
+          "PD plate/board": 14.318,
+          "XA carrier, mated latch and exit": 51.245,
+          "shell_exit_L_front": 80.519,
+          "shell_exit_L_rear": 80.519,
+          "shell_exit_R_front": 173.779,
+          "shell_exit_R_rear": 173.779,
+          "estop": 126.903,
+          "estop_head": 123.149,
+          "new_usb": 76.408,
+          "new_dc": 29.908,
+          "new_xa": 54.374
+        }
+      },
+      "post-1": {
+        "nearest_conservative": [
+          [
+            "frame",
+            2.477
+          ],
+          [
+            "u_shell",
+            10.512
+          ],
+          [
+            "PD plate/board",
+            25.729
+          ],
+          [
+            "jetson_io",
+            34.925
+          ],
+          [
+            "DC lead exit",
+            37.423
+          ],
+          [
+            "upper_saddle_left_front",
+            41.0
+          ]
+        ],
+        "specific": {
+          "frame": 2.477,
+          "u_shell": 10.512,
+          "Anker_pack_removal": 111.5,
+          "main_pack_service": 96.048,
+          "PD plate/board": 25.729,
+          "XA carrier, mated latch and exit": 66.708,
+          "shell_exit_L_front": 83.972,
+          "shell_exit_L_rear": 83.972,
+          "shell_exit_R_front": 189.608,
+          "shell_exit_R_rear": 189.608,
+          "estop": 142.74,
+          "estop_head": 139.143,
+          "new_usb": 86.048,
+          "new_dc": 43.618,
+          "new_xa": 69.257
+        }
+      },
+      "inboard_nuts-1": {
+        "nearest_conservative": [
+          [
+            "PD plate/board",
+            2.828
+          ],
+          [
+            "u_shell",
+            4.0
+          ],
+          [
+            "frame",
+            6.377
+          ],
+          [
+            "DC lead exit",
+            14.916
+          ],
+          [
+            "new_dc",
+            20.893
+          ],
+          [
+            "p2",
+            21.263
+          ]
+        ],
+        "specific": {
+          "frame": 6.377,
+          "u_shell": 4.0,
+          "Anker_pack_removal": 91.5,
+          "main_pack_service": 75.042,
+          "PD plate/board": 2.828,
+          "XA carrier, mated latch and exit": 45.177,
+          "shell_exit_L_front": 71.009,
+          "shell_exit_L_rear": 71.009,
+          "shell_exit_R_front": 165.91,
+          "shell_exit_R_rear": 165.91,
+          "estop": 121.521,
+          "estop_head": 119.095,
+          "new_usb": 68.704,
+          "new_dc": 20.893,
+          "new_xa": 46.931
+        }
+      },
+      "ina": {
+        "nearest_conservative": [
+          [
+            "u_shell",
+            37.5
+          ],
+          [
+            "lidarA",
+            38.59
+          ],
+          [
+            "frame",
+            39.751
+          ],
+          [
+            "upper_saddle_left_front",
+            43.107
+          ],
+          [
+            "upper_saddle_left_rear",
+            46.349
+          ],
+          [
+            "PD plate/board",
+            50.359
+          ]
+        ],
+        "specific": {
+          "frame": 39.751,
+          "u_shell": 37.5,
+          "Anker_pack_removal": 95.5,
+          "main_pack_service": 119.161,
+          "PD plate/board": 50.359,
+          "XA carrier, mated latch and exit": 71.449,
+          "shell_exit_L_front": 97.9,
+          "shell_exit_L_rear": 97.9,
+          "shell_exit_R_front": 182.484,
+          "shell_exit_R_rear": 182.484,
+          "estop": 136.929,
+          "estop_head": 129.633,
+          "new_usb": 84.529,
+          "new_dc": 60.27,
+          "new_xa": 77.398
+        }
+      },
+      "ina_back": {
+        "nearest_conservative": [
+          [
+            "u_shell",
+            37.165
+          ],
+          [
+            "frame",
+            38.63
+          ],
+          [
+            "upper_saddle_left_front",
+            41.4
+          ],
+          [
+            "upper_saddle_left_rear",
+            44.598
+          ],
+          [
+            "lidarA",
+            47.476
+          ],
+          [
+            "PD plate/board",
+            52.376
+          ]
+        ],
+        "specific": {
+          "frame": 38.63,
+          "u_shell": 37.165,
+          "Anker_pack_removal": 108.0,
+          "main_pack_service": 123.744,
+          "PD plate/board": 52.376,
+          "XA carrier, mated latch and exit": 79.895,
+          "shell_exit_L_front": 96.204,
+          "shell_exit_L_rear": 96.204,
+          "shell_exit_R_front": 192.295,
+          "shell_exit_R_rear": 192.295,
+          "estop": 148.279,
+          "estop_head": 141.273,
+          "new_usb": 87.081,
+          "new_dc": 65.317,
+          "new_xa": 85.242
+        }
+      },
+      "upper_cable": {
+        "nearest_conservative": [
+          [
+            "lidarA",
+            66.205
+          ],
+          [
+            "Anker_pack_removal",
+            73.0
+          ],
+          [
+            "lidar_mate installed",
+            80.5
+          ],
+          [
+            "MLX-C1",
+            85.85
+          ],
+          [
+            "lidar_mount_plane",
+            120.806
+          ],
+          [
+            "lidar_mount_l",
+            127.581
+          ]
+        ],
+        "specific": {
+          "frame": 137.477,
+          "u_shell": 135.5,
+          "Anker_pack_removal": 73.0,
+          "main_pack_service": 207.5,
+          "PD plate/board": 148.0,
+          "XA carrier, mated latch and exit": 150.0,
+          "shell_exit_L_front": 181.902,
+          "shell_exit_L_rear": 181.902,
+          "shell_exit_R_front": 181.902,
+          "shell_exit_R_rear": 181.902,
+          "estop": 147.0,
+          "estop_head": 137.0,
+          "new_usb": 159.454,
+          "new_dc": 153.5,
+          "new_xa": 157.5
+        }
+      },
+      "ina_service_rest": {
+        "nearest_conservative": [
+          [
+            "lidarA",
+            31.174
+          ],
+          [
+            "u_shell",
+            32.5
+          ],
+          [
+            "frame",
+            34.571
+          ],
+          [
+            "upper_saddle_left_rear",
+            35.805
+          ],
+          [
+            "upper_saddle_left_front",
+            36.401
+          ],
+          [
+            "PD plate/board",
+            45.0
+          ]
+        ],
+        "specific": {
+          "frame": 34.571,
+          "u_shell": 32.5,
+          "Anker_pack_removal": 89.5,
+          "main_pack_service": 112.255,
+          "PD plate/board": 45.0,
+          "XA carrier, mated latch and exit": 63.702,
+          "shell_exit_L_front": 91.204,
+          "shell_exit_L_rear": 87.785,
+          "shell_exit_R_front": 173.845,
+          "shell_exit_R_rear": 172.076,
+          "estop": 129.529,
+          "estop_head": 122.401,
+          "new_usb": 76.575,
+          "new_dc": 53.446,
+          "new_xa": 69.732
+        }
+      },
+      "fuse_IN+": {
+        "nearest_conservative": [
+          [
+            "Anker_pack_removal",
+            76.844
+          ],
+          [
+            "lidar_mate installed",
+            80.502
+          ],
+          [
+            "MLX-C1",
+            85.85
+          ],
+          [
+            "lidarA",
+            93.761
+          ],
+          [
+            "upper_saddle_left_rear",
+            138.928
+          ],
+          [
+            "nucleo",
+            141.35
+          ]
+        ],
+        "specific": {
+          "frame": 148.425,
+          "u_shell": 142.62,
+          "Anker_pack_removal": 76.844,
+          "main_pack_service": 207.5,
+          "PD plate/board": 150.814,
+          "XA carrier, mated latch and exit": 150.562,
+          "shell_exit_L_front": 207.204,
+          "shell_exit_L_rear": 186.584,
+          "shell_exit_R_front": 218.539,
+          "shell_exit_R_rear": 199.097,
+          "estop": 159.166,
+          "estop_head": 147.217,
+          "new_usb": 182.984,
+          "new_dc": 154.671,
+          "new_xa": 157.85
+        }
+      },
+      "fuse_IN-": {
+        "nearest_conservative": [
+          [
+            "Anker_pack_removal",
+            73.0
+          ],
+          [
+            "lidar_mate installed",
+            80.502
+          ],
+          [
+            "MLX-C1",
+            85.85
+          ],
+          [
+            "lidarA",
+            93.761
+          ],
+          [
+            "estop_head",
+            138.149
+          ],
+          [
+            "upper_saddle_right_rear",
+            138.928
+          ]
+        ],
+        "specific": {
+          "frame": 148.425,
+          "u_shell": 142.62,
+          "Anker_pack_removal": 73.0,
+          "main_pack_service": 207.5,
+          "PD plate/board": 154.277,
+          "XA carrier, mated latch and exit": 150.603,
+          "shell_exit_L_front": 218.539,
+          "shell_exit_L_rear": 199.097,
+          "shell_exit_R_front": 207.204,
+          "shell_exit_R_rear": 186.584,
+          "estop": 149.491,
+          "estop_head": 138.149,
+          "new_usb": 180.307,
+          "new_dc": 156.522,
+          "new_xa": 158.469
+        }
+      },
+      "fuse_VBUS": {
+        "nearest_conservative": [
+          [
+            "lidarA",
+            65.701
+          ],
+          [
+            "Anker_pack_removal",
+            76.844
+          ],
+          [
+            "lidar_mate installed",
+            80.5
+          ],
+          [
+            "MLX-C1",
+            85.85
+          ],
+          [
+            "lidar_mount_plane",
+            119.921
+          ],
+          [
+            "lidar_mount_l",
+            138.167
+          ]
+        ],
+        "specific": {
+          "frame": 148.425,
+          "u_shell": 142.62,
+          "Anker_pack_removal": 76.844,
+          "main_pack_service": 207.5,
+          "PD plate/board": 148.0,
+          "XA carrier, mated latch and exit": 150.0,
+          "shell_exit_L_front": 186.584,
+          "shell_exit_L_rear": 207.204,
+          "shell_exit_R_front": 199.097,
+          "shell_exit_R_rear": 218.539,
+          "estop": 158.91,
+          "estop_head": 147.014,
+          "new_usb": 158.619,
+          "new_dc": 153.93,
+          "new_xa": 158.469
+        }
+      },
+      "fuse_clearance": {
+        "nearest_conservative": [
+          [
+            "lidarA",
+            95.481
+          ],
+          [
+            "Anker_pack_removal",
+            103.0
+          ],
+          [
+            "lidar_mate installed",
+            110.5
+          ],
+          [
+            "MLX-C1",
+            115.85
+          ],
+          [
+            "lidar_mount_plane",
+            148.933
+          ],
+          [
+            "lidar_mount_l",
+            164.545
+          ]
+        ],
+        "specific": {
+          "frame": 176.68,
+          "u_shell": 171.249,
+          "Anker_pack_removal": 103.0,
+          "main_pack_service": 237.5,
+          "PD plate/board": 178.0,
+          "XA carrier, mated latch and exit": 180.0,
+          "shell_exit_L_front": 215.08,
+          "shell_exit_L_rear": 215.08,
+          "shell_exit_R_front": 215.08,
+          "shell_exit_R_rear": 215.08,
+          "estop": 178.277,
+          "estop_head": 167.633,
+          "new_usb": 187.684,
+          "new_dc": 183.5,
+          "new_xa": 187.5
+        }
+      },
+      "backing_R": {
+        "nearest_conservative": [
+          [
+            "u_shell",
+            0.0
+          ],
+          [
+            "frame",
+            0.985
+          ],
+          [
+            "upper_saddle_right_front",
+            5.0
+          ],
+          [
+            "estop_head",
+            7.519
+          ],
+          [
+            "Anker_pack_removal",
+            9.0
+          ],
+          [
+            "estop",
+            14.12
+          ]
+        ],
+        "specific": {
+          "frame": 0.985,
+          "u_shell": 0.0,
+          "Anker_pack_removal": 9.0,
+          "main_pack_service": 82.392,
+          "PD plate/board": 109.573,
+          "XA carrier, mated latch and exit": 80.723,
+          "shell_exit_L_front": 166.93,
+          "shell_exit_L_rear": 191.566,
+          "shell_exit_R_front": 49.247,
+          "shell_exit_R_rear": 106.1,
+          "estop": 14.12,
+          "estop_head": 7.519,
+          "new_usb": 30.63,
+          "new_dc": 102.34,
+          "new_xa": 94.04
+        }
+      },
+      "inner_cleat_R": {
+        "nearest_conservative": [
+          [
+            "u_shell",
+            0.0
+          ],
+          [
+            "frame",
+            2.375
+          ],
+          [
+            "Anker_pack_removal",
+            3.5
+          ],
+          [
+            "upper_saddle_right_front",
+            5.0
+          ],
+          [
+            "estop_head",
+            6.024
+          ],
+          [
+            "estop",
+            10.96
+          ]
+        ],
+        "specific": {
+          "frame": 2.375,
+          "u_shell": 0.0,
+          "Anker_pack_removal": 3.5,
+          "main_pack_service": 77.403,
+          "PD plate/board": 104.019,
+          "XA carrier, mated latch and exit": 75.107,
+          "shell_exit_L_front": 161.292,
+          "shell_exit_L_rear": 186.674,
+          "shell_exit_R_front": 47.95,
+          "shell_exit_R_rear": 105.505,
+          "estop": 10.96,
+          "estop_head": 6.024,
+          "new_usb": 27.508,
+          "new_dc": 96.741,
+          "new_xa": 88.446
+        }
+      },
+      "nuts_R": {
+        "nearest_conservative": [
+          [
+            "Anker_pack_removal",
+            2.0
+          ],
+          [
+            "u_shell",
+            4.0
+          ],
+          [
+            "upper_saddle_right_front",
+            5.025
+          ],
+          [
+            "estop_head",
+            6.024
+          ],
+          [
+            "frame",
+            6.449
+          ],
+          [
+            "estop",
+            10.913
+          ]
+        ],
+        "specific": {
+          "frame": 6.449,
+          "u_shell": 4.0,
+          "Anker_pack_removal": 2.0,
+          "main_pack_service": 77.308,
+          "PD plate/board": 102.544,
+          "XA carrier, mated latch and exit": 73.67,
+          "shell_exit_L_front": 160.055,
+          "shell_exit_L_rear": 185.606,
+          "shell_exit_R_front": 48.757,
+          "shell_exit_R_rear": 105.874,
+          "estop": 10.913,
+          "estop_head": 6.024,
+          "new_usb": 27.553,
+          "new_dc": 95.344,
+          "new_xa": 87.135
+        }
+      },
+      "lipbearing_R": {
+        "nearest_conservative": [
+          [
+            "u_shell",
+            0.0
+          ],
+          [
+            "Anker_pack_removal",
+            3.5
+          ],
+          [
+            "upper_saddle_right_front",
+            5.0
+          ],
+          [
+            "frame",
+            5.936
+          ],
+          [
+            "estop_head",
+            6.798
+          ],
+          [
+            "estop",
+            16.873
+          ]
+        ],
+        "specific": {
+          "frame": 5.936,
+          "u_shell": 0.0,
+          "Anker_pack_removal": 3.5,
+          "main_pack_service": 85.983,
+          "PD plate/board": 104.749,
+          "XA carrier, mated latch and exit": 76.389,
+          "shell_exit_L_front": 163.603,
+          "shell_exit_L_rear": 188.674,
+          "shell_exit_R_front": 55.227,
+          "shell_exit_R_rear": 109.005,
+          "estop": 16.873,
+          "estop_head": 6.798,
+          "new_usb": 33.685,
+          "new_dc": 98.115,
+          "new_xa": 90.413
+        }
+      },
+      "head_R": {
+        "nearest_conservative": [
+          [
+            "u_shell",
+            0.5
+          ],
+          [
+            "Anker_pack_removal",
+            3.5
+          ],
+          [
+            "frame",
+            4.291
+          ],
+          [
+            "upper_saddle_right_front",
+            5.0
+          ],
+          [
+            "estop_head",
+            5.433
+          ],
+          [
+            "estop",
+            16.167
+          ]
+        ],
+        "specific": {
+          "frame": 4.291,
+          "u_shell": 0.5,
+          "Anker_pack_removal": 3.5,
+          "main_pack_service": 86.402,
+          "PD plate/board": 104.809,
+          "XA carrier, mated latch and exit": 76.485,
+          "shell_exit_L_front": 163.729,
+          "shell_exit_L_rear": 187.721,
+          "shell_exit_R_front": 55.599,
+          "shell_exit_R_rear": 107.346,
+          "estop": 16.167,
+          "estop_head": 5.433,
+          "new_usb": 34.032,
+          "new_dc": 97.953,
+          "new_xa": 90.126
+        }
+      },
+      "post_R": {
+        "nearest_conservative": [
+          [
+            "u_shell",
+            0.5
+          ],
+          [
+            "Anker_pack_removal",
+            3.5
+          ],
+          [
+            "frame",
+            4.291
+          ],
+          [
+            "estop_head",
+            5.433
+          ],
+          [
+            "upper_saddle_right_front",
+            15.0
+          ],
+          [
+            "estop",
+            16.167
+          ]
+        ],
+        "specific": {
+          "frame": 4.291,
+          "u_shell": 0.5,
+          "Anker_pack_removal": 3.5,
+          "main_pack_service": 86.402,
+          "PD plate/board": 104.809,
+          "XA carrier, mated latch and exit": 76.485,
+          "shell_exit_L_front": 166.275,
+          "shell_exit_L_rear": 187.721,
+          "shell_exit_R_front": 62.7,
+          "shell_exit_R_rear": 107.346,
+          "estop": 16.167,
+          "estop_head": 5.433,
+          "new_usb": 41.391,
+          "new_dc": 97.953,
+          "new_xa": 90.126
+        }
+      },
+      "upper_tie_R": {
+        "nearest_conservative": [
+          [
+            "Anker_pack_removal",
+            41.149
+          ],
+          [
+            "lidarA",
+            45.692
+          ],
+          [
+            "MLX-C1",
+            80.573
+          ],
+          [
+            "lidar_mate installed",
+            81.502
+          ],
+          [
+            "lidar_mount_plane",
+            92.136
+          ],
+          [
+            "lidar_mount_r",
+            99.975
+          ]
+        ],
+        "specific": {
+          "frame": 105.864,
+          "u_shell": 103.5,
+          "Anker_pack_removal": 41.149,
+          "main_pack_service": 181.684,
+          "PD plate/board": 155.795,
+          "XA carrier, mated latch and exit": 139.818,
+          "shell_exit_L_front": 216.345,
+          "shell_exit_L_rear": 223.44,
+          "shell_exit_R_front": 151.951,
+          "shell_exit_R_rear": 161.893,
+          "estop": 115.225,
+          "estop_head": 105.001,
+          "new_usb": 131.205,
+          "new_dc": 154.54,
+          "new_xa": 151.857
+        }
+      },
+      "fuse_housing_and_relief": {
+        "nearest_conservative": [
+          [
+            "lidarA",
+            61.353
+          ],
+          [
+            "Anker_pack_removal",
+            69.0
+          ],
+          [
+            "lidar_mate installed",
+            76.5
+          ],
+          [
+            "MLX-C1",
+            81.85
+          ],
+          [
+            "lidar_mount_plane",
+            115.248
+          ],
+          [
+            "lidar_mount_r",
+            132.793
+          ]
+        ],
+        "specific": {
+          "frame": 143.804,
+          "u_shell": 138.044,
+          "Anker_pack_removal": 69.0,
+          "main_pack_service": 203.5,
+          "PD plate/board": 144.0,
+          "XA carrier, mated latch and exit": 146.0,
+          "shell_exit_L_front": 181.561,
+          "shell_exit_L_rear": 181.561,
+          "shell_exit_R_front": 181.561,
+          "shell_exit_R_rear": 181.561,
+          "estop": 144.296,
+          "estop_head": 133.591,
+          "new_usb": 153.97,
+          "new_dc": 149.5,
+          "new_xa": 153.5
+        }
+      },
+      "power_bend_guards": {
+        "nearest_conservative": [
+          [
+            "lidarA",
+            61.91
+          ],
+          [
+            "Anker_pack_removal",
+            69.0
+          ],
+          [
+            "lidar_mate installed",
+            76.5
+          ],
+          [
+            "MLX-C1",
+            81.85
+          ],
+          [
+            "lidar_mount_plane",
+            116.387
+          ],
+          [
+            "lidar_mount_r",
+            123.13
+          ]
+        ],
+        "specific": {
+          "frame": 133.477,
+          "u_shell": 131.5,
+          "Anker_pack_removal": 69.0,
+          "main_pack_service": 203.5,
+          "PD plate/board": 144.0,
+          "XA carrier, mated latch and exit": 146.0,
+          "shell_exit_L_front": 177.539,
+          "shell_exit_L_rear": 177.539,
+          "shell_exit_R_front": 177.539,
+          "shell_exit_R_rear": 177.539,
+          "estop": 143.0,
+          "estop_head": 133.0,
+          "new_usb": 155.05,
+          "new_dc": 149.5,
+          "new_xa": 153.5
+        }
+      }
+    },
+    "headline_clearances_mm": {
+      "main_enclosure_to_lidar_body": 39.982,
+      "backing_to_left_round_frame_conservative": 0.969,
+      "backing_to_right_round_frame_conservative": 0.985,
+      "left_inboard_fasteners_to_PD_plate": 2.828,
+      "right_fasteners_to_Anker_removal_sweep": 2.0,
+      "main_enclosure_to_Anker_removal_sweep": 41,
+      "right_post_to_emergency_stop_head": 5.433,
+      "main_enclosure_vertical_above_estop_head": 105,
+      "left_tray_top_to_head_assembly_gap": 0.5,
+      "mesh_allowance_mm": 0.1
+    },
+    "bracket_intended_contacts": [
+      "left and right hook/lip/backing touch original u_shell intentionally",
+      "self-joints between cover/beam/posts/holder and INA clamps are not obstacles"
+    ],
+    "notes_ko": [
+      "상부 지주·높은 전선은 정지 자세의 CAD뿐 아니라 각 170개 원본 자세를 4개 위치에 대칭 적용해 확인했다. 케이블 자체의 연속 자세 추종은 실물 검증한다.",
+      "모든 비교에 실제 재배치 후 부품 이동을 적용했다. 전원 션트 원래 자리와 폐기된 OLED/독립 IMU, 교체 대상 배선은 기존 장애물에서 제외했다.",
+      "아래 정적 거리값은 부품별 보수 상자·셸/프레임 삼각형 상자·케이블 재킷을 기준으로 한 근사다. 0.5 mm 부분은 립 상단 받침과 셸의 설계 단차이며 0.969 mm 지점은 실물 공차가 중요하다."
+    ],
+    "scope_exclusions_ko": [
+      "BOB 4개의 실물 고정대, 실제 FA249 보드·압착·보호 덮개, 모든 새 하네스 및 체결 부품의 실물 솔리드는 본체 R10 원본에 없다. R10 원본 CAD와 이 문서의 지정 장착 포락면, 라이다 / 별도 배선 산출물을 상호 참조한다.",
+      "동적 비교에 쓴 움직이는 부품은 R06 A다리의 M2 캐리어·M3 허벅지·하부 링크 170개 자세이며 좌우·전후는 대칭 복제했다. 현재 기체 네 다리의 치수 오차 및 모든 보행 중간 자세를 포함한 독립 실측은 수행 전이다."
+    ]
+  },
+  "service_sequence_ko": [
+    "주 팩·보조 팩과 USB를 분리한다. 모터 비상정지로 주 팩 고측의 LINE이 무전압이 되는 것은 아니므로 절연 후 무전압을 확인한다.",
+    "배터리 인출이나 캐리어 위 작업 전에 커버·션트 카세트, INA 사이드부와 고정 하네스를 분리해 지지한다. 아래쪽은 기존 R10 분해 순서에 따른다. 가조립 시 팩 인출과 재체결을 전 구간 수행한다.",
+    "긴급 정지 버튼은 조작 상면 z65, 중앙 덮개 밑면 z170으로 수직 105 mm 여유가 있다. 오른쪽 지주를 전방으로 이동했다. 장갑을 착용한 실제 접근과 버튼 작동을 확인한다.",
+    "추가 구조물의 최고 z250은 기존 라이다 상단 z137보다 113 mm 높다. 고정부·가드 가장자리, LiDAR 실측 점군 가림, 각 관절 전 범위와 흔들리는 하네스, 실제 상부 높이/무게중심/전도 및 충격, 셸 가공부 강도/풀림을 이동 운용 전에 검증한다.",
+    "케이블/센스선 보호 위치·도통·극성·저항·퓨즈 접근을 실물로 검사한다. 션트 권장 운용 온도와 통풍, 라이다 전원, 기존 캐리어 벤치 기준도 각각 인수한다."
+  ],
+  "release_ko": "기하 배치 결정 및 표본 CAD 간섭 확인 완료. 기존 F3D 원형 가공, 하중/진동/광학/실물 하네스 인수 전 발주·보행 승인 보류."
+}

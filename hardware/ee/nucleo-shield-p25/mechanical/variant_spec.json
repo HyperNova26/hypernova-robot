@@ -1,0 +1,1104 @@
+{
+  "revision": "R10-P2.5",
+  "basis": "R10 original archive; P2.5 mechanical placement and wiring proposal",
+  "pack_model": "Anker Prime Power Bank (20,100 mAh, 220 W), A110B",
+  "pack_source_url": "https://www.ankerjapan.com/products/a110b",
+  "manufacturer_visual_model_url": "https://cdn.shopify.com/s/files/1/0493/9834/9974/files/A110B-black.glb",
+  "pack_size_mm": [
+    147,
+    44,
+    51
+  ],
+  "reference_outer_box_mm": [
+    [
+      30.5,
+      109,
+      -49.5
+    ],
+    [
+      81.5,
+      256,
+      -5.5
+    ]
+  ],
+  "usb_port_face_centers_mm": {
+    "C1": [
+      46.97,
+      109,
+      -16.21
+    ],
+    "C2": [
+      46.97,
+      109,
+      -24.52
+    ]
+  },
+  "placement": "inside lower torso",
+  "pack_summary_ko": "앵커 A110B(147 × 44 × 51 mm)를 주 배터리와 함께 몸통 내부에 배치했다. 라이다와 센서 지지대는 R09의 조립 위치와 방향을 유지한다.",
+  "protection_summary_ko": "C1 15 V는 Jetson J16, C2의 유효 20 V는 DEV-15801 J5와 3 A 퓨즈, XA를 통해 ML-X120에 공급한다. 캐리어 J15에는 동기 신호만 배선한다.",
+  "pd_outputs": {
+    "C1": {
+      "load": "Jetson Orin Nano P3768 J16",
+      "fixed_voltage_V": 15,
+      "design_max_current_A": 3
+    },
+    "C2": {
+      "load": "DEV-15801 J1, switched VSNK J5 to 3 A fuse and JST XA / ML-X120 C1",
+      "fixed_voltage_V": 20,
+      "contract_A": 2.5,
+      "design_sensor_continuous_A": 2,
+      "design_sensor_peak_A": 2.4,
+      "five_volt_fallback_disconnected": true,
+      "simultaneous_load_and_negotiation_test_required": true
+    }
+  },
+  "main_positive_feeds": [
+    "motor_cutoff",
+    "5V_for_P2"
+  ],
+  "kept_main_converter": "P2 5 V",
+  "pd_cable_exits_mm": {
+    "C1": [
+      46.97,
+      85,
+      -16.21
+    ],
+    "C2": [
+      46.97,
+      85,
+      -24.52
+    ]
+  },
+  "source_R09_sha256": "0f8aba74cc385ff6e61675f8deaf51cf0be0589f126626c49f81af57f4123e04",
+  "issue_date": "2026-12-02",
+  "canonical_package": "hypernova-robot/hardware/ee/nucleo-shield-p25/mechanical",
+  "identical_mirror": "outputs/HyperNova_Torso_Internal_R10/P2.5",
+  "fusion_archive": {
+    "name": "V1_Assembly_EE_Internal_A110B_R10.f3d",
+    "sha256": "a10ef5453e85e39037b30393ce99da6aec9aa8689d758173dabc91bfa7a24b7a",
+    "native_validation_scope": "original R10 36 wire solids only",
+    "p25_native_geometry_updated": false
+  },
+  "r10_p25_clearance_mm": {
+    "scope": "DEV-15801 plate / plug / output and XA bracket static AABBs vs R10 body/shell/wire/service geometry and each other",
+    "grid_mm": 2,
+    "minimum": 2.235,
+    "mesh_allowance": 0.1,
+    "reported_conservative_rounded_down": 2.13,
+    "closest": "JST XA envelope / PDB-MRTN",
+    "details": "lidar_power_module.placement_R10_mm",
+    "pending": [
+      "chassis attachment feet and clip geometry",
+      "swept plug/bend and pack removal on fully assembled torso",
+      "thermal, vibration and service",
+      "updated four BOB and two FA249 support detail",
+      "OEM cable storage"
+    ],
+    "service_boxes_included": [
+      "jetson_air",
+      "jetson_io",
+      "nucleo_usb",
+      "battery_lift",
+      "Anker extraction swept boxes",
+      "shell leg exits"
+    ],
+    "source_sha256": {
+      "obstacles.json.gz": "a91214d527d821ff479931ae9372e8980fed9643d1f9c16b57217b44c6cd49c8",
+      "wire_routes.json": "c5c9eaf530f01504d33ef5588a4b4b0405b9f6575701753f1670b7a3adc0a5bb",
+      "netlist.json": "ffe5c2c51a6ae5cacb4282b70fd3d90b9107e8ebc7ea6015bbce1f06bd7dcd5e",
+      "r09_equipment.json": "ba33c38ffb97b34a543b3de61aed8fabb6638a52808ae1672e2da81cfd5d15b5",
+      "pack_installation_check.json": "5255701dba20da9370f19a33d20e5f731d3e6aa4011d3989fe65a9bd351bdef1"
+    }
+  },
+  "lidar_power_module": {
+    "mpn": "SparkFun DEV-15801 / STUSB4500",
+    "bare_PCB_XY_mm": [
+      35.56,
+      33.02
+    ],
+    "placement_R10_mm": {
+      "center": [
+        -49.0,
+        120.0,
+        46.0
+      ],
+      "local_axes": [
+        [
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0,
+          0,
+          -1
+        ]
+      ],
+      "parts": [
+        {
+          "name": "PD plate/board",
+          "center": [
+            -49.0,
+            120.0,
+            46.0
+          ],
+          "size": [
+            40.0,
+            42.0,
+            16.0
+          ],
+          "bounds": [
+            [
+              -69.0,
+              99.0,
+              38.0
+            ],
+            [
+              -29.0,
+              141.0,
+              54.0
+            ]
+          ],
+          "clearance_mm": [
+            3.0,
+            "jetson_air"
+          ]
+        },
+        {
+          "name": "USB plug and withdrawal",
+          "center": [
+            -49.0,
+            86.0,
+            46.0
+          ],
+          "size": [
+            20.0,
+            28.0,
+            14.0
+          ],
+          "bounds": [
+            [
+              -59.0,
+              72.0,
+              39.0
+            ],
+            [
+              -39.0,
+              100.0,
+              53.0
+            ]
+          ],
+          "clearance_mm": [
+            4.6,
+            "jetson_io"
+          ]
+        },
+        {
+          "name": "DC lead exit",
+          "center": [
+            -49.0,
+            144.0,
+            46.0
+          ],
+          "size": [
+            15.0,
+            9.0,
+            13.0
+          ],
+          "bounds": [
+            [
+              -56.5,
+              139.5,
+              39.5
+            ],
+            [
+              -41.5,
+              148.5,
+              52.5
+            ]
+          ],
+          "clearance_mm": [
+            5.316,
+            "jetson_io"
+          ]
+        }
+      ],
+      "holes": [
+        [
+          -62.335,
+          105.395,
+          46.0
+        ],
+        [
+          -62.335,
+          134.605,
+          46.0
+        ],
+        [
+          -35.665,
+          134.605,
+          46.0
+        ],
+        [
+          -35.665,
+          105.395,
+          46.0
+        ]
+      ],
+      "USB_board_edge": [
+        -49.0,
+        102.22,
+        46.0
+      ],
+      "USB_cable_exit": [
+        -49.0,
+        72.0,
+        46.0
+      ],
+      "dc_exit": [
+        -49.0,
+        148.5,
+        46.0
+      ],
+      "margin_search": 2.0,
+      "XA": {
+        "name": "XA carrier, mated latch and exit",
+        "center": [
+          -13.0,
+          142.0,
+          42.0
+        ],
+        "size": [
+          26,
+          30,
+          20
+        ],
+        "bounds": [
+          [
+            -26.0,
+            127.0,
+            32.0
+          ],
+          [
+            0.0,
+            157.0,
+            52.0
+          ]
+        ],
+        "clearance_mm": [
+          2.235,
+          "PDB-MRTN"
+        ]
+      },
+      "local_axes_note": "Bare PCB local +X points +R10 Y, local +Y points +R10 X, local +Z points -R10 Z. J1 faces -R10 Y. Body Z is an allocation around the PCB datum, not a STEP surface scan."
+    },
+    "required_lidar_C1_V": [
+      12,
+      24
+    ],
+    "calculated_C1_min_V_continuous_peak": [
+      17.348,
+      17.021
+    ],
+    "calculated_normal_upper_V": 21,
+    "power_budget": "lidar-power.md",
+    "bench_validation": "pending",
+    "connector": {
+      "header": "B04B-XASK-1",
+      "housing": "XAP-04V-1",
+      "crimp": "SXA-001T-P0.6L",
+      "XA_to_C1": {
+        "1": "1 VIN",
+        "2": "2 VIN",
+        "3": "3 GND",
+        "4": "4 GND"
+      }
+    },
+    "fuse": "Littelfuse 0251003.MXL, on XA daughterboard before VIN fanout",
+    "wire_route_candidates_mm": {
+      "usb": {
+        "points": [
+          [
+            46.97,
+            80.0,
+            -24.52
+          ],
+          [
+            59.0,
+            80.0,
+            -22.0
+          ],
+          [
+            79.0,
+            86.0,
+            -4.0
+          ],
+          [
+            85.0,
+            86.0,
+            -2.0
+          ],
+          [
+            83.0,
+            86.0,
+            8.0
+          ],
+          [
+            63.0,
+            82.0,
+            26.0
+          ],
+          [
+            49.0,
+            52.0,
+            40.0
+          ],
+          [
+            -31.0,
+            54.0,
+            40.0
+          ],
+          [
+            -49,
+            66,
+            46
+          ]
+        ],
+        "length_mm": 222.0,
+        "corridor_radius_mm": 3.25,
+        "exempt": [
+          "anker_pd_c2",
+          "anker_pd_c2 15 mm withdrawal"
+        ],
+        "length_scope": "222 mm between flexible-cable points; excludes molded plugs, axial straight portions, service loop and stowage of the fixed 0.50 m cable."
+      },
+      "dc": {
+        "points": [
+          [
+            -49.0,
+            148.5,
+            46.0
+          ],
+          [
+            -23.0,
+            144.0,
+            42.0
+          ],
+          [
+            -26,
+            142,
+            42
+          ]
+        ],
+        "length_mm": 30.29,
+        "corridor_radius_mm": 2.5,
+        "exempt": []
+      },
+      "xa": {
+        "points": [
+          [
+            -13,
+            157,
+            42
+          ],
+          [
+            -23.0,
+            150.0,
+            30.0
+          ],
+          [
+            -20.0,
+            160.5,
+            8.0
+          ]
+        ],
+        "length_mm": 41.68,
+        "corridor_radius_mm": 2.5,
+        "exempt": [
+          "mlx_split",
+          "MLX-C1",
+          "MLX-ETH",
+          "MLX-SYNC"
+        ]
+      }
+    },
+    "wire_route_scope": "Straight swept segment AABB corridor radius, excluding only endpoints as listed; bend radii, clips, service travel, installed hardware and thermal behavior require fit test. USB corridor between free cable points only.",
+    "cable": {
+      "USB_C_to_C_max_m": 0.5,
+      "J5_to_XA_max_m": 0.08,
+      "internal_first_conductors_per_polarity": 1,
+      "XA_to_OEM_max_m": 0.12,
+      "internal_second_conductors_per_polarity": 2,
+      "internal_AWG": 22,
+      "OEM_m": [
+        3,
+        3.12
+      ],
+      "OEM_AWG": 26,
+      "OEM_conductors_per_polarity": 2,
+      "C1_contact_rating_A": 1.5,
+      "USB_cable_MPN": "StarTech USB2CC50CM"
+    },
+    "mount_ear_candidates_R10_mm": {
+      "inner_shell_centers": [
+        [
+          -79,
+          105,
+          42.5
+        ],
+        [
+          -79,
+          135,
+          42.5
+        ]
+      ],
+      "shell_outer_X_mm": -80.5,
+      "nearest_frame_surface_X_mm": -82.81,
+      "permitted_head_protrusion_mm": 1.5,
+      "remaining_nominal_gap_mm": 0.81,
+      "status": "proposed, remove shell first and check for access, deflection, hardware head clearance and vibration before drilling"
+    },
+    "accepted_raw_input_peak_V": 22,
+    "accepted_far_positive_peak_V": 23.5,
+    "sensor_absolute_operating_interval_V": [
+      12,
+      24
+    ],
+    "design_temperature_for_wire_C": 70,
+    "maximum_hot_loop_ohm": 0.818157,
+    "required_pdo_A": 2.5
+  },
+  "P2_carrier": {
+    "source_pcb_sha256": "12293a3209b605174f5c06a1725a684634ced1be4198553ffa43cc83e351876d",
+    "outline_mm": [
+      121,
+      99
+    ],
+    "thickness_mm": 1.6,
+    "stack": [
+      "F.Cu 35 um",
+      "In1.Cu split power 17.5 um",
+      "In2.Cu GND 17.5 um",
+      "B.Cu 35 um"
+    ],
+    "J11_body_center_KiCad_mm": [
+      186.5,
+      134.0
+    ],
+    "J11_origin_KiCad_mm": [
+      195.39,
+      139.5
+    ],
+    "J9_pad1_KiCad_mm": [
+      153.75,
+      137.8
+    ],
+    "J10_pad1_KiCad_mm": [
+      169.75,
+      137.3
+    ],
+    "J11_body_to_Nucleo_XY_mm": 6.0,
+    "J11_to_J9_J10_pad_clearance_X_mm": [
+      21.15,
+      5.15
+    ],
+    "nearest_foreign_drill_to_J11_body": {
+      "ref": "R32",
+      "pad": "2",
+      "edge_clearance_mm": 1.605
+    },
+    "J11_courtyard_to_Nucleo_XY_mm": 5.56,
+    "lidar_sync": "J15 GH-4 1 EX_OUT, 2 GND, 3/4 reserved",
+    "RS485_modules": {
+      "initial": 2,
+      "expanded": 4,
+      "type": "BOB-10124",
+      "mount": "body-supported; final placement and 80 mm harness to be verified",
+      "initial_carrier_module_to_leg_ports": {
+        "J19": "J3",
+        "J20": "J4"
+      },
+      "additional_carrier_module_to_leg_ports": {
+        "J21": "J5",
+        "J22": "J6"
+      },
+      "VCC_GND_loop_max_milliohm": 60
+    },
+    "CAN_modules": "2 x TCAN3413DR on FA249, one per host",
+    "connector_pad1": {
+      "J1": {
+        "side": "F.Cu",
+        "pad_1_kicad_xy_mm": [
+          103.6,
+          83.0
+        ]
+      },
+      "J2": {
+        "side": "F.Cu",
+        "pad_1_kicad_xy_mm": [
+          164.56,
+          83.0
+        ]
+      },
+      "J3": {
+        "side": "B.Cu",
+        "pad_1_kicad_xy_mm": [
+          88.695,
+          102.25
+        ]
+      },
+      "J4": {
+        "side": "B.Cu",
+        "pad_1_kicad_xy_mm": [
+          188.305,
+          100.75
+        ]
+      },
+      "J5": {
+        "side": "B.Cu",
+        "pad_1_kicad_xy_mm": [
+          188.305,
+          112.25
+        ]
+      },
+      "J6": {
+        "side": "B.Cu",
+        "pad_1_kicad_xy_mm": [
+          88.695,
+          125.25
+        ]
+      },
+      "J7": {
+        "side": "B.Cu",
+        "pad_1_kicad_xy_mm": [
+          111.75,
+          137.3
+        ]
+      },
+      "J8": {
+        "side": "B.Cu",
+        "pad_1_kicad_xy_mm": [
+          128.75,
+          137.3
+        ]
+      },
+      "J9": {
+        "side": "B.Cu",
+        "pad_1_kicad_xy_mm": [
+          153.75,
+          137.8
+        ]
+      },
+      "J10": {
+        "side": "B.Cu",
+        "pad_1_kicad_xy_mm": [
+          169.75,
+          137.3
+        ]
+      },
+      "J11": {
+        "side": "F.Cu",
+        "pad_1_kicad_xy_mm": [
+          195.39,
+          139.5
+        ]
+      },
+      "J13": {
+        "side": "B.Cu",
+        "pad_1_kicad_xy_mm": [
+          146.25,
+          113.3
+        ]
+      },
+      "J14": {
+        "side": "B.Cu",
+        "pad_1_kicad_xy_mm": [
+          152.8,
+          128.75
+        ]
+      },
+      "J15": {
+        "side": "B.Cu",
+        "pad_1_kicad_xy_mm": [
+          112.875,
+          128.6
+        ]
+      },
+      "J16": {
+        "side": "B.Cu",
+        "pad_1_kicad_xy_mm": [
+          114.7,
+          118.75
+        ]
+      },
+      "J17": {
+        "side": "B.Cu",
+        "pad_1_kicad_xy_mm": [
+          83.5,
+          53.275
+        ]
+      },
+      "J18": {
+        "side": "B.Cu",
+        "pad_1_kicad_xy_mm": [
+          83.8,
+          141.25
+        ]
+      },
+      "J19": {
+        "side": "B.Cu",
+        "pad_1_kicad_xy_mm": [
+          97.275,
+          111.25
+        ]
+      },
+      "J20": {
+        "side": "B.Cu",
+        "pad_1_kicad_xy_mm": [
+          176.225,
+          89.75
+        ]
+      },
+      "J21": {
+        "side": "B.Cu",
+        "pad_1_kicad_xy_mm": [
+          158.225,
+          104.25
+        ]
+      },
+      "J22": {
+        "side": "B.Cu",
+        "pad_1_kicad_xy_mm": [
+          98.025,
+          132.5
+        ]
+      },
+      "J23": {
+        "side": "B.Cu",
+        "pad_1_kicad_xy_mm": [
+          194.775,
+          68.5
+        ]
+      },
+      "J24": {
+        "side": "B.Cu",
+        "pad_1_kicad_xy_mm": [
+          131.47,
+          60.21
+        ]
+      }
+    },
+    "direct_mate_ports": [
+      "J1",
+      "J2",
+      "J11",
+      "J24"
+    ],
+    "unassigned_reference": "J12",
+    "optional_unpopulated_port": "J18",
+    "J23_output_harness": {
+      "positive": [
+        "J4.1 -> J23.5",
+        "J4.1 -> J23.7"
+      ],
+      "return": [
+        "J4.2 -> J23.6",
+        "J4.2 -> J23.8"
+      ],
+      "leg_awg": 22,
+      "each_branch_max_milliohm": 20,
+      "shared_positive_plus_return_max_milliohm": 3.26,
+      "J23_to_U17_max_PCB_drop_mV": 0.979
+    }
+  },
+  "main_pack_telemetry": {
+    "shunt": "6S pack high side, after main fuse and XT90-S before motor and DDR-15L-5 branch",
+    "independent_aux_pack_loads": [
+      "Jetson",
+      "LiDAR"
+    ],
+    "shunt_mount": {
+      "part": "Bourns RSN-250-50B",
+      "manufacturer_drawing": "https://www.bourns.com/docs/product-datasheets/rsn.pdf",
+      "drawing_page": 2,
+      "r10_reservation_source": "r09_equipment.json/shunt/bounds_mm",
+      "r10_reserved_size_mm": [
+        25.0,
+        65.0,
+        22.0
+      ],
+      "r10_reserved_diagonal_mm": 73.03424,
+      "manufacturer_base_length_width_mm": [
+        152.4,
+        31.75
+      ],
+      "mounting_hole_centers_mm": 133.35,
+      "fits_original_reservation": false,
+      "disposition": "R10 chassis-mounted candidate. Retain sample and fit test gates for walking, attachment loads, cable bend, pack and service clearance.",
+      "remeasure_before_cutting": [
+        "XT-SHUNT",
+        "SHUNT-PDB",
+        "K-TAP-IN+",
+        "K-TAP-IN-",
+        "K-TAP-VBUS",
+        "K-INA-IN+",
+        "K-INA-IN-",
+        "K-INA-VBUS"
+      ],
+      "sense_tap_to_1A_fuse_max_mm": 50,
+      "sense_tap_to_INA_EVM_max_mm": 200,
+      "pack_positive_to_30A_main_fuse_max_mm": 50,
+      "cassette_location": "R10 upper torso transverse removable bracket",
+      "base_center_R10_mm": [
+        0,
+        150,
+        175
+      ],
+      "base_holes_R10_mm": [
+        [
+          -66.675,
+          150,
+          175
+        ],
+        [
+          66.675,
+          150,
+          175
+        ]
+      ],
+      "current_seats_R10_mm": {
+        "LINE": [
+          -45.63,
+          150,
+          208.02
+        ],
+        "LOAD": [
+          45.63,
+          150,
+          208.02
+        ]
+      },
+      "mount_evidence": "shunt-mount.json",
+      "max_height_R10_Z_mm": 250,
+      "installed_and_tested": false,
+      "precut_wire_plan": {
+        "XT-SHUNT": {
+          "barrel_end_mm": 268.902,
+          "ring_axis_mm": 297.292,
+          "stock_m": 0.32,
+          "upper_arc_radius_mm": 23.758,
+          "path_candidate_R10_mm": [
+            [
+              -51.5,
+              217.38,
+              -7.0
+            ],
+            [
+              -59.085101424474225,
+              217.38,
+              -7.0
+            ],
+            [
+              -73.26802655954847,
+              203.925693947037,
+              0.1051227997101325
+            ],
+            [
+              -74.0,
+              192.0,
+              62.0
+            ],
+            [
+              -76.0,
+              182.0,
+              72.0
+            ],
+            [
+              -96.0,
+              163.5,
+              80.0
+            ],
+            [
+              -96.0,
+              163.5,
+              184.26225891757153
+            ]
+          ],
+          "path_direction": "from named existing torso connector toward cassette or remote EVM (PDB path listed in reverse of electrical load flow)",
+          "min_bend_radius_mm": 15.6,
+          "minimum_remaining_straight_between_tangents_mm": 0.8,
+          "minimum_operating_obstacle_clearance_mm": 1.369
+        },
+        "SHUNT-PDB": {
+          "barrel_end_mm": 430.808,
+          "ring_axis_mm": 459.198,
+          "stock_m": 0.47,
+          "upper_arc_radius_mm": 22.176,
+          "path_candidate_R10_mm": [
+            [
+              -61.0,
+              193.0,
+              -28.5
+            ],
+            [
+              -61.0,
+              184.70267964172723,
+              -28.5
+            ],
+            [
+              -48.69095816302712,
+              164.64833414083813,
+              -21.658345542701987
+            ],
+            [
+              -60.0,
+              172.0,
+              2.0
+            ],
+            [
+              -66.0,
+              160.0,
+              20.0
+            ],
+            [
+              -68.0,
+              156.0,
+              148.0
+            ],
+            [
+              -54.0,
+              148.0,
+              156.0
+            ],
+            [
+              89.0,
+              154.7134623163429,
+              161.9116716571868
+            ],
+            [
+              89.0,
+              124.0,
+              166.60284067830403
+            ],
+            [
+              89.0,
+              124.0,
+              185.84363865176772
+            ]
+          ],
+          "path_direction": "from named existing torso connector toward cassette or remote EVM (PDB path listed in reverse of electrical load flow)",
+          "min_bend_radius_mm": 15.6,
+          "minimum_remaining_straight_between_tangents_mm": 0.726,
+          "minimum_operating_obstacle_clearance_mm": 1.349,
+          "service_overlap_from_PDB_mm": [
+            147.31,
+            197.89
+          ],
+          "service_action": "De-energize 6S, AUX and USB, release or disconnect LOAD lead before extracting INA228EVM. Check final cover openings and frame edge protection."
+        },
+        "P2-INA": {
+          "connector_to_connector_candidate_mm": 193.56,
+          "service_mm": 4,
+          "total_budget_mm": 197.56,
+          "max_mm": 200,
+          "path_candidate_R10_mm": [
+            [
+              11.95,
+              194.7,
+              29.9
+            ],
+            [
+              11.95,
+              194.7,
+              19.9
+            ],
+            [
+              -34.0,
+              180.0,
+              0.0
+            ],
+            [
+              -44.0,
+              160.0,
+              2.0
+            ],
+            [
+              -52.0,
+              156.0,
+              22.0
+            ],
+            [
+              -71.57490831635126,
+              144.4070887638491,
+              77.2023086174948
+            ],
+            [
+              -84.14,
+              142.25,
+              94.99104645726108
+            ],
+            [
+              -84.14,
+              142.25,
+              104.0
+            ]
+          ],
+          "path_direction": "from named existing torso connector toward cassette or remote EVM (PDB path listed in reverse of electrical load flow)",
+          "min_bend_radius_mm": 9,
+          "remaining_headroom_after_service_mm": 2.44,
+          "P25_header_center_same_Z_mm": 192.237,
+          "scope": "R9 tangent-continuous routing over cleat including final mount geometry and both high current cables; intentional endpoint insertion only."
+        },
+        "full_run_bend_acceptance": "R15.6 mm power and R9 mm I2C geometric candidates pass within documented terminal entry regions; install and measure actual wire, terminal, paired service loops and dynamic slack before cutting.",
+        "analog": {
+          "IN+": {
+            "ring_to_board_in_candidate_mm": 25.719,
+            "ring_to_protection_point_budget_mm": 45,
+            "ring_to_protected_output_including_hardware_budget_mm": 70,
+            "protected_output_to_EVM_polyline_mm": 99.478,
+            "matched_protected_wire_target_mm": 118.439,
+            "conditional_tap_to_EVM_max_mm": 188.439,
+            "remaining_mm": 11.561,
+            "route": [
+              [
+                -31.0,
+                179.0,
+                204.5
+              ],
+              [
+                -31.0,
+                179.0,
+                201.5
+              ],
+              [
+                -76.0,
+                178.0,
+                142.0
+              ],
+              [
+                -81.44,
+                178.5,
+                129.25
+              ],
+              [
+                -81.44,
+                170.5,
+                129.25
+              ]
+            ],
+            "routed_output_length_mm": 97.006,
+            "chosen_service_mm": 8,
+            "including_chosen_service_mm": 196.439,
+            "matched_pair_compensation_mm": 21.433,
+            "protected_wire_bend_radius_mm": 5,
+            "protected_wire_route_verified": true
+          },
+          "IN-": {
+            "ring_to_board_in_candidate_mm": 25.719,
+            "ring_to_protection_point_budget_mm": 45,
+            "ring_to_protected_output_including_hardware_budget_mm": 70,
+            "protected_output_to_EVM_polyline_mm": 120.013,
+            "matched_protected_wire_target_mm": 118.439,
+            "conditional_tap_to_EVM_max_mm": 188.439,
+            "remaining_mm": 11.561,
+            "route": [
+              [
+                7.0,
+                179.0,
+                204.5
+              ],
+              [
+                7.0,
+                179.0,
+                201.5
+              ],
+              [
+                -76.0,
+                182.0,
+                150.0
+              ],
+              [
+                -81.44,
+                178.5,
+                140.75
+              ],
+              [
+                -81.44,
+                170.5,
+                140.75
+              ]
+            ],
+            "routed_output_length_mm": 118.439,
+            "chosen_service_mm": 8,
+            "including_chosen_service_mm": 196.439,
+            "matched_pair_compensation_mm": 0,
+            "protected_wire_bend_radius_mm": 5,
+            "protected_wire_route_verified": true
+          },
+          "VBUS": {
+            "ring_to_board_in_candidate_mm": 25.719,
+            "ring_to_protection_point_budget_mm": 45,
+            "ring_to_protected_output_including_hardware_budget_mm": 70,
+            "protected_output_to_EVM_polyline_mm": 118.304,
+            "matched_protected_wire_target_mm": 113.972,
+            "conditional_tap_to_EVM_max_mm": 183.972,
+            "remaining_mm": 16.028,
+            "route": [
+              [
+                -31.0,
+                121.0,
+                204.5
+              ],
+              [
+                -31.0,
+                121.0,
+                201.5
+              ],
+              [
+                -56.0,
+                119.0,
+                174.0
+              ],
+              [
+                -74.0,
+                174.0,
+                154.0
+              ],
+              [
+                -81.44,
+                177.5,
+                146.5
+              ],
+              [
+                -81.44,
+                170.5,
+                146.5
+              ]
+            ],
+            "routed_output_length_mm": 113.972,
+            "chosen_service_mm": 12,
+            "including_chosen_service_mm": 195.972,
+            "matched_pair_compensation_mm": 0,
+            "protected_wire_bend_radius_mm": 5,
+            "protected_wire_route_verified": true
+          }
+        },
+        "power_wire_jackets": {
+          "sampled_centerline_mm": 23.615,
+          "conservative_lower_bound_mm": 23.105,
+          "two_jacket_OD_mm": [
+            5.2,
+            5.2
+          ],
+          "conservative_surface_gap_mm": 17.905,
+          "method": "Two smooth polylines sampled every 0.5 mm. Deduct 0.5 mm for two half-steps plus allowance for arc-chord sag."
+        }
+      }
+    }
+  }
+}

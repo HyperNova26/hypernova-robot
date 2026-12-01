@@ -1,0 +1,8 @@
+# Preserve the exact bytes used for the KiCad source SHA-256 checks.
+*.kicad_pcb -text diff whitespace=cr-at-eol
+*.kicad_sch -text diff whitespace=cr-at-eol
+# Keep the CAM manifest and the R10 mechanical handoff byte-identical.
+fab/validation.json -text diff whitespace=cr-at-eol
+mechanical/*.md -text diff whitespace=cr-at-eol
+mechanical/*.json -text diff whitespace=cr-at-eol
+mechanical/*.csv -text diff whitespace=cr-at-eol

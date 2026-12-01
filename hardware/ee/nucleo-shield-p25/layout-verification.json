@@ -1,0 +1,1027 @@
+{
+  "project_revision": "P2.5",
+  "source": {
+    "pcb": "nucleo-shield.kicad_pcb",
+    "sha256": "12293a3209b605174f5c06a1725a684634ced1be4198553ffa43cc83e351876d",
+    "schematic_sha256": "2193dedffcd3c2469946bcaa4c93f8e20919cceb22986aede814ad8f71fbf23a",
+    "KiCad": "10.0.6"
+  },
+  "lengths_and_positions": "Millimetres in native KiCad board coordinates. Lengths use PCB trace centerlines. Copper extents use Edge.Cuts centerlines.",
+  "electrical_validation": {
+    "drc_violations": 0,
+    "unconnected_items": 0,
+    "schematic_parity_issues": 0
+  },
+  "stackup": {
+    "board_thickness_mm": 1.6,
+    "copper_thickness_um": {
+      "F.Cu": 35.0,
+      "In1.Cu": 17.5,
+      "In2.Cu": 17.5,
+      "B.Cu": 35.0
+    },
+    "dielectric_thickness_mm": [
+      0.18,
+      1.115,
+      0.18
+    ]
+  },
+  "high_speed": {
+    "net_count": 39,
+    "by_layer_mm": {
+      "F.Cu": 400.431,
+      "B.Cu": 2556.226
+    },
+    "B_Cu_percent": 86.46,
+    "by_net_mm": {
+      "/CAN_RX": {
+        "B.Cu": 52.157,
+        "F.Cu": 0
+      },
+      "/CAN_TX": {
+        "B.Cu": 23.604,
+        "F.Cu": 0
+      },
+      "/IMU_CSB1": {
+        "B.Cu": 89.945,
+        "F.Cu": 0
+      },
+      "/IMU_CSB2": {
+        "B.Cu": 82.566,
+        "F.Cu": 0
+      },
+      "/IMU_MISO": {
+        "B.Cu": 72.209,
+        "F.Cu": 0
+      },
+      "/IMU_MOSI": {
+        "B.Cu": 70.042,
+        "F.Cu": 0
+      },
+      "/IMU_SCK": {
+        "B.Cu": 95.954,
+        "F.Cu": 0
+      },
+      "/LEG1_A": {
+        "B.Cu": 24.826,
+        "F.Cu": 0
+      },
+      "/LEG1_B": {
+        "B.Cu": 29.444,
+        "F.Cu": 0
+      },
+      "/LEG1_DE": {
+        "B.Cu": 61.537,
+        "F.Cu": 32.286
+      },
+      "/LEG1_DI": {
+        "B.Cu": 96.589,
+        "F.Cu": 3.312
+      },
+      "/LEG1_RO": {
+        "B.Cu": 85.409,
+        "F.Cu": 19.588
+      },
+      "/LEG1_RSE": {
+        "B.Cu": 128.039,
+        "F.Cu": 8.445
+      },
+      "/LEG1_RX": {
+        "B.Cu": 118.568,
+        "F.Cu": 25.292
+      },
+      "/LEG1_TX": {
+        "B.Cu": 53.088,
+        "F.Cu": 19.438
+      },
+      "/LEG2_A": {
+        "B.Cu": 19.437,
+        "F.Cu": 0
+      },
+      "/LEG2_B": {
+        "B.Cu": 15.144,
+        "F.Cu": 0
+      },
+      "/LEG2_DE": {
+        "B.Cu": 43.184,
+        "F.Cu": 33.819
+      },
+      "/LEG2_DI": {
+        "B.Cu": 91.896,
+        "F.Cu": 23.702
+      },
+      "/LEG2_RO": {
+        "B.Cu": 96.937,
+        "F.Cu": 7.77
+      },
+      "/LEG2_RSE": {
+        "B.Cu": 67.2,
+        "F.Cu": 14.527
+      },
+      "/LEG2_RX": {
+        "B.Cu": 118.0,
+        "F.Cu": 19.083
+      },
+      "/LEG2_TX": {
+        "B.Cu": 77.92,
+        "F.Cu": 21.851
+      },
+      "/LEG3_A": {
+        "B.Cu": 59.701,
+        "F.Cu": 0
+      },
+      "/LEG3_B": {
+        "B.Cu": 49.846,
+        "F.Cu": 0
+      },
+      "/LEG3_DE": {
+        "B.Cu": 43.902,
+        "F.Cu": 10.924
+      },
+      "/LEG3_DI": {
+        "B.Cu": 63.664,
+        "F.Cu": 10.207
+      },
+      "/LEG3_RO": {
+        "B.Cu": 37.394,
+        "F.Cu": 14.161
+      },
+      "/LEG3_RSE": {
+        "B.Cu": 30.267,
+        "F.Cu": 21.479
+      },
+      "/LEG3_RX": {
+        "B.Cu": 56.928,
+        "F.Cu": 14.992
+      },
+      "/LEG3_TX": {
+        "B.Cu": 43.936,
+        "F.Cu": 27.085
+      },
+      "/LEG4_A": {
+        "B.Cu": 23.045,
+        "F.Cu": 0
+      },
+      "/LEG4_B": {
+        "B.Cu": 32.529,
+        "F.Cu": 0
+      },
+      "/LEG4_DE": {
+        "B.Cu": 48.9,
+        "F.Cu": 7.616
+      },
+      "/LEG4_DI": {
+        "B.Cu": 72.895,
+        "F.Cu": 2.183
+      },
+      "/LEG4_RO": {
+        "B.Cu": 65.502,
+        "F.Cu": 31.804
+      },
+      "/LEG4_RSE": {
+        "B.Cu": 118.251,
+        "F.Cu": 8.887
+      },
+      "/LEG4_RX": {
+        "B.Cu": 137.509,
+        "F.Cu": 13.58
+      },
+      "/LEG4_TX": {
+        "B.Cu": 58.263,
+        "F.Cu": 8.4
+      }
+    },
+    "inner_signal_trace_count": 0,
+    "F_Cu_split_boundary_incursions": [],
+    "F_Cu_vs_In1_signal_trace_clearance_envelope_mm": 0.3,
+    "F_Cu_vs_In1_signal_trace_envelope_intersections": [],
+    "transition_definition": "Fast-net through vias plus coincident front/back trace nodes; spacing is center-to-center to the nearest GND via.",
+    "transition_count": 77,
+    "ground_vias": 131,
+    "maximum_nearest_GND_via_mm": 1.78,
+    "maximum_at": {
+      "net": "/LEG4_RX",
+      "xy_mm": [
+        139.174,
+        89.9324
+      ]
+    },
+    "transition_distance_rows_net_xy_mm_mm": [
+      [
+        "/LEG4_RX",
+        [
+          139.174,
+          89.9324
+        ],
+        1.78
+      ],
+      [
+        "/LEG4_RX",
+        [
+          135.413,
+          115.6061
+        ],
+        1.753
+      ],
+      [
+        "/LEG1_DE",
+        [
+          105.0842,
+          107.5211
+        ],
+        1.75
+      ],
+      [
+        "/LEG1_RX",
+        [
+          142.29,
+          124.555
+        ],
+        1.75
+      ],
+      [
+        "/LEG4_TX",
+        [
+          124.21,
+          101.315
+        ],
+        1.75
+      ],
+      [
+        "/LEG1_DE",
+        [
+          122.3776,
+          114.9491
+        ],
+        1.65
+      ],
+      [
+        "/LEG1_RSE",
+        [
+          166.1565,
+          96.6845
+        ],
+        1.65
+      ],
+      [
+        "/LEG1_RSE",
+        [
+          176.9182,
+          117.8318
+        ],
+        1.65
+      ],
+      [
+        "/LEG1_TX",
+        [
+          117.6,
+          118.28
+        ],
+        1.65
+      ],
+      [
+        "/LEG3_TX",
+        [
+          147.84,
+          102.92
+        ],
+        1.65
+      ],
+      [
+        "/LEG4_RX",
+        [
+          135.3125,
+          115.5056
+        ],
+        1.65
+      ],
+      [
+        "/LEG2_RO",
+        [
+          177.8037,
+          99.028
+        ],
+        1.55
+      ],
+      [
+        "/LEG3_RSE",
+        [
+          163.1832,
+          118.8132
+        ],
+        1.55
+      ],
+      [
+        "/LEG3_RX",
+        [
+          170.3777,
+          105.8879
+        ],
+        1.55
+      ],
+      [
+        "/LEG3_TX",
+        [
+          134.88,
+          100.04
+        ],
+        1.55
+      ],
+      [
+        "/LEG4_RSE",
+        [
+          163.1032,
+          105.0302
+        ],
+        1.55
+      ],
+      [
+        "/LEG3_RSE",
+        [
+          158.225,
+          114.25
+        ],
+        1.5
+      ],
+      [
+        "/LEG2_RSE",
+        [
+          176.225,
+          99.75
+        ],
+        1.48
+      ],
+      [
+        "/LEG2_TX",
+        [
+          124.5308,
+          122.3108
+        ],
+        1.48
+      ],
+      [
+        "/LEG1_RO",
+        [
+          122.3842,
+          115.9367
+        ],
+        1.477
+      ],
+      [
+        "/LEG4_RO",
+        [
+          118.9367,
+          118.02
+        ],
+        1.448
+      ],
+      [
+        "/LEG1_RO",
+        [
+          138.7537,
+          123.7077
+        ],
+        1.4
+      ],
+      [
+        "/LEG1_RSE",
+        [
+          169.5188,
+          99.9093
+        ],
+        1.4
+      ],
+      [
+        "/LEG1_RX",
+        [
+          138.0698,
+          88.5797
+        ],
+        1.4
+      ],
+      [
+        "/LEG1_RX",
+        [
+          138.176,
+          90.2985
+        ],
+        1.4
+      ],
+      [
+        "/LEG1_TX",
+        [
+          122.0178,
+          98.3097
+        ],
+        1.4
+      ],
+      [
+        "/LEG2_RO",
+        [
+          176.5,
+          124.5
+        ],
+        1.4
+      ],
+      [
+        "/LEG2_RX",
+        [
+          168.0611,
+          135.3532
+        ],
+        1.4
+      ],
+      [
+        "/LEG3_RO",
+        [
+          163.3731,
+          117.0563
+        ],
+        1.4
+      ],
+      [
+        "/LEG3_RX",
+        [
+          167.1,
+          103.32
+        ],
+        1.4
+      ],
+      [
+        "/LEG3_RX",
+        [
+          181.1215,
+          114.5789
+        ],
+        1.4
+      ],
+      [
+        "/LEG3_TX",
+        [
+          139.68,
+          97.24
+        ],
+        1.4
+      ],
+      [
+        "/LEG4_RO",
+        [
+          125.8443,
+          122.5033
+        ],
+        1.4
+      ],
+      [
+        "/LEG4_RX",
+        [
+          134.3137,
+          107.9221
+        ],
+        1.4
+      ],
+      [
+        "/LEG4_DE",
+        [
+          170.92,
+          116.75
+        ],
+        1.377
+      ],
+      [
+        "/LEG1_DE",
+        [
+          141.87,
+          113.555
+        ],
+        1.35
+      ],
+      [
+        "/LEG1_TX",
+        [
+          118.4757,
+          96.9789
+        ],
+        1.35
+      ],
+      [
+        "/LEG2_TX",
+        [
+          121.75,
+          128.0
+        ],
+        1.35
+      ],
+      [
+        "/LEG3_DE",
+        [
+          137.4508,
+          112.316
+        ],
+        1.35
+      ],
+      [
+        "/LEG3_RSE",
+        [
+          147.4837,
+          104.2252
+        ],
+        1.35
+      ],
+      [
+        "/LEG2_DI",
+        [
+          137.2648,
+          90.9065
+        ],
+        1.31
+      ],
+      [
+        "/LEG3_DI",
+        [
+          138.1282,
+          118.0168
+        ],
+        1.3
+      ],
+      [
+        "/LEG3_DI",
+        [
+          138.9508,
+          109.1782
+        ],
+        1.3
+      ],
+      [
+        "/LEG4_RO",
+        [
+          99.6741,
+          123.2119
+        ],
+        1.3
+      ],
+      [
+        "/LEG3_DI",
+        [
+          138.3117,
+          117.8333
+        ],
+        1.275
+      ],
+      [
+        "/LEG4_TX",
+        [
+          117.3659,
+          97.5587
+        ],
+        1.05
+      ],
+      [
+        "/LEG3_DI",
+        [
+          141.598,
+          115.3452
+        ],
+        1.013
+      ],
+      [
+        "/LEG1_TX",
+        [
+          116.8,
+          109.72
+        ],
+        0.92
+      ],
+      [
+        "/LEG2_DE",
+        [
+          173.8726,
+          99.5334
+        ],
+        0.92
+      ],
+      [
+        "/LEG2_RO",
+        [
+          177.2358,
+          122.2315
+        ],
+        0.92
+      ],
+      [
+        "/LEG4_RSE",
+        [
+          169.5494,
+          117.5405
+        ],
+        0.92
+      ],
+      [
+        "/LEG2_RX",
+        [
+          133.558,
+          127.52
+        ],
+        0.9
+      ],
+      [
+        "/LEG2_TX",
+        [
+          145.0652,
+          126.7406
+        ],
+        0.9
+      ],
+      [
+        "/LEG2_TX",
+        [
+          150.6604,
+          124.6064
+        ],
+        0.9
+      ],
+      [
+        "/LEG4_RX",
+        [
+          136.1804,
+          119.1729
+        ],
+        0.9
+      ],
+      [
+        "/LEG1_DE",
+        [
+          154.0946,
+          114.7424
+        ],
+        0.85
+      ],
+      [
+        "/LEG1_DE",
+        [
+          160.1193,
+          118.0627
+        ],
+        0.85
+      ],
+      [
+        "/LEG1_DI",
+        [
+          109.9593,
+          135.8546
+        ],
+        0.85
+      ],
+      [
+        "/LEG1_RX",
+        [
+          140.2301,
+          108.7165
+        ],
+        0.85
+      ],
+      [
+        "/LEG1_RX",
+        [
+          187.7641,
+          120.3291
+        ],
+        0.85
+      ],
+      [
+        "/LEG1_TX",
+        [
+          117.76,
+          108.76
+        ],
+        0.85
+      ],
+      [
+        "/LEG2_DE",
+        [
+          150.4899,
+          104.254
+        ],
+        0.85
+      ],
+      [
+        "/LEG2_DE",
+        [
+          176.1856,
+          114.7013
+        ],
+        0.85
+      ],
+      [
+        "/LEG2_DI",
+        [
+          137.1745,
+          82.8323
+        ],
+        0.85
+      ],
+      [
+        "/LEG2_DI",
+        [
+          163.2344,
+          94.0156
+        ],
+        0.85
+      ],
+      [
+        "/LEG2_RSE",
+        [
+          162.7907,
+          101.4752
+        ],
+        0.85
+      ],
+      [
+        "/LEG2_RX",
+        [
+          179.8855,
+          137.7384
+        ],
+        0.85
+      ],
+      [
+        "/LEG2_TX",
+        [
+          161.2924,
+          125.2123
+        ],
+        0.85
+      ],
+      [
+        "/LEG3_DI",
+        [
+          141.7618,
+          115.1814
+        ],
+        0.85
+      ],
+      [
+        "/LEG3_RSE",
+        [
+          169.0254,
+          119.8146
+        ],
+        0.85
+      ],
+      [
+        "/LEG4_DI",
+        [
+          125.0043,
+          100.2598
+        ],
+        0.85
+      ],
+      [
+        "/LEG4_RO",
+        [
+          154.7859,
+          121.6765
+        ],
+        0.85
+      ],
+      [
+        "/LEG4_RSE",
+        [
+          162.262,
+          99.9673
+        ],
+        0.85
+      ],
+      [
+        "/LEG4_RX",
+        [
+          108.99,
+          85.2685
+        ],
+        0.85
+      ],
+      [
+        "/LEG4_RX",
+        [
+          136.3842,
+          103.7347
+        ],
+        0.85
+      ],
+      [
+        "/LEG4_RX",
+        [
+          139.174,
+          88.6714
+        ],
+        0.782
+      ],
+      [
+        "/LEG3_DI",
+        [
+          141.3263,
+          111.9521
+        ],
+        0.767
+      ]
+    ]
+  },
+  "inner_copper": {
+    "filled_zones": [
+      {
+        "layer": "In1.Cu",
+        "net": "/+3V3",
+        "connected_copper_regions": 1,
+        "area_mm2": 1278.41,
+        "nominal_clearance_mm": 0.3
+      },
+      {
+        "layer": "In1.Cu",
+        "net": "/+3V3_RS485",
+        "connected_copper_regions": 1,
+        "area_mm2": 7529.588,
+        "nominal_clearance_mm": 0.3
+      },
+      {
+        "layer": "In2.Cu",
+        "net": "/GND",
+        "connected_copper_regions": 1,
+        "area_mm2": 9286.569,
+        "nominal_clearance_mm": 0.3
+      }
+    ],
+    "In1_signal_routes": {
+      "/BUZZER_PWM": {
+        "continuous_runs_mm": [
+          3.046,
+          3.978,
+          4.602,
+          7.46,
+          8.442
+        ],
+        "total_mm": 27.529
+      },
+      "/LEG3_DRIVE": {
+        "continuous_runs_mm": [
+          2.15
+        ],
+        "total_mm": 2.15
+      },
+      "/LOCAL_SCL": {
+        "continuous_runs_mm": [
+          3.164
+        ],
+        "total_mm": 3.164
+      },
+      "/RS_LINK_ENABLE": {
+        "continuous_runs_mm": [
+          2.271,
+          3.219
+        ],
+        "total_mm": 5.49
+      },
+      "/SURGE_Q3G": {
+        "continuous_runs_mm": [
+          5.982
+        ],
+        "total_mm": 5.982
+      },
+      "/TOF1_XSHUT": {
+        "continuous_runs_mm": [
+          5.77
+        ],
+        "total_mm": 5.77
+      },
+      "/TOF_SCL": {
+        "continuous_runs_mm": [
+          3.896,
+          5.582
+        ],
+        "total_mm": 9.477
+      }
+    },
+    "In2_signal_trace_count": 0,
+    "physical_GND_pads": 107,
+    "physical_GND_pads_in_one_connected_component": 107,
+    "disconnected_GND_pads": []
+  },
+  "mechanical": {
+    "board_edge_bounds_xmin_ymin_xmax_ymax_mm": [
+      78.0,
+      47.0,
+      199.0,
+      146.0
+    ],
+    "width_height_mm": [
+      121.0,
+      99.0
+    ],
+    "fixed_footprint_origins_mm": {
+      "H1": [
+        111.22,
+        79.19
+      ],
+      "H2": [
+        159.479999,
+        80.459999
+      ],
+      "H3": [
+        144.24,
+        131.259999
+      ],
+      "J1": [
+        103.6,
+        83.0
+      ],
+      "J2": [
+        164.56,
+        83.0
+      ]
+    },
+    "R10_baseline_file": "outputs/HyperNova_Torso_Internal_R10/r09_equipment.json",
+    "R10_baseline_sha256": "ba33c38ffb97b34a543b3de61aed8fabb6638a52808ae1672e2da81cfd5d15b5",
+    "R10_xy_from_KiCad": "X = x - 138.5, Y = 307 - y",
+    "R10_carrier_bounds_mm": [
+      [
+        -60.5,
+        161.0,
+        25.915
+      ],
+      [
+        60.5,
+        260.0,
+        46.095
+      ]
+    ],
+    "R10_Nucleo_board_envelope_mm": [
+      [
+        -39.0,
+        162.5,
+        46.2
+      ],
+      [
+        31.0,
+        245.0,
+        60.65
+      ]
+    ],
+    "J11": {
+      "footprint": "HyperNova:Bosch_BST00767_Dual_Socket_THT",
+      "origin_pad_1_xy_mm": [
+        195.39,
+        139.5
+      ],
+      "rotation_degrees": 180.0,
+      "module_body_center_xy_mm": [
+        186.5,
+        134.0
+      ],
+      "body_bounds_xy_mm": [
+        175.5,
+        127.0,
+        197.5,
+        141.0
+      ],
+      "courtyard_bounds_xy_mm": [
+        175.065,
+        126.475,
+        197.915,
+        141.525
+      ],
+      "body_to_R10_Nucleo_xy_mm": 6.0,
+      "courtyard_to_R10_Nucleo_xy_mm": 5.565,
+      "other_drills_over_module_projection": 0,
+      "closest_other_drill_edge_to_module_body_mm": 1.605,
+      "closest_other_drill": {
+        "ref": "R32",
+        "pad": "2",
+        "center_xy_mm": [
+          173.494999,
+          128.5
+        ]
+      },
+      "ToF_pads": {
+        "J9": {
+          "pad_1_xy_mm": [
+            153.75,
+            137.8
+          ],
+          "max_pad_x_mm": 154.35,
+          "pad_to_BMI_body_x_clearance_mm": 21.15
+        },
+        "J10": {
+          "pad_1_xy_mm": [
+            169.75,
+            137.3
+          ],
+          "max_pad_x_mm": 170.35,
+          "pad_to_BMI_body_x_clearance_mm": 5.15
+        }
+      }
+    },
+    "physical_checks": "Verify module insertion, socket stack height, standoffs, USB plug clearance and cable bend radii with assembled hardware."
+  },
+  "silkscreen": {
+    "references_missing_from_both_faces": [],
+    "J11_pin_1_labels_on_both_faces": true
+  }
+}

@@ -1,0 +1,166 @@
+포트,구분,상태,제조사,품번·규격,기판당 구성 수량,단위,구매·조립 기준,근거,기준일
+J1·J2,기판 커넥터,기본,Samtec,SSW-119-03-G-D,2,개,앞면 2.54 mm 2×19 관통홀 암소켓. Nucleo CN7·CN10 하부 핀과 결합합니다.,https://www.samtec.com/products/ssw-119-03-g-d,2026-11-28
+J3–J6,기판 커넥터,기본,JST,S3B-XH-A,4,개,2.50 mm XH 3핀 측면 삽입. 핀 순서는 A → B → 신호 GND입니다.,https://www.jst.com/wp-content/uploads/2025/06/eXH.pdf,2026-11-28
+J3–J6,하네스 하우징,4채널 구성 수량,JST,XHP-3,4,개,한 다리 PoC 1개. 각 실사용 모터 버스에 캐리어측 XHP-3 1개. 4개 수량에는 확장분이 포함됩니다.,https://www.jst.com/wp-content/uploads/2025/06/eXH.pdf,2026-12-02
+J3–J6,하네스 압착 단자,4채널 구성 수량,JST,SXH-001T-P0.6,12,개,"한 다리 PoC 3개, 4채널 합계 12개. XHP-3당 24 AWG 접점 3개.",https://www.jst.com/wp-content/uploads/2025/06/eXH.pdf,2026-12-02
+J7–J10,기판 커넥터,기본,JST,S5B-PH-K-S,4,개,2.00 mm PH 5핀 측면 삽입. 핀 순서는 3.3 V → GND → SCL → SDA → XSHUT입니다.,https://www.jst.com/wp-content/uploads/2021/09/ePH.pdf,2026-11-28
+J7–J10,하네스 하우징,기본,JST,PHR-5,4,개,ToF 하네스의 캐리어 쪽입니다.,https://www.jst.com/wp-content/uploads/2021/09/ePH.pdf,2026-11-28
+J7–J10,하네스 압착 단자,기본,JST,SPH-002T-P0.5S,20,개,24–30 AWG 단자입니다. 하우징당 5개입니다.,https://www.jst.com/wp-content/uploads/2021/09/ePH.pdf,2026-11-28
+J11 P1,캐리어 관통형 암소켓,기본,Sullins Connector Solutions,LPPB071NFFN-RC,1,개,1×7 수직 암소켓. 1.27 mm 피치·0.40 mm 사각 수핀 대응. J11 패드 1–7에 손납땜.,https://www.sullinscorp.com/drawings/72_LPPB___1NFFN-RC%2C_10955.pdf,2026-11-29
+J11 P2,캐리어 관통형 암소켓,기본,Sullins Connector Solutions,LPPB091NFFN-RC,1,개,1×9 수직 암소켓. 1.27 mm 피치·0.40 mm 사각 수핀 대응. J11 패드 8–16에 손납땜.,https://www.sullinscorp.com/drawings/72_LPPB___1NFFN-RC%2C_10955.pdf,2026-11-29
+J13,기판 커넥터,기본,JST,B4B-PH-K-S,1,개,2.00 mm PH 4핀 상부 삽입. 3.3 V → GND → SCL → SDA 순서입니다.,https://www.jst.com/wp-content/uploads/2021/09/ePH.pdf,2026-11-28
+J13,하네스 하우징,기본,JST,PHR-4,1,개,INA228 디지털 하네스의 캐리어 쪽입니다.,https://www.jst.com/wp-content/uploads/2021/09/ePH.pdf,2026-11-28
+J13,하네스 압착 단자,기본,JST,SPH-002T-P0.5S,4,개,24–30 AWG 단자 4개입니다.,https://www.jst.com/wp-content/uploads/2021/09/ePH.pdf,2026-11-28
+J15,기판 커넥터,기본,JST,SM04B-GHS-TB,1,개,1.25 mm GH 4핀 SMT 측면 삽입. 신호 패드와 금속 고정 탭을 뒷면에 납땜합니다.,https://www.jst.com/wp-content/uploads/2025/06/eGH.pdf,2026-11-28
+J15,하네스 하우징,보유품 검사 후 재사용,JST,GHR-04V-S,1,개,캐리어 동기 신호 하네스. XA 전원용 하우징과 분리. 래치·압착 접점을 확인.,https://www.jst.com/wp-content/uploads/2025/06/eGH.pdf,2026-12-02
+J15,하네스 압착 단자,기본,JST,SSHL-002T-P0.2,2,개,26–30 AWG 단자입니다. 1·2번 EX_OUT·EX_OUT_GND에 쓰고 3·4번을 사용하는 후속 구성에는 2개를 추가합니다.,https://www.jst.com/wp-content/uploads/2025/06/eGH.pdf,2026-11-28
+J16,기판 커넥터,필수,JST,B2B-PH-K-S,1,개,2.00 mm PH 2핀 상부 삽입. 3.3 V → BUZZER_SINK 순서입니다.,https://www.jst.com/wp-content/uploads/2021/09/ePH.pdf,2026-11-28
+J16,하네스 하우징,필수,JST,PHR-2,1,개,외부 부저 하네스의 캐리어 쪽입니다.,https://www.jst.com/wp-content/uploads/2021/09/ePH.pdf,2026-11-28
+J16,하네스 압착 단자,필수,JST,SPH-002T-P0.5S,2,개,24–30 AWG 단자 2개입니다.,https://www.jst.com/wp-content/uploads/2021/09/ePH.pdf,2026-11-28
+J17,기판 커넥터,기본,JST,B2B-XH-A,1,개,2.50 mm XH 2핀 상부 삽입. 1번은 안정화 5.15–5.25 V이고 2번은 GND입니다.,https://www.jst.com/wp-content/uploads/2025/06/eXH.pdf,2026-11-28
+J17,하네스 하우징,기본,JST,XHP-2,1,개,외부 5 V 전원 하네스의 캐리어 쪽입니다.,https://www.jst.com/wp-content/uploads/2025/06/eXH.pdf,2026-11-28
+J17,하네스 압착 단자,기본,JST,SXH-001T-P0.6,2,개,22–28 AWG 단자 2개입니다.,https://www.jst.com/wp-content/uploads/2025/06/eXH.pdf,2026-11-28
+J18,기판 커넥터,기본 미실장,JST,B3B-PH-K,1,개,옵션 1세트입니다. B3B-PH-K(LF)(SN)으로 구매하며 R28·R29·D7·D8·C4와 함께 실장합니다.,https://www.jst.com/wp-content/uploads/2021/09/ePH.pdf,2026-11-28
+J18,하네스 하우징,보조접점 사용 시,JST,PHR-3,1,개,무전압 NC 보조접점 하네스입니다. 2번 캐비티를 비웁니다.,https://www.jst.com/wp-content/uploads/2021/09/ePH.pdf,2026-11-28
+J18,하네스 압착 단자,보조접점 사용 시,JST,SPH-002T-P0.5S,2,개,1·3번에만 단자를 압착합니다.,https://www.jst.com/wp-content/uploads/2021/09/ePH.pdf,2026-11-28
+J19–J22,기판 커넥터,기본,JST,B7B-XH-A,4,개,캐리어에는 4개 실장. 1 VCC / 2 GND / 3 RO / 4 DI / 5 RTS / 6 A / 7 B.,https://www.jst.com/wp-content/uploads/2025/06/eXH.pdf,2026-12-02
+J19·J20,하네스 하우징,초기 2채널,JST,XHP-7,2,개,캐리어측 하우징. 4채널 확장 행의 추가 수량을 합산.,https://www.jst.com/wp-content/uploads/2025/06/eXH.pdf,2026-12-02
+J19·J20,하네스 압착 단자,초기 2채널,JST,SXH-001T-P0.6,14,개,"각 XHP-7에 7개. 전원 24 AWG, A/B 24 AWG, 로직 26 AWG.",https://www.jst.com/wp-content/uploads/2025/06/eXH.pdf,2026-12-02
+J1·J2,완성 모듈,지정 보드 재사용,STMicroelectronics,NUCLEO-G474RE,1,개,"지정 보드 NUCLEO-G474RE 1개. MB1367 리비전과 실물 수량을 대조. JP5=5–6 E5V, SB5·SB6은 조립서에 따름.",https://www.st.com/en/evaluation-tools/nucleo-g474re.html,2026-12-02
+J19·J20,RS-485 완성 모듈,보유 2개 사용,SparkFun,BOB-10124 / SP3485,2,개,"JP9 로직과 JP3 A/B를 짧은 하네스로 인출. 모듈 R4(220 Ω) 제거, RTS LED용 R3 유지. JP9.4–.5에 10 kΩ.",https://cdn.sparkfun.com/datasheets/BreakoutBoards/RS485_Breakout_v10.pdf,2026-12-02
+J19–J22,BOB 몸통 고정·하네스 조립,초기 2 + 확장 2,조립처,BOB-10124 7선 피그테일과 절연 지지대,4,개,"초기 2조와 확장 2조. 각 ≤80 mm. XH 1~5→JP9.1/.5/.3/.2/.4, 6/7→JP3.2/.3. JP3 표기는 GND/A/B, J3~J6 표기는 A/B/GND. JP9.5와 JP3.1은 내부 공통. 전원·GND와 A/B 24 AWG 네 가닥, 로직 26 AWG 세 가닥. 모듈당 R4만 제거하고 R3 유지.",https://cdn.sparkfun.com/datasheets/BreakoutBoards/RS485_Breakout_v10.pdf,2026-12-02
+J19–J22,모듈측 RTS 풀다운,초기 2 + 확장 2,축형 저항 공급처,"10 kΩ ±1%, 0.25 W",4,개,모듈당 JP9.4 RTS와 JP9.5 GND 사이에 1개. 캐리어에서 뽑아도 모듈에 남게 고정.,https://cdn.sparkfun.com/datasheets/BreakoutBoards/RS485_Breakout_v10.pdf,2026-12-02
+J3–J6,모터측 종단,원단 내장 여부 확인,미지정,"120 Ω ±1%, 0.25 W",4,개,"한 다리 PoC 1개, 독립 버스 2개를 실제 양단 연결하면 2개, 확장 4개까지. 원단 내장 120 Ω을 독립 측정한 개수는 차감. 캐리어측과 CAN용 수량 별도.",https://cdn.sparkfun.com/datasheets/BreakoutBoards/RS485_Breakout_v10.pdf,2026-12-02
+J14,기판 커넥터,기본,JST,B6B-PH-K-S,1,개,"키드 PH 2 mm 6핀. 1 VIO(Nucleo), 2 GND, 3 TX, 4 RX, 5 STB, 6 VCC(통신 벅).",https://www.jst.com/wp-content/uploads/2021/09/ePH.pdf,2026-12-02
+J14,하네스 하우징,기본,JST,PHR-6,1,개,캐리어 J14용. 5 V 구형 XH-6을 물리적으로 구분.,https://www.jst.com/wp-content/uploads/2021/09/ePH.pdf,2026-12-02
+J14,하네스 압착 단자,기본,JST,SPH-002T-P0.5S,6,개,26 AWG 6개. J14 PH 2.00 mm 접점.,https://www.jst.com/wp-content/uploads/2021/09/ePH.pdf,2026-12-02
+J23,기판 커넥터,기본,JST,B8B-XH-A,1,개,"8핀 수직 XH. 1 PG, 2 EN, 3 VIN, 4 입력 GND, 5·7 VOUT, 6·8 출력 GND.",https://www.jst.com/wp-content/uploads/2025/06/eXH.pdf,2026-12-02
+J23,하네스 하우징,기본,JST,XHP-8,1,개,전 캐비티 8개 실장. 출력은 5/6·7/8의 두 쌍.,https://www.jst.com/wp-content/uploads/2025/06/eXH.pdf,2026-12-02
+J23,하네스 압착 단자,기본,JST,SXH-001T-P0.6,8,개,"PG/EN 26 AWG 2개, 입력 한 쌍 및 출력 두 쌍 22 AWG 6개. 입력 .3/.4 각 심 접점 포함 ≤17 mΩ @70°C, 왕복 ≤34 mΩ. 출력 4개 가지는 각각 ≤20 mΩ.",https://www.jst.com/wp-content/uploads/2025/06/eXH.pdf,2026-12-02
+J23,조정형 통신 벅 모듈,공급자 개조 필수,Texas Instruments,TPSM365R6FEVM / TPSM365R6FRDNR,1,개,"TPSM365R6FRDNR 실장 조정형 EVM. R11 23.2 kΩ, R9 442 Ω, R16 10.0 kΩ으로 3.3642 V. J3.5–6=800 kHz, J5.1–2 영구 고정. 다른 전압 위치 봉쇄. J2 션트 제거, EN J2.2 및 PG TP4, J1/J4 Phoenix Contact 1729018 두 단자는 EVM 실장품.",https://www.ti.com/lit/ug/snvu834/snvu834.pdf,2026-12-02
+J23,EN J2 짝 하우징,기본,Harwin,M20-1060300,1,개,J2 1×3 중 가운데 2번에만 접점 삽입. 공급자가 PG 리드를 TP4 루프에 납땜하고 절연·장력완화.,https://www.harwin.com/products/M20-1060300,2026-11-28
+J23,EN J2 압착 단자,기본,Harwin,M20-1180042,1,개,"26 AWG, J2.2에 결선.",https://www.harwin.com/products/M20-1180042,2026-11-28
+J23,벅 EVM 입력 말단 TVS,기본,Littelfuse,P6KE8.2A,1,개,"단방향 축형. 모듈 바로 옆 J1.2 VIN에 K(띠), J1.1 GND에 A를 접속. VRWM 7.02 V, VC 12.1 V @ 50.4 A (10/1000 µs, 25 °C). 절연 고정 후 말단에서 과도 측정.",https://www.littelfuse.com/assetdocs/littelfuse_tvs_diode_p6ke_datasheet.pdf?assetguid=620a3cb5-3282-4670-8b03-66f21bc75523,2026-11-28
+J24,승압 모듈용 직결 암소켓,기본,Samtec,SSW-103-01-G-S,1,개,2.54 mm 1×3 THT 암소켓. 6 V 모듈의 0.64 mm 각핀과 결합. VIN/VOUT 라벨·유격 방지 홀더 확인.,https://www.samtec.com/products/ssw-103-01-g-s,2026-11-28
+J24,6 V 승압 완성 모듈,기본,Pololu,4942 U3V16F6,1,개,"동봉 수직 1×3 수헤더를 공급자 선실장. 6 V ±4%, 기동 ≥2.7 V, VIN ≤16 V, 13.1×8.1 mm. J24에 직결 고정. 커넥터 반삽·역삽 방지.",https://www.pololu.com/product/4942,2026-11-28
+J7–J10,ToF 완성 모듈,헤더 실장 납품,Pololu,3415 VL53L1X carrier,4,개,"VIN 2.6–5.5 V, 7핀 수직 수헤더 실장·도통 검사 납품으로 견적 확인. 표준 소매품은 헤더 동봉.",https://www.pololu.com/product/3415,2026-11-28
+J7–J10,모듈측 하우징,기본,Harwin,M20-1060700,4,개,"2.54 mm 1×7. 2,3,5,4,6번 접점을 사용하고 1·7번을 비웁니다.",https://www.harwin.com/products/M20-1060700,2026-11-28
+J7–J10,모듈측 압착 단자,기본,Harwin,M20-1180042,20,개,"26 AWG, 각 모듈에 5개.",https://www.harwin.com/products/M20-1180042,2026-11-28
+J11,IMU 완성 모듈,기본,Bosch Sensortec,BST00767 BMI088 Shuttle Board 3.0,1,개,공장 실장 수헤더 두 줄을 캐리어 암소켓에 직접 삽입. JP1·JP2 및 두 CS·두 INT를 검사.,https://www.bosch-sensortec.com/media/boschsensortec/downloads/shuttle_board_flyer/application_board_3_1/bst-bmi088-sf000.pdf,2026-11-29
+J13,전류계 완성 모듈,지정 변형 실물 확인,Texas Instruments,"INA228EVM (SENS063, INA228AIDGSR)",1,개,"TI SENS063 공통 PCB. 주문번호 INA228EVM, U1=INA228AIDGSR, DIE_ID 상위 12비트 0x228 확인. 제조 BOM상 R1 수량 0, 실물도 미실장 확인. J1은 실장형 Würth 691137710006 6핀 나사 단자. J3은 2×6 호스트 헤더. SCB/PAMB는 장착하지 않음.",https://www.ti.com/lit/ug/sbou241e/sbou241e.pdf,2026-12-02
+J13,EVM J3 암 하우징,기본,Harwin,M22-3020600,1,개,"2×6 2.00 mm, EVM J3의 6/4/10/12번을 사용.",https://www.harwin.com/products/M22-3020600,2026-11-28
+J13,EVM측 압착 단자,기본,Harwin,M22-3050042,4,개,26 AWG 디지털 하네스.,https://www.harwin.com/products/M22-3050042,2026-11-28
+J14,CAN-FD IC,지정 구매품 수량 확인,Texas Instruments,TCAN3413DR,1,개,"지정 2개 중 캐리어 1개. SOIC-8 핀 3 VCC=독립 3.3642 V, 핀 5 VIO=Nucleo 3.3 V. 양쪽에 100 nF씩, 칩 실물 마킹·수량을 확인하고 부족분 조달.",https://www.ti.com/lit/ds/symlink/tcan3413.pdf,2026-12-02
+Jetson,CAN-FD IC,지정 구매품 수량 확인,Texas Instruments,TCAN3413DR,1,개,지정 2개 중 Jetson 1개. P3768 로컬 3.3 V로 핀 3 VCC와 5 VIO를 공급. 핀 8 STB=GND. P3768 TX/RX 실물 파형 확인 후 조립.,https://www.ti.com/lit/ds/symlink/tcan3413.pdf,2026-12-02
+J14·Jetson,SOIC-8 변환기판,지정 구매품 수량 확인,거상인,FA249,2,개,양쪽 각 1개. FA249 실물 실크와 8핀 리드/패드 1:1 도통을 확인하고 2개 중 부족분만 조달. VCC/VIO 분리 배선 및 근접 바이패스 가능 공간 검사.,harnesses.md,2026-12-02
+J14·Jetson,현지 바이패스,기본,커패시터 공급처,100 nF ±10% X7R ≥10 V,4,개,FA249당 2개. 칩 3–2 및 5–2에 각각 짧게 실장. 하네스 원단·캐리어 부품으로 대체하지 않음.,https://www.ti.com/lit/ds/symlink/tcan3413.pdf,2026-12-02
+Jetson J17,CAN 헤더,P3768 미실장 시,Harwin,M20-9960445,1,개,P3768에 미실장일 때 2.54 mm 1×4 직각 수헤더를 장착.,https://www.harwin.com/products/M20-9960445,2026-11-28
+Jetson J17,하네스 하우징,기본,Harwin,M20-1060400,1,개,2.54 mm 1×4 암 하우징.,https://www.harwin.com/products/M20-1060400,2026-11-28
+Jetson J17,호스트측 압착 단자,기본,Harwin,M20-1180042,4,개,"P3768의 전용 1×4 전체. J17.3 GND, J17.4 로컬 3.3 V. 1/2는 TX 출력파형 대조 후 삽입.",https://www.harwin.com/products/M20-1180042,2026-12-02
+CAN 버스,인라인 짝 하우징,기본,JST,SMR-03V-B + SMP-03V-BC,1,쌍,"캐리어측 SMR, Jetson측 SMP. 1 CANH, 2 CANL, 3 GND. 양끝 FA249 피그테일 중간에서 분리.",https://www.jst-mfg.com/product/pdf/eng/eSM.pdf,2026-12-02
+CAN 버스,인라인 압착 단자,기본,JST,SYM-001T-P0.6 ×3 / SHF-001T-0.8BS ×3,1,세트,"SMR용 핀 접점 3개, SMP용 소켓 3개. 24 AWG, 절연 외경 1.2–1.8 mm.",https://www.jst-mfg.com/product/pdf/eng/eSM.pdf,2026-12-02
+J15,LiDAR 및 짝 하네스,지정 장비·OEM 하네스 확인,SOSLAB,ML-X120 / ML-X-STANDARD-A-3M,1,세트,C1.7/.8 → GH J15.1/.2 동기 전용. 전원은 별도 XA 4핀 → OEM 26 AWG 양극 2심/귀환 2심 → C1.1–4. 표준 3 m 케이블 3.12 m 최장 모델 및 실물 도통·피크 전압·품번 확인.,harnesses.md,2026-12-02
+J16,필수 수동 피에조,기본,PUI Audio,AT-1740-TT-3-R,1,개,"4 kHz, 3 Vpp, 최소 78 dBA/10 cm. PoC 26 AWG 두 가닥 각각 ≤0.15 m, R10 기존 배선은 177.7 mm. 부저 위치 조정·가조립 후 재단. 음향 구멍 개방.",https://api.puiaudio.com/filename/AT-1740-TT-3-R.pdf,2026-12-02
+J16,하네스 직렬 저항,기본,하네스 제작처,"180 Ω ±1%, 0.25 W 축형",1,개,3.4 V와 최소 178.2 Ω에서 초기 충전 전류 계산값 19.1 mA. 실물 피크 ≤20 mA 확인 후 절연.,https://api.puiaudio.com/filename/AT-1740-TT-3-R.pdf,2026-11-28
+J16,하네스 방전 저항,기본,하네스 제작처,"2.2 kΩ ±1%, 0.25 W 축형",1,개,피에조 양단에 병렬 배선.,https://api.puiaudio.com/filename/AT-1740-TT-3-R.pdf,2026-11-28
+J17,외부 DC/DC,기본,MEAN WELL,DDR-15L-5,1,개,6S 계통에서 사용. 18 V 입력 하한과 회생을 포함한 입력 정격을 지키고 버스 부하에서 J17 5.15–5.25 V로 조정.,https://www.meanwell.com/Upload/PDF/DDR-15/DDR-15-spec.pdf,2026-11-28
+외장 계측,4단자 션트,기본,Bourns/Riedon,RSN-250-50B,1,개,"250 A/50 mV, 0.2 mΩ ±0.1%. ≤40 °C 연속 권장 166.67 A, 그 이상 온도에서 추가 저감. 양극 LINE/LOAD 전류 단자와 켈빈 단자 분리. R10 6S 배터리 계통 전용. 별도 Anker PD에서 동작하는 Jetson과 LiDAR 소비분 제외. R10 예약 25×65×22 mm(공간 대각선 약 73 mm)에 길이 152.4 mm의 RSN 실물을 넣을 수 없음. 기존 장착 자리를 발주 치수로 쓰지 않음.",https://www.bourns.com/docs/product-datasheets/rsn.pdf,2026-12-02
+배터리 메인,ATO 퓨즈,기본,Littelfuse,0287030.L,1,개,30 A 메인. 6S 한 다리 저부하 PoC. 32 V DC와 1 kA 차단용량을 확인합니다.,https://www.littelfuse.com/assetdocs/littelfuse_datasheet_287_atof_r2.7.pdf?assetguid=43dcdce8-8ca2-426f-8998-7e566f048d40,2026-11-28
+다리 전원,ATO 퓨즈,기본,Littelfuse,0287015.L,1,개,15 A 한 다리 분기. 6S 한 다리 저부하 PoC. 32 V DC와 1 kA 차단용량을 확인합니다.,https://www.littelfuse.com/assetdocs/littelfuse_datasheet_287_atof_r2.7.pdf?assetguid=43dcdce8-8ca2-426f-8998-7e566f048d40,2026-11-28
+외장 계측,ATO 퓨즈,기본,Littelfuse,0287001.L,3,개,"각 1 A IN+, IN−, VBUS. 6S 한 다리 저부하 PoC. 32 V DC와 1 kA 차단용량을 확인합니다.",https://www.littelfuse.com/assetdocs/littelfuse_datasheet_287_atof_r2.7.pdf?assetguid=43dcdce8-8ca2-426f-8998-7e566f048d40,2026-11-28
+배터리·다리,퓨즈 홀더,기본,Littelfuse,FHAC0002ZXJ,2,개,30 A/15 A 메인·다리 각 1개. 12 AWG 리드.,https://www.littelfuse.com/products/fuses-overcurrent-protection/fuse-holders-fuse-blocks-accessories/fuse-holders/automotive-inline-fuse-holders/fhac,2026-11-28
+외장 계측,센스선 퓨즈 홀더,탁상 PoC 선택 · R10 장착 0,Littelfuse,FHAC0001ZXJ,0,개,"탁상 분리 하네스로 구성할 때만 3개. 몸체 50±1 mm, 양쪽 16 AWG 리드 89.5±5 mm 포함. R10은 션트 곁 독립 3557-2 소판 3개를 사용한다.",https://www.littelfuse.com/assetdocs/fhac0001zxj-2d-print?assetguid=3959eb51-0df1-4ffd-a2a6-c64b8e165c85,2026-12-02
+외부 분배,양극·음극 분배 단자,기본,하네스 제작처,"절연 덮개형 DC ≥32 V, 배선 및 단자 연속 ≥30 A",1,세트,한 다리 PoC 절연 덮개·러그·분배 단자. 6S 션트 후 PDB에서 모터 계통과 보호된 캐리어용 5 V 변환기 분기. R10 Jetson과 LiDAR는 별도 Anker PD.,harnesses.md,2026-12-02
+비상정지,외부 DC 차단,장비 정격 확인,프로젝트 장비,실물 모터계통에 맞는 DC 부하차단 접촉기·NC 조작부,1,세트,"32 V DC 이상, 해당 다리의 실측 동작·차단·회생 전류에서의 DC 유도 부하 차단 정격. 코일 제어·외부 재기동 인터록 포함. J18은 보조접점.",harnesses.md,2026-11-28
+모터,전원·신호 짝,기본,Unitree,GO-M8010-6 대응 XT30(2+2) 결합 케이블,3,세트,"한 다리 3모터 각 1개. 대접점 +/−, 소접점 A/B, 단면과 극성 공식 하네스로 검사.",https://shop.unitree.com/products/go1-motor,2026-11-28
+메인 전력선,10 AWG 동선,한 다리 탁상 PoC · R10 별도 산출,하네스 제작처,10 AWG 절연 연동선,0.6,도체 m,"탁상 +/− 각 0.30 m 예산. R10은 메인 퓨즈 전단과 XT90-S, 새 상부 션트와 PDB를 포함해 도체별 길이를 별도 산출한다. 아래 R10 션트 주전력 행은 두 변경 구간의 원단 견적이다.",harnesses.md,2026-12-02
+다리 전력선,12 AWG 동선,한 다리 탁상 PoC,하네스 제작처,12 AWG 절연 연동선,0.5,도체 m,"벤치 +/− 각 0.25 m. R10 기존 PDB-CUT+CUT-MF+LEG-A-PWR 경로 합은 535.6 mm, PDB-MRTN만 327.2 mm. 실제 분기·퓨즈 위치와 각 극별 경로에 맞춰 수량을 다시 산정.",harnesses.md,2026-12-02
+모터 전력선,16 AWG 동선,한 다리 탁상 PoC,하네스 제작처,16 AWG 절연 연동선,2.4,도체 m,3모터 × 2도체 × 최대 0.40 m. 기존 모터 피그테일 포함 길이. 실제 다리 관절 전 가동범위·굽힘 여유를 가조립 후 재단.,harnesses.md,2026-12-02
+외장 계측,22 AWG 동선,한 다리 탁상 PoC · R10 별도 산출,하네스 제작처,22 AWG 절연 연동선,0.8,도체 m,탁상용 · IN+/IN− 꼬임쌍·VBUS·기준선 0.20 m 각 1개 예산. R10은 아래 별도 퓨즈 소판→J1 세 보호심 길이를 사용. J1.1 GND는 J13과 동일 전위이며 단일 기준 접속에서 모터 전류가 센스 접지를 타는지 검사.,harnesses.md,2026-12-02
+신호·제어,완성 하네스 세트,하네스 일괄 견적,하네스 제작처,harnesses.md의 커넥터별 양끝 압착·선경·편도 길이,1,세트,하네스 표의 선경·짝·길이·핀 순서와 아래 원단 수량을 기준으로 제작. 완성 세트 견적에 포함된 원단·단자·소켓·서비스 수량은 개별 발주에서 차감. 실물 확보 여부는 납품·재고표 대조.,harnesses.md,2026-12-02
+U13,실장된 DIP 변환기,기본,ADI / Proto Advantage,LTC2909ITS8-3.3#TRPBF + PA0089,1,개,"두 전원 유효 감시. 주문 시 IC와 기계핀 실장 옵션, 어댑터 방향·핀맵 확인.",https://www.proto-advantage.com/store/product_info.php?products_id=2200100,2026-11-28
+U14,실장된 DIP 변환기,기본,TI / Proto Advantage,TPS2553DBVR + PA0085,1,개,"보호 E5V 제한. IC와 기계핀을 조립한 납품품, 실장 방향·핀맵 확인.",https://www.proto-advantage.com/store/product_info.php?products_id=2200091,2026-11-28
+F1,캐리어 퓨즈,기본,Littelfuse,0251002.MXL,1,개,2 A 축형. J17 뒤 두 분기의 공통 입력 보호.,power-validation.md,2026-11-28
+U9–U11,3상태 버퍼,기본,Texas Instruments,SN74AHC126N,3,개,"역급전 방지, DIP-14.",https://www.ti.com/product/SN74AHC126,2026-11-28
+U15,슈미트 NAND,기본,Texas Instruments,SN74AHC132N,1,개,"DIP-14. U15.1 RS_OK, U15.2 U17 OUT, U15.3→.4/.5, U15.6→R67.",https://www.ti.com/lit/ds/symlink/sn74ahc132.pdf,2026-12-02
+R57,전류제한 설정,기본,Vishay,CMF5559K700BERE70,1,개,"59.7 kΩ ±0.1%, U14.",power-validation.md,2026-11-28
+R63,RS 감시 상단,기본,TE Connectivity,YR1B1K05CC,1,개,"1.05 kΩ ±0.1%, ±15 ppm/K, 0.25 W 축형. D17 로컬 아노드→U13 ADJ2. R64=2.49 kΩ.",https://www.te.com/en/product-1676913-2.html,2026-12-02
+R64,RS 감시 하단,기본,TE Connectivity,YR1B2K49CC,1,개,"2.49 kΩ ±0.1%, ±15 ppm/K, 0.25 W. U13 ADJ2에서 공통 GND까지.",https://www.te.com/en/product-7-1676913-3.html,2026-11-28
+J7–J10·J24,모듈 헤더 선실장 서비스,헤더 실장 견적,THT 납품처,1×7 수직 헤더 4줄 + 1×3 수직 헤더 1줄,1,건,"Pololu #3415 4개와 #4942 1개의 31접점. BOB, CAN 어댑터 및 J23 EVM 리워크는 별도 항목.",https://thewintech.co.kr/pcb-soldering/,2026-12-02
+R37,U6 전류 제한 설정,기본,정밀 저항 공급처,"1.82 kΩ ±0.1%, ≤25 ppm/K, 축형",1,개,U6 공칭 약 439.6 mA. 온도·공차 검토는 전원 계산서 참조.,power-validation.md,2026-11-28
+C11,U6 ILIM 보상,기본,KEMET,C315C123J3G5TA,1,개,"12 nF ±5%, 25 V C0G, THT 2.54 mm. R38=976 Ω ±1%와 함께 사용.",power-validation.md,2026-11-28
+U16,공통 입력 보호·실장된 DIP 변환기,기본,Analog Devices / Proto Advantage,LTC4364IS-2#PBF + PA0005,1,개,"SOIC-16 IC와 DIP-16 기계핀 실장 납품. 폭 7.62 mm 핀열, 기판 외곽 17.78×20.32 mm, 1번 동향. 납품 도통표를 assembly.md의 16핀 배정과 일치시킵니다.",https://www.proto-advantage.com/store/product_info.php?products_id=2200005,2026-11-28
+Q3·Q4,외부 N채널 MOSFET,기본,Infineon,IRLZ44NPBF,2,개,"TO-220AB 리드 1=G, 2와 탭=D, 3=S. 각 드레인 탭 절연 및 기구 간섭 검사.",https://www.infineon.com/part/IRLZ44N,2026-11-28
+R68,공통 전류 검출 저항,기본,KOA Speer,BPR58C27LK,1,개,"27 mΩ ±10%, 5 W, 9 mm 방사형 THT. U16 전류 감시 켈빈 접점으로 결선.",https://www.koaspeer.com/pdfs/BPR.pdf,2026-11-28
+R69·R71,보호 문턱 상단,기본,정밀 저항 공급처,"3.48 kΩ ±0.1%, ≤25 ppm/K, 축형",2,개,FB/OV 분압 두 쌍. 1.00 kΩ 하단과 함께 사용.,https://www.analog.com/media/en/technical-documentation/data-sheets/ltc4364-1-4364-2.pdf,2026-11-28
+R70·R72,보호 문턱 하단,기본,정밀 저항 공급처,"1.00 kΩ ±0.1%, ≤25 ppm/K, 축형",2,개,FB/OV 분압 두 쌍.,https://www.analog.com/media/en/technical-documentation/data-sheets/ltc4364-1-4364-2.pdf,2026-11-28
+D14·D15,게이트-소스 제너,기본,Vishay,BZX55C12,2,개,12 V 축형 THT. 실크의 K(띠)와 회로도 극성 확인.,https://www.vishay.com/docs/85604/bzx55.pdf,2026-11-28
+D16,보호 출력 TVS,기본,Littelfuse,5KP6.5A,1,개,"단방향 P600. K=J17_PROTECTED, A=GND. VRWM 6.5 V, VC 11.2 V @ 455.4 A (10/1000 µs, 25 °C). 몸체·지름 최대 9.10 mm, 리드 Ø1.36 mm까지. J23 말단 TVS 별도.",https://www.littelfuse.com/assetdocs/littelfuse_tvs_diode_5kp_datasheet.pdf?assetguid=b1ddd6a2-fccb-4327-bea1-7d77c0793479,2026-11-28
+C22,보호 게이트 보상,기본,WIMA,MKS2C026801A00JSSD,1,개,"68 nF ±5% 초기, 63 V PET 필름, P5 mm. Q3 게이트 램프를 제어하므로 운용 온도에서 유효용량을 반영.",https://www.wima.de/wp-content/uploads/media/d_WIMA_MKS_2.pdf,2026-11-28
+C23,보호 타이머,기본,WIMA,MKP2C024701C00JSSD,1,개,"47 nF ±5% 초기, 63 V PP 필름, P5 mm. TMR 타임아웃은 사용 온도에서 실측.",https://www.wima.de/wp-content/uploads/media/WIMA_Hauptkatalog_2025_26.pdf,2026-11-28
+C24,승압 입력 로컬 댐핑,기본,Panasonic,EEUFR1E681,1,개,"680 µF ±20%, 25 V, 105 °C, Ø10×16 mm P5 mm, 28 mΩ max @ 100 kHz. 승압 VIN–GND. 실크와 전해 극성 확인.",https://industrial.panasonic.com/ww/products/pt/aluminum-cap-lead/models/EEUFR1E681,2026-11-28
+C25,입구 보호 IC 바이패스,기본,KEMET,C315C104K5R5TA,1,개,"100 nF ±10%, 50 V X7R, P2.54 mm. U16 VCC–GND에 인접 배치.",https://search.kemet.com/component-documentation/download/specsheet/C315C104K5R5TA,2026-11-28
+C26,U6 승압 출력 로컬 바이패스,기본,TDK,FG26X7R1E106KRT06,1,개,"10 µF ±10%, 25 V X7R, P5 mm. U6 입력 6 V DC 바이어스에서 유효용량을 확인.",https://product.tdk.com/en/search/capacitor/ceramic/lead-mlcc/info?part_no=FG26X7R1E106KRT06,2026-11-28
+D9,원입력 양방향 TVS,기본,Littelfuse,P6KE30CA,1,개,"F1 뒤 원입력. VRWM 25.6 V, VC 41.4 V @ 14.7 A. 지속 DC 오인가 차단은 U16/Q3/Q4.",https://www.littelfuse.com/assetdocs/littelfuse_tvs_diode_p6ke_datasheet.pdf?assetguid=620a3cb5-3282-4670-8b03-66f21bc75523,2026-11-28
+D17,RS 감시 오프셋 기준전압,기본,Analog Devices,LT1634CCZ-2.5#PBF,1,개,"2.5 V, C등급 TO-92 직선 리드. 0–70 °C 보증. 2=VOUT(+3V3_RS485), 1·3=GND/TEST(둘 다 R63 상단 로컬 아노드). R63·R64 직렬 회로로 바이어스. 로컬 아노드는 캐리어 GND와 분리.",https://www.analog.com/media/en/technical-documentation/data-sheets/1634ff.pdf,2026-11-28
+J23,벅 EVM 입력 말단 커패시터,기본,Panasonic,EEUFR1E470,1,개,"47 µF ±20%, 25 V, 105 °C. EVM J1에 P6KE8.2A와 병렬로 짧게 선조립. VIN에 +. 온도·노화 포함 조립품 유효용량 ≥30 µF; 0.30 Ω max @100 kHz.",https://industrial.panasonic.com/ww/products/pt/aluminum-cap-lead/models/EEUFR1E470,2026-11-28
+R73,Q3 게이트 감쇠,기본,축형 저항 공급처,"10 Ω ±1%, ≥0.25 W",1,개,R73을 Q3 게이트에 가깝게 배치.,https://www.analog.com/media/en/technical-documentation/data-sheets/ltc4364-1-4364-2.pdf,2026-11-28
+R74,J23 라인 감쇠,기본,Vishay,AC03000004307JAC00,1,개,"0.43 Ω ±5%, Vishay AC03, P17.78 mm. 3 W @40 °C / 2.5 W @70 °C. 전원 계산의 온간 0.40~0.46 Ω과 단발 충전 펄스 검증 기준. R75는 0.33 Ω.",https://www.vishay.com/docs/28730/ac_ac-at_ac-ni.pdf,2026-12-02
+R75,원입력 과도 전류 제한,기본,Vishay,AC05000003307JAC00,1,개,"0.33 Ω ±5%, 5 W @40 °C, 4.7 W @70 °C. AC05 pulse-capable THT, 몸체 18×Ø7.5 mm. 원입력에서 Q3 드레인 앞까지 직렬.",https://www.vishay.com/docs/28730/ac_ac-at_ac-ni.pdf,2026-11-28
+J21·J22,하네스 하우징,4채널 확장,JST,XHP-7,2,개,4채널 구성에 추가. 캐리어 B7B-XH-A 4개는 처음부터 실장.,harnesses.md,2026-12-02
+J21·J22,압착 단자,4채널 확장,JST,SXH-001T-P0.6,14,개,추가 하네스 2개 × 7핀.,harnesses.md,2026-12-02
+J21·J22,RS-485 완성 모듈,4채널 확장,SparkFun,BOB-10124 / SP3485,2,개,추가 2개로 4채널 완성. 보유품과 같은 v10 핀 배치·종단 확인.,https://cdn.sparkfun.com/datasheets/BreakoutBoards/RS485_Breakout_v10.pdf,2026-12-02
+R30–R33,캐리어 종단,기본,저항 공급처,120 Ω 1% 0.25 W 축형,4,개,보유 120 Ω을 저항값·공차·납땜 피치 확인 후 재사용. 모터 및 CAN 원단 수량과 별개.,https://cdn.sparkfun.com/datasheets/BreakoutBoards/RS485_Breakout_v10.pdf,2026-12-02
+R49–R56,A 풀업 / B 풀다운,기본,저항 공급처,390 Ω 1% 0.25 W 축형,8,개,"네 채널 모두 실장. 홀수 A→통신 레일, 짝수 B→GND. 각 다리에서 바이어스 한 곳.",https://cdn.sparkfun.com/datasheets/BreakoutBoards/RS485_Breakout_v10.pdf,2026-12-02
+J23 EVM R11,상단 정밀 저항,공급자 선조립,Stackpole,RNCF0201BTE23K2,1,개,"23.2 kΩ, 0201, 0.1%, ≤25 ppm/K. 캐리어 R11과 별개.",https://www.seielect.com/catalog/SEI-RNCF.pdf,2026-12-02
+J23 EVM R9,상단 직렬 정밀 저항,공급자 선조립,Stackpole,RNCF0603BTE442R,1,개,"442 Ω, 0603, 0.1%, ≤25 ppm/K. R11과 직렬, 합계 23.642 kΩ.",https://www.seielect.com/catalog/SEI-RNCF.pdf,2026-12-02
+J23 EVM R16,하단 정밀 저항,공급자 선조립,Stackpole,RNCF0201BTE10K0,1,개,"10.0 kΩ, 0201, 0.1%, ≤25 ppm/K. 공장 1% 저항을 교체.",https://www.seielect.com/catalog/SEI-RNCF.pdf,2026-12-02
+J23,벅 개조·검사 서비스,필수,조립처,"0201 / 0603 FB 변경, J5 출력 고정, EN·PG 및 입력 말단 조립",1,건,고정 저항으로 3.3642 V. 타 출력 선택 불가·3개 저항 및 J3/J5 도통·정상 출력 확인을 기록.,https://www.ti.com/lit/ug/snvu834/snvu834.pdf,2026-12-02
+J23,배선·분기,기본,하네스 제작처,22 AWG 전력선 6심 / 26 AWG 2심 및 출력 1→2 절연 압착 스플라이스 2개,1,세트,"최대 80 mm. 22 AWG 입력 2/출력 4, 26 AWG PG/EN 2. J23.3/.4 완성 각 심 ≤17 mΩ @70 °C. J4.1 공통→.5/.7, J4.2 공통→.6/.8. 각 출력 심 ≤20 mΩ, 공통부·PCB ≤3 mV @460 mA. 단자 1개당 한 리드로 고정.",harnesses.md,2026-12-02
+J14·Jetson,CAN 양끝 종단,기본,저항 공급처,"120 Ω 1%, 0.25 W",2,개,보유품 검사 후 사용. 각 FA249 핀 7 CANH와 6 CANL 사이 한 개. 모터 버스의 120 Ω과 별도.,https://www.ti.com/lit/ds/symlink/tcan3413.pdf,2026-12-02
+J14·Jetson,FA249 조립,공급자 선조립,조립처,TCAN3413DR 및 디커플링 2개·120 Ω·피그테일 고정,2,조,"VCC·VIO와 실제 IC 핀, 앵커·절연 확인. 양측 전원을 연결하는 버스선을 만들지 않음.",https://www.ti.com/lit/ds/symlink/tcan3413.pdf,2026-12-02
+R10 라이다,12 V 벅,보유 예비 · 장착 0 / 추가 구매 0,Pololu,D36V50F12 #4095,0,개,이전 12 V 설계의 보유품 1개는 재고로 보관한다. 새 R10 전원은 고전압 계약 시에만 열리는 DEV-15801의 J5에서 공급한다. 본 수량은 설치 수량이다.,https://www.pololu.com/product/4095,2026-12-02
+R10 라이다,전원 커넥터 / 짝,보유품 규격 확인 후 사용,JST,B04B-XASK-1 + XAP-04V-1,1,쌍,"JST XA 1·2=SYS20V, 3·4=GND. 헤더는 DEV-15801과 별도인 절연 퓨즈 소기판에 고정. OEM C1.1/.2=VIN, C1.3/.4=GND 도통 검사. 검은색 도체에도 VIN이 있다. GHR-04V-S는 J15 SYNC 전용.",https://www.jst-mfg.com/product/pdf/eng/eXA.pdf,2026-12-02
+R10 라이다,XA 압착 단자,보유품 규격 확인 후 사용,JST,SXA-001T-P0.6L,4,개,XAP-04V-1용 암접점 4개. 22 AWG 4가닥 중 XA 1·2 양극 / 3·4 GND. OEM C1 한 접점 정격 1.5 A. 병렬 분기 저항비 ≤1.25와 2.4 A 피크 분담(최대 1.333 A/핀)을 검수.,https://www.jst-mfg.com/product/pdf/eng/eXA.pdf,2026-12-02
+U17,빠른 통신 저전압 감시,공급자 선조립,TI / Proto Advantage,TLV3501AID + PA0001,1,개,"SOIC-8과 PA0001·기계핀 공급자 선조립. 17.78 × 10.16 mm 외형, 핀 1~8 1:1 도통 확인.",https://www.proto-advantage.com/store/datasheets/PA0001.pdf,2026-12-02
+R77,고속 감시 분압 상단,기본,정밀 저항 공급처,"3.40 kΩ ±0.1%, ≤25 ppm/K 축형",1,개,+3V3_RS485→RS_FAST_DIV.,power-validation.md,2026-12-02
+R78,고속 감시 분압 하단,기본,정밀 저항 공급처,"1.00 kΩ ±0.1%, ≤25 ppm/K 축형",1,개,RS_FAST_DIV→GND.,power-validation.md,2026-12-02
+C27,U17 바이패스,기본,KEMET,C315C104K5R5TA,1,개,"100 nF X7R, U17 전원·GND 인접 실장.",https://search.kemet.com/component-documentation/download/specsheet/C315C104K5R5TA,2026-12-02
+C28,통신 레일 출력 벌크,기본,Panasonic,6SEPC220M,1,개,"220 µF/6.3 V, ESR 18 mΩ 규격, D6.3/P2.50 mm. 검증 예산 유효≥160 µF, ESR≤25 mΩ. 제조사 NRFND, 재고 확인 또는 동등품 재검증.",https://industrial.panasonic.com/ww/products/pt/OS-CON/models/6SEPC220M,2026-12-02
+U1,DE 게이트,캐리어 BOM 대응,Texas Instruments,SN74HC08N,1,개,"쿼드 2입력 AND, PDIP-14. carrier-bom.csv의 74HC08 실장품.",https://www.ti.com/product/SN74HC08/part-details/SN74HC08N,2026-12-02
+U6,Nucleo E5V 레귤레이터,캐리어 BOM 대응,Analog Devices,LT3086ET7#PBF,1,개,7리드 TO-220. 설계된 스태거 피치·탭 절연 확인. 보드 외부 벅과 별도.,https://www.analog.com/en/products/lt3086.html,2026-12-02
+U7,전원 비교기,캐리어 BOM 대응,Texas Instruments,LM393AP,1,개,"듀얼 비교기, PDIP-8.",https://www.ti.com/product/LM393A/part-details/LM393AP,2026-12-02
+RN1·RN3,공통핀 저항 어레이,캐리어 BOM 대응,Bourns,4605X-101-472LF,2,개,"2.54 mm SIP5, 4.7 kΩ ×4. 표시된 1번이 공통인 101 회로.",https://www.bourns.com/docs/product-datasheets/4600x.pdf,2026-12-02
+RN2·RN4·RN5,공통핀 저항 어레이,캐리어 BOM 대응,Bourns,4605X-101-103LF,3,개,"2.54 mm SIP5, 10 kΩ ×4. 표시된 1번이 공통인 101 회로.",https://www.bourns.com/docs/product-datasheets/4600x.pdf,2026-12-02
+RN6·RN7,공통핀 저항 어레이,캐리어 BOM 대응,Bourns,4605X-101-473LF,2,개,"2.54 mm SIP5, 47 kΩ ×4. 표시된 1번이 공통인 101 회로.",https://www.bourns.com/docs/product-datasheets/4600x.pdf,2026-12-02
+J23 입력,말단 보호 소자 고정부,공급자 선조립,하네스 제작처,47 µF + P6KE8.2A용 절연 고정부 및 2극 분기,1,조,J1.2 VIN과 J1.1 GND에서 전해·TVS를 병렬 접속. 각 나사에 단일 리드를 체결하고 소자 리드는 짧게 고정. J1/J4 단자대는 EVM에 포함.,https://www.ti.com/lit/ug/snvu834/snvu834.pdf,2026-12-02
+외장 션트 전류 단자,메인 전력 러그,하네스 제작처 선정,TE Connectivity,320577 (PIDG 12–10 AWG / 3/8 in),2,개,"3/8-16 LINE·LOAD에 10 AWG 각 1개. 러그 길이 35.92 mm, 폭 15.06 mm, 접촉판 두께 약 0.79 mm. 전선 피복 OD 3.81–5.84 mm 검사. 지정 PIDG 다이로 압착. 노출 링 바깥은 절연 덮개 안에 두고 리드 하중은 클램프로 받는다.",https://www.te.com/en/product-320577.html,2026-12-02
+외장 션트 켈빈 단자,센스용 러그,하네스 제작처 선정,TE Connectivity,320574 (PIDG 16–14 AWG / #10),3,개,"R10 16 AWG 비보호 리드마다 1개. LINE #10-32에 IN+·VBUS 각 1개, LOAD에 IN− 1개. 2매 적층 약 1.58 mm, 단자 폭 8.71 mm, 길이 약 21.8 mm. 피복 OD 2.68–3.81 mm, 제조사 허용 적층·토크와 나사 물림을 확인. ATOF 1 A 퓨즈 뒤는 22 AWG.",https://www.te.com/en/product-320574.html,2026-12-02
+6S 주전원,팩 분리 커넥터,짝 실물 확인,AMASS,XT90-S 대응 팩·부하측 1쌍,1,쌍,팩에 이미 장착된 절반은 구매 수량에서 차감. 실물 키·성별·극성·10 AWG 결선을 확인. 접촉기·메인 퓨즈는 별도.,mechanical/R10_내부_배선표.csv,2026-12-02
+6S 전자장치 분기,5 V DC/DC 입력 보호,정격 산정 후 조달,하네스 제작처,DDR-15L-5 입력선용 DC 퓨즈·홀더 또는 동등 정격 분기 보호,1,세트,PDB 전자장치 분기와 변환기 사이. 분기선 허용전류·변환기 돌입·팩 단락전류에서 정격과 차단용량 확정. 5 V 캐리어 F1(2 A) 및 다리 퓨즈와 별개.,mechanical/R10_내부_배선표.csv,2026-12-02
+J19·J20 / J21·J22,BOB 짧은 하네스 원단,초기 2 + 확장 2,하네스 제작처,24 AWG 전원쌍·120 Ω 차동쌍 + 26 AWG 로직 3심,4,조,"모듈당 ≤0.08 m. 초기 두 모듈 24 AWG 최대 0.64 도체 m, 26 AWG 최대 0.48 도체 m. 확장 두 모듈도 동일. 캐리어 XH 단자와 7선 피그테일 견적에 포함.",harnesses.md,2026-12-02
+J3–J6,모터 RS-485 원단,한 다리 PoC,하네스 제작처,24 AWG 120 Ω 차동쌍 + 기준선,1,다리분,"활성 다리마다 전체 ≤1.0 m. A/B는 데이지체인, GND는 지정 기준점. 모터 기성 케이블의 포함 길이를 차감. 네 다리 운용 시 최대 4다리분.",harnesses.md,2026-12-02
+J7–J10 / J13,센서 하네스 원단,완성품 견적 포함,하네스 제작처,"26 AWG, 버스선 실효 용량 ≤100 pF/m",4.8,도체 m,ToF 4×5심×0.20 m와 INA228 1×4심×0.20 m의 최대량. 커넥터·클램프 포함 최장 하네스 상승시간으로 검증.,harnesses.md,2026-12-02
+J14 / Jetson J17,CAN 로직 원단,완성품 견적 포함,하네스 제작처,26 AWG 절연 연동선,1,도체 m,캐리어 6심×0.10 m와 Jetson 4심×0.10 m. 두 FA249까지의 피그테일. 실물 P3768 TX/RX 검증 후 압착.,harnesses.md,2026-12-02
+CAN 버스,CAN-FD 원단,완성품 견적 포함,하네스 제작처,24 AWG 120 Ω 차동쌍 + 기준선,0.5,케이블 m,"양 FA249 사이 전체 편도 0.50 m, SM-3 중간 분리 포함. 두 호스트 전원은 각각 로컬 공급.",harnesses.md,2026-12-02
+J15 / J16 / J17,캐리어 피그테일 원단,완성품 견적 포함,하네스 제작처,28 AWG SYNC / 26 AWG 부저 / 22 AWG 5 V,1,세트,"각각 2×0.15 m=0.30 도체 m, 2×0.15 m=0.30 도체 m, 2×0.30 m=0.60 도체 m. R10 부저 위치 조정 후 실측. J15는 OEM 3 m 구간 별도.",harnesses.md,2026-12-02
+R10 라이다,PD 입력·XA 출력 원단,하네스 제작처 견적,하네스 제작처,"22 AWG 구리 연선, 극성 색·핀 라벨",0.64,도체 m,"J5.1 VSNK / .2 GND에서 소기판까지 80 mm×2, XA에서 OEM 전원선 접속까지 120 mm×4. 설계 길이 상한 합 0.64 도체 m. 퓨즈는 XA 양극 두 선으로 나누기 전에 넣는다. OEM 3.12 m 및 USB-C 케이블은 별도 품목.",mechanical/R10_내부_배선표.csv,2026-12-02
+R10 라이다,PD·XA 고정 및 절연,소기판·기구 제작 견적,기구·하네스 제작처,DEV-15801 절연 장착판 1 + JST XA·퓨즈 절연 소기판 1,1,조,"DEV-15801 35.56×33.02 mm, Ø3.302 mm 홀 4개, 피치 29.21×26.67 mm. M3 스페이서·나사 각각 4. 셸 고정귀 2와 저상 체결부 2(내측 돌출 ≤1.5 mm), 케이블 클립 2 포함. XA·퓨즈 소기판은 별도 고정하고 실제 래치·교체 여유 확인.",mechanical/R10_내부_배치안.md,2026-12-02
+외장 션트 고정,절연 지지대와 단자 커버,R10 기구 제작·가조립,기구 제작처,상부 절연 덮개 1 / 퓨즈·전원 굽힘 가드 1식,1,세트,"션트 베이스 (0,150,175) mm, 장축 X. 주전원 단자·케이블 상부 굽힘 및 1 A 퓨즈 소판을 모두 보호하고 위에서 덮개를 분리해 접근한다. 켈빈·전력선은 별도 고정. 지주·G10 받침 등은 다른 행 수량. 실물 다리 동작과 팩·공구 탈착 검수.",mechanical/R10_내부_배치안.md,2026-12-02
+외장 계측,센스 출력선 축소 접속,탁상 PoC 선택 · R10 장착 0,Molex,19164-0043 / 0191640043,0,개,탁상 FHAC 16 AWG 출력 리드에서 22 AWG로 전환하는 경우에만 3개. R10은 각 퓨즈 소판에서 보호측 22 AWG를 직접 결선한다.,https://www.molex.com/en-us/products/part-detail/191640043,2026-12-02
+외장 션트 단자 나사,전류·켈빈 나사,수령품 확인 후 부족분만,Bourns/Riedon,RSN B 블록 3/8-16 UNC ×2 / #10-32 UNF ×2,1,세트,"2개 전류 나사와 2개 켈빈 나사를 검수한다. 전류 나사마다 링 1개, 켈빈 LINE 2개·LOAD 1개. 체결재 기본 제공 여부·나사 길이·허용 체결 토크는 제조사/수령품 확인 후 부족분만 주문. 카탈로그 형상으로 토크나 대체 피치 추정 금지.",https://www.bourns.com/docs/product-datasheets/rsn.pdf,2026-12-02
+외장 션트 베이스,베이스 체결·절연 부품,R10 기구 가공,기구 제작처,M4 볼트 2 / 매립형 M4 인서트 2 / G10 절연 받침 1,1,세트,"RSN 베이스 Ø5.08±0.381 mm 홀 2개, 피치 133.35 mm, 카운터보어 Ø11.89 mm. G10 받침에 매립형 인서트 2개를 평탄하게 고정. 볼트 길이·물림·카운터보어 안의 와셔와 헤드 외경·공장 체결토크를 대조. 기구 지지로 고전류 경로를 만들지 않는다.",https://www.bourns.com/docs/product-datasheets/rsn.pdf,2026-12-02
+R10 라이다,USB-PD 싱크,필수 · 장착 1,SparkFun,DEV-15801 / STUSB4500,1,개,"Anker C2 사용. NVM PDO2 20.00 V/2.50 A, PDO3 끔, 5 V 출력 차단, VMON LOW 12%·HIGH 8%를 설정하고 읽어 검수. 스위치 뒤 J5.1 VSNK와 J5.2 GND에 22 AWG 각 1개를 직접 납땜·고정. J7은 상시 입력이므로 비접속. 구 C2 트리거는 제거.",https://www.sparkfun.com/sparkfun-power-delivery-board-usb-c-qwiic.html,2026-12-02
+R10 라이다,USB-C PD 케이블,필수 · 완성품,StarTech.com,USB2CC50CM,1,개,"양끝 USB-C 수 플러그, 0.50 m, 20 V/3 A, 60 W, 직선형. Jetson C1 케이블과 독립. 양쪽 접점 포함 고온 왕복 ≤150 mΩ을 4선식 확인. 잉여 길이는 팩·냉각과 분리해 고정.",https://www.startech.com/en-us/cables/usb2cc50cm,2026-12-02
+R10 라이다,XA 양극 퓨즈,필수 · 소기판 실장,Littelfuse,0251003.MXL / PICO II 3 A axial,1,개,"J5.1에서 XA 1·2로 갈라지기 전의 별도 절연 소기판에 THT 실장. 2.0 A 연속·2.4 A 기동 기준, 3 A 퓨즈와 PD 공급기 과전류 차단·재협상을 함께 시험.",https://www.littelfuse.com/assetdocs/littelfuse_fuse_251_253_datasheet.pdf?assetguid=f47a0bb7-8ede-4679-9646-7114c3787688,2026-12-02
+R10 라이다,XA 양극 퓨즈 교체 예비,예비 · 미실장,Littelfuse,0251003.MXL / PICO II 3 A axial,1,개,교체 예비 1개. 장착된 1개와 합산 조달 수량 2개. 라이다 20 V 부품으로 표기.,https://www.littelfuse.com/assetdocs/littelfuse_fuse_251_253_datasheet.pdf?assetguid=f47a0bb7-8ede-4679-9646-7114c3787688,2026-12-02
+공용 조립 공구,PD NVM 설정·읽기,공용 · 공구함 재고 확인,조립처,3.3 V I²C Qwiic 지원 프로그래머와 4핀 Qwiic 케이블,1,세트,"팀 공용 공구 또는 공급자 프로그래밍 서비스. STUSB4500 PDO·VBUS_EN_SNK 조건을 저장·전원 재인가 후 읽기. 라이다 분리 상태에서 5 V fallback 무출력, 20 V 계약 후 J5 정상 출력을 확인. 로봇 장착 수량 0.",https://www.sparkfun.com/sparkfun-power-delivery-board-usb-c-qwiic.html,2026-12-02
+R10 외장 션트,켈빈 1 A 퓨즈 소켓,필수 · 독립 소판 실장,Keystone Electronics,"3557-2 Standard ATO, vertical THT",3,개,"IN+·IN−·VBUS 각 1개. Littelfuse 0287001.L 1 A ATOF가 맞물리는 표준 ATO 크기. 양 클립 간 13.47 mm, 같은 클립 양 핀 간 3.40 mm, Ø1.60 mm 이상 4홀. 1 A/32 V DC/1 kA 차단정격은 별도 ATOF 퓨즈 기준. 치구에서 접속·인출력을 확인.",https://www.keyelco.com/product-pdf.cfm?p=296,2026-12-02
+R10 외장 션트,퓨즈 소켓 고정판,외주 가공 및 배선,하네스·기구 제작처,31×18×1.6 mm FR-4 절연 소판 ×3,3,개,"소켓 1개/판, 13.47×3.40 mm 직사각 4홀 Ø1.60 mm 이상. 제조 도면에 맞춰 천공 후 소켓 양쪽 클립의 핀쌍에 각각 한 리드씩 연결. 16 AWG 입력 및 22 AWG 보호 출력·스트레인릴리프, 솔더면 절연. 구리 배선형 소판 또는 치수대로 뚫은 단단한 FR-4에 포인트투포인트 배선. 지그 제작만으로 가능.",https://www.keyelco.com/product-pdf.cfm?p=296,2026-12-02
+R10 외장 션트,퓨즈 소판 체결,기구 제작 견적,기구 제작처,M2.5 절연 스페이서·고정나사 각 6 / 전선 클램프,1,세트,"각 소판 양끝 2곳, 3개 소판 총 6곳. 션트·차체 금속과 분리하고 소판 고정과 퓨즈 분리 때 납땜부에 힘이 걸리지 않게 지지한다. 16 AWG 션트 탭 리드 3개와 22 AWG 출력선 3개를 분리 표지.",mechanical/R10_내부_배치안.md,2026-12-02
+R10 외장 션트,퓨즈 입력 리드 원단,하네스 제작처 견적,하네스 제작처,"16 AWG 구리 연선, 피복 OD 2.68–3.81 mm",0.15,도체 m,"320574에 맞는 16 AWG만 사용. 켈빈→소판 입력 3개, 각 50 mm는 초기 준비분이며 탭부터 실제 퓨즈 입력 접점까지 완성 경로 ≤50 mm. 1 A 퓨즈 후 INA J1.5(IN+), .3(IN−), .2(VBUS)는 22 AWG.",mechanical/R10_내부_배선표.csv,2026-12-02
+R10 외장 션트,상부 지지 구조,R10 기구 가공,기구 제작처,10×12 mm 지주 2 / 주 횡보 1 / 우측 연결보 1,1,세트,"왼쪽 (−96,150), 오른쪽 (80,124) mm 기준으로 2개. 장착면·지주 길이·하중과 체결 방법은 P2.5 기구 배치안을 따른다. 2개 지주의 서비스 구조와 인출 순서를 실물에서 검수.",mechanical/R10_내부_배치안.md,2026-12-02
+R10 외장 션트,프레임 체결·백킹,R10 기구 가공,기구 제작처,1 mm SUS304 외측 백킹 2 + 내측 후크 2 + M3 접시나사 5,1,세트,"좌우 한 세트씩. Ø3.4 mm 관통 5개, M3 저상 풀림방지 체결부 5곳. 공구·팩 분리 절차, 기존 프레임 강성, 돌출/다리 스윕은 실제 재료와 최종 가공에서 다시 확인.",mechanical/R10_내부_배치안.md,2026-12-02
+R10 외장 션트,주전력 두 구간 원단,채택 경로 · 실물 재단 전 원단 견적,하네스 제작처,10 AWG 연동선 / 320577 압착 호환 피복 OD 3.81–5.84 mm,0.79,도체 m,"XT90-S 부하 +→LINE 0.32 m, LOAD→PDB + 0.47 m 원단 견적. 러그 삽입·처리 여분 포함. 최종 피복·배럴 위치, 루프와 클램프를 가조립하고 R10 배선표의 경로 길이로 두 심을 각각 재단. 배터리→메인퓨즈, 메인퓨즈→XT90-S 및 음극 리턴은 별도.",mechanical/R10_내부_배선표.csv,2026-12-02
+R10 외장 션트,절연 케이블 클램프,하네스 제작처 가조립,하네스 제작처,10 AWG 피복 OD에 맞는 완충 P클램프·체결 4 / 센스선 클립 2,1,세트,주전선 2심 각 2곳 이상에서 장력을 받아 션트 러그와 PDB/XT90에 굽힘 하중이 걸리지 않게 한다. 지주·횡보 경로에서 센스 묶음과 분리. 클램프 추가점은 실물 최대 처짐과 다리·팩 점검 후 결정.,mechanical/R10_내부_배선표.csv,2026-12-02
+R10 외장 션트,퓨즈 보호측 원단,R10 · 실물 길이 맞춤,하네스 제작처,22 AWG 연동선 3개 / IN± 꼬임쌍 + VBUS 별도,0.45,도체 m,"각 150 mm는 원단 견적. 소판 출력→SENS063 J1.5(IN+), .3(IN−)은 동장·동일 고정 및 피복·꼬임으로 맞춘다. J1.2=VBUS, J1.4는 비운다. 션트 탭→실제 입력 블레이드 ≤50 mm, 탭→EVM 각 ≤200 mm. 원단 예산에서 조립 길이를 직접 더하지 않는다.",mechanical/R10_내부_배선표.csv,2026-12-02
