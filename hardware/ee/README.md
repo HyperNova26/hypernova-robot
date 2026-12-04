@@ -10,7 +10,7 @@
 | --- | --- |
 | 회로·PCB 검토 | [KiCad 10.0.6 프로젝트](nucleo-carrier-next/kicad/nucleo-carrier-next.kicad_pro) · [회로도 PDF](nucleo-carrier-next/kicad/nucleo-carrier-next-schematic.pdf) · [PCB 원본](nucleo-carrier-next/kicad/nucleo-carrier-next.kicad_pcb) · [배치 요약](nucleo-carrier-next/kicad/layout-summary.md) |
 | 구매·조립 | [구매 가이드](nucleo-carrier-next/docs/bom-shopping-guide.md) · [1ch BOM](nucleo-carrier-next/kicad/bom-1ch.csv) · [2ch BOM](nucleo-carrier-next/kicad/bom-2ch.csv) · [4ch BOM](nucleo-carrier-next/kicad/bom-4ch.csv) · [조립서](nucleo-carrier-next/docs/assembly.md) |
-| 몸통·하네스 | [하네스·핀맵](nucleo-carrier-next/docs/harnesses.md) · [몸통 전력·도킹](nucleo-carrier-next/docs/torso-power-and-docking.md) · [요구사항](nucleo-carrier-next/requirements.md) |
+| 몸통·하네스 | [6S 도킹 요약 PDF (2p)](nucleo-carrier-next/docs/HyperNova_6S_도킹충전_설계안.pdf) · [요약 MD](nucleo-carrier-next/docs/HyperNova_6S_도킹충전_설계안.md) · [몸통 전력·도킹 상세](nucleo-carrier-next/docs/torso-power-and-docking.md) · [하네스·핀맵](nucleo-carrier-next/docs/harnesses.md) · [요구사항](nucleo-carrier-next/requirements.md) |
 | 제작·검증 | [Gerber·드릴 패키지](nucleo-carrier-next/kicad/fab/README.md) · [A4 1:1 출력 PDF](nucleo-carrier-next/kicad/fab/check-1to1-print.pdf) · [벤치 시험표](nucleo-carrier-next/docs/bench-test.md) · [전원 마진 계산서](nucleo-carrier-next/analysis/power-margins-report.json) |
 
 KiCad 10.0.6 기준 **ERC 0/0 · DRC 0/0 · 미연결 0 · 패리티 0 · A02 위반 0건(최소 `1.990 mm`) · 전원 마진 35/35 PASS**입니다. **`[FAB-HOLD]` 발주 전 보유 `DeviceMart FA249`의 두 헤더 열 중심 간격(`20.32 mm` 잠정) 실측 확인이 필요합니다.**

@@ -1,0 +1,676 @@
+<!doctype html>
+<!-- Copyright 2026 HYPERNOVA contributors. SPDX-License-Identifier: CC-BY-4.0 -->
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>HyperNova · 6S 전원 · 도킹 충전 구조</title>
+<style>
+@page { size: A4 portrait; margin: 0; }
+:root {
+  --ink: #111827;
+  --sub: #4B5563;
+  --muted: #6B7280;
+  --line: #E5E7EB;
+  --line-strong: #CBD5E1;
+  --tint: #F8FAFC;
+  --accent: #1D4ED8;
+  --accent-soft: #F1F5FF;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  font-family: 'NanumBarunGothic', 'Malgun Gothic', sans-serif;
+  font-size: 10pt;
+  line-height: 1.62;
+  color: var(--ink);
+  word-break: keep-all;
+  font-variant-numeric: tabular-nums;
+  background: #F3F4F6;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+.page {
+  width: 210mm;
+  height: 297mm;
+  padding: 14.5mm 17mm 12.5mm 17mm;
+  background: #FFFFFF;
+  margin: 0 auto;
+  overflow: hidden;
+  page-break-after: always;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.page:last-child { page-break-after: auto; }
+.stack { display: flex; flex-direction: column; gap: 9mm; }
+.stack-p2 { display: flex; flex-direction: column; gap: 4.4mm; }
+
+h1, h2, h3, p, ul, ol, figure { margin: 0; }
+
+/* Title */
+.doc-head {
+  padding-bottom: 5mm;
+  border-bottom: 1.5px solid var(--ink);
+}
+.doc-head h1 {
+  font-size: 22pt;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+}
+.doc-lead {
+  margin-top: 2.3mm;
+  font-size: 10.6pt;
+  line-height: 1.5;
+  color: var(--sub);
+}
+.doc-lead b { color: var(--ink); }
+
+.p2-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding-bottom: 3.2mm;
+  border-bottom: 1px solid var(--line-strong);
+  font-size: 10pt;
+  color: var(--sub);
+}
+.p2-head strong { color: var(--ink); font-weight: 700; }
+
+/* Section titles */
+h2 {
+  font-size: 12pt;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  margin-bottom: 3mm;
+  color: var(--ink);
+}
+
+/* SVG container */
+.diagram-wrap { width: 100%; }
+.diagram-wrap svg { display: block; width: 100%; height: auto; }
+.diagram-note {
+  margin-top: 2.2mm;
+  font-size: 9.1pt;
+  color: var(--muted);
+  display: flex;
+  justify-content: space-between;
+}
+
+/* 3-part clean layout */
+.three-col {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7mm;
+}
+.col-item {
+  border-top: 1.5px solid var(--line-strong);
+  padding-top: 3.2mm;
+}
+.col-item h3 {
+  font-size: 10.4pt;
+  font-weight: 700;
+  margin-bottom: 1.8mm;
+  color: var(--ink);
+}
+.col-item h3 span {
+  color: var(--accent);
+  margin-right: 1.5mm;
+}
+.col-item p {
+  font-size: 9.5pt;
+  line-height: 1.56;
+  color: var(--sub);
+}
+.col-item b { color: var(--ink); }
+
+/* Glossary */
+.glossary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4.2mm 9mm;
+  padding: 4.8mm 5.8mm;
+  background: var(--tint);
+  border-radius: 3mm;
+}
+.gloss-item h3 {
+  font-size: 9.7pt;
+  font-weight: 700;
+  color: var(--ink);
+  margin-bottom: 0.7mm;
+}
+.gloss-item p {
+  font-size: 9.2pt;
+  line-height: 1.5;
+  color: var(--sub);
+}
+
+/* Parts table */
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 9.5pt;
+  line-height: 1.46;
+}
+th, td {
+  text-align: left;
+  padding: 1.55mm 2.2mm;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+thead th {
+  font-size: 9pt;
+  font-weight: 700;
+  color: var(--muted);
+  border-top: 1px solid var(--line-strong);
+  border-bottom: 1px solid var(--line-strong);
+  padding-top: 2mm;
+  padding-bottom: 2mm;
+}
+.num-col {
+  text-align: right;
+  white-space: nowrap;
+}
+tbody th { font-weight: 700; color: var(--ink); }
+tbody td { color: var(--sub); }
+tbody td b { color: var(--ink); }
+tfoot th, tfoot td {
+  border-top: 1.5px solid var(--ink);
+  border-bottom: none;
+  font-weight: 700;
+  color: var(--ink);
+  padding-top: 2.8mm;
+}
+.owned-line {
+  margin-bottom: 2.6mm;
+  padding: 2.2mm 3.8mm;
+  background: var(--tint);
+  border-radius: 2mm;
+  font-size: 9.1pt;
+  color: var(--sub);
+}
+.owned-line b { color: var(--ink); margin-right: 2mm; }
+
+/* Steps */
+.step-list {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4.5mm;
+}
+.step-list li {
+  border-top: 1.5px solid var(--accent);
+  padding-top: 2.5mm;
+}
+.step-num {
+  display: block;
+  font-size: 8.8pt;
+  font-weight: 700;
+  color: var(--accent);
+  margin-bottom: 0.8mm;
+}
+.step-list h3 {
+  font-size: 9.8pt;
+  font-weight: 700;
+  margin-bottom: 1.2mm;
+}
+.step-list p {
+  font-size: 8.9pt;
+  line-height: 1.46;
+  color: var(--sub);
+}
+
+/* Rules */
+.rules {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 3mm 9mm;
+}
+.rule-item {
+  border-left: 2px solid var(--line-strong);
+  padding-left: 3.6mm;
+}
+.rule-item h3 {
+  font-size: 9.9pt;
+  font-weight: 700;
+  color: var(--ink);
+  margin-bottom: 1mm;
+}
+.rule-item p {
+  font-size: 9.1pt;
+  line-height: 1.5;
+  color: var(--sub);
+}
+.rule-item b { color: var(--ink); }
+
+/* Bottom key numbers bar */
+.setting-bar {
+  border-top: 1px solid var(--line-strong);
+  border-bottom: 1px solid var(--line-strong);
+  padding: 2.5mm 0;
+  display: grid;
+  grid-template-columns: 0.82fr 1.08fr 0.7fr 1.4fr;
+  gap: 3mm;
+}
+.setting-bar div span {
+  display: block;
+  font-size: 8.6pt;
+  color: var(--muted);
+  margin-bottom: 0.6mm;
+}
+.setting-bar div strong {
+  font-size: 10pt;
+  color: var(--ink);
+}
+
+/* Footer */
+footer {
+  display: flex;
+  justify-content: space-between;
+  font-size: 8.9pt;
+  color: var(--muted);
+  padding-top: 2.6mm;
+  border-top: 1px solid var(--line);
+}
+
+@media print { body { background: #FFFFFF; } }
+@media screen { .page { margin: 6mm auto; box-shadow: 0 2px 14px rgba(15, 23, 42, 0.08); } }
+</style>
+</head>
+<body>
+
+<!-- ==================== PAGE 1 ==================== -->
+<section class="page">
+  <div class="stack">
+
+    <header class="doc-head">
+      <h1>6S 전원 · 도킹 충전 구조</h1>
+      <p class="doc-lead">
+        보조배터리 없이 <b>6S 팩 하나</b>로 전체 전원을 공급하고, 충전기(<b>D200neo</b>)는 밖에 둔 채 <b>BMS</b>만 로봇에 싣습니다.
+      </p>
+    </header>
+
+    <figure class="diagram-wrap">
+      <h2>전체 연결 흐름</h2>
+      <svg viewBox="0 0 760 370" role="img" aria-label="6S 전원 및 도킹 충전 전체 연결 흐름도">
+        <defs>
+          <marker id="arr" viewBox="0 0 8 8" markerWidth="6" markerHeight="6" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse">
+            <path d="M0 1 L7 4 L0 7 Z" fill="#334155"/>
+          </marker>
+          <marker id="arr-blue" viewBox="0 0 8 8" markerWidth="6" markerHeight="6" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse">
+            <path d="M0 1 L7 4 L0 7 Z" fill="#1D4ED8"/>
+          </marker>
+        </defs>
+        <style>
+          svg text { font-family: 'NanumBarunGothic', 'Malgun Gothic', sans-serif; text-anchor: middle; fill: #111827; }
+          .zbg { fill: #F8FAFC; stroke: #CBD5E1; stroke-width: 1; }
+          .ztitle { font-size: 12.5px; font-weight: 700; fill: #334155; }
+          .node { fill: #FFFFFF; stroke: #94A3B8; stroke-width: 1.1; }
+          .node-hi { fill: #F1F5FF; stroke: #1D4ED8; stroke-width: 1.25; }
+          .node-soft { fill: #FFFFFF; stroke: #CBD5E1; stroke-width: 1.1; }
+          .nt { font-size: 11.8px; font-weight: 700; }
+          .ns { font-size: 10.2px; fill: #4B5563; }
+          .wl { font-size: 10.3px; fill: #4B5563; }
+          .wlb { font-size: 10.3px; fill: #1D4ED8; font-weight: 700; }
+          .wire { fill: none; stroke: #334155; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+          .ctrl { fill: none; stroke: #1D4ED8; stroke-width: 1.3; stroke-dasharray: 4 3; stroke-linecap: round; stroke-linejoin: round; }
+          .dot { fill: #334155; }
+        </style>
+
+        <!-- Zone containers -->
+        <rect class="zbg" x="2" y="2" width="164" height="364" rx="10"/>
+        <rect class="zbg" x="304" y="2" width="454" height="364" rx="10"/>
+
+        <text class="ztitle" x="84" y="26">스테이션 (외부)</text>
+        <text class="ztitle" x="235" y="26">접점 (포고핀)</text>
+        <text class="ztitle" x="531" y="26">로봇 내부 (190×240×120 mm)</text>
+
+        <!-- Station column -->
+        <rect class="node-soft" x="17" y="46" width="134" height="40" rx="6"/>
+        <text class="nt" x="84" y="64">벽면 220V</text>
+        <text class="ns" x="84" y="79">AC 전원</text>
+
+        <path class="wire" d="M84 86 V104" marker-end="url(#arr)"/>
+
+        <rect class="node" x="17" y="106" width="134" height="54" rx="6"/>
+        <text class="nt" x="84" y="128">충전기 D200neo</text>
+        <text class="ns" x="84" y="146">보유 · 6S / 3A 이하</text>
+
+        <path class="wire" d="M84 160 V182" marker-end="url(#arr)"/>
+
+        <rect class="node" x="17" y="184" width="134" height="44" rx="6"/>
+        <text class="nt" x="84" y="203">출력 차단 릴레이</text>
+        <text class="ns" x="84" y="219">허용 시에만 연결</text>
+
+        <rect class="node-soft" x="17" y="248" width="134" height="44" rx="6"/>
+        <text class="nt" x="84" y="267">안착 · 수동 스위치</text>
+        <text class="ns" x="84" y="283">둘 다 켜져야 동작</text>
+
+        <!-- Control line from switch to station relay & sense pin -->
+        <path class="ctrl" d="M84 248 V229" marker-end="url(#arr-blue)"/>
+        <path class="ctrl" d="M151 266 H155 M163 266 H170 V257 H178" marker-end="url(#arr-blue)"/>
+
+        <!-- Negative return wire hopping over positive line -->
+        <path class="wire" d="M151 146 H159 V201 M159 211 V308 H178"/>
+        <!-- Positive line to pogo + -->
+        <path class="wire" d="M151 206 H178" marker-end="url(#arr)"/>
+
+        <!-- Pogo pins column -->
+        <text class="wlb" x="235" y="168">떨어지면 양쪽 다 0V</text>
+
+        <rect class="node" x="180" y="188" width="110" height="36" rx="6"/>
+        <text class="nt" x="235" y="210">전력 + (2핀)</text>
+
+        <rect class="node-hi" x="180" y="239" width="110" height="36" rx="6"/>
+        <text class="nt" x="235" y="255">짧은 감지핀</text>
+        <text class="ns" x="235" y="269">빠질 때 먼저 끊김</text>
+
+        <rect class="node" x="180" y="290" width="110" height="36" rx="6"/>
+        <text class="nt" x="235" y="312">전력 − (2핀)</text>
+
+        <!-- Robot top row: Battery + Smart BMS (with built-in shunt) -->
+        <rect class="node" x="322" y="45" width="144" height="58" rx="6"/>
+        <text class="nt" x="394" y="68">6S 배터리</text>
+        <text class="ns" x="394" y="87">22.2V / 6.3Ah (보유)</text>
+
+        <rect class="node-hi" x="562" y="45" width="172" height="58" rx="6"/>
+        <text class="nt" x="648" y="67">스마트 BMS (JBD 100A)</text>
+        <text class="ns" x="648" y="86">보호 + 잔량·전류 내장 계측</text>
+
+        <!-- Battery to BMS wires -->
+        <text class="wl" x="514" y="59">음극 B−</text>
+        <path class="wire" d="M466 66 H560" marker-end="url(#arr)"/>
+        <text class="wl" x="514" y="82">밸런스 7선 · 온도</text>
+        <path class="ctrl" d="M466 89 H560" marker-end="url(#arr-blue)"/>
+
+        <!-- Battery + down to Main Fuse -> PDB+ -->
+        <path class="wire" d="M366 103 V134" marker-end="url(#arr)"/>
+        <text class="wl" x="387" y="123">양극 +</text>
+
+        <rect class="node-soft" x="322" y="136" width="88" height="36" rx="6"/>
+        <text class="nt" x="366" y="158">메인 퓨즈</text>
+
+        <path class="wire" d="M410 154 H502"/>
+        <circle class="dot" cx="502" cy="154" r="3.4"/>
+        <text class="wl" x="502" y="141" style="font-weight:700;fill:#111827">PDB+</text>
+
+        <!-- Logic switch branch -> Two bucks -->
+        <path class="wire" d="M502 154 H522" marker-end="url(#arr)"/>
+        <rect class="node-soft" x="524" y="136" width="62" height="36" rx="6"/>
+        <text class="nt" x="555" y="152" style="font-size:10.8px">로직</text>
+        <text class="ns" x="555" y="165" style="font-size:9.8px">스위치</text>
+
+        <!-- Split from logic switch to 12V buck and 15-18V buck -->
+        <path class="wire" d="M586 154 H598 V142 H606" marker-end="url(#arr)"/>
+        <path class="wire" d="M598 154 V196 H606" marker-end="url(#arr)"/>
+        <circle class="dot" cx="598" cy="154" r="2.5"/>
+
+        <rect class="node" x="608" y="120" width="120" height="44" rx="6"/>
+        <text class="nt" x="668" y="138" style="font-size:11.2px">12V 벅 (Pololu)</text>
+        <text class="ns" x="668" y="154">제어 보드 · Jetson</text>
+
+        <rect class="node-hi" x="608" y="174" width="120" height="44" rx="6"/>
+        <text class="nt" x="668" y="192" style="font-size:11.2px">15~18V 전용 벅</text>
+        <text class="ns" x="668" y="208">라이다 ML-X120</text>
+
+        <!-- Optional Bluetooth/UART label from BMS to Jetson -->
+        <text class="wlb" x="668" y="114" style="font-size:9.3px">앱 / 절연 UART (잔량)</text>
+
+        <!-- Charge path from pogo + to PDB+ -->
+        <path class="wire" d="M290 206 H320" marker-end="url(#arr)"/>
+        <rect class="node" x="322" y="186" width="154" height="40" rx="6"/>
+        <text class="nt" x="399" y="204">퓨즈 + 도킹 릴레이</text>
+        <text class="ns" x="399" y="219">평소엔 끊김 (패드 0V)</text>
+
+        <!-- Sense pin to docking relay -->
+        <path class="ctrl" d="M290 257 H399 V228" marker-end="url(#arr-blue)"/>
+
+        <!-- Docking relay to PDB+ vertical bus -->
+        <path class="wire" d="M476 206 H502"/>
+        <circle class="dot" cx="502" cy="206" r="3.2"/>
+
+        <!-- Vertical bus down to contactor -->
+        <path class="wire" d="M502 154 V236" marker-end="url(#arr)"/>
+
+        <rect class="node" x="440" y="238" width="124" height="34" rx="6"/>
+        <text class="nt" x="502" y="259">비상차단 스위치</text>
+
+        <!-- Contactor out to brake chopper & motors -->
+        <path class="wire" d="M502 272 V284 H440 V293" marker-end="url(#arr)"/>
+        <path class="wire" d="M502 284 H648 V293" marker-end="url(#arr)"/>
+        <circle class="dot" cx="502" cy="284" r="2.8"/>
+
+        <rect class="node-soft" x="366" y="295" width="148" height="38" rx="6"/>
+        <text class="nt" x="440" y="312">브레이크 초퍼</text>
+        <text class="ns" x="440" y="327">과전압 방지 (30V 보호)</text>
+
+        <rect class="node" x="587" y="295" width="122" height="38" rx="6"/>
+        <text class="nt" x="648" y="312">모터 12개</text>
+        <text class="ns" x="648" y="327">GO-M8010-6</text>
+
+        <!-- Common P- return rail -->
+        <path class="wire" d="M290 308 H326 V342 H744 V74 H734 M440 333 V342 M648 333 V342 M728 142 H744 M728 196 H744"/>
+        <circle class="dot" cx="440" cy="342" r="2.6"/>
+        <circle class="dot" cx="648" cy="342" r="2.6"/>
+        <circle class="dot" cx="744" cy="142" r="2.6"/>
+        <circle class="dot" cx="744" cy="196" r="2.6"/>
+        <text class="wl" x="744" y="64" style="font-weight:700;fill:#111827">P−</text>
+        <text class="wl" x="535" y="357" style="font-weight:700;fill:#334155">공통 접지 (P−) · 모든 음극은 BMS를 거친 쪽에 연결</text>
+      </svg>
+      <div class="diagram-note">
+        <span>실선: 전력선 &nbsp;·&nbsp; 파란 점선: 제어·감지선</span>
+        <span>외장 션트(INA228) 없이 BMS 내장 계측 사용</span>
+      </div>
+    </figure>
+
+    <section>
+      <h2>세 부분으로 나눠 보기</h2>
+      <div class="three-col">
+        <div class="col-item">
+          <h3><span>1</span>스테이션 (외부)</h3>
+          <p>가지고 있는 <b>D200neo</b>를 스테이션에 둔 채 220V에 바로 꽂아 씁니다. 로봇이 제대로 올라왔을 때만 전기가 나가도록 안착·수동 스위치로 릴레이를 제어합니다.</p>
+        </div>
+        <div class="col-item">
+          <h3><span>2</span>접점 (포고핀)</h3>
+          <p>전력 <b>+, − 각 2핀</b>과 <b>짧은 감지핀</b>만 둡니다. 떨어져 있을 땐 양쪽 다 0V라 쇼트 걱정이 없고, 빠질 때도 감지핀이 먼저 끊깁니다.</p>
+        </div>
+        <div class="col-item">
+          <h3><span>3</span>로봇 내부</h3>
+          <p><b>6S 배터리 하나</b>로 모터·제어 보드·Jetson·라이다를 모두 공급합니다. 옆에 붙은 <b>BMS(약 150g)</b>가 셀 보호와 전류·잔량 계측을 함께 맡습니다.</p>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>부품 역할 한 줄 정리</h2>
+      <div class="glossary">
+        <div class="gloss-item">
+          <h3>스마트 BMS (보호 + 잔량 계측)</h3>
+          <p>셀 6개의 전압·온도·전류를 감시합니다. 과충전·과방전·단락·과열을 차단하고, 블루투스 앱이나 Jetson으로 배터리 잔량을 보여줍니다.</p>
+        </div>
+        <div class="gloss-item">
+          <h3>짧은 감지핀 + 릴레이</h3>
+          <p>전력 핀보다 짧아서 도킹할 땐 제일 늦게 닿고, 빠질 땐 제일 먼저 떨어집니다. 스파크와 노출 전압을 막아줍니다.</p>
+        </div>
+        <div class="gloss-item">
+          <h3>강압 벅 (12V / 15~18V)</h3>
+          <p>6S 전압(22~25V)을 낮춰 공급합니다. 라이다(ML-X120)는 3m 케이블에서 전압이 떨어지므로 12V 대신 <b>15~18V</b>로 따로 줍니다.</p>
+        </div>
+        <div class="gloss-item">
+          <h3>브레이크 초퍼</h3>
+          <p>모터 급제동 시 거꾸로 들어오는 전기(회생)를 열로 없앱니다. 비상차단 스위치의 모터 쪽에 붙여 전압이 30V를 넘지 않게 합니다.</p>
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <footer>
+    <span>HyperNova · 6S 전원 · 도킹 충전 구조</span>
+    <span>1 / 2</span>
+  </footer>
+</section>
+
+<!-- ==================== PAGE 2 ==================== -->
+<section class="page">
+  <div class="stack-p2">
+
+    <header class="p2-head">
+      <strong>HyperNova · 6S 전원 · 도킹 충전 구조</strong>
+      <span>부품 · 충전 순서 · 주의사항</span>
+    </header>
+
+    <section>
+      <h2>사용 부품 및 추가 비용</h2>
+      <div class="owned-line">
+        <b>이미 있는 부품 (재사용)</b>
+        6S 배터리 (PT-B6300-FX45) · 충전기 (SkyRC D200neo) · 12V 벅 (Pololu #4095) · XT90 커넥터 · 전선 · 방화팩
+      </div>
+      <table>
+        <colgroup>
+          <col style="width: 22%">
+          <col style="width: 52%">
+          <col style="width: 9%">
+          <col style="width: 17%">
+        </colgroup>
+        <thead>
+          <tr>
+            <th>추가 구매 부품</th>
+            <th>규격 / 확인할 내용</th>
+            <th class="num-col">수량</th>
+            <th class="num-col">예상 비용</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th>스마트 BMS</th>
+            <td><b>JBD-SP22S003</b> · 6S, 100A, 블루투스, 온도센서(NTC)<br>130×65×10 mm · 약 100~150 g (전류·잔량 내장)</td>
+            <td class="num-col">1개</td>
+            <td class="num-col">약 5.6~8.8만 원</td>
+          </tr>
+          <tr>
+            <th>라이다용 강압 벅</th>
+            <td>입력 30V 이상 · 출력 <b>15~18V / 3A 이상</b> (ML-X120 전용)<br>로직 전원 스위치 포함</td>
+            <td class="num-col">1개</td>
+            <td class="num-col">약 1.5~3.5만 원</td>
+          </tr>
+          <tr>
+            <th>포고핀 · 접점 패드</th>
+            <td>Mill-Max 0854 (핀) + 1625 (패드)<br>전력 4쌍 + 감지 1~2쌍</td>
+            <td class="num-col">5~6쌍</td>
+            <td class="num-col">약 1.9~2.4만 원</td>
+          </tr>
+          <tr>
+            <th>릴레이 · 스위치 · 퓨즈</th>
+            <td>안착 스위치(D2HW), 수동 스위치, 소형 릴레이<br>5A 퓨즈·홀더, 밸런스 변환선</td>
+            <td class="num-col">1식</td>
+            <td class="num-col">약 2.5~3.9만 원</td>
+          </tr>
+          <tr>
+            <th>브레이크 초퍼</th>
+            <td>27~28V 동작 과전압 흡수 회로 + 저항</td>
+            <td class="num-col">1식</td>
+            <td class="num-col">약 2.1~4.2만 원</td>
+          </tr>
+          <tr>
+            <th>절연 USB-UART <span style="font-weight:400;color:#6B7280">(선택)</span></th>
+            <td>Jetson에서 BMS 잔량을 직접 읽을 때 사용 (앱만 쓰면 생략)</td>
+            <td class="num-col">1개</td>
+            <td class="num-col">약 1.4만 원</td>
+          </tr>
+        </tbody>
+        <tfoot>
+          <tr>
+            <th colspan="3">추가 비용 합계 &nbsp;<span style="font-weight:400;color:#6B7280">(배송비·기구물 별도 · 절연 동글 제외 시 14~23만 원)</span></th>
+            <td class="num-col">약 15~24만 원</td>
+          </tr>
+        </tfoot>
+      </table>
+    </section>
+
+    <section>
+      <h2>충전 순서</h2>
+      <ol class="step-list">
+        <li>
+          <span class="step-num">01</span>
+          <h3>정지 · 전원 차단</h3>
+          <p>도크에 올리고 모터·로직 스위치를 끕니다.</p>
+        </li>
+        <li>
+          <span class="step-num">02</span>
+          <h3>허용 스위치 ON</h3>
+          <p>접점이 맞는지 확인하고 수동 스위치를 켭니다.</p>
+        </li>
+        <li>
+          <span class="step-num">03</span>
+          <h3>충전 시작</h3>
+          <p>D200neo에서 6S 충전, <b>3A 이하</b>로 시작합니다.</p>
+        </li>
+        <li>
+          <span class="step-num">04</span>
+          <h3>상태 확인</h3>
+          <p>앱으로 셀 6개 전압 차이와 온도를 지켜봅니다.</p>
+        </li>
+        <li>
+          <span class="step-num">05</span>
+          <h3>종료 · 분리</h3>
+          <p>전류가 <b>0A</b>가 되면 스위치를 끄고 뺍니다.</p>
+        </li>
+      </ol>
+    </section>
+
+    <section>
+      <h2>조립 · 사용 시 꼭 지켜야 할 것</h2>
+      <div class="rules">
+        <div class="rule-item">
+          <h3>1. 사람이 볼 때만 충전합니다</h3>
+          <p>충전 중 자리를 비우거나 밤새 켜두지 않습니다. 방화팩과 소화기를 근처에 둡니다.</p>
+        </div>
+        <div class="rule-item">
+          <h3>2. 다이오드 대신 릴레이를 씁니다</h3>
+          <p>D200neo는 시작 전 배터리 전압을 확인해야 해서 다이오드를 달면 안 켜집니다. 감지핀 연동 릴레이로 자동 완충 종료까지 처리합니다.</p>
+        </div>
+        <div class="rule-item">
+          <h3>3. 접지(GND)는 전부 P− 쪽으로</h3>
+          <p>BMS는 음극을 끊어 보호합니다. 모든 변환기·센서·통신 GND는 <b>P− 이후</b>에 연결하고, Jetson UART는 <b>절연 동글</b>을 씁니다.</p>
+        </div>
+        <div class="rule-item">
+          <h3>4. BMS는 탈착식 · 순서대로 연결</h3>
+          <p>커넥터(XT90 + 7핀)로 탈착되게 연결합니다. <b>꽂을 땐 B− 먼저 → 밸런스선</b>, 뺄 땐 반대 순서로 합니다.</p>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>기본 설정값 및 수납</h2>
+      <div class="setting-bar">
+        <div>
+          <span>충전 전류</span>
+          <strong>3.0 A 이하</strong>
+        </div>
+        <div>
+          <span>BMS 과충전 차단</span>
+          <strong>4.22~4.25 V / 셀</strong>
+        </div>
+        <div>
+          <span>충전 온도 차단</span>
+          <strong>45 °C</strong>
+        </div>
+        <div>
+          <span>몸통 내부 배치 (2층)</span>
+          <strong>1층 팩·BMS·Jetson / 2층 캐리어</strong>
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <footer>
+    <span>HyperNova · 제어 보드(Rev R7, 150×180 mm) 수정 없음 · J21 예비 · 2026.12.04</span>
+    <span>2 / 2</span>
+  </footer>
+</section>
+
+</body>
+</html>
