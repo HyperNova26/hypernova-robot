@@ -11,9 +11,9 @@
 
 ## 🔄 다음 작업 (Quick Resume)
 
-1. **`[FAB-HOLD]` 실물 측정 1건 (`Q-10`)**: 보유 `DeviceMart FA249` (SOIC-08→DIP-08, `23 × 10 mm`) 두 1×4 헤더 열 중심 간격을 캘리퍼스/브레드보드로 측정 (`Rev R7` 잠정값 **`20.32 mm` = 0.800 in = 브레드보드 8칸**).
-   - `20.32 mm` 일치 시 → 바로 `kicad/fab/nucleo-carrier-next-gerber-drill.zip` 발주 가능!
-   - 다르면 → `scripts/build_pcb.py` `put("J14", 134 + <실측mm>, 136.62, 180)` 수정 후 재빌드·5대 게이트 재실행.
+1. **`FA249` 실물 측정 완료 (`Q-10`, `[FAB-HOLD]` 해제 ✅)**: 보유 `DeviceMart FA249`(`F249`, `SOIC-8P`)를 브레드보드에 실측한 결과 **정확히 8칸 = `20.32 mm` (`0.800 in`, 중간 빈 구멍 7개)**로 `Rev R7` (`J13 X=134.00`, `J14 X=154.32`)과 일치, `1×4` 수헤더도 아래 방향 기납땜 확인됨. **`kicad/fab/nucleo-carrier-next-gerber-drill.zip` 그대로 발주 가능!**
+   - 삽입 시 `F249` 글씨·IC 노치 위쪽, **흰 원(1번 핀) → `J13.1` (`CAN_TX`)** 방향 확인.
+   - *(함께 확인된 보유 `BOB-10124 v10` 1개는 수헤더 긴 핀이 부품면 위쪽으로 납땜돼 있으므로, `J3–J6` 직접 장착 시 **긴 핀이 아래(`v10` 뒷면)로 향하게** 재납땜하거나 미납땜 보유품 사용 — 뒤집어 삽입 금지!)*
 2. **보드 크기 확정 (`D-14`)**: `220 × 190 mm (418 cm²)` → **`180 × 150 mm (270 cm², −35.4%)`** 축소 완료 (Nucleo 하부 공백 유지, `A02` 최소 `1.990 mm`, **A4 1장 1:1 출력 가능!**). 더 줄이려면 `160 × 130 mm` (`−50.2%`) Nucleo 하부 SMD 배치 재도전 가능.
 3. **1:1 종이 실물 대조**: `kicad/fab/check-1to1-print.pdf`를 **100% 배율(일반 A4 가능!)**로 인쇄해 `NUCLEO-G474RE`, `BOB-10124`, `FA249`, JST 커넥터 핀 일치 확인.
 4. **1채널 첫 통전 부품 구매 (`D-10`)**: `docs/bom-shopping-guide.md` + `kicad/bom-1ch.csv` 기준 발주 (`D13 MBR0520LT1G` + `RN5/RN6 4605X-101-331LF` 반영 완료, 신규 BOM 약 `\$86 [EST]`).
@@ -47,7 +47,7 @@
 
 ## Round 5–6 적대적 감사 및 하드닝 해결 이력
 
-- **`AUD-01` (CRITICAL, R5)**: `FA249` 열 간격 `7.62 mm → 20.32 mm` (`0.800 in`, 제품 사진 근거) 잠정 수정 **`[FAB-HOLD]`**.
+- **`AUD-01` (CRITICAL, R5 수정 · 실물 확정 완료 ✅)**: `FA249` 열 간격 `7.62 mm → 20.32 mm` (`0.800 in`, 브레드보드 8칸 / 빈 구멍 7개 실측 일치).
 - **`AUD-02` (CRITICAL, R5)**: `ML-X120 SYNC` `R43`을 `10 kΩ` 풀다운 → **`1.5 kΩ` 오픈컬렉터 풀업** (`1.805–2.333 mA`, `8.09 mW`).
 - **`AUD-03` (CRITICAL, R5)**: `U5/U6/U7` 비교기 전원을 `E5V` → **`E5V_RAW`** 이관 (U3 래치오프 시에도 `<2 µs` 차단; `1.35–2.95 V` 브라운아웃 구간 `[BENCH]` 기록).
 - **`AUD-04` (CRITICAL, R5+R6)**: `In1.Cu` 플레인 확장 + **`2.0 / 1.8 mm` 광폭 `RAW` 구리 스트랩**으로 `E5V ~5.25 mV` / `COMM ~3.12 mV` (양쪽 예산 이하 달성!).
@@ -58,7 +58,7 @@
 - **문서·검증기 동기화 (R6)**: `verify_power_margins.py` **27 → 35항목**, `assembly.md`·`bench-test.md`·`harnesses.md`·`bom-shopping-guide.md`·`layout-summary.md`·`fab/README.md` 전수 갱신.
 
 ### 잔여 오픈 항목 (숨기지 않고 명시)
-- **`AUD-01` (`[FAB-HOLD]`)**: 보유 `FA249` 열 간격 실물 실측 확인.
+- **`AUD-01` (해결 ✅)**: 보유 `FA249`(`F249`) 열 간격 `20.32 mm` (8칸) 실측 확인 완료 (`2026-12-04`, `[FAB-HOLD]` 해제).
 - **`AUD-08`**: 벅 하이사이드 FET 단락 시 연속 12 V OV 차단기 생략 (`D-01` PoC 단순화).
 - **`AUD-09` (`[BENCH]`)**: `E5V` 급감 슬루 vs `TPS2553-1` 기동 래치오프 상충 (`330 µF`는 무부하 기동 `5.32 ms`로 래치 위험 → `C10 = 10 µF` 유지, 오실로스코프로 실측 후 결정; 상세 [`analysis/round6-optimization-report.md`](analysis/round6-optimization-report.md)).
 

@@ -13,7 +13,7 @@
 | 몸통·하네스 | [6S 도킹 요약 PDF (2p)](nucleo-carrier-next/docs/HyperNova_6S_도킹충전_설계안.pdf) · [요약 MD](nucleo-carrier-next/docs/HyperNova_6S_도킹충전_설계안.md) · [몸통 전력·도킹 상세](nucleo-carrier-next/docs/torso-power-and-docking.md) · [하네스·핀맵](nucleo-carrier-next/docs/harnesses.md) · [요구사항](nucleo-carrier-next/requirements.md) |
 | 제작·검증 | [Gerber·드릴 패키지](nucleo-carrier-next/kicad/fab/README.md) · [A4 1:1 출력 PDF](nucleo-carrier-next/kicad/fab/check-1to1-print.pdf) · [벤치 시험표](nucleo-carrier-next/docs/bench-test.md) · [전원 마진 계산서](nucleo-carrier-next/analysis/power-margins-report.json) |
 
-KiCad 10.0.6 기준 **ERC 0/0 · DRC 0/0 · 미연결 0 · 패리티 0 · A02 위반 0건(최소 `1.990 mm`) · 전원 마진 35/35 PASS**입니다. **`[FAB-HOLD]` 발주 전 보유 `DeviceMart FA249`의 두 헤더 열 중심 간격(`20.32 mm` 잠정) 실측 확인이 필요합니다.**
+KiCad 10.0.6 기준 **ERC 0/0 · DRC 0/0 · 미연결 0 · 패리티 0 · A02 위반 0건(최소 `1.990 mm`) · 전원 마진 35/35 PASS**입니다. **보유 `DeviceMart FA249`(`F249`) 헤더 열 간격 `20.32 mm`(브레드보드 8칸, 빈 구멍 7개) 실물 확인 완료 — 베어 PCB 발주 가능** *(수헤더 기납땜 확인; 발주 직전 A4 1:1 출력 대조 권장)*.
 
 ## P2.5 시제품 검토본 (보존본)
 
