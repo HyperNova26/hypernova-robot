@@ -1,0 +1,783 @@
+{
+  "license": "CC-BY-4.0",
+  "revision": "2026-12-04 R3A",
+  "builder_state": "HOLD",
+  "pin_order": "nets[i] connects to physical pin i+1; NC = individual no-connect; diode K=pin 1. E5V sense Kelvin CN7-6 / CN7-8. COMM_3V3 sense at branch star.",
+  "rail_design": {
+    "E": {
+      "raw": "E5V_RAW",
+      "out": "E5V",
+      "load_A": 0.38,
+      "step_us": 10,
+      "min_V": 4.75,
+      "max_V": 5.25
+    },
+    "C": {
+      "raw": "COMM_RAW",
+      "out": "COMM_3V3",
+      "load_A": 0.46,
+      "step_us": 10,
+      "min_V": 3.135,
+      "max_V": 3.465
+    }
+  },
+  "library": {
+    "LMR51420XFDDCR": {
+      "package": "SOT-23-6 DDC",
+      "pin_names": ["GND", "SW", "VIN", "FB", "EN", "CB"]
+    },
+    "LTC4365ITS8#TRMPBF": {
+      "package": "TSOT-23-8 TS8",
+      "pin_names": ["VIN", "UV", "OV", "GND", "SHDN", "FAULT_n", "VOUT", "GATE"]
+    },
+    "AO3420": {
+      "package": "SOT-23",
+      "pin_names": ["G", "S", "D"]
+    },
+    "TPS2553DBVR-1": {
+      "package": "SOT-23-6 DBV",
+      "pin_names": ["IN", "GND", "EN", "FAULT_n", "ILIM", "OUT"]
+    },
+    "TPS25221DBVR": {
+      "package": "SOT-23-6 DBV",
+      "pin_names": ["IN", "GND", "EN", "FAULT_n", "ILIM", "OUT"]
+    },
+    "REF3425IDBVR": {
+      "package": "SOT-23-6 DBV",
+      "pin_names": ["GND_F", "GND_S", "EN", "IN", "OUT_S", "OUT_F"]
+    },
+    "TLV9024DR": {
+      "package": "SOIC-14",
+      "pin_names": ["OUT2", "OUT1", "V+", "IN1-", "IN1+", "IN2-", "IN2+", "IN3-", "IN3+", "IN4-", "IN4+", "GND", "OUT4", "OUT3"]
+    },
+    "TLV9022DR": {
+      "package": "SOIC-8",
+      "pin_names": ["OUT1", "IN1-", "IN1+", "GND", "IN2+", "IN2-", "OUT2", "V+"]
+    },
+    "TPS3808G01DBVR": {
+      "package": "SOT-23-6 DBV",
+      "pin_names": ["RESET_n", "GND", "MR_n", "CT", "SENSE", "VDD"]
+    },
+    "74LVC30AD,118": {
+      "package": "SOIC-14",
+      "pin_names": ["A", "B", "C", "D", "E", "F", "GND", "Y", "NC", "NC", "G", "H", "NC", "VCC"]
+    },
+    "SN74LVC08ADR": {
+      "package": "SOIC-14",
+      "pin_names": ["1A", "1B", "1Y", "2A", "2B", "2Y", "GND", "3Y", "3A", "3B", "4Y", "4A", "4B", "VCC"]
+    },
+    "SN74LVC244ADWR": {
+      "package": "SOIC-20 WIDE",
+      "pin_names": ["1OE_n", "1A1", "2Y4", "1A2", "2Y3", "1A3", "2Y2", "1A4", "2Y1", "GND", "2A1", "1Y4", "2A2", "1Y3", "2A3", "1Y2", "2A4", "1Y1", "2OE_n", "VCC"]
+    },
+    "SN74LVC125ADR": {
+      "package": "SOIC-14",
+      "pin_names": ["1OE_n", "1A", "1Y", "2OE_n", "2A", "2Y", "GND", "3Y", "3A", "3OE_n", "4Y", "4A", "4OE_n", "VCC"]
+    },
+    "B2B-XH-A(LF)(SN)": {
+      "package": "JST XH THT 2.50 mm",
+      "pin_names": ["1", "2"]
+    },
+    "B2B-PH-K-S(LF)(SN)": {
+      "package": "JST PH THT 2.00 mm",
+      "pin_names": ["1", "2"]
+    },
+    "0451001.MRL": {
+      "package": "Nano2 6.10 x 2.69 mm",
+      "pin_names": ["1", "2"]
+    },
+    "SS36-E3/57T": {
+      "package": "SMC DO-214AB",
+      "pin_names": ["K", "A"]
+    },
+    "SMBJ15A": {
+      "package": "SMB DO-214AA",
+      "pin_names": ["K", "A"]
+    },
+    "BZT52C4V7-7-F": {
+      "package": "SOD-123",
+      "pin_names": ["K", "A"]
+    },
+    "MSS1260-103MLD": {
+      "package": "MSS1260 12 x 12 mm",
+      "pin_names": ["1", "2"],
+      "uH": 10,
+      "tol": 0.2,
+      "Isat_10pct_A_25C": 6.2,
+      "dcr_max_ohm": 0.0239,
+      "irms_40K_A": 4
+    },
+    "GRM32ER71H475KA88L": {
+      "package": "1210",
+      "pin_names": ["1", "2"],
+      "uF": 4.7,
+      "V": 50,
+      "tol": 0.1
+    },
+    "GRM31CR71C226KE15L": {
+      "package": "1206",
+      "pin_names": ["1", "2"],
+      "uF": 22,
+      "V": 16,
+      "tol": 0.1
+    },
+    "GRM188R71H104KA93D": {
+      "package": "0603",
+      "pin_names": ["1", "2"],
+      "uF": 0.1,
+      "V": 50,
+      "tol": 0.1
+    },
+    "GRM21BR71A106KE51L": {
+      "package": "0805",
+      "pin_names": ["1", "2"],
+      "uF": 10,
+      "V": 10,
+      "tol": 0.1
+    },
+    "GRM188R71C105KA12D": {
+      "package": "0603",
+      "pin_names": ["1", "2"],
+      "uF": 1,
+      "V": 16,
+      "tol": 0.1
+    },
+    "GRM1885C1H103JA01D": {
+      "package": "0603",
+      "pin_names": ["1", "2"],
+      "uF": 0.01,
+      "V": 50,
+      "tol": 0.05
+    },
+    "6SVPC330M": {
+      "package": "SMD polymer C6",
+      "pin_names": ["+", "-"],
+      "uF": 330,
+      "V": 6.3,
+      "tol": 0.2
+    }
+  },
+  "components": {
+    "J_PWR": {
+      "mpn": "B2B-XH-A(LF)(SN)",
+      "nets": ["J_PWR_12V", "GND"]
+    },
+    "F_PWR": {
+      "mpn": "0451001.MRL",
+      "nets": ["J_PWR_12V", "FUSED_12V"]
+    },
+    "D_POL": {
+      "mpn": "SS36-E3/57T",
+      "nets": ["VIN12", "FUSED_12V"]
+    },
+    "D_TVS": {
+      "mpn": "SMBJ15A",
+      "nets": ["VIN12", "GND"]
+    },
+    "J_RUN": {
+      "mpn": "B2B-PH-K-S(LF)(SN)",
+      "nets": ["RUN_SEND", "EXT_INTERLOCK_RET"]
+    },
+    "D_RUN": {
+      "mpn": "BZT52C4V7-7-F",
+      "nets": ["EXT_INTERLOCK_RET", "GND"]
+    },
+    "U_BUCK_E": {
+      "mpn": "LMR51420XFDDCR",
+      "nets": ["GND", "E_SW", "VIN12", "E_FB", "VIN12", "E_CB"]
+    },
+    "L_E": {
+      "mpn": "MSS1260-103MLD",
+      "nets": ["E_SW", "E5V_RAW"]
+    },
+    "C_IN_E": {
+      "mpn": "GRM32ER71H475KA88L",
+      "nets": ["VIN12", "GND"]
+    },
+    "C_HF_E": {
+      "mpn": "GRM188R71H104KA93D",
+      "nets": ["VIN12", "GND"]
+    },
+    "C_BOOT_E": {
+      "mpn": "GRM188R71H104KA93D",
+      "nets": ["E_CB", "E_SW"]
+    },
+    "C_RAW_E1": {
+      "mpn": "GRM31CR71C226KE15L",
+      "nets": ["E5V_RAW", "GND"]
+    },
+    "C_RAW_E2": {
+      "mpn": "GRM31CR71C226KE15L",
+      "nets": ["E5V_RAW", "GND"]
+    },
+    "U_OVP_E": {
+      "mpn": "LTC4365ITS8#TRMPBF",
+      "nets": ["E5V_RAW", "E_UV", "E_OV", "GND", "E_SHDN", "NC", "E_OVP_OUT", "E_GATE"]
+    },
+    "Q_EIN1": {
+      "mpn": "AO3420",
+      "nets": ["E_GATE", "E_SRC", "E5V_RAW"]
+    },
+    "Q_EOUT1": {
+      "mpn": "AO3420",
+      "nets": ["E_GATE", "E_SRC", "E_OVP_OUT"]
+    },
+    "C_SLEW_E": {
+      "mpn": "GRM188R71H104KA93D",
+      "nets": ["E_SLEW", "GND"]
+    },
+    "C_BULK_E1": {
+      "mpn": "6SVPC330M",
+      "nets": ["E_OVP_OUT", "GND"]
+    },
+    "C_OC_IN_E": {
+      "mpn": "GRM188R71H104KA93D",
+      "nets": ["E_OVP_OUT", "GND"]
+    },
+    "C_OC_OUT_E": {
+      "mpn": "GRM188R71C105KA12D",
+      "nets": ["E5V", "GND"]
+    },
+    "U_OC_E": {
+      "mpn": "TPS2553DBVR-1",
+      "nets": ["E_OVP_OUT", "GND", "E_OVP_OUT", "NC", "E_ILIM", "E5V"]
+    },
+    "U_BUCK_C": {
+      "mpn": "LMR51420XFDDCR",
+      "nets": ["GND", "C_SW", "VIN12", "C_FB", "VIN12", "C_CB"]
+    },
+    "L_C": {
+      "mpn": "MSS1260-103MLD",
+      "nets": ["C_SW", "COMM_RAW"]
+    },
+    "C_IN_C": {
+      "mpn": "GRM32ER71H475KA88L",
+      "nets": ["VIN12", "GND"]
+    },
+    "C_HF_C": {
+      "mpn": "GRM188R71H104KA93D",
+      "nets": ["VIN12", "GND"]
+    },
+    "C_BOOT_C": {
+      "mpn": "GRM188R71H104KA93D",
+      "nets": ["C_CB", "C_SW"]
+    },
+    "C_RAW_C1": {
+      "mpn": "GRM31CR71C226KE15L",
+      "nets": ["COMM_RAW", "GND"]
+    },
+    "C_RAW_C2": {
+      "mpn": "GRM31CR71C226KE15L",
+      "nets": ["COMM_RAW", "GND"]
+    },
+    "U_OVP_C": {
+      "mpn": "LTC4365ITS8#TRMPBF",
+      "nets": ["COMM_RAW", "C_UV", "C_OV", "GND", "C_SHDN", "NC", "C_OVP_OUT", "C_GATE"]
+    },
+    "Q_CIN1": {
+      "mpn": "AO3420",
+      "nets": ["C_GATE", "C_SRC", "COMM_RAW"]
+    },
+    "Q_COUT1": {
+      "mpn": "AO3420",
+      "nets": ["C_GATE", "C_SRC", "C_OVP_OUT"]
+    },
+    "Q_CIN2": {
+      "mpn": "AO3420",
+      "nets": ["C_GATE", "C_SRC", "COMM_RAW"]
+    },
+    "Q_COUT2": {
+      "mpn": "AO3420",
+      "nets": ["C_GATE", "C_SRC", "C_OVP_OUT"]
+    },
+    "C_SLEW_C": {
+      "mpn": "GRM188R71H104KA93D",
+      "nets": ["C_SLEW", "GND"]
+    },
+    "C_BULK_C1": {
+      "mpn": "6SVPC330M",
+      "nets": ["C_OVP_OUT", "GND"]
+    },
+    "C_BULK_C2": {
+      "mpn": "6SVPC330M",
+      "nets": ["C_OVP_OUT", "GND"]
+    },
+    "C_OC_IN_C": {
+      "mpn": "GRM188R71H104KA93D",
+      "nets": ["C_OVP_OUT", "GND"]
+    },
+    "C_OC_OUT_C": {
+      "mpn": "GRM188R71C105KA12D",
+      "nets": ["COMM_3V3", "GND"]
+    },
+    "U_OC_C": {
+      "mpn": "TPS25221DBVR",
+      "nets": ["C_OVP_OUT", "GND", "C_OVP_OUT", "NC", "C_ILIM", "COMM_3V3"]
+    },
+    "U_REF": {
+      "mpn": "REF3425IDBVR",
+      "nets": ["GND", "GND", "E5V", "E5V", "VREF", "VREF"]
+    },
+    "C_REF_IN": {
+      "mpn": "GRM188R71C105KA12D",
+      "nets": ["E5V", "GND"]
+    },
+    "C_REF_OUT": {
+      "mpn": "GRM21BR71A106KE51L",
+      "nets": ["VREF", "GND"]
+    },
+    "U_WIN4": {
+      "mpn": "TLV9024DR",
+      "nets": ["FAST_OK", "FAST_OK", "E5V", "VREF", "E_WUV", "E_WOV", "OV_REF", "VREF", "M_WUV", "M_WOV", "OV_REF", "GND", "FAST_OK", "FAST_OK"]
+    },
+    "U_WIN2": {
+      "mpn": "TLV9022DR",
+      "nets": ["FAST_OK", "VREF", "C_WUV", "GND", "OV_REF", "C_WOV", "FAST_OK", "E5V"]
+    },
+    "U_ARM": {
+      "mpn": "SN74LVC08ADR",
+      "nets": ["FAST_OK", "NRST", "ARM_A", "PB2", "EXT_INTERLOCK_RET", "ARM_B", "GND", "ARM_OK", "ARM_A", "ARM_B", "NC", "GND", "GND", "COMM_3V3"]
+    },
+    "U_DELAY": {
+      "mpn": "TPS3808G01DBVR",
+      "nets": ["DELAY_OK", "GND", "ARM_OK", "ARM_CT", "COMM_3V3", "COMM_3V3"]
+    },
+    "C_DELAY": {
+      "mpn": "GRM1885C1H103JA01D",
+      "nets": ["ARM_CT", "GND"]
+    },
+    "U_NAND": {
+      "mpn": "74LVC30AD,118",
+      "nets": ["FAST_OK", "DELAY_OK", "NRST", "PB2", "EXT_INTERLOCK_RET", "COMM_3V3", "GND", "OE_DE_n", "NC", "NC", "COMM_3V3", "COMM_3V3", "NC", "COMM_3V3"]
+    },
+    "U_TX": {
+      "mpn": "SN74LVC244ADWR",
+      "nets": ["OE_DE_n", "MCU_DE1", "DI4", "MCU_DE2", "DI3", "MCU_DE3", "DI2", "MCU_DE4", "DI1", "GND", "MCU_TX1", "DE4", "MCU_TX2", "DE3", "MCU_TX3", "DE2", "MCU_TX4", "DE1", "OE_DE_n", "COMM_3V3"]
+    },
+    "U_RX": {
+      "mpn": "SN74LVC125ADR",
+      "nets": ["GND", "RO1", "MCU_RX1", "GND", "RO2", "MCU_RX2", "GND", "MCU_RX3", "RO3", "GND", "MCU_RX4", "RO4", "GND", "MCU_3V3"]
+    },
+    "C_DEC_WIN4": {
+      "mpn": "GRM188R71H104KA93D",
+      "nets": ["E5V", "GND"]
+    },
+    "C_DEC_WIN2": {
+      "mpn": "GRM188R71H104KA93D",
+      "nets": ["E5V", "GND"]
+    },
+    "C_DEC_ARM": {
+      "mpn": "GRM188R71H104KA93D",
+      "nets": ["COMM_3V3", "GND"]
+    },
+    "C_DEC_DELAY": {
+      "mpn": "GRM188R71H104KA93D",
+      "nets": ["COMM_3V3", "GND"]
+    },
+    "C_DEC_NAND": {
+      "mpn": "GRM188R71H104KA93D",
+      "nets": ["COMM_3V3", "GND"]
+    },
+    "C_DEC_TX": {
+      "mpn": "GRM188R71H104KA93D",
+      "nets": ["COMM_3V3", "GND"]
+    },
+    "C_DEC_RX": {
+      "mpn": "GRM188R71H104KA93D",
+      "nets": ["MCU_3V3", "GND"]
+    },
+    "C_DEC_OVP_E": {
+      "mpn": "GRM188R71H104KA93D",
+      "nets": ["E5V_RAW", "GND"]
+    },
+    "C_DEC_OVP_C": {
+      "mpn": "GRM188R71H104KA93D",
+      "nets": ["COMM_RAW", "GND"]
+    }
+  },
+  "resistor_grades": {
+    "precision": {
+      "series": "Vishay TNPW0402",
+      "package": "0402_1005Metric",
+      "tol": 0.001,
+      "ppm_K": 10,
+      "W70": 0.063,
+      "Vmax": 50
+    },
+    "trim": {
+      "series": "Vishay TNPW0402",
+      "package": "0402_1005Metric",
+      "tol": 0.001,
+      "ppm_K": 50,
+      "W70": 0.063,
+      "Vmax": 50
+    },
+    "general": {
+      "series": "Yageo RC0402FR",
+      "package": "0402_1005Metric",
+      "tol": 0.01,
+      "ppm_K": 100,
+      "W70": 0.063,
+      "Vmax": 50
+    },
+    "power": {
+      "series": "Yageo RC1206FR",
+      "package": "1206_3216Metric",
+      "tol": 0.01,
+      "ppm_K": 100,
+      "W70": 0.25,
+      "Vmax": 200
+    }
+  },
+  "resistors": {
+    "R_RUN_SRC": {
+      "ohm": 1500,
+      "grade": "power",
+      "nets": ["E5V_RAW", "RUN_SEND"]
+    },
+    "R_RUN_RET": {
+      "ohm": 2200,
+      "grade": "general",
+      "nets": ["EXT_INTERLOCK_RET", "GND"]
+    },
+    "R_FB_ET": {
+      "ohm": 10200,
+      "grade": "precision",
+      "nets": ["E5V_RAW", "E_FB"]
+    },
+    "R_FB_EB": {
+      "ohm": 1370,
+      "grade": "precision",
+      "nets": ["E_FB", "GND"]
+    },
+    "R_SHDN_E": {
+      "ohm": 100000,
+      "grade": "general",
+      "nets": ["E5V_RAW", "E_SHDN"]
+    },
+    "R_LTC_EUVT": {
+      "ohm": 80600,
+      "grade": "precision",
+      "nets": ["E5V_RAW", "E_UV"]
+    },
+    "R_LTC_EUVB": {
+      "ohm": 10000,
+      "grade": "precision",
+      "nets": ["E_UV", "GND"]
+    },
+    "R_LTC_EOVT": {
+      "ohm": 10500,
+      "grade": "precision",
+      "nets": ["E5V_RAW", "E_OV"]
+    },
+    "R_LTC_EOVB": {
+      "ohm": 1000,
+      "grade": "precision",
+      "nets": ["E_OV", "GND"]
+    },
+    "R_SLEW_E": {
+      "ohm": 5100,
+      "grade": "general",
+      "nets": ["E_GATE", "E_SLEW"]
+    },
+    "R_ILIM_E": {
+      "ohm": 60400,
+      "grade": "precision",
+      "nets": ["E_ILIM", "GND"]
+    },
+    "R_FB_CT": {
+      "ohm": 10000,
+      "grade": "precision",
+      "nets": ["COMM_RAW", "C_FB"]
+    },
+    "R_FB_CB": {
+      "ohm": 2150,
+      "grade": "precision",
+      "nets": ["C_FB", "C_FB_TRIM"]
+    },
+    "R_FB_CT2": {
+      "ohm": 30.1,
+      "grade": "trim",
+      "nets": ["C_FB_TRIM", "GND"]
+    },
+    "R_SHDN_C": {
+      "ohm": 100000,
+      "grade": "general",
+      "nets": ["COMM_RAW", "C_SHDN"]
+    },
+    "R_LTC_CUVT": {
+      "ohm": 49900,
+      "grade": "precision",
+      "nets": ["COMM_RAW", "C_UV"]
+    },
+    "R_LTC_CUVB": {
+      "ohm": 10000,
+      "grade": "precision",
+      "nets": ["C_UV", "GND"]
+    },
+    "R_LTC_COVT": {
+      "ohm": 66500,
+      "grade": "precision",
+      "nets": ["COMM_RAW", "C_OV"]
+    },
+    "R_LTC_COVB": {
+      "ohm": 10000,
+      "grade": "precision",
+      "nets": ["C_OV", "GND"]
+    },
+    "R_SLEW_C": {
+      "ohm": 5100,
+      "grade": "general",
+      "nets": ["C_GATE", "C_SLEW"]
+    },
+    "R_ILIM_C": {
+      "ohm": 71500,
+      "grade": "precision",
+      "nets": ["C_ILIM", "GND"]
+    },
+    "R_W_EUVT": {
+      "ohm": 1500,
+      "grade": "precision",
+      "nets": ["E5V", "E_WUV"]
+    },
+    "R_W_EUVB": {
+      "ohm": 1620,
+      "grade": "precision",
+      "nets": ["E_WUV", "GND"]
+    },
+    "R_W_EOVT": {
+      "ohm": 1620,
+      "grade": "precision",
+      "nets": ["E5V", "E_WOV"]
+    },
+    "R_W_EOVB": {
+      "ohm": 1500,
+      "grade": "precision",
+      "nets": ["E_WOV", "GND"]
+    },
+    "R_H_E": {
+      "ohm": 1000000,
+      "grade": "general",
+      "nets": ["FAST_OK", "E_WUV"]
+    },
+    "R_W_MUVT": {
+      "ohm": 1370,
+      "grade": "precision",
+      "nets": ["MCU_3V3", "M_WUV"]
+    },
+    "R_W_MUVB": {
+      "ohm": 5620,
+      "grade": "precision",
+      "nets": ["M_WUV", "GND"]
+    },
+    "R_W_MOVT": {
+      "ohm": 1020,
+      "grade": "precision",
+      "nets": ["MCU_3V3", "M_WOV"]
+    },
+    "R_W_MOVB": {
+      "ohm": 2550,
+      "grade": "precision",
+      "nets": ["M_WOV", "GND"]
+    },
+    "R_H_M": {
+      "ohm": 1000000,
+      "grade": "general",
+      "nets": ["FAST_OK", "M_WUV"]
+    },
+    "R_W_CUVT": {
+      "ohm": 1150,
+      "grade": "precision",
+      "nets": ["COMM_3V3", "C_WUV"]
+    },
+    "R_W_CUVB": {
+      "ohm": 4220,
+      "grade": "precision",
+      "nets": ["C_WUV", "GND"]
+    },
+    "R_W_COVT": {
+      "ohm": 1130,
+      "grade": "precision",
+      "nets": ["COMM_3V3", "C_WOV"]
+    },
+    "R_W_COVB": {
+      "ohm": 3010,
+      "grade": "precision",
+      "nets": ["C_WOV", "GND"]
+    },
+    "R_H_C": {
+      "ohm": 1000000,
+      "grade": "general",
+      "nets": ["FAST_OK", "C_WUV"]
+    },
+    "R_H_OV": {
+      "ohm": 1000000,
+      "grade": "general",
+      "nets": ["FAST_OK", "OV_REF"]
+    },
+    "R_REF_OV": {
+      "ohm": 1000,
+      "grade": "precision",
+      "nets": ["VREF", "OV_REF"]
+    },
+    "R_FAST_UP": {
+      "ohm": 1500,
+      "grade": "general",
+      "nets": ["E5V", "FAST_OK"]
+    },
+    "R_FAST_DN": {
+      "ohm": 47000,
+      "grade": "general",
+      "nets": ["FAST_OK", "GND"]
+    },
+    "R_DELAY_UP": {
+      "ohm": 10000,
+      "grade": "general",
+      "nets": ["COMM_3V3", "DELAY_OK"]
+    },
+    "R_OE_UP": {
+      "ohm": 10000,
+      "grade": "general",
+      "nets": ["COMM_3V3", "OE_DE_n"]
+    },
+    "R_ARM_DN": {
+      "ohm": 10000,
+      "grade": "general",
+      "nets": ["PB2", "GND"]
+    },
+    "R_NRST_DN": {
+      "ohm": 100000,
+      "grade": "general",
+      "nets": ["NRST", "GND"]
+    },
+    "R_PD_MCU_DE1": {
+      "ohm": 10000,
+      "grade": "general",
+      "nets": ["MCU_DE1", "GND"]
+    },
+    "R_PD_MCU_TX1": {
+      "ohm": 10000,
+      "grade": "general",
+      "nets": ["MCU_TX1", "GND"]
+    },
+    "R_PD_RO1": {
+      "ohm": 10000,
+      "grade": "general",
+      "nets": ["RO1", "GND"]
+    },
+    "R_PD_DI1": {
+      "ohm": 10000,
+      "grade": "general",
+      "nets": ["DI1", "GND"]
+    },
+    "R_PD_DE1": {
+      "ohm": 10000,
+      "grade": "general",
+      "nets": ["DE1", "GND"],
+      "location": "each BOB module at RTS, count once"
+    },
+    "R_PD_MCU_DE2": {
+      "ohm": 10000,
+      "grade": "general",
+      "nets": ["MCU_DE2", "GND"]
+    },
+    "R_PD_MCU_TX2": {
+      "ohm": 10000,
+      "grade": "general",
+      "nets": ["MCU_TX2", "GND"]
+    },
+    "R_PD_RO2": {
+      "ohm": 10000,
+      "grade": "general",
+      "nets": ["RO2", "GND"]
+    },
+    "R_PD_DI2": {
+      "ohm": 10000,
+      "grade": "general",
+      "nets": ["DI2", "GND"]
+    },
+    "R_PD_DE2": {
+      "ohm": 10000,
+      "grade": "general",
+      "nets": ["DE2", "GND"],
+      "location": "each BOB module at RTS, count once"
+    },
+    "R_PD_MCU_DE3": {
+      "ohm": 10000,
+      "grade": "general",
+      "nets": ["MCU_DE3", "GND"]
+    },
+    "R_PD_MCU_TX3": {
+      "ohm": 10000,
+      "grade": "general",
+      "nets": ["MCU_TX3", "GND"]
+    },
+    "R_PD_RO3": {
+      "ohm": 10000,
+      "grade": "general",
+      "nets": ["RO3", "GND"]
+    },
+    "R_PD_DI3": {
+      "ohm": 10000,
+      "grade": "general",
+      "nets": ["DI3", "GND"]
+    },
+    "R_PD_DE3": {
+      "ohm": 10000,
+      "grade": "general",
+      "nets": ["DE3", "GND"],
+      "location": "each BOB module at RTS, count once"
+    },
+    "R_PD_MCU_DE4": {
+      "ohm": 10000,
+      "grade": "general",
+      "nets": ["MCU_DE4", "GND"]
+    },
+    "R_PD_MCU_TX4": {
+      "ohm": 10000,
+      "grade": "general",
+      "nets": ["MCU_TX4", "GND"]
+    },
+    "R_PD_RO4": {
+      "ohm": 10000,
+      "grade": "general",
+      "nets": ["RO4", "GND"]
+    },
+    "R_PD_DI4": {
+      "ohm": 10000,
+      "grade": "general",
+      "nets": ["DI4", "GND"]
+    },
+    "R_PD_DE4": {
+      "ohm": 10000,
+      "grade": "general",
+      "nets": ["DE4", "GND"],
+      "location": "each BOB module at RTS, count once"
+    }
+  },
+  "budget": {
+    "resistor_temp_C": [-40, 100],
+    "ambient_C": [-40, 85],
+    "fet_hot_factor": 1.4,
+    "pcb_pre_sense_ohm": 0.006,
+    "socket_loop_ohm": 0.01,
+    "harness_extra_contacts_ohm": 0.008,
+    "harness_m_one_way": 0.08,
+    "wire24_ohm_m_20C": 0.08422,
+    "copper_alpha_K": 0.00393,
+    "wire_temp_C": 85,
+    "ripple_peak_V": 0.003,
+    "meter_V": 0.002,
+    "fall_rise_V_us": 0.002,
+    "comparator_to_fast_us": 1,
+    "DE_load_pF": 50,
+    "raw12_min_V": 11.4,
+    "raw12_max_V": 12.6,
+    "MCU_powered_accept_V": [3.2, 3.4],
+    "MCU_valid_V": [3, 3.6],
+    "VGS_C_guaranteed_min_V": null,
+    "AO3420_hot_low_drive_guaranteed_ohm": null,
+    "TLV902x_tpd_guaranteed_max_us": null
+  },
+  "computed": {}
+}

@@ -1,0 +1,90 @@
+{
+  "as_drawn": {
+    "scope": "Carrier only; external module work, harness joints and crimps are uncounted.",
+    "mounted_refs": 151,
+    "physical_parts": 156,
+    "tht": 245,
+    "smt": 318,
+    "joints": 563,
+    "dnp_count": 2,
+    "dnp": [
+      "R40",
+      "R41"
+    ],
+    "excluded": [
+      {
+        "ref": "H4",
+        "reason": "MountingHole, board_only, exclude_from_bom"
+      },
+      {
+        "ref": "PC1",
+        "reason": "board_only, exclude_from_bom"
+      },
+      {
+        "ref": "TP3",
+        "reason": "TestPoint, exclude_from_bom"
+      },
+      {
+        "ref": "TP6",
+        "reason": "TestPoint, exclude_from_bom"
+      },
+      {
+        "ref": "TP8",
+        "reason": "TestPoint, exclude_from_bom"
+      },
+      {
+        "ref": "TP2",
+        "reason": "TestPoint, exclude_from_bom"
+      },
+      {
+        "ref": "TP5",
+        "reason": "TestPoint, exclude_from_bom"
+      },
+      {
+        "ref": "TP7",
+        "reason": "TestPoint, exclude_from_bom"
+      },
+      {
+        "ref": "H1",
+        "reason": "MountingHole, board_only, exclude_from_bom"
+      },
+      {
+        "ref": "TP1",
+        "reason": "TestPoint, exclude_from_bom"
+      },
+      {
+        "ref": "H3",
+        "reason": "MountingHole, board_only, exclude_from_bom"
+      },
+      {
+        "ref": "TP4",
+        "reason": "TestPoint, exclude_from_bom"
+      },
+      {
+        "ref": "H2",
+        "reason": "MountingHole, board_only, exclude_from_bom"
+      }
+    ],
+    "mounted_by_prefix": {
+      "C": 35,
+      "D": 13,
+      "F": 2,
+      "J": 25,
+      "L": 2,
+      "Q": 3,
+      "R": 51,
+      "RN": 9,
+      "U": 11
+    },
+    "imperial_0402_resistors": 46,
+    "p25": {
+      "variant": "4ch",
+      "physical_parts": 142,
+      "joints": 549,
+      "physical_delta": 14,
+      "joints_delta": 14,
+      "tht": 543,
+      "smt": 6
+    }
+  }
+}

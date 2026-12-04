@@ -2,7 +2,20 @@
 
 # HyperNova Nucleo 캐리어 PCB
 
-## P2.5 시제품 검토본
+## Nucleo Carrier Next (`Rev R7` · 신규 검토본)
+
+2026-12-04 클린시트 설계본입니다. 기존 `P2.5`·`P2.4` 원본을 그대로 보존한 상태에서 **`180 × 150 × 1.60 mm` 4층 단면 실장(`F.Cu`)** 베어 PCB(팀 직접 손납땜, 0402 간격 `≥ 1.50 mm`, 최소 `1.990 mm`)로 새로 작성했습니다. `Pololu #4095`(12 V) 기반 분리 전원(`E5V` / `COMM_3V3`), RS-485 4채널(1ch 우선 실장), `FA249` CAN FD, `BMI088`, `VL53L1X` ×4, `ML-X120` SYNC, 도킹 상태 예약 헤더(`J24`)를 포함합니다. [작업 요약 및 검증 상태](nucleo-carrier-next/STATUS.md)
+
+| 팀 작업 | 파일 |
+| --- | --- |
+| 회로·PCB 검토 | [KiCad 10.0.6 프로젝트](nucleo-carrier-next/kicad/nucleo-carrier-next.kicad_pro) · [회로도 PDF](nucleo-carrier-next/kicad/nucleo-carrier-next-schematic.pdf) · [PCB 원본](nucleo-carrier-next/kicad/nucleo-carrier-next.kicad_pcb) · [배치 요약](nucleo-carrier-next/kicad/layout-summary.md) |
+| 구매·조립 | [구매 가이드](nucleo-carrier-next/docs/bom-shopping-guide.md) · [1ch BOM](nucleo-carrier-next/kicad/bom-1ch.csv) · [2ch BOM](nucleo-carrier-next/kicad/bom-2ch.csv) · [4ch BOM](nucleo-carrier-next/kicad/bom-4ch.csv) · [조립서](nucleo-carrier-next/docs/assembly.md) |
+| 몸통·하네스 | [하네스·핀맵](nucleo-carrier-next/docs/harnesses.md) · [몸통 전력·도킹](nucleo-carrier-next/docs/torso-power-and-docking.md) · [요구사항](nucleo-carrier-next/requirements.md) |
+| 제작·검증 | [Gerber·드릴 패키지](nucleo-carrier-next/kicad/fab/README.md) · [A4 1:1 출력 PDF](nucleo-carrier-next/kicad/fab/check-1to1-print.pdf) · [벤치 시험표](nucleo-carrier-next/docs/bench-test.md) · [전원 마진 계산서](nucleo-carrier-next/analysis/power-margins-report.json) |
+
+KiCad 10.0.6 기준 **ERC 0/0 · DRC 0/0 · 미연결 0 · 패리티 0 · A02 위반 0건(최소 `1.990 mm`) · 전원 마진 35/35 PASS**입니다. **`[FAB-HOLD]` 발주 전 보유 `DeviceMart FA249`의 두 헤더 열 중심 간격(`20.32 mm` 잠정) 실측 확인이 필요합니다.**
+
+## P2.5 시제품 검토본 (보존본)
 
 현재 설계는 121 × 99 mm 4층 NUCLEO-G474RE 캐리어입니다. SparkFun BOB-10124를 처음 두 채널에 연결하고 최대 네 채널로 확장합니다. 캐리어와 Jetson의 CAN FD는 TCAN3413DR/FA249를 사용합니다. 몸통의 외장 션트는 6S 주 팩을 계측하고, 라이다는 독립 Anker 팩에서 20 V PD 계약 후 전원을 받습니다. [P2.5 변경 요약](nucleo-shield-p25/change-summary.md)
 

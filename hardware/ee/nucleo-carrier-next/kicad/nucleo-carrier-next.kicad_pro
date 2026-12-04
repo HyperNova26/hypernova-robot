@@ -1,0 +1,136 @@
+{
+  "meta": {
+    "filename": "nucleo-carrier-next.kicad_pro",
+    "version": 3
+  },
+  "board": {
+    "design_settings": {
+      "meta": {
+        "version": 2
+      },
+      "rules": {
+        "min_track_width": 0.15,
+        "min_clearance": 0.15,
+        "min_via_diameter": 0.5,
+        "min_through_hole_diameter": 0.3,
+        "min_copper_edge_clearance": 0.3
+      }
+    }
+  },
+  "net_settings": {
+    "meta": {
+      "version": 4
+    },
+    "classes": [
+      {
+        "name": "Default",
+        "priority": 2147483647,
+        "clearance": 0.15,
+        "track_width": 0.25,
+        "via_diameter": 0.6,
+        "via_drill": 0.3,
+        "diff_pair_width": 0.25,
+        "diff_pair_gap": 0.2,
+        "diff_pair_via_gap": 0.25
+      },
+      {
+        "name": "Power_12V",
+        "priority": 0,
+        "clearance": 0.15,
+        "track_width": 0.8,
+        "via_diameter": 0.6,
+        "via_drill": 0.3,
+        "diff_pair_width": 0.25,
+        "diff_pair_gap": 0.2,
+        "diff_pair_via_gap": 0.25
+      },
+      {
+        "name": "Power_5V",
+        "priority": 1,
+        "clearance": 0.2,
+        "track_width": 0.6,
+        "via_diameter": 0.6,
+        "via_drill": 0.3,
+        "diff_pair_width": 0.25,
+        "diff_pair_gap": 0.2,
+        "diff_pair_via_gap": 0.25
+      },
+      {
+        "name": "Power_3V3",
+        "priority": 2,
+        "clearance": 0.2,
+        "track_width": 0.5,
+        "via_diameter": 0.6,
+        "via_drill": 0.3,
+        "diff_pair_width": 0.25,
+        "diff_pair_gap": 0.2,
+        "diff_pair_via_gap": 0.25
+      },
+      {
+        "name": "RS485_Diff",
+        "priority": 3,
+        "clearance": 0.2,
+        "track_width": 0.25,
+        "via_diameter": 0.6,
+        "via_drill": 0.3,
+        "diff_pair_width": 0.25,
+        "diff_pair_gap": 0.2,
+        "diff_pair_via_gap": 0.25
+      },
+      {
+        "name": "CAN_Diff",
+        "priority": 4,
+        "clearance": 0.2,
+        "track_width": 0.25,
+        "via_diameter": 0.6,
+        "via_drill": 0.3,
+        "diff_pair_width": 0.25,
+        "diff_pair_gap": 0.2,
+        "diff_pair_via_gap": 0.25
+      }
+    ],
+    "netclass_patterns": [
+      {
+        "netclass": "Power_12V",
+        "pattern": "VIN12_*"
+      },
+      {
+        "netclass": "Power_5V",
+        "pattern": "E5V"
+      },
+      {
+        "netclass": "Power_5V",
+        "pattern": "E5V_RAW"
+      },
+      {
+        "netclass": "Power_3V3",
+        "pattern": "COMM_3V3"
+      },
+      {
+        "netclass": "Power_3V3",
+        "pattern": "MCU_3V3"
+      },
+      {
+        "netclass": "RS485_Diff",
+        "pattern": "RS485_A*"
+      },
+      {
+        "netclass": "RS485_Diff",
+        "pattern": "RS485_B*"
+      },
+      {
+        "netclass": "CAN_Diff",
+        "pattern": "CANH"
+      },
+      {
+        "netclass": "CAN_Diff",
+        "pattern": "CANL"
+      }
+    ]
+  },
+  "text_variables": {
+    "TARGET_STACKUP": "JLCPCB 4L, 1.60 mm; F.Cu / In1.Cu power / In2.Cu GND / B.Cu",
+    "TARGET_COPPER_UM": "35 / 17.5 / 17.5 / 35",
+    "DESIGN_LICENSE": "CERN-OHL-S-2.0"
+  }
+}

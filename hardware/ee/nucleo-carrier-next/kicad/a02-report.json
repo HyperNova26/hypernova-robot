@@ -1,0 +1,217 @@
+{
+  "schema_version": 1,
+  "units": "mm",
+  "min_clearance_mm": 1.5,
+  "body_layers": [
+    "F.Fab",
+    "B.Fab",
+    "F.CrtYd",
+    "B.CrtYd"
+  ],
+  "include_dnp": false,
+  "all_0402": false,
+  "ignore_mounting_holes": false,
+  "total_footprints": 166,
+  "count_0402": 51,
+  "checked_pairs": 7140,
+  "violation_count": 0,
+  "worst_passing_margin_mm": 0.4897303743387291,
+  "dnp_refs": [
+    "R40",
+    "R41"
+  ],
+  "body_unmodelled_refs": [],
+  "violations": [],
+  "closest_passing": [
+    {
+      "ref_0402": "R13",
+      "other_ref": "C18",
+      "layer": "F.Cu",
+      "distance_mm": 1.9897303743387291,
+      "deficit_mm": 0.0,
+      "margin_mm": 0.4897303743387291,
+      "point_a_xy": [
+        125.11600569573024,
+        61.50573208664109
+      ],
+      "point_b_xy": [
+        125.59399430426976,
+        59.57426791335891
+      ],
+      "target_dnp": false,
+      "other_dnp": false,
+      "mounting_hole": false
+    },
+    {
+      "ref_0402": "R7",
+      "other_ref": "C11",
+      "layer": "F.Cu",
+      "distance_mm": 2.0338905921376975,
+      "deficit_mm": 0.0,
+      "margin_mm": 0.5338905921376975,
+      "point_a_xy": [
+        30.865886449994264,
+        107.4765982350762
+      ],
+      "point_b_xy": [
+        28.904113550005736,
+        108.0134017649238
+      ],
+      "target_dnp": false,
+      "other_dnp": false,
+      "mounting_hole": false
+    },
+    {
+      "ref_0402": "R13",
+      "other_ref": "D3",
+      "layer": "F.Cu",
+      "distance_mm": 2.0900000000000007,
+      "deficit_mm": 0.0,
+      "margin_mm": 0.5900000000000007,
+      "point_a_xy": [
+        125.135,
+        61.53
+      ],
+      "point_b_xy": [
+        127.225,
+        61.53
+      ],
+      "target_dnp": false,
+      "other_dnp": false,
+      "mounting_hole": false
+    },
+    {
+      "ref_0402": "R11",
+      "other_ref": "C12",
+      "layer": "F.Cu",
+      "distance_mm": 2.3299999999999956,
+      "deficit_mm": 0.0,
+      "margin_mm": 0.8299999999999956,
+      "point_a_xy": [
+        129.89,
+        87.505
+      ],
+      "point_b_xy": [
+        129.89,
+        85.17500000000001
+      ],
+      "target_dnp": false,
+      "other_dnp": false,
+      "mounting_hole": false
+    },
+    {
+      "ref_0402": "R33",
+      "other_ref": "U10",
+      "layer": "F.Cu",
+      "distance_mm": 2.3299999999999956,
+      "deficit_mm": 0.0,
+      "margin_mm": 0.8299999999999956,
+      "point_a_xy": [
+        113.75,
+        135.755
+      ],
+      "point_b_xy": [
+        113.75,
+        133.425
+      ],
+      "target_dnp": false,
+      "other_dnp": false,
+      "mounting_hole": false
+    },
+    {
+      "ref_0402": "R23",
+      "other_ref": "R29",
+      "layer": "F.Cu",
+      "distance_mm": 2.4800000000000013,
+      "deficit_mm": 0.0,
+      "margin_mm": 0.9800000000000013,
+      "point_a_xy": [
+        91.385,
+        120.47
+      ],
+      "point_b_xy": [
+        93.865,
+        120.47
+      ],
+      "target_dnp": false,
+      "other_dnp": false,
+      "mounting_hole": false
+    },
+    {
+      "ref_0402": "R10",
+      "other_ref": "C11",
+      "layer": "F.Cu",
+      "distance_mm": 2.4882277281599454,
+      "deficit_mm": 0.0,
+      "margin_mm": 0.9882277281599454,
+      "point_a_xy": [
+        30.870202721984906,
+        111.51473344232667
+      ],
+      "point_b_xy": [
+        28.899797278015093,
+        109.99526655767333
+      ],
+      "target_dnp": false,
+      "other_dnp": false,
+      "mounting_hole": false
+    },
+    {
+      "ref_0402": "R53",
+      "other_ref": "C20",
+      "layer": "F.Cu",
+      "distance_mm": 2.4999999999999973,
+      "deficit_mm": 0.0,
+      "margin_mm": 0.9999999999999973,
+      "point_a_xy": [
+        74.89,
+        110.495
+      ],
+      "point_b_xy": [
+        74.89,
+        112.99499999999999
+      ],
+      "target_dnp": false,
+      "other_dnp": false,
+      "mounting_hole": false
+    },
+    {
+      "ref_0402": "R29",
+      "other_ref": "C26",
+      "layer": "F.Cu",
+      "distance_mm": 2.5195524902208213,
+      "deficit_mm": 0.0,
+      "margin_mm": 1.0195524902208213,
+      "point_a_xy": [
+        96.13442059472955,
+        120.47535112633516
+      ],
+      "point_b_xy": [
+        98.59557940527046,
+        121.01464887366484
+      ],
+      "target_dnp": false,
+      "other_dnp": false,
+      "mounting_hole": false
+    },
+    {
+      "ref_0402": "R39",
+      "other_ref": "C34",
+      "layer": "F.Cu",
+      "distance_mm": 2.593274484422687,
+      "deficit_mm": 0.0,
+      "margin_mm": 1.093274484422687,
+      "point_a_xy": [
+        163.47522012928056,
+        137.67331028807322
+      ],
+      "point_b_xy": [
+        160.90477987071944,
+        138.0166897119268
+      ],
+      "target_dnp": false,
+      "other_dnp": false,
+      "mounting_hole": false
+    }
+  ]
+}

@@ -1,0 +1,169 @@
+﻿Scope,Reference,Value,MPN,Package,Footprint,Quantity,Status,Notes
+Carrier,J1,12 V input,B2B-XH-A(LF)(SN),JST XH 1x2,Connector_JST:JST_XH_B2B-XH-A_1x02_P2.50mm_Vertical,1,BUY,
+Carrier,F1,2 A / fast,0451002.MRL,Nano2 451,Fuse:Fuse_Littelfuse-NANO2-451_453,1,BUY,
+Carrier,D1,SMBJ15CA,SMBJ15CA,SMB,Diode_SMD:D_SMB,1,BUY,
+Carrier,C1,100 nF / 50 V,GRM21BR71H104KA01L,0805,Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder,1,BUY,
+Carrier,U1,LTC4365ITS8#TRMPBF,LTC4365ITS8#TRMPBF,TSOT-23-8,Package_TO_SOT_SMD:TSOT-23-8,1,BUY,
+Carrier,R1,100 k,RC0402FR-07100KL,0402 / 1005 metric; 1%,Resistor_SMD:R_0402_1005Metric_Pad0.72x0.64mm_HandSolder,1,BUY,
+Carrier,R2,5.1 k,RC0402FR-075K1L,0402 / 1005 metric; 1%,Resistor_SMD:R_0402_1005Metric_Pad0.72x0.64mm_HandSolder,1,BUY,
+Carrier,C2,100 nF / 50 V,GRM21BR71H104KA01L,0805,Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder,1,BUY,
+Carrier,Q1,IRLML0030,IRLML0030TRPbF,SOT-23,Package_TO_SOT_SMD:SOT-23,1,BUY,
+Carrier,Q2,IRLML0030,IRLML0030TRPbF,SOT-23,Package_TO_SOT_SMD:SOT-23,1,BUY,
+Carrier,R3,191 k,RG1005P-1913-B-T5,0402 / 1005 metric; 0.1% 25ppm/K,Resistor_SMD:R_0402_1005Metric_Pad0.72x0.64mm_HandSolder,1,BUY,
+Carrier,R4,10 k,RG1005P-1002-B-T5,0402 / 1005 metric; 0.1% 25ppm/K,Resistor_SMD:R_0402_1005Metric_Pad0.72x0.64mm_HandSolder,1,BUY,
+Carrier,R5,274 k,RG1005P-2743-B-T5,0402 / 1005 metric; 0.1% 25ppm/K,Resistor_SMD:R_0402_1005Metric_Pad0.72x0.64mm_HandSolder,1,BUY,
+Carrier,R6,10 k,RG1005P-1002-B-T5,0402 / 1005 metric; 0.1% 25ppm/K,Resistor_SMD:R_0402_1005Metric_Pad0.72x0.64mm_HandSolder,1,BUY,
+Carrier,U2,LMR51420XFDDCR,LMR51420XFDDCR,SOT-23-6,Package_TO_SOT_SMD:SOT-23-6,1,BUY,
+Carrier,C3,10 uF / 25 V,GRM31CR71E106KA12L,1206,Capacitor_SMD:C_1206_3216Metric_Pad1.33x1.80mm_HandSolder,1,BUY,
+Carrier,C4,100 nF / 50 V,GRM21BR71H104KA01L,0805,Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder,1,BUY,
+Carrier,R7,100 k,RC0402FR-07100KL,0402 / 1005 metric; 1%,Resistor_SMD:R_0402_1005Metric_Pad0.72x0.64mm_HandSolder,1,BUY,
+Carrier,C5,100 nF / 50 V,GRM21BR71H104KA01L,0805,Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder,1,BUY,
+Carrier,L1,10 uH,MSS1260-103MLD,MSS1260,Inductor_SMD:L_Coilcraft_MSS1260-XXX,1,BUY,
+Carrier,C6,22 uF / 16 V,GRM31CR71C226KE15L,1206,Capacitor_SMD:C_1206_3216Metric_Pad1.33x1.80mm_HandSolder,1,BUY,
+Carrier,C7,22 uF / 16 V,GRM31CR71C226KE15L,1206,Capacitor_SMD:C_1206_3216Metric_Pad1.33x1.80mm_HandSolder,1,BUY,
+Carrier,R8,9.76 k,RG1005P-9761-B-T5,0402 / 1005 metric; 0.1% 25ppm/K,Resistor_SMD:R_0402_1005Metric_Pad0.72x0.64mm_HandSolder,1,BUY,
+Carrier,R9,1.33 k,RG1005P-1331-B-T5,0402 / 1005 metric; 0.1% 25ppm/K,Resistor_SMD:R_0402_1005Metric_Pad0.72x0.64mm_HandSolder,1,BUY,
+Carrier,D2,SMAJ6.0A,SMAJ6.0A,SMA,Diode_SMD:D_SMA,1,BUY,
+Carrier,C8,330 uF / 6.3 V,6SVPC330M,SMD polymer 6.3 mm,Capacitor_SMD:CP_Elec_6.3x5.9,1,BUY,
+Carrier,U3,TPS2553DBVR-1,TPS2553DBVR-1,SOT-23-6,Package_TO_SOT_SMD:SOT-23-6,1,BUY,
+Carrier,R10,60.4 k,RG1005P-6042-B-T5,0402 / 1005 metric; 0.1% 25ppm/K,Resistor_SMD:R_0402_1005Metric_Pad0.72x0.64mm_HandSolder,1,BUY,
+Carrier,C9,100 nF / 50 V,GRM21BR71H104KA01L,0805,Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder,1,BUY,
+Carrier,C10,10 uF / 16 V,GRM21BR71C106KE51L,0805,Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder,1,BUY,
+Carrier,C11,100 nF / 50 V,GRM21BR71H104KA01L,0805,Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder,1,BUY,
+Carrier,U4,LMR51420XFDDCR,LMR51420XFDDCR,SOT-23-6,Package_TO_SOT_SMD:SOT-23-6,1,BUY,
+Carrier,C12,10 uF / 25 V,GRM31CR71E106KA12L,1206,Capacitor_SMD:C_1206_3216Metric_Pad1.33x1.80mm_HandSolder,1,BUY,
+Carrier,C13,100 nF / 50 V,GRM21BR71H104KA01L,0805,Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder,1,BUY,
+Carrier,R11,100 k,RC0402FR-07100KL,0402 / 1005 metric; 1%,Resistor_SMD:R_0402_1005Metric_Pad0.72x0.64mm_HandSolder,1,BUY,
+Carrier,C14,100 nF / 50 V,GRM21BR71H104KA01L,0805,Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder,1,BUY,
+Carrier,L2,10 uH,MSS1260-103MLD,MSS1260,Inductor_SMD:L_Coilcraft_MSS1260-XXX,1,BUY,
+Carrier,C15,22 uF / 16 V,GRM31CR71C226KE15L,1206,Capacitor_SMD:C_1206_3216Metric_Pad1.33x1.80mm_HandSolder,1,BUY,
+Carrier,C16,22 uF / 16 V,GRM31CR71C226KE15L,1206,Capacitor_SMD:C_1206_3216Metric_Pad1.33x1.80mm_HandSolder,1,BUY,
+Carrier,R12,4.53 k,RG1005P-4531-B-T5,0402 / 1005 metric; 0.1% 25ppm/K,Resistor_SMD:R_0402_1005Metric_Pad0.72x0.64mm_HandSolder,1,BUY,
+Carrier,R13,1 k,RG1005P-1001-B-T5,0402 / 1005 metric; 0.1% 25ppm/K,Resistor_SMD:R_0402_1005Metric_Pad0.72x0.64mm_HandSolder,1,BUY,
+Carrier,F2,1.5 A / fast,045101.5MRL,Nano2 451,Fuse:Fuse_Littelfuse-NANO2-451_453,1,BUY,
+Carrier,C17,330 uF / 6.3 V,6SVPC330M,SMD polymer 6.3 mm,Capacitor_SMD:CP_Elec_6.3x5.9,1,BUY,
+Carrier,C18,330 uF / 6.3 V,6SVPC330M,SMD polymer 6.3 mm,Capacitor_SMD:CP_Elec_6.3x5.9,1,BUY,
+Carrier,C19,100 nF / 50 V,GRM21BR71H104KA01L,0805,Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder,1,BUY,
+Carrier,D3,SMAJ5.0A,SMAJ5.0A,SMA,Diode_SMD:D_SMA,1,BUY,
+Carrier,U5,REF3425IDBVR,REF3425IDBVR,SOT-23-6,Package_TO_SOT_SMD:SOT-23-6,1,BUY,
+Carrier,C20,1 uF / 25 V,GRM21BR71E105KA99L,0805,Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder,1,BUY,
+Carrier,C21,10 uF / 16 V,GRM21BR71C106KE51L,0805,Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder,1,BUY,
+Carrier,U6,TLV9024DR,TLV9024DR,SOIC-14,Package_SO:SOIC-14_3.9x8.7mm_P1.27mm,1,BUY,
+Carrier,C22,100 nF / 50 V,GRM21BR71H104KA01L,0805,Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder,1,BUY,
+Carrier,U7,TLV9022DR,TLV9022DR,SOIC-8,Package_SO:SOIC-8_3.9x4.9mm_P1.27mm,1,BUY,
+Carrier,C23,100 nF / 50 V,GRM21BR71H104KA01L,0805,Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder,1,BUY,
+Carrier,R14,11 k,RG1005P-1102-B-T5,0402 / 1005 metric; 0.1% 25ppm/K,Resistor_SMD:R_0402_1005Metric_Pad0.72x0.64mm_HandSolder,1,BUY,
+Carrier,R15,12 k,RG1005P-1202-B-T5,0402 / 1005 metric; 0.1% 25ppm/K,Resistor_SMD:R_0402_1005Metric_Pad0.72x0.64mm_HandSolder,1,BUY,
+Carrier,R16,10.7 k,RG1005P-1072-B-T5,0402 / 1005 metric; 0.1% 25ppm/K,Resistor_SMD:R_0402_1005Metric_Pad0.72x0.64mm_HandSolder,1,BUY,
+Carrier,R17,10 k,RG1005P-1002-B-T5,0402 / 1005 metric; 0.1% 25ppm/K,Resistor_SMD:R_0402_1005Metric_Pad0.72x0.64mm_HandSolder,1,BUY,
+Carrier,R18,4.7 M,RC0402FR-074M7L,0402 / 1005 metric; 1%,Resistor_SMD:R_0402_1005Metric_Pad0.72x0.64mm_HandSolder,1,BUY,"4.7M hysteresis: E_WUV +5.85/-1.91 mV, C_WUV +1.42/-0.46 mV (within margin budget)."
+Carrier,R19,2.4 k,RG1005P-2401-B-T5,0402 / 1005 metric; 0.1% 25ppm/K,Resistor_SMD:R_0402_1005Metric_Pad0.72x0.64mm_HandSolder,1,BUY,
+Carrier,R20,10 k,RG1005P-1002-B-T5,0402 / 1005 metric; 0.1% 25ppm/K,Resistor_SMD:R_0402_1005Metric_Pad0.72x0.64mm_HandSolder,1,BUY,
+Carrier,R21,4.02 k,RG1005P-4021-B-T5,0402 / 1005 metric; 0.1% 25ppm/K,Resistor_SMD:R_0402_1005Metric_Pad0.72x0.64mm_HandSolder,1,BUY,
+Carrier,R22,10 k,RG1005P-1002-B-T5,0402 / 1005 metric; 0.1% 25ppm/K,Resistor_SMD:R_0402_1005Metric_Pad0.72x0.64mm_HandSolder,1,BUY,
+Carrier,R23,4.7 M,RC0402FR-074M7L,0402 / 1005 metric; 1%,Resistor_SMD:R_0402_1005Metric_Pad0.72x0.64mm_HandSolder,1,BUY,"4.7M hysteresis: E_WUV +5.85/-1.91 mV, C_WUV +1.42/-0.46 mV (within margin budget)."
+Carrier,R24,2.67 k,RG1005P-2671-B-T5,0402 / 1005 metric; 0.1% 25ppm/K,Resistor_SMD:R_0402_1005Metric_Pad0.72x0.64mm_HandSolder,1,BUY,
+Carrier,R25,10 k,RG1005P-1002-B-T5,0402 / 1005 metric; 0.1% 25ppm/K,Resistor_SMD:R_0402_1005Metric_Pad0.72x0.64mm_HandSolder,1,BUY,
+Carrier,R26,3.74 k,RG1005P-3741-B-T5,0402 / 1005 metric; 0.1% 25ppm/K,Resistor_SMD:R_0402_1005Metric_Pad0.72x0.64mm_HandSolder,1,BUY,
+Carrier,R27,10 k,RG1005P-1002-B-T5,0402 / 1005 metric; 0.1% 25ppm/K,Resistor_SMD:R_0402_1005Metric_Pad0.72x0.64mm_HandSolder,1,BUY,
+Carrier,R28,4.7 M,RC0402FR-074M7L,0402 / 1005 metric; 1%,Resistor_SMD:R_0402_1005Metric_Pad0.72x0.64mm_HandSolder,1,BUY,"4.7M hysteresis: E_WUV +5.85/-1.91 mV, C_WUV +1.42/-0.46 mV (within margin budget)."
+Carrier,R29,4.7 k,RC0402FR-074K7L,0402 / 1005 metric; 1%,Resistor_SMD:R_0402_1005Metric_Pad0.72x0.64mm_HandSolder,1,BUY,
+Carrier,U8,TPS3808G01DBVR,TPS3808G01DBVR,SOT-23-6,Package_TO_SOT_SMD:SOT-23-6,1,BUY,
+Carrier,C24,10 nF / 50 V,GRM21BR71H103KA01L,0805,Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder,1,BUY,
+Carrier,C25,100 nF / 50 V,GRM21BR71H104KA01L,0805,Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder,1,BUY,
+Carrier,R30,10 k,RC0402FR-0710KL,0402 / 1005 metric; 1%,Resistor_SMD:R_0402_1005Metric_Pad0.72x0.64mm_HandSolder,1,BUY,
+Carrier,J2,RUN contact,B2B-PH-K-S(LF)(SN),JST PH 1x2,Connector_JST:JST_PH_B2B-PH-K_1x02_P2.00mm_Vertical,1,BUY,
+Carrier,R31,1.5 k,RC0402FR-071K5L,0402 / 1005 metric; 1%,Resistor_SMD:R_0402_1005Metric_Pad0.72x0.64mm_HandSolder,1,BUY,
+Carrier,R32,2.2 k,RC0402FR-072K2L,0402 / 1005 metric; 1%,Resistor_SMD:R_0402_1005Metric_Pad0.72x0.64mm_HandSolder,1,BUY,
+Carrier,D7,BZT52C4V7-7-F,BZT52C4V7-7-F,SOD-123,Diode_SMD:D_SOD-123,1,BUY,
+Carrier,U9,74LVC30AD,"74LVC30AD,118",SOIC-14,Package_SO:SOIC-14_3.9x8.7mm_P1.27mm,1,BUY,
+Carrier,C26,100 nF / 50 V,GRM21BR71H104KA01L,0805,Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder,1,BUY,
+Carrier,R33,10 k,RC0402FR-0710KL,0402 / 1005 metric; 1%,Resistor_SMD:R_0402_1005Metric_Pad0.72x0.64mm_HandSolder,1,BUY,
+Carrier,R34,470 k,RC0402FR-07470KL,0402 / 1005 metric; 1%,Resistor_SMD:R_0402_1005Metric_Pad0.72x0.64mm_HandSolder,1,BUY,
+Carrier,U10,SN74LVC244ADWR,SN74LVC244ADWR,SOIC-20W,Package_SO:SOIC-20W_7.5x12.8mm_P1.27mm,1,BUY,
+Carrier,C27,100 nF / 50 V,GRM21BR71H104KA01L,0805,Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder,1,BUY,
+Carrier,U11,SN74LVC125ADR,SN74LVC125ADR,SOIC-14,Package_SO:SOIC-14_3.9x8.7mm_P1.27mm,1,BUY,
+Carrier,C28,100 nF / 50 V,GRM21BR71H104KA01L,0805,Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder,1,BUY,
+Carrier,D13,MBR0520LT1G,MBR0520LT1G,SOD-123,Diode_SMD:D_SOD-123,1,BUY,
+Carrier,RN1,4 x 4.7 k,4605X-101-472LF,SIP5 bussed / 2.54 mm,Resistor_THT:R_Array_SIP5,1,BUY,D-06 bussed network; pin 1 common (<=2% tol).
+Carrier,RN2,4 x 10 k,4605X-101-103LF,SIP5 bussed / 2.54 mm,Resistor_THT:R_Array_SIP5,1,BUY,D-06 bussed network; pin 1 common (<=2% tol).
+Carrier,RN3,4 x 10 k,4605X-101-103LF,SIP5 bussed / 2.54 mm,Resistor_THT:R_Array_SIP5,1,BUY,D-06 bussed network; pin 1 common (<=2% tol).
+Carrier,RN4,4 x 10 k,4605X-101-103LF,SIP5 bussed / 2.54 mm,Resistor_THT:R_Array_SIP5,1,BUY,D-06 bussed network; pin 1 common (<=2% tol).
+Carrier,RN5,4 x 330 R,4605X-101-331LF,SIP5 bussed / 2.54 mm,Resistor_THT:R_Array_SIP5,1,BUY,D-06 bussed network; pin 1 common (<=2% tol).
+Carrier,RN6,4 x 330 R,4605X-101-331LF,SIP5 bussed / 2.54 mm,Resistor_THT:R_Array_SIP5,1,BUY,D-06 bussed network; pin 1 common (<=2% tol).
+Carrier,J3,BOB socket 1,SSW-105-01-G-S,2.54 mm 1x05 + 1x03,CarrierNext:SparkFun_BOB10124_DualSocket,1,BUY,External BOB: fit 10k RTS to GND; remove R4 (220 ohm).
+Carrier,J3,BOB socket 1,SSW-103-01-G-S,2.54 mm 1x05 + 1x03,CarrierNext:SparkFun_BOB10124_DualSocket,1,BUY,External BOB: fit 10k RTS to GND; remove R4 (220 ohm).
+Carrier,J7,Leg 1 bus,B3B-XH-A(LF)(SN),JST XH 1x3,Connector_JST:JST_XH_B3B-XH-A_1x03_P2.50mm_Vertical,1,BUY,
+Carrier,R35,120 R / 0.25 W,Unmarked owned stock (MPN unknown),Axial DIN0207 1% 0.25 W,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal,1,OWNED,A03: 3.465 V squared / (120 ohm x 0.99) = 101.1 mW > 63 mW (0402).
+Carrier,C29,100 nF / 50 V,GRM21BR71H104KA01L,0805,Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder,1,BUY,
+Carrier,J4,BOB socket 2,SSW-105-01-G-S,2.54 mm 1x05 + 1x03,CarrierNext:SparkFun_BOB10124_DualSocket,1,BUY,External BOB: fit 10k RTS to GND; remove R4 (220 ohm).
+Carrier,J4,BOB socket 2,SSW-103-01-G-S,2.54 mm 1x05 + 1x03,CarrierNext:SparkFun_BOB10124_DualSocket,1,BUY,External BOB: fit 10k RTS to GND; remove R4 (220 ohm).
+Carrier,J8,Leg 2 bus,B3B-XH-A(LF)(SN),JST XH 1x3,Connector_JST:JST_XH_B3B-XH-A_1x03_P2.50mm_Vertical,1,BUY,
+Carrier,R36,120 R / 0.25 W,Unmarked owned stock (MPN unknown),Axial DIN0207 1% 0.25 W,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal,1,OWNED,A03: 3.465 V squared / (120 ohm x 0.99) = 101.1 mW > 63 mW (0402).
+Carrier,C30,100 nF / 50 V,GRM21BR71H104KA01L,0805,Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder,1,BUY,
+Carrier,J5,BOB socket 3,SSW-105-01-G-S,2.54 mm 1x05 + 1x03,CarrierNext:SparkFun_BOB10124_DualSocket,0,DNI,External BOB: fit 10k RTS to GND; remove R4 (220 ohm).
+Carrier,J5,BOB socket 3,SSW-103-01-G-S,2.54 mm 1x05 + 1x03,CarrierNext:SparkFun_BOB10124_DualSocket,0,DNI,External BOB: fit 10k RTS to GND; remove R4 (220 ohm).
+Carrier,J9,Leg 3 bus,B3B-XH-A(LF)(SN),JST XH 1x3,Connector_JST:JST_XH_B3B-XH-A_1x03_P2.50mm_Vertical,0,DNI,
+Carrier,R37,120 R / 0.25 W,Unmarked owned stock (MPN unknown),Axial DIN0207 1% 0.25 W,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal,0,DNI,A03: 3.465 V squared / (120 ohm x 0.99) = 101.1 mW > 63 mW (0402).
+Carrier,C31,100 nF / 50 V,GRM21BR71H104KA01L,0805,Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder,0,DNI,
+Carrier,J6,BOB socket 4,SSW-105-01-G-S,2.54 mm 1x05 + 1x03,CarrierNext:SparkFun_BOB10124_DualSocket,0,DNI,External BOB: fit 10k RTS to GND; remove R4 (220 ohm).
+Carrier,J6,BOB socket 4,SSW-103-01-G-S,2.54 mm 1x05 + 1x03,CarrierNext:SparkFun_BOB10124_DualSocket,0,DNI,External BOB: fit 10k RTS to GND; remove R4 (220 ohm).
+Carrier,J10,Leg 4 bus,B3B-XH-A(LF)(SN),JST XH 1x3,Connector_JST:JST_XH_B3B-XH-A_1x03_P2.50mm_Vertical,0,DNI,
+Carrier,R38,120 R / 0.25 W,Unmarked owned stock (MPN unknown),Axial DIN0207 1% 0.25 W,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal,0,DNI,A03: 3.465 V squared / (120 ohm x 0.99) = 101.1 mW > 63 mW (0402).
+Carrier,C32,100 nF / 50 V,GRM21BR71H104KA01L,0805,Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder,0,DNI,
+Carrier,J11,Nucleo CN7,SSW-119-03-G-D,2.54 mm 2x19,CarrierNext:Morpho_Socket_2x19_P2.54mm_Top_Mating,1,BUY,
+Carrier,J12,Nucleo CN10,SSW-119-03-G-D,2.54 mm 2x19,CarrierNext:Morpho_Socket_2x19_P2.54mm_Top_Mating,1,BUY,
+Carrier,J13,FA249 / 1-4,SSW-104-01-G-S,2.54 mm 1x04,Connector_PinSocket_2.54mm:PinSocket_1x04_P2.54mm_Vertical,1,BUY,Rotate second row 180 deg: J14.1 at DIP pin 5. [실물측정필요]
+Carrier,C33,100 nF / 50 V,GRM21BR71H104KA01L,0805,Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder,1,BUY,
+Carrier,J14,FA249 / 5-8,SSW-104-01-G-S,2.54 mm 1x04,Connector_PinSocket_2.54mm:PinSocket_1x04_P2.54mm_Vertical,1,BUY,Rotate second row 180 deg: J14.1 at DIP pin 5. [실물측정필요]
+Carrier,C34,100 nF / 50 V,GRM21BR71H104KA01L,0805,Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder,1,BUY,
+Carrier,J15,CAN-FD bus,B3B-XH-A(LF)(SN),JST XH 1x3,Connector_JST:JST_XH_B3B-XH-A_1x03_P2.50mm_Vertical,1,BUY,
+Carrier,R39,120 R / 0.25 W,Unmarked owned stock (MPN unknown),Axial DIN0207 1% 0.25 W,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal,1,OWNED,A03: 3.465 V squared / (120 ohm x 0.99) = 101.1 mW > 63 mW (0402).
+Carrier,J16,BMI088 shuttle,LPPB071NFFN-RC,1.27 mm 1x07 + 1x09,CarrierNext:Bosch_BST00767_Socket_1p27mm,1,BUY,P1.1-7 = pads 1-7; P2.1-9 = pads 8-16. PS low selects gyro SPI.
+Carrier,J16,BMI088 shuttle,LPPB091NFFN-RC,1.27 mm 1x07 + 1x09,CarrierNext:Bosch_BST00767_Socket_1p27mm,1,BUY,P1.1-7 = pads 1-7; P2.1-9 = pads 8-16. PS low selects gyro SPI.
+Carrier,C35,100 nF / 50 V,GRM21BR71H104KA01L,0805,Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder,1,BUY,
+Carrier,J17,ToF 1,B5B-PH-K-S(LF)(SN),JST PH 1x5,Connector_JST:JST_PH_B5B-PH-K_1x05_P2.00mm_Vertical,1,BUY,
+Carrier,J18,ToF 2,B5B-PH-K-S(LF)(SN),JST PH 1x5,Connector_JST:JST_PH_B5B-PH-K_1x05_P2.00mm_Vertical,1,BUY,
+Carrier,J19,ToF 3,B5B-PH-K-S(LF)(SN),JST PH 1x5,Connector_JST:JST_PH_B5B-PH-K_1x05_P2.00mm_Vertical,1,BUY,
+Carrier,J20,ToF 4,B5B-PH-K-S(LF)(SN),JST PH 1x5,Connector_JST:JST_PH_B5B-PH-K_1x05_P2.00mm_Vertical,1,BUY,
+Carrier,J21,INA228 logic,B4B-PH-K-S(LF)(SN),JST PH 1x4,Connector_JST:JST_PH_B4B-PH-K_1x04_P2.00mm_Vertical,1,BUY,
+Carrier,R40,4.7 k,RC0402FR-074K7L,0402 / 1005 metric; 1%,Resistor_SMD:R_0402_1005Metric_Pad0.72x0.64mm_HandSolder,0,DNI,DNP; #3415 modules provide pullups.
+Carrier,R41,4.7 k,RC0402FR-074K7L,0402 / 1005 metric; 1%,Resistor_SMD:R_0402_1005Metric_Pad0.72x0.64mm_HandSolder,0,DNI,DNP; #3415 modules provide pullups.
+Carrier,J22,LiDAR SYNC,SM04B-GHS-TB(LF)(SN),JST GH 1x04 side entry,Connector_JST:JST_GH_SM04B-GHS-TB_1x04-1MP_P1.25mm_Horizontal,1,BUY,
+Carrier,R42,1.5 k,RC0402FR-071K5L,0402 / 1005 metric; 1%,Resistor_SMD:R_0402_1005Metric_Pad0.72x0.64mm_HandSolder,1,BUY,
+Carrier,R43,1.5 k,RC0402FR-071K5L,0402 / 1005 metric; 1%,Resistor_SMD:R_0402_1005Metric_Pad0.72x0.64mm_HandSolder,1,BUY,"ML-X120 open-collector optocoupler pull-up (2.07 mA @ 3.3 V; OEM 1-10 mA spec, TIM2_CH1 falling edge)."
+Carrier,D8,BAT54S,"BAT54S,215",SOT-23,Package_TO_SOT_SMD:SOT-23,1,BUY,
+Carrier,R44,1 k,RC0402FR-071KL,0402 / 1005 metric; 1%,Resistor_SMD:R_0402_1005Metric_Pad0.72x0.64mm_HandSolder,1,BUY,
+Carrier,D4,Green,WP710A10GD,3 mm radial,LED_THT:LED_D3.0mm,1,BUY,
+Carrier,R45,1 k,RC0402FR-071KL,0402 / 1005 metric; 1%,Resistor_SMD:R_0402_1005Metric_Pad0.72x0.64mm_HandSolder,1,BUY,
+Carrier,D5,Green,WP710A10GD,3 mm radial,LED_THT:LED_D3.0mm,1,BUY,
+Carrier,R46,1 k,RC0402FR-071KL,0402 / 1005 metric; 1%,Resistor_SMD:R_0402_1005Metric_Pad0.72x0.64mm_HandSolder,1,BUY,
+Carrier,D6,Red,WP710A10ID,3 mm radial,LED_THT:LED_D3.0mm,1,BUY,
+Carrier,J23,Piezo,B2B-PH-K-S(LF)(SN),JST PH 1x2,Connector_JST:JST_PH_B2B-PH-K_1x02_P2.00mm_Vertical,1,BUY,
+Carrier,Q3,BSS138,BSS138-7-F,SOT-23,Package_TO_SOT_SMD:SOT-23,1,BUY,
+Carrier,R47,100 R,RC0402FR-07100RL,0402 / 1005 metric; 1%,Resistor_SMD:R_0402_1005Metric_Pad0.72x0.64mm_HandSolder,1,BUY,
+Carrier,R48,1 k,RC0402FR-071KL,0402 / 1005 metric; 1%,Resistor_SMD:R_0402_1005Metric_Pad0.72x0.64mm_HandSolder,1,BUY,
+Carrier,RN8,4 x 10 k,4605X-101-103LF,SIP5 bussed / 2.54 mm,Resistor_THT:R_Array_SIP5,1,BUY,D-06 bussed network; pin 1 common (<=2% tol).
+Carrier,RN7,4 x 10 k,4605X-101-103LF,SIP5 bussed / 2.54 mm,Resistor_THT:R_Array_SIP5,1,BUY,D-06 bussed network; pin 1 common (<=2% tol).
+Carrier,J24,Dock reserve,B5B-XH-A(LF)(SN),JST XH 1x5,Connector_JST:JST_XH_B5B-XH-A_1x05_P2.50mm_Vertical,1,BUY,
+Carrier,R49,470 R,RC0402FR-07470RL,0402 / 1005 metric; 1%,Resistor_SMD:R_0402_1005Metric_Pad0.72x0.64mm_HandSolder,1,BUY,470R common feed: 2.56 V w/ 4 closed inputs (25.5 mW dead-short <= 63 mW 0402); clear PWR_CR3.UCPD_DBDIS.
+Carrier,J25,E-stop aux,B2B-PH-K-S(LF)(SN),JST PH 1x2,Connector_JST:JST_PH_B2B-PH-K_1x02_P2.00mm_Vertical,1,BUY,
+Carrier,R50,1 k,RC0402FR-071KL,0402 / 1005 metric; 1%,Resistor_SMD:R_0402_1005Metric_Pad0.72x0.64mm_HandSolder,1,BUY,
+Carrier,D9,BAT54S,"BAT54S,215",SOT-23,Package_TO_SOT_SMD:SOT-23,1,BUY,
+Carrier,R51,1 k,RC0402FR-071KL,0402 / 1005 metric; 1%,Resistor_SMD:R_0402_1005Metric_Pad0.72x0.64mm_HandSolder,1,BUY,
+Carrier,D10,BAT54S,"BAT54S,215",SOT-23,Package_TO_SOT_SMD:SOT-23,1,BUY,
+Carrier,R52,1 k,RC0402FR-071KL,0402 / 1005 metric; 1%,Resistor_SMD:R_0402_1005Metric_Pad0.72x0.64mm_HandSolder,1,BUY,
+Carrier,D11,BAT54S,"BAT54S,215",SOT-23,Package_TO_SOT_SMD:SOT-23,1,BUY,
+Carrier,R53,1 k,RC0402FR-071KL,0402 / 1005 metric; 1%,Resistor_SMD:R_0402_1005Metric_Pad0.72x0.64mm_HandSolder,1,BUY,
+Carrier,D12,BAT54S,"BAT54S,215",SOT-23,Package_TO_SOT_SMD:SOT-23,1,BUY,
+Carrier,RN9,4 x 10 k,4605X-101-103LF,SIP5 bussed / 2.54 mm,Resistor_THT:R_Array_SIP5,1,BUY,D-06 bussed network; pin 1 common (<=2% tol).
+External,J3,RS-485 module,BOB-10124,SparkFun breakout,,1,OWNED,Remove R4 (220 ohm). Solder 10k RTS-GND at the module.
+External,J3,RTS pulldown,RC0402FR-0710KL,0402 / 1005 metric,,1,BUY,Module rework; insulate leads or use an external adapter.
+External,J4,RS-485 module,BOB-10124,SparkFun breakout,,1,OWNED,Remove R4 (220 ohm). Solder 10k RTS-GND at the module.
+External,J4,RTS pulldown,RC0402FR-0710KL,0402 / 1005 metric,,1,BUY,Module rework; insulate leads or use an external adapter.
+External,J5,RS-485 module,BOB-10124,SparkFun breakout,,0,DNI,Remove R4 (220 ohm). Solder 10k RTS-GND at the module.
+External,J5,RTS pulldown,RC0402FR-0710KL,0402 / 1005 metric,,0,DNI,Module rework; insulate leads or use an external adapter.
+External,J6,RS-485 module,BOB-10124,SparkFun breakout,,0,DNI,Remove R4 (220 ohm). Solder 10k RTS-GND at the module.
+External,J6,RTS pulldown,RC0402FR-0710KL,0402 / 1005 metric,,0,DNI,Module rework; insulate leads or use an external adapter.
+External,J13/J14,CAN adapter,FA249,SOIC-8 to DIP carrier,,1,OWNED,Measure adapter before placing J14.
+External,J13/J14,CAN-FD transceiver,TCAN3413DR,SOIC-8,,1,OWNED,Measure adapter before placing J14.

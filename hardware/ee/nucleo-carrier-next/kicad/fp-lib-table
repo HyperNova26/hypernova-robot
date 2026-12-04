@@ -1,0 +1,4 @@
+(fp_lib_table
+  (version 7)
+  (lib (name "CarrierNext") (type "KiCad") (uri "${KIPRJMOD}/CarrierNext.pretty") (options "") (descr "HyperNova carrier sockets and practice coupon; CERN-OHL-S-2.0"))
+)

@@ -1,0 +1,1660 @@
+{
+  "spec": {
+    "revision": "2026-12-04 Rev R5",
+    "builder_state": "READY",
+    "architecture": "12 V common input (P-D1 owned Pololu #4095 OR P-D2 isolated Mean Well RSDW08F-12) -> F_PWR (2 A Nano2 0451002.MRL) + D1 (bidirectional SMBJ15CA) + LTC4365ITS8 (UV/OV/reverse/inrush @ 12 V, guaranteed dVGATE >= 7.4 V min) + 2x IRLML0030 (30 V, VGS +-20 V) -> dual independent LMR51420XFDDCR SOT-23-6 500 kHz FPWM bucks: E5V_RAW (5.003 V nom, powers U5/U6/U7) -> TPS2553DBVR-1 (60.4 kOhm ILIM) -> protected E5V, and COMM_3V3 (3.318 V nom -> 045101.5MRL 1.5 A fast fuse 63 mOhm cold / 88 mOhm hot -> 2x 6SVPC330M 330 uF)",
+    "environment": {
+      "temp_min_C": 0.0,
+      "temp_nom_C": 25.0,
+      "temp_max_C": 70.0,
+      "prec_res_tol": 0.001,
+      "prec_res_ppm_K": 25.0,
+      "prec_res_total_tol": 0.0025,
+      "gen_res_total_tol": 0.015,
+      "meter_err_V": 0.003
+    },
+    "components_key": {
+      "U_OVP_12V": "LTC4365ITS8#TRMPBF (TSOT-23-8, dVGATE 7.4-9.8 V @ 12 V)",
+      "Q_IN1,Q_IN2": "IRLML0030TRPbF (SOT-23, 30 V, VGS +-20 V, RDSon <= 40 mOhm @ 4.5 V)",
+      "U_BUCK_E,U_BUCK_C": "LMR51420XFDDCR (SOT-23-6, 4.5-36 V, 2 A, 500 kHz FPWM, VFB 0.591-0.609 V)",
+      "L_E,L_C": "MSS1260-103MLD (10 uH, Isat 6.2 A, DCR 23.9 mOhm max)",
+      "U_OC_E": "TPS2553DBVR-1 (SOT-23-6, RDSon <= 135 mOhm @ 85 C, reverse blocking)",
+      "F_COMM": "Littelfuse 045101.5MRL (1.5 A Nano2 very fast, 63 mOhm cold nom, 88 mOhm hot budget)",
+      "F_PWR": "Littelfuse 0451002.MRL (2.0 A Nano2 very fast, 125 V)",
+      "U_REF": "REF3425IDBVR (SOT-23-6, 2.500 V +-0.05%, 6 ppm/K)",
+      "U_WIN4": "TLV9024DR (SOIC-14, 4ch open-drain, VOS <= 3.5 mV)",
+      "U_WIN2": "TLV9022DR (SOIC-8, 2ch open-drain, VOS <= 3.5 mV)",
+      "U_DELAY": "TPS3808G01DBVR (SOT-23-6, MR_n delayed reset ~50 ms with 10 nF CT)",
+      "U_NAND": "74LVC30AD (SOIC-14, 8-input NAND, Ioff 5.5 V tolerant)",
+      "U_TX": "SN74LVC244ADWR (SOIC-20W, Comm 3V3, DE[1..4] + DI[1..4], Ioff)",
+      "U_RX": "SN74LVC125ADR (SOIC-14, MCU 3V3, RO[1..4], Ioff)"
+    },
+    "dividers": {
+      "VIN12_UV": {
+        "rt_ohm": 191000.0,
+        "rb_ohm": 10000.0,
+        "grade": "prec"
+      },
+      "VIN12_OV": {
+        "rt_ohm": 274000.0,
+        "rb_ohm": 10000.0,
+        "grade": "prec"
+      },
+      "E5V_FB": {
+        "rt_ohm": 9760.0,
+        "rb_ohm": 1330.0,
+        "grade": "prec"
+      },
+      "COMM_FB": {
+        "rt_ohm": 4530.0,
+        "rb_ohm": 1000.0,
+        "grade": "prec"
+      },
+      "E5V_ILIM": {
+        "r_ohm": 60400.0,
+        "grade": "prec"
+      },
+      "J_RUN": {
+        "rt_ohm": 1500.0,
+        "rb_ohm": 2200.0,
+        "grade": "gen"
+      },
+      "WIN_E_UV": {
+        "rt_ohm": 11000.0,
+        "rb_ohm": 12000.0,
+        "grade": "prec"
+      },
+      "WIN_E_OV": {
+        "rt_ohm": 10700.0,
+        "rb_ohm": 10000.0,
+        "grade": "prec"
+      },
+      "WIN_M_UV": {
+        "rt_ohm": 2400.0,
+        "rb_ohm": 10000.0,
+        "grade": "prec"
+      },
+      "WIN_M_OV": {
+        "rt_ohm": 4020.0,
+        "rb_ohm": 10000.0,
+        "grade": "prec"
+      },
+      "WIN_C_UV": {
+        "rt_ohm": 2670.0,
+        "rb_ohm": 10000.0,
+        "grade": "prec"
+      },
+      "WIN_C_OV": {
+        "rt_ohm": 3740.0,
+        "rb_ohm": 10000.0,
+        "grade": "prec"
+      }
+    },
+    "a03_0402_limits": {
+      "p_max_W_70C": 0.063,
+      "v_max_V": 50.0
+    }
+  },
+  "result": {
+    "overall": "PASS",
+    "pass_count": 35,
+    "fail_count": 0,
+    "summary_rails": {
+      "E5V_RAW_V": [
+        4.9058,
+        5.003,
+        5.1009
+      ],
+      "E5V_CN7_dyn_V": [
+        4.827,
+        5.1189
+      ],
+      "E5V_ILIM_mA": [
+        390.87,
+        487.33
+      ],
+      "COMM_RAW_V": [
+        3.2547,
+        3.318,
+        3.3818
+      ],
+      "COMM_BOB_sock_dyn_V": [
+        3.1867,
+        3.4024
+      ],
+      "COMM_BOB_80mm_dyn_V": [
+        3.1822,
+        3.4024
+      ],
+      "WIN_E_UV_V": {
+        "min": 4.7665,
+        "nom": 4.7898,
+        "max": 4.8132
+      },
+      "WIN_E_OV_V": {
+        "min": 5.1493,
+        "nom": 5.175,
+        "max": 5.2009
+      },
+      "WIN_M_UV_V": {
+        "min": 3.0891,
+        "nom": 3.0996,
+        "max": 3.1101
+      },
+      "WIN_M_OV_V": {
+        "min": 3.4916,
+        "nom": 3.505,
+        "max": 3.5185
+      },
+      "WIN_C_UV_V": {
+        "min": 3.1562,
+        "nom": 3.1671,
+        "max": 3.1781
+      },
+      "WIN_C_OV_V": {
+        "min": 3.4221,
+        "nom": 3.435,
+        "max": 3.4479
+      },
+      "DE_cutoff_us": 1.91
+    },
+    "checks": [
+      {
+        "id": "P01-1",
+        "name": "12V LTC4365 UV rise max vs 11.4V min",
+        "value": 10.24934,
+        "limit": "<= 11.40 V",
+        "margin": 1.15066,
+        "unit": "V",
+        "status": "PASS",
+        "note": ""
+      },
+      {
+        "id": "P01-2",
+        "name": "12V LTC4365 OV fall min vs 12.6V max",
+        "value": 13.01527,
+        "limit": ">= 12.60 V",
+        "margin": 0.41527,
+        "unit": "V",
+        "status": "PASS",
+        "note": ""
+      },
+      {
+        "id": "P05-1",
+        "name": "12V LTC4365 dVGATE min vs IRLML0030 VGS",
+        "value": 7.4,
+        "limit": ">= 4.50 V",
+        "margin": 2.9,
+        "unit": "V",
+        "status": "PASS",
+        "note": "Datasheet guaranteed min 7.4V @ 12V; max 9.8V < +-20V abs max"
+      },
+      {
+        "id": "P02-1",
+        "name": "E5V CN7-6 min (380mA+step+meter)",
+        "value": 4.82704,
+        "limit": ">= 4.750 V",
+        "margin": 77.04367,
+        "unit": "mV",
+        "status": "PASS",
+        "note": ""
+      },
+      {
+        "id": "P02-2",
+        "name": "E5V CN7-6 max (0mA+step+meter)",
+        "value": 5.11894,
+        "limit": "<= 5.250 V",
+        "margin": 131.0581,
+        "unit": "mV",
+        "status": "PASS",
+        "note": ""
+      },
+      {
+        "id": "P02-3",
+        "name": "E5V TPS2553-1 fitted I_OS_min (60.4k)",
+        "value": 390.86658,
+        "limit": "> 380.0 mA",
+        "margin": 10.86658,
+        "unit": "mA",
+        "status": "PASS",
+        "note": "Local 60.4 kOhm fit; R in kOhm, result in mA."
+      },
+      {
+        "id": "P02-4",
+        "name": "E5V TPS2553-1 fitted I_OS_max (60.4k)",
+        "value": 487.3327,
+        "limit": "<= 500.0 mA",
+        "margin": 12.6673,
+        "unit": "mA",
+        "status": "PASS",
+        "note": "Local 60.4 kOhm fit; R in kOhm, result in mA."
+      },
+      {
+        "id": "P03-1",
+        "name": "COMM BOB-socket min (460mA+step+meter)",
+        "value": 3.1867,
+        "limit": ">= 3.135 V",
+        "margin": 51.69861,
+        "unit": "mV",
+        "status": "PASS",
+        "note": ""
+      },
+      {
+        "id": "P03-2",
+        "name": "COMM BOB-80mm min (460mA+step+meter)",
+        "value": 3.1822,
+        "limit": ">= 3.135 V",
+        "margin": 47.19861,
+        "unit": "mV",
+        "status": "PASS",
+        "note": ""
+      },
+      {
+        "id": "P03-3",
+        "name": "COMM max (0mA+step+meter)",
+        "value": 3.40245,
+        "limit": "<= 3.465 V",
+        "margin": 62.55296,
+        "unit": "mV",
+        "status": "PASS",
+        "note": ""
+      },
+      {
+        "id": "WIN-E1",
+        "name": "E5V UV falling min incl. 4 mV budget",
+        "value": 4.76247,
+        "limit": ">= 4.750 V",
+        "margin": 12.47457,
+        "unit": "mV",
+        "status": "PASS",
+        "note": ""
+      },
+      {
+        "id": "WIN-E2",
+        "name": "E5V UV re-arm headroom at 4.8400 V",
+        "value": 19.42322,
+        "limit": "> 0 mV",
+        "margin": 19.42322,
+        "unit": "mV",
+        "status": "PASS",
+        "note": ""
+      },
+      {
+        "id": "WIN-E3",
+        "name": "E5V OV rising max incl. 4 mV budget",
+        "value": 5.20486,
+        "limit": "<= 5.250 V",
+        "margin": 45.1393,
+        "unit": "mV",
+        "status": "PASS",
+        "note": ""
+      },
+      {
+        "id": "WIN-E4",
+        "name": "E5V OV re-arm headroom at 5.1059 V",
+        "value": 35.32848,
+        "limit": "> 0 mV",
+        "margin": 35.32848,
+        "unit": "mV",
+        "status": "PASS",
+        "note": "Includes 8 mV guard."
+      },
+      {
+        "id": "WIN-M1",
+        "name": "MCU_3V3 UV falling min incl. 7 mV budget",
+        "value": 3.08208,
+        "limit": ">= 3.000 V",
+        "margin": 82.07508,
+        "unit": "mV",
+        "status": "PASS",
+        "note": ""
+      },
+      {
+        "id": "WIN-M2",
+        "name": "MCU_3V3 UV re-arm headroom at 3.1350 V",
+        "value": 23.24945,
+        "limit": "> 0 mV",
+        "margin": 23.24945,
+        "unit": "mV",
+        "status": "PASS",
+        "note": ""
+      },
+      {
+        "id": "WIN-M3",
+        "name": "MCU_3V3 OV rising max incl. 7 mV budget",
+        "value": 3.52546,
+        "limit": "<= 3.600 V",
+        "margin": 74.53832,
+        "unit": "mV",
+        "status": "PASS",
+        "note": ""
+      },
+      {
+        "id": "WIN-M4",
+        "name": "MCU_3V3 OV re-arm headroom at 3.4650 V",
+        "value": 20.58756,
+        "limit": "> 0 mV",
+        "margin": 20.58756,
+        "unit": "mV",
+        "status": "PASS",
+        "note": "Includes 6 mV guard."
+      },
+      {
+        "id": "WIN-C1",
+        "name": "COMM_3V3 (socket) UV falling min incl. 9.25 mV budget",
+        "value": 3.14695,
+        "limit": ">= 3.135 V",
+        "margin": 11.94778,
+        "unit": "mV",
+        "status": "PASS",
+        "note": ""
+      },
+      {
+        "id": "WIN-C2",
+        "name": "COMM_3V3 (socket) UV re-arm headroom at 3.2046 V",
+        "value": 24.67324,
+        "limit": "> 0 mV",
+        "margin": 24.67324,
+        "unit": "mV",
+        "status": "PASS",
+        "note": ""
+      },
+      {
+        "id": "WIN-C3",
+        "name": "COMM_3V3 (socket) OV rising max incl. 7 mV budget",
+        "value": 3.45494,
+        "limit": "<= 3.465 V",
+        "margin": 10.05804,
+        "unit": "mV",
+        "status": "PASS",
+        "note": ""
+      },
+      {
+        "id": "WIN-C4",
+        "name": "COMM_3V3 (socket) OV re-arm headroom at 3.3868 V",
+        "value": 29.27893,
+        "limit": "> 0 mV",
+        "margin": 29.27893,
+        "unit": "mV",
+        "status": "PASS",
+        "note": "Includes 6 mV guard."
+      },
+      {
+        "id": "WIN-C1b",
+        "name": "COMM UV falling min at BOB 80mm",
+        "value": 3.14245,
+        "limit": ">= 3.135 V",
+        "margin": 7.44778,
+        "unit": "mV",
+        "status": "PASS",
+        "note": ""
+      },
+      {
+        "id": "P04-1",
+        "name": "J_RUN closed min vs 74LVC30 VIH(2.0V)",
+        "value": 2.88141,
+        "limit": ">= 2.00 V",
+        "margin": 0.88141,
+        "unit": "V",
+        "status": "PASS",
+        "note": ""
+      },
+      {
+        "id": "P04-2",
+        "name": "J_RUN closed max vs 5.5V abs (Ioff)",
+        "value": 3.06978,
+        "limit": "<= 3.60 V",
+        "margin": 0.53022,
+        "unit": "V",
+        "status": "PASS",
+        "note": ""
+      },
+      {
+        "id": "P04-3",
+        "name": "DE total cutoff budget [BENCH: TLV902x]",
+        "value": 1.91026,
+        "limit": "<= 3.00 us",
+        "margin": 1.08974,
+        "unit": "us",
+        "status": "PASS",
+        "note": "Natural droop=1.66 mV"
+      },
+      {
+        "id": "THM-1",
+        "name": "LMR51420 E5V est Tj @ 70C (490mA)",
+        "value": 106.74208,
+        "limit": "<= 125.0 C",
+        "margin": 18.25792,
+        "unit": "C",
+        "status": "PASS",
+        "note": "P=0.341 W [BENCH]"
+      },
+      {
+        "id": "THM-2",
+        "name": "LMR51420 COMM est Tj @ 70C (460mA)",
+        "value": 92.8679,
+        "limit": "<= 125.0 C",
+        "margin": 32.1321,
+        "unit": "C",
+        "status": "PASS",
+        "note": "P=0.212 W [BENCH]"
+      },
+      {
+        "id": "BUS-1",
+        "name": "12V bus max load vs RSDW08F-12 (8.0W)",
+        "value": 4.75807,
+        "limit": "<= 8.00 W",
+        "margin": 3.24193,
+        "unit": "W",
+        "status": "PASS",
+        "note": "I_12V=0.417 A @ 11.4V"
+      },
+      {
+        "id": "F07-1",
+        "name": "ML-X120 SYNC sink current 1.805..2.333 mA",
+        "value": 1.80528,
+        "limit": "1..10 mA",
+        "margin": 0.80528,
+        "unit": "mA",
+        "status": "PASS",
+        "note": "V_CE(sat) = 0.0..0.4 V; R43 = 1.5 kOhm +/-1%."
+      },
+      {
+        "id": "F07-2",
+        "name": "R43 max power, collector at 0 V",
+        "value": 8.085,
+        "limit": "<= 63 mW",
+        "margin": 54.915,
+        "unit": "mW",
+        "status": "PASS",
+        "note": ""
+      },
+      {
+        "id": "D08-1",
+        "name": "Four contacts closed, PWR_CR3.UCPD_DBDIS=1",
+        "value": 2.41696,
+        "limit": ">= 0.7*VDD",
+        "margin": 222.45676,
+        "unit": "mV",
+        "status": "PASS",
+        "note": "Minimum 0.770959*VDD. At 3.135 V, VIH=2.1945 V; nominal pin at 3.3 V=2.5621 V."
+      },
+      {
+        "id": "D08-2",
+        "name": "R49 max power, direct feed short to GND",
+        "value": 25.80319,
+        "limit": "<= 63 mW",
+        "margin": 37.19681,
+        "unit": "mW",
+        "status": "PASS",
+        "note": ""
+      },
+      {
+        "id": "A03-1",
+        "name": "Highest resistor power screened to 0402 limit (RN5/RN6 SIP element (330R))",
+        "value": 37.125,
+        "limit": "<= 63 mW",
+        "margin": 25.875,
+        "unit": "mW",
+        "status": "PASS",
+        "note": ""
+      },
+      {
+        "id": "F03-1",
+        "name": "RS-485 idle V(A-B) @ 3.135V min w/ D13 Vf=0.35V (4 UL)",
+        "value": 221.77569,
+        "limit": "> 200.0 mV",
+        "margin": 21.77569,
+        "unit": "mV",
+        "status": "PASS",
+        "note": ""
+      }
+    ],
+    "window_thresholds": {
+      "E": {
+        "uv_falling_V": {
+          "min": 4.766474569648573,
+          "nom": 4.789794326241134,
+          "max": 4.8132200905311695
+        },
+        "uv_rearm_V": {
+          "min": 4.774529120066381,
+          "nom": 4.797517730496454,
+          "max": 4.820620447306209
+        },
+        "falling_shift_mV": {
+          "min": -2.3012470449170763,
+          "nom": -1.8723404255318599,
+          "max": -1.4539082578464146
+        },
+        "rearm_shift_mV": {
+          "min": 5.764780914261358,
+          "nom": 5.851063829787506,
+          "max": 5.939160756501138
+        },
+        "hysteresis_mV": {
+          "min": 7.246426690540986,
+          "nom": 7.723404255319366,
+          "max": 8.211968085106491
+        },
+        "ov_V": {
+          "min": 5.149270374064838,
+          "nom": 5.175000000000001,
+          "max": 5.200860701754386
+        }
+      },
+      "M": {
+        "uv_falling_V": {
+          "min": 3.089075077268145,
+          "nom": 3.0995914893617025,
+          "max": 3.1101359304380605
+        },
+        "uv_rearm_V": {
+          "min": 3.090832433722939,
+          "nom": 3.101276595744681,
+          "max": 3.1117505537344323
+        },
+        "falling_shift_mV": {
+          "min": -0.502090264345334,
+          "nom": -0.40851063829761003,
+          "max": -0.31721634716630476
+        },
+        "rearm_shift_mV": {
+          "min": 1.2577703812932661,
+          "nom": 1.276595744680975,
+          "max": 1.2958168923273838
+        },
+        "hysteresis_mV": {
+          "min": 1.5810385506633828,
+          "nom": 1.685106382978585,
+          "max": 1.7917021276594447
+        },
+        "ov_V": {
+          "min": 3.491587561097257,
+          "nom": 3.5050000000000003,
+          "max": 3.5184616842105263
+        }
+      },
+      "C": {
+        "uv_falling_V": {
+          "min": 3.1561977783881434,
+          "nom": 3.167121018485243,
+          "max": 3.1780769329663454
+        },
+        "uv_rearm_V": {
+          "min": 3.1579760825167704,
+          "nom": 3.168920212765957,
+          "max": 3.1798974910295565
+        },
+        "falling_shift_mV": {
+          "min": -0.38661316231625165,
+          "nom": -0.37898151475657116,
+          "max": -0.3715331529097199
+        },
+        "rearm_shift_mV": {
+          "min": 1.3992695491888973,
+          "nom": 1.4202127659572739,
+          "max": 1.4415962927145642
+        },
+        "hysteresis_mV": {
+          "min": 1.7708027020986172,
+          "nom": 1.799194280713845,
+          "max": 1.8282094550308159
+        },
+        "ov_V": {
+          "min": 3.4221038503740653,
+          "nom": 3.4350000000000005,
+          "max": 3.4479419649122804
+        }
+      }
+    },
+    "sync_sink_mA": {
+      "min": 1.8052805280528053,
+      "max": 2.3333333333333335
+    },
+    "information": {
+      "window_model": {
+        "status": "INFO",
+        "note": "[BENCH] UV feedback R18/R23/R28 = 4.7 MOhm +/-1%. Precision dividers use +/-0.25% (bounds 0.1% + 25 ppm/K over 45 K). FAST_OK high = COMM_3V3 (3.135..3.465 V for E/M, tracks C for WIN-C); low = 0 V. OV has no external hysteresis. Check actual FAST_OK levels, intrinsic comparator hysteresis and delay on hardware. MCU design limits 3.0..3.6 V cover STM32G474, BMI088, VL53L1X and TCAN3413 VIO."
+      },
+      "AUD-03": {
+        "status": "WARN",
+        "J2_low_through_raw_V": 1.329332736229288,
+        "ambiguous_grid_V": [
+          1.35,
+          2.95
+        ],
+        "samples": [
+          {
+            "E5V_RAW_V": 0.0,
+            "EXT_INTLK_RET_min_V": 0.0,
+            "EXT_INTLK_RET_max_V": 0.0,
+            "J2_guaranteed_low": true,
+            "U6_U7_in_supply_range": false,
+            "U5_in_supply_range": false,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 0.05,
+            "EXT_INTLK_RET_min_V": 0.029367,
+            "EXT_INTLK_RET_max_V": 0.03009,
+            "J2_guaranteed_low": true,
+            "U6_U7_in_supply_range": false,
+            "U5_in_supply_range": false,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 0.1,
+            "EXT_INTLK_RET_min_V": 0.058734,
+            "EXT_INTLK_RET_max_V": 0.060181,
+            "J2_guaranteed_low": true,
+            "U6_U7_in_supply_range": false,
+            "U5_in_supply_range": false,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 0.15,
+            "EXT_INTLK_RET_min_V": 0.088101,
+            "EXT_INTLK_RET_max_V": 0.090271,
+            "J2_guaranteed_low": true,
+            "U6_U7_in_supply_range": false,
+            "U5_in_supply_range": false,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 0.2,
+            "EXT_INTLK_RET_min_V": 0.117468,
+            "EXT_INTLK_RET_max_V": 0.120361,
+            "J2_guaranteed_low": true,
+            "U6_U7_in_supply_range": false,
+            "U5_in_supply_range": false,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 0.25,
+            "EXT_INTLK_RET_min_V": 0.146836,
+            "EXT_INTLK_RET_max_V": 0.150451,
+            "J2_guaranteed_low": true,
+            "U6_U7_in_supply_range": false,
+            "U5_in_supply_range": false,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 0.3,
+            "EXT_INTLK_RET_min_V": 0.176203,
+            "EXT_INTLK_RET_max_V": 0.180542,
+            "J2_guaranteed_low": true,
+            "U6_U7_in_supply_range": false,
+            "U5_in_supply_range": false,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 0.35,
+            "EXT_INTLK_RET_min_V": 0.20557,
+            "EXT_INTLK_RET_max_V": 0.210632,
+            "J2_guaranteed_low": true,
+            "U6_U7_in_supply_range": false,
+            "U5_in_supply_range": false,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 0.4,
+            "EXT_INTLK_RET_min_V": 0.234937,
+            "EXT_INTLK_RET_max_V": 0.240722,
+            "J2_guaranteed_low": true,
+            "U6_U7_in_supply_range": false,
+            "U5_in_supply_range": false,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 0.45,
+            "EXT_INTLK_RET_min_V": 0.264304,
+            "EXT_INTLK_RET_max_V": 0.270813,
+            "J2_guaranteed_low": true,
+            "U6_U7_in_supply_range": false,
+            "U5_in_supply_range": false,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 0.5,
+            "EXT_INTLK_RET_min_V": 0.293671,
+            "EXT_INTLK_RET_max_V": 0.300903,
+            "J2_guaranteed_low": true,
+            "U6_U7_in_supply_range": false,
+            "U5_in_supply_range": false,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 0.55,
+            "EXT_INTLK_RET_min_V": 0.323038,
+            "EXT_INTLK_RET_max_V": 0.330993,
+            "J2_guaranteed_low": true,
+            "U6_U7_in_supply_range": false,
+            "U5_in_supply_range": false,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 0.6,
+            "EXT_INTLK_RET_min_V": 0.352405,
+            "EXT_INTLK_RET_max_V": 0.361083,
+            "J2_guaranteed_low": true,
+            "U6_U7_in_supply_range": false,
+            "U5_in_supply_range": false,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 0.65,
+            "EXT_INTLK_RET_min_V": 0.381773,
+            "EXT_INTLK_RET_max_V": 0.391174,
+            "J2_guaranteed_low": true,
+            "U6_U7_in_supply_range": false,
+            "U5_in_supply_range": false,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 0.7,
+            "EXT_INTLK_RET_min_V": 0.41114,
+            "EXT_INTLK_RET_max_V": 0.421264,
+            "J2_guaranteed_low": true,
+            "U6_U7_in_supply_range": false,
+            "U5_in_supply_range": false,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 0.75,
+            "EXT_INTLK_RET_min_V": 0.440507,
+            "EXT_INTLK_RET_max_V": 0.451354,
+            "J2_guaranteed_low": true,
+            "U6_U7_in_supply_range": false,
+            "U5_in_supply_range": false,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 0.8,
+            "EXT_INTLK_RET_min_V": 0.469874,
+            "EXT_INTLK_RET_max_V": 0.481445,
+            "J2_guaranteed_low": true,
+            "U6_U7_in_supply_range": false,
+            "U5_in_supply_range": false,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 0.85,
+            "EXT_INTLK_RET_min_V": 0.499241,
+            "EXT_INTLK_RET_max_V": 0.511535,
+            "J2_guaranteed_low": true,
+            "U6_U7_in_supply_range": false,
+            "U5_in_supply_range": false,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 0.9,
+            "EXT_INTLK_RET_min_V": 0.528608,
+            "EXT_INTLK_RET_max_V": 0.541625,
+            "J2_guaranteed_low": true,
+            "U6_U7_in_supply_range": false,
+            "U5_in_supply_range": false,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 0.95,
+            "EXT_INTLK_RET_min_V": 0.557975,
+            "EXT_INTLK_RET_max_V": 0.571715,
+            "J2_guaranteed_low": true,
+            "U6_U7_in_supply_range": false,
+            "U5_in_supply_range": false,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 1.0,
+            "EXT_INTLK_RET_min_V": 0.587342,
+            "EXT_INTLK_RET_max_V": 0.601806,
+            "J2_guaranteed_low": true,
+            "U6_U7_in_supply_range": false,
+            "U5_in_supply_range": false,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 1.05,
+            "EXT_INTLK_RET_min_V": 0.61671,
+            "EXT_INTLK_RET_max_V": 0.631896,
+            "J2_guaranteed_low": true,
+            "U6_U7_in_supply_range": false,
+            "U5_in_supply_range": false,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 1.1,
+            "EXT_INTLK_RET_min_V": 0.646077,
+            "EXT_INTLK_RET_max_V": 0.661986,
+            "J2_guaranteed_low": true,
+            "U6_U7_in_supply_range": false,
+            "U5_in_supply_range": false,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 1.15,
+            "EXT_INTLK_RET_min_V": 0.675444,
+            "EXT_INTLK_RET_max_V": 0.692077,
+            "J2_guaranteed_low": true,
+            "U6_U7_in_supply_range": false,
+            "U5_in_supply_range": false,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 1.2,
+            "EXT_INTLK_RET_min_V": 0.704811,
+            "EXT_INTLK_RET_max_V": 0.722167,
+            "J2_guaranteed_low": true,
+            "U6_U7_in_supply_range": false,
+            "U5_in_supply_range": false,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 1.25,
+            "EXT_INTLK_RET_min_V": 0.734178,
+            "EXT_INTLK_RET_max_V": 0.752257,
+            "J2_guaranteed_low": true,
+            "U6_U7_in_supply_range": false,
+            "U5_in_supply_range": false,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 1.3,
+            "EXT_INTLK_RET_min_V": 0.763545,
+            "EXT_INTLK_RET_max_V": 0.782347,
+            "J2_guaranteed_low": true,
+            "U6_U7_in_supply_range": false,
+            "U5_in_supply_range": false,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 1.35,
+            "EXT_INTLK_RET_min_V": 0.792912,
+            "EXT_INTLK_RET_max_V": 0.812438,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": false,
+            "U5_in_supply_range": false,
+            "in_brownout_gap": true
+          },
+          {
+            "E5V_RAW_V": 1.4,
+            "EXT_INTLK_RET_min_V": 0.822279,
+            "EXT_INTLK_RET_max_V": 0.842528,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": false,
+            "U5_in_supply_range": false,
+            "in_brownout_gap": true
+          },
+          {
+            "E5V_RAW_V": 1.45,
+            "EXT_INTLK_RET_min_V": 0.851647,
+            "EXT_INTLK_RET_max_V": 0.872618,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": false,
+            "U5_in_supply_range": false,
+            "in_brownout_gap": true
+          },
+          {
+            "E5V_RAW_V": 1.5,
+            "EXT_INTLK_RET_min_V": 0.881014,
+            "EXT_INTLK_RET_max_V": 0.902709,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": false,
+            "U5_in_supply_range": false,
+            "in_brownout_gap": true
+          },
+          {
+            "E5V_RAW_V": 1.55,
+            "EXT_INTLK_RET_min_V": 0.910381,
+            "EXT_INTLK_RET_max_V": 0.932799,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": false,
+            "U5_in_supply_range": false,
+            "in_brownout_gap": true
+          },
+          {
+            "E5V_RAW_V": 1.6,
+            "EXT_INTLK_RET_min_V": 0.939748,
+            "EXT_INTLK_RET_max_V": 0.962889,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": false,
+            "in_brownout_gap": true
+          },
+          {
+            "E5V_RAW_V": 1.65,
+            "EXT_INTLK_RET_min_V": 0.969115,
+            "EXT_INTLK_RET_max_V": 0.992979,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": false,
+            "in_brownout_gap": true
+          },
+          {
+            "E5V_RAW_V": 1.7,
+            "EXT_INTLK_RET_min_V": 0.998482,
+            "EXT_INTLK_RET_max_V": 1.02307,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": false,
+            "in_brownout_gap": true
+          },
+          {
+            "E5V_RAW_V": 1.75,
+            "EXT_INTLK_RET_min_V": 1.027849,
+            "EXT_INTLK_RET_max_V": 1.05316,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": false,
+            "in_brownout_gap": true
+          },
+          {
+            "E5V_RAW_V": 1.8,
+            "EXT_INTLK_RET_min_V": 1.057216,
+            "EXT_INTLK_RET_max_V": 1.08325,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": false,
+            "in_brownout_gap": true
+          },
+          {
+            "E5V_RAW_V": 1.85,
+            "EXT_INTLK_RET_min_V": 1.086584,
+            "EXT_INTLK_RET_max_V": 1.113341,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": false,
+            "in_brownout_gap": true
+          },
+          {
+            "E5V_RAW_V": 1.9,
+            "EXT_INTLK_RET_min_V": 1.115951,
+            "EXT_INTLK_RET_max_V": 1.143431,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": false,
+            "in_brownout_gap": true
+          },
+          {
+            "E5V_RAW_V": 1.95,
+            "EXT_INTLK_RET_min_V": 1.145318,
+            "EXT_INTLK_RET_max_V": 1.173521,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": false,
+            "in_brownout_gap": true
+          },
+          {
+            "E5V_RAW_V": 2.0,
+            "EXT_INTLK_RET_min_V": 1.174685,
+            "EXT_INTLK_RET_max_V": 1.203611,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": false,
+            "in_brownout_gap": true
+          },
+          {
+            "E5V_RAW_V": 2.05,
+            "EXT_INTLK_RET_min_V": 1.204052,
+            "EXT_INTLK_RET_max_V": 1.233702,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": false,
+            "in_brownout_gap": true
+          },
+          {
+            "E5V_RAW_V": 2.1,
+            "EXT_INTLK_RET_min_V": 1.233419,
+            "EXT_INTLK_RET_max_V": 1.263792,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": false,
+            "in_brownout_gap": true
+          },
+          {
+            "E5V_RAW_V": 2.15,
+            "EXT_INTLK_RET_min_V": 1.262786,
+            "EXT_INTLK_RET_max_V": 1.293882,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": false,
+            "in_brownout_gap": true
+          },
+          {
+            "E5V_RAW_V": 2.2,
+            "EXT_INTLK_RET_min_V": 1.292153,
+            "EXT_INTLK_RET_max_V": 1.323973,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": false,
+            "in_brownout_gap": true
+          },
+          {
+            "E5V_RAW_V": 2.25,
+            "EXT_INTLK_RET_min_V": 1.321521,
+            "EXT_INTLK_RET_max_V": 1.354063,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": false,
+            "in_brownout_gap": true
+          },
+          {
+            "E5V_RAW_V": 2.3,
+            "EXT_INTLK_RET_min_V": 1.350888,
+            "EXT_INTLK_RET_max_V": 1.384153,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": false,
+            "in_brownout_gap": true
+          },
+          {
+            "E5V_RAW_V": 2.35,
+            "EXT_INTLK_RET_min_V": 1.380255,
+            "EXT_INTLK_RET_max_V": 1.414243,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": false,
+            "in_brownout_gap": true
+          },
+          {
+            "E5V_RAW_V": 2.4,
+            "EXT_INTLK_RET_min_V": 1.409622,
+            "EXT_INTLK_RET_max_V": 1.444334,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": false,
+            "in_brownout_gap": true
+          },
+          {
+            "E5V_RAW_V": 2.45,
+            "EXT_INTLK_RET_min_V": 1.438989,
+            "EXT_INTLK_RET_max_V": 1.474424,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": false,
+            "in_brownout_gap": true
+          },
+          {
+            "E5V_RAW_V": 2.5,
+            "EXT_INTLK_RET_min_V": 1.468356,
+            "EXT_INTLK_RET_max_V": 1.504514,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": false,
+            "in_brownout_gap": true
+          },
+          {
+            "E5V_RAW_V": 2.55,
+            "EXT_INTLK_RET_min_V": 1.497723,
+            "EXT_INTLK_RET_max_V": 1.534605,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": false,
+            "in_brownout_gap": true
+          },
+          {
+            "E5V_RAW_V": 2.6,
+            "EXT_INTLK_RET_min_V": 1.52709,
+            "EXT_INTLK_RET_max_V": 1.564695,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": false,
+            "in_brownout_gap": true
+          },
+          {
+            "E5V_RAW_V": 2.65,
+            "EXT_INTLK_RET_min_V": 1.556458,
+            "EXT_INTLK_RET_max_V": 1.594785,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": false,
+            "in_brownout_gap": true
+          },
+          {
+            "E5V_RAW_V": 2.7,
+            "EXT_INTLK_RET_min_V": 1.585825,
+            "EXT_INTLK_RET_max_V": 1.624875,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": false,
+            "in_brownout_gap": true
+          },
+          {
+            "E5V_RAW_V": 2.75,
+            "EXT_INTLK_RET_min_V": 1.615192,
+            "EXT_INTLK_RET_max_V": 1.654966,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": false,
+            "in_brownout_gap": true
+          },
+          {
+            "E5V_RAW_V": 2.8,
+            "EXT_INTLK_RET_min_V": 1.644559,
+            "EXT_INTLK_RET_max_V": 1.685056,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": false,
+            "in_brownout_gap": true
+          },
+          {
+            "E5V_RAW_V": 2.85,
+            "EXT_INTLK_RET_min_V": 1.673926,
+            "EXT_INTLK_RET_max_V": 1.715146,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": false,
+            "in_brownout_gap": true
+          },
+          {
+            "E5V_RAW_V": 2.9,
+            "EXT_INTLK_RET_min_V": 1.703293,
+            "EXT_INTLK_RET_max_V": 1.745236,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": false,
+            "in_brownout_gap": true
+          },
+          {
+            "E5V_RAW_V": 2.95,
+            "EXT_INTLK_RET_min_V": 1.73266,
+            "EXT_INTLK_RET_max_V": 1.775327,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": false,
+            "in_brownout_gap": true
+          },
+          {
+            "E5V_RAW_V": 3.0,
+            "EXT_INTLK_RET_min_V": 1.762027,
+            "EXT_INTLK_RET_max_V": 1.805417,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": true,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 3.05,
+            "EXT_INTLK_RET_min_V": 1.791394,
+            "EXT_INTLK_RET_max_V": 1.835507,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": true,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 3.1,
+            "EXT_INTLK_RET_min_V": 1.820762,
+            "EXT_INTLK_RET_max_V": 1.865598,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": true,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 3.15,
+            "EXT_INTLK_RET_min_V": 1.850129,
+            "EXT_INTLK_RET_max_V": 1.895688,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": true,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 3.2,
+            "EXT_INTLK_RET_min_V": 1.879496,
+            "EXT_INTLK_RET_max_V": 1.925778,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": true,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 3.25,
+            "EXT_INTLK_RET_min_V": 1.908863,
+            "EXT_INTLK_RET_max_V": 1.955868,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": true,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 3.3,
+            "EXT_INTLK_RET_min_V": 1.93823,
+            "EXT_INTLK_RET_max_V": 1.985959,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": true,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 3.35,
+            "EXT_INTLK_RET_min_V": 1.967597,
+            "EXT_INTLK_RET_max_V": 2.016049,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": true,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 3.4,
+            "EXT_INTLK_RET_min_V": 1.996964,
+            "EXT_INTLK_RET_max_V": 2.046139,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": true,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 3.45,
+            "EXT_INTLK_RET_min_V": 2.026331,
+            "EXT_INTLK_RET_max_V": 2.07623,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": true,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 3.5,
+            "EXT_INTLK_RET_min_V": 2.055699,
+            "EXT_INTLK_RET_max_V": 2.10632,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": true,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 3.55,
+            "EXT_INTLK_RET_min_V": 2.085066,
+            "EXT_INTLK_RET_max_V": 2.13641,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": true,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 3.6,
+            "EXT_INTLK_RET_min_V": 2.114433,
+            "EXT_INTLK_RET_max_V": 2.1665,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": true,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 3.65,
+            "EXT_INTLK_RET_min_V": 2.1438,
+            "EXT_INTLK_RET_max_V": 2.196591,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": true,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 3.7,
+            "EXT_INTLK_RET_min_V": 2.173167,
+            "EXT_INTLK_RET_max_V": 2.226681,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": true,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 3.75,
+            "EXT_INTLK_RET_min_V": 2.202534,
+            "EXT_INTLK_RET_max_V": 2.256771,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": true,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 3.8,
+            "EXT_INTLK_RET_min_V": 2.231901,
+            "EXT_INTLK_RET_max_V": 2.286862,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": true,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 3.85,
+            "EXT_INTLK_RET_min_V": 2.261268,
+            "EXT_INTLK_RET_max_V": 2.316952,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": true,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 3.9,
+            "EXT_INTLK_RET_min_V": 2.290636,
+            "EXT_INTLK_RET_max_V": 2.347042,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": true,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 3.95,
+            "EXT_INTLK_RET_min_V": 2.320003,
+            "EXT_INTLK_RET_max_V": 2.377132,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": true,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 4.0,
+            "EXT_INTLK_RET_min_V": 2.34937,
+            "EXT_INTLK_RET_max_V": 2.407223,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": true,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 4.05,
+            "EXT_INTLK_RET_min_V": 2.378737,
+            "EXT_INTLK_RET_max_V": 2.437313,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": true,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 4.1,
+            "EXT_INTLK_RET_min_V": 2.408104,
+            "EXT_INTLK_RET_max_V": 2.467403,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": true,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 4.15,
+            "EXT_INTLK_RET_min_V": 2.437471,
+            "EXT_INTLK_RET_max_V": 2.497494,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": true,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 4.2,
+            "EXT_INTLK_RET_min_V": 2.466838,
+            "EXT_INTLK_RET_max_V": 2.527584,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": true,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 4.25,
+            "EXT_INTLK_RET_min_V": 2.496205,
+            "EXT_INTLK_RET_max_V": 2.557674,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": true,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 4.3,
+            "EXT_INTLK_RET_min_V": 2.525573,
+            "EXT_INTLK_RET_max_V": 2.587764,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": true,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 4.35,
+            "EXT_INTLK_RET_min_V": 2.55494,
+            "EXT_INTLK_RET_max_V": 2.617855,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": true,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 4.4,
+            "EXT_INTLK_RET_min_V": 2.584307,
+            "EXT_INTLK_RET_max_V": 2.647945,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": true,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 4.45,
+            "EXT_INTLK_RET_min_V": 2.613674,
+            "EXT_INTLK_RET_max_V": 2.678035,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": true,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 4.5,
+            "EXT_INTLK_RET_min_V": 2.643041,
+            "EXT_INTLK_RET_max_V": 2.708126,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": true,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 4.55,
+            "EXT_INTLK_RET_min_V": 2.672408,
+            "EXT_INTLK_RET_max_V": 2.738216,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": true,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 4.6,
+            "EXT_INTLK_RET_min_V": 2.701775,
+            "EXT_INTLK_RET_max_V": 2.768306,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": true,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 4.65,
+            "EXT_INTLK_RET_min_V": 2.731142,
+            "EXT_INTLK_RET_max_V": 2.798396,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": true,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 4.7,
+            "EXT_INTLK_RET_min_V": 2.76051,
+            "EXT_INTLK_RET_max_V": 2.828487,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": true,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 4.75,
+            "EXT_INTLK_RET_min_V": 2.789877,
+            "EXT_INTLK_RET_max_V": 2.858577,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": true,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 4.8,
+            "EXT_INTLK_RET_min_V": 2.819244,
+            "EXT_INTLK_RET_max_V": 2.888667,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": true,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 4.85,
+            "EXT_INTLK_RET_min_V": 2.848611,
+            "EXT_INTLK_RET_max_V": 2.918758,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": true,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 4.9,
+            "EXT_INTLK_RET_min_V": 2.877978,
+            "EXT_INTLK_RET_max_V": 2.948848,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": true,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 4.95,
+            "EXT_INTLK_RET_min_V": 2.907345,
+            "EXT_INTLK_RET_max_V": 2.978938,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": true,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 5.0,
+            "EXT_INTLK_RET_min_V": 2.936712,
+            "EXT_INTLK_RET_max_V": 3.009028,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": true,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 5.05,
+            "EXT_INTLK_RET_min_V": 2.966079,
+            "EXT_INTLK_RET_max_V": 3.039119,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": true,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 5.1,
+            "EXT_INTLK_RET_min_V": 2.995447,
+            "EXT_INTLK_RET_max_V": 3.069209,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": true,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 5.15,
+            "EXT_INTLK_RET_min_V": 3.024814,
+            "EXT_INTLK_RET_max_V": 3.099299,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": true,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 5.2,
+            "EXT_INTLK_RET_min_V": 3.054181,
+            "EXT_INTLK_RET_max_V": 3.12939,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": true,
+            "in_brownout_gap": false
+          },
+          {
+            "E5V_RAW_V": 5.25,
+            "EXT_INTLK_RET_min_V": 3.083548,
+            "EXT_INTLK_RET_max_V": 3.15948,
+            "J2_guaranteed_low": false,
+            "U6_U7_in_supply_range": true,
+            "U5_in_supply_range": true,
+            "in_brownout_gap": false
+          }
+        ],
+        "note": "[BENCH] Closed J2 guarantees EXT_INTLK_RET <= 0.8 V through 1.329333 V raw. U6/U7 need >= 1.60 V; U5 needs >= 3.00 V. Inhibit ambiguous at grid points 1.35..2.95 V. Supply eligibility alone does not establish FAST_OK timing during brownout or recovery."
+      },
+      "AUD-09": {
+        "status": "WARN",
+        "load_A": 0.38,
+        "cutoff_us": 1.91,
+        "charge_A": 0.391,
+        "start_V": 4.766474569648573,
+        "floor_V": 4.75,
+        "WIN_E1_slew_budget_V": 0.004,
+        "C_to_hold_floor_uF": 44.05577902685029,
+        "C_for_slew_budget_uF": 181.45,
+        "cases": [
+          {
+            "C_eff_uF": 7.0,
+            "dV_dt_mV_per_us": -54.285714285714285,
+            "drop_mV": 103.68571428571428,
+            "end_V": 4.662788855362859,
+            "margin_to_floor_mV": -87.21114463714099,
+            "exceeds_WIN_E1_slew_budget": true,
+            "ideal_startup_ms": 0.08951406649616368
+          },
+          {
+            "C_eff_uF": 11.3,
+            "dV_dt_mV_per_us": -33.6283185840708,
+            "drop_mV": 64.23008849557523,
+            "end_V": 4.702244481152998,
+            "margin_to_floor_mV": -47.75551884700192,
+            "exceeds_WIN_E1_slew_budget": true,
+            "ideal_startup_ms": 0.1445012787723785
+          },
+          {
+            "C_eff_uF": 44.1,
+            "dV_dt_mV_per_us": -8.616780045351474,
+            "drop_mV": 16.458049886621314,
+            "end_V": 4.750016519761952,
+            "margin_to_floor_mV": 0.016519761951987177,
+            "exceeds_WIN_E1_slew_budget": true,
+            "ideal_startup_ms": 0.5639386189258312
+          },
+          {
+            "C_eff_uF": 100.0,
+            "dV_dt_mV_per_us": -3.8,
+            "drop_mV": 7.258,
+            "end_V": 4.759216569648573,
+            "margin_to_floor_mV": 9.2165696485733,
+            "exceeds_WIN_E1_slew_budget": true,
+            "ideal_startup_ms": 1.278772378516624
+          }
+        ],
+        "note": "[BENCH] Scope protected E5V and DE at load. C10+C11 provide 10.1 uF nominal; C20/C22/C23 are upstream. Effective C (including Nucleo), ESR and comparator delay determine actual droop. Startup times assume 5.0 V, 391 mA and zero load."
+      },
+      "D08-PB6": {
+        "status": "WARN",
+        "nominal_3V3_V": 2.060736802735627,
+        "min_V": 1.9419686494332875,
+        "VIH_at_min_V": 2.1944999999999997,
+        "note": "[BENCH] With PB6's 5.1 kOhm UCPD pulldown active, PB6 = 2.0607 V at nominal parts/3.3 V, 1.9420 V at the low corner (VIH 2.1945 V). High is not guaranteed before setting PWR_CR3.UCPD_DBDIS=1."
+      },
+      "AUD-04": {
+        "status": "INFO",
+        "note": "[BENCH] Copper allowances are 9.5 mV (E5V) and 4.6 mV (COMM trunk). Verify actual assembled drops under load."
+      },
+      "AUD-07": {
+        "status": "INFO",
+        "note": "Mitigated in Rev R6 via series Schottky D13 (MBR0520LT1G, SOD-123, COMM_3V3 -> RN5.1) + RN5/RN6 = 330 Ohm (4605X-101-331LF). Blocks 8.46 mA/ch reverse feed when COMM_3V3=0 V; V(A-B)=221.8 mV @ Vf=0.35 V."
+      },
+      "AUD-08": {
+        "status": "WARN",
+        "note": "A buck high-side short can apply 12 V downstream. D2/D3 are transient clamps; sustained OV disconnect remains open."
+      },
+      "AUD-01": {
+        "status": "INFO",
+        "note": "[FAB-HOLD] Verify the FA249 header spacing with calipers."
+      }
+    }
+  }
+}

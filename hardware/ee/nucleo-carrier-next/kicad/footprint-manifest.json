@@ -1,0 +1,61 @@
+{
+  "license": "CERN-OHL-S-2.0",
+  "kicad_version": "10.0.6",
+  "builtin": {
+    "general_resistor_0402_1005": "Resistor_SMD:R_0402_1005Metric_Pad0.72x0.64mm_HandSolder",
+    "termination_120ohm_1pct_quarter_watt": "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal",
+    "bussed_resistor_array_common_pin_1": "Resistor_THT:R_Array_SIP5",
+    "ceramic_0805": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+    "ceramic_1206": "Capacitor_SMD:C_1206_3216Metric_Pad1.33x1.80mm_HandSolder",
+    "polymer_6SVPC330M_positive_pad_1": "Capacitor_SMD:CP_Elec_6.3x5.9",
+    "shielded_10uH_MSS1260": "Inductor_SMD:L_Coilcraft_MSS1260-XXX",
+    "sot23_6": "Package_TO_SOT_SMD:SOT-23-6",
+    "tsot23_8": "Package_TO_SOT_SMD:TSOT-23-8",
+    "sot23_3": "Package_TO_SOT_SMD:SOT-23",
+    "soic_8": "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm",
+    "soic_14": "Package_SO:SOIC-14_3.9x8.7mm_P1.27mm",
+    "soic_20_ti_dw": "Package_SO:SOIC-20W_7.5x12.8mm_P1.27mm",
+    "standard_dip8_socket": "Package_DIP:DIP-8_W7.62mm_Socket",
+    "fa249_independent_socket_row": "Connector_PinSocket_2.54mm:PinSocket_1x04_P2.54mm_Vertical",
+    "morpho_socket_builtin_mirrored_unused": "Connector_PinSocket_2.54mm:PinSocket_2x19_P2.54mm_Vertical",
+    "jst_xh_2": "Connector_JST:JST_XH_B2B-XH-A_1x02_P2.50mm_Vertical",
+    "jst_xh_3": "Connector_JST:JST_XH_B3B-XH-A_1x03_P2.50mm_Vertical",
+    "jst_xh_5": "Connector_JST:JST_XH_B5B-XH-A_1x05_P2.50mm_Vertical",
+    "jst_xh_7": "Connector_JST:JST_XH_B7B-XH-A_1x07_P2.50mm_Vertical",
+    "jst_ph_2": "Connector_JST:JST_PH_B2B-PH-K_1x02_P2.00mm_Vertical",
+    "jst_ph_4": "Connector_JST:JST_PH_B4B-PH-K_1x04_P2.00mm_Vertical",
+    "jst_ph_5": "Connector_JST:JST_PH_B5B-PH-K_1x05_P2.00mm_Vertical",
+    "jst_ph_6": "Connector_JST:JST_PH_B6B-PH-K_1x06_P2.00mm_Vertical",
+    "jst_gh_4_side_entry": "Connector_JST:JST_GH_SM04B-GHS-TB_1x04-1MP_P1.25mm_Horizontal",
+    "led_3mm": "LED_THT:LED_D3.0mm",
+    "test_pad": "TestPoint:TestPoint_Pad_D1.5mm",
+    "m3_isolated_npth": "MountingHole:MountingHole_3.2mm_M3"
+  },
+  "custom": {
+    "bmi088": "CarrierNext:Bosch_BST00767_Socket_1p27mm",
+    "rs485": "CarrierNext:SparkFun_BOB10124_DualSocket",
+    "practice": "CarrierNext:PracticeCoupon_0402_HandSolder",
+    "morpho_socket": "CarrierNext:Morpho_Socket_2x19_P2.54mm_Top_Mating"
+  },
+  "placement": {
+    "fa249": {
+      "footprint_role": "fa249_independent_socket_row",
+      "quantity_per_adapter": 2,
+      "rows": 2,
+      "pins_per_row": 4,
+      "pitch_mm": 2.54,
+      "row_spacing_mm": null,
+      "status": "[실물측정필요]",
+      "socket_assignment": "Do not assign standard_dip8_socket to FA249."
+    },
+    "morpho": {
+      "footprint_role": "morpho_socket",
+      "quantity": 2,
+      "pitch_mm": 2.54,
+      "center_spacing_mm": 60.96,
+      "inner_columns_mm": 58.42,
+      "outer_columns_mm": 63.5,
+      "pin_mapping": "See verify_footprint_dims.md before assigning symbol pin numbers."
+    }
+  }
+}
