@@ -895,10 +895,10 @@ def main():
     out.extend(outline())
     for txt,x,y in [("12V IN",16,137),("RUN",28,137),("DOCK",42,137),
                     ("ESTOP AUX",55,137),("PIEZO",124,147),("SYNC (OC PU)",7,121),
-                    ("FA249 20.32mm: MEASURE BEFORE FAB!",145,146),
+                    ("FA249 20.32mm (1:TX)",145,146),
                     ("RUN OPEN -> OE_DE_n=H, DE=L",87,149),
                     ("BMI088",99,32),("INA228",94,10)]:
-        out.append(legend(txt,x,y,.9,txt.startswith("FA249")))
+        out.append(legend(txt,x,y,.9))
     for i in range(4):
         out.append(legend(f"ToF {i+1}",21+18*i,10.5))
         out.append(legend(f"LEG {i+1}",173,BOB_Y+12+BOB_PITCH*i))
@@ -929,15 +929,21 @@ def main():
         out.append(f'(gr_line (start {cx} {cy}) (end {cx} {cy+dy}) (stroke (width 0.15) (type solid)) '
                    f'(layer "F.SilkS") (uuid "{uid(f"silk/nuc_cy_{ci}")}"))')
     # Bottom solder-side helper legends (mirrored for reading from bottom).
-    out.append(legend("HyperNova Nucleo Carrier Next Rev R7 (Bottom / Solder Side)", 86, 86, 1.4, True, "B.SilkS", "b_title"))
+    out.append(legend("HyperNova EE", 38, 47, 5.0, True, "B.SilkS", "b_title"))
+    out.append(f'(gr_line (start 14 53) (end 62 53) (stroke (width 0.25) (type solid)) '
+               f'(layer "B.SilkS") (uuid "{uid("silk/back_logo_line")}"))')
+    out.append(legend("STM32 Nucleo Carrier Board", 38, 56, 1.35, layer="B.SilkS"))
     out.append(legend("J1 12V IN (1:+12V)", 17, 138, .9, False, "B.SilkS", "b_j1"))
     out.append(legend("CN7.1", pos["J11"][0].real, 83, .9, False, "B.SilkS", "b_cn7"))
     out.append(legend("CN10.1", pos["J12"][0].real, 22, .9, False, "B.SilkS", "b_cn10"))
-    out.append(legend("FA249 20.32mm?", 144, 142, .9, False, "B.SilkS", "b_fa249"))
+    out.append(legend("FA249 20.32mm", 144, 142, .9, False, "B.SilkS", "b_fa249"))
     for i, net in enumerate("GND VIN12_PROT E5V COMM_3V3 MCU_3V3 FAST_OK OE_DE_n DE1".split()):
         out.append(legend(net,63+i*6,146 if i%2 else 144.5,.85))
-    out.append(legend("HyperNova Nucleo Carrier Next Rev R7", 119, 2, 1.05, True))
-    out.append(legend("4L 1.6mm | 1ch/2ch/4ch", 44, 64))
+    out.append(legend("HyperNova EE | STM32 Nucleo Carrier Board", 118, 2, 1.0, True))
+    out.append(legend("HyperNova EE", 100, 43.2, 2.6, True))
+    out.append(f'(gr_line (start 87.5 45.6) (end 112.5 45.6) (stroke (width 0.20) (type solid)) '
+               f'(layer "F.SilkS") (uuid "{uid("silk/front_logo_line")}"))')
+    out.append(legend("STM32 Nucleo Carrier Board", 100, 47.4, .85))
     out.append(legend("<- USB", 11, 53))
     out.append(legend("B1 / RESET", 42, 53))
     out.append(f'(gr_rect (start 34 49) (end 50 57) (stroke (width 0.2) (type solid)) '

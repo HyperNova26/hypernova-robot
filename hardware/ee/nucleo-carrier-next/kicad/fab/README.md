@@ -6,21 +6,30 @@
 >
 > 보유 중인 **DeviceMart `FA249` (`F249`, `SOIC-8P`)**를 브레드보드(홈 미경유 세로 열)로 실측한 결과 **정확히 8칸 = `20.32 mm` (`0.800 in`, 중간 빈 구멍 7개)**로 `Rev R7` (`J13 X=134.00`, `J14 X=154.32`)과 일치하며, `1×4` 수헤더도 아래 방향으로 기납땜되어 있음을 확인했습니다. **`nucleo-carrier-next-gerber-drill.zip` 그대로 발주 가능합니다.** *(발주 직전 `check-1to1-print.pdf` A4 100% 대조 권장)*
 
-## JLCPCB / 표준 4층 베어 PCB 발주 사양 (`D-01`: PCBA 미신청, 손납땜)
+## JLCONE / JLCPCB 4층 베어 PCB 발주 세팅 (`D-01`: PCBA OFF, 손납땜)
 
-| 항목 | 지정 값 |
-| :--- | :--- |
-| 업로드 파일 | **`nucleo-carrier-next-gerber-drill.zip`** (16개 Gerber/Excellon/Job 파일, ~1.01 MB) |
-| 레이어 수 | **4 Layers** (`F.Cu / In1.Cu / In2.Cu / B.Cu`) |
-| 스택업 순서 | `L1(F.Cu, Signal/GND) — Prepreg 0.18 — L2(In1.Cu, E5V / GND / MCU_3V3 / COMM_3V3) — Core 1.115 — L3(In2.Cu, Solid GND) — Prepreg 0.18 — L4(B.Cu, Signal/GND)` |
-| 보드 치수 | **`180.00 × 150.00 mm`** (`270.0 cm²`, 기존 `220×190` 대비 **`−35.4%`**, 모서리 R3.0 mm, M3 NPTH Ø3.2 mm × 4) |
-| 보드 두께 | **1.60 mm** (FR-4) |
-| 외층 / 내층 동박 | **1 oz (35 µm)** / **0.5 oz (17.5 µm)** |
-| 최소 선폭 / 간격 | 0.20 mm / 0.15 mm (`U1` TSOT-23-8 패드 기준 — JLCPCB 표준 0.127 mm 이상 여유) |
-| 최소 비아 | Ø0.55 mm / 드릴 Ø0.30 mm |
-| 표면 처리 | **ENIG** (권장, 0402·1.27 mm 평탄도 우수) 또는 **HASL Lead-Free** (저가 대안) |
-| 솔더마스크 / 실크스크린 | Green / White (양면 실크스크린 포함) |
-| PCB 어셈블리 (PCBA) | **OFF (베어 PCB만 발주)** |
+> **실크스크린 각인 반영 (`2026-12-10`)**: 실장 완료(Nucleo·BMI088·BOB-10124 4개·FA249·전체 부품 장착) 후에도 가려지지 않는 앞면 정중앙(`x=100, y=43.2`, `HyperNova EE` / `STM32 Nucleo Carrier Board`) + 앞면 상단(`HyperNova EE | STM32 Nucleo Carrier Board`) + 뒷면 오픈 영역(`HyperNova EE` / `STM32 Nucleo Carrier Board`) 반영 완료, 임시 문구 및 리비전/규격 표기 제거 완료.
+> **주문번호 마킹**: JLCPCB/JLCONE은 2026년 5월 이후 `Mark on PCB → Remove Mark`가 **기본값·무료(`$0.00`)**이므로 별도 `JLCJLCJLCJLC` 문구를 넣지 않았습니다.
+
+| JLCONE 항목 | 지정 값 | 비고 |
+| :--- | :--- | :--- |
+| 업로드 파일 | **`nucleo-carrier-next-gerber-drill.zip`** (16개 파일, ~997 KB) | ZIP 루트에 Gerber 11 + Job 1 + Excellon PTH/NPTH 4 |
+| Base Material | **FR-4** (Standard Tg 135–140°C) | 기본값 |
+| Layers | **4 Layers** (`F.Cu / In1.Cu / In2.Cu / B.Cu`) | 자동 인식 확인 |
+| Dimensions | **`180.00 × 150.00 mm`** (`270.0 cm²`, 모서리 R3.0 mm, M3 NPTH Ø3.2 mm × 4) | 자동 인식 확인 (`180×150` ±0.05 mm) |
+| PCB Qty | **5** (최소 수량 권장; 여분 필요 시 10) | 1ch 검증용 1장 + 4ch/예비 |
+| PCB Thickness | **1.6 mm** | `JLC04161H-7628` 표준 4층 스택업 기준 |
+| Layer Stackup | `L1(F.Cu) — 0.18 — L2(In1.Cu, 전원분할) — 1.115 — L3(In2.Cu, Solid GND) — 0.18 — L4(B.Cu)` | Specify Stackup(Impedance) **No** |
+| Outer / Inner Copper | **1 oz (35 µm)** / **0.5 oz (17.5 µm)** | 기본값 |
+| PCB Color / Silkscreen | **Green / White** (기본 무료) 또는 **Black / White** (`+$8.00`) | Green 최단·무료, 납기 동일 3–4일 |
+| Surface Finish | **ENIG** (권장, `+$14.00`, 0402·1.27 mm 평탄도 우수) 또는 **LeadFree HASL** (저가) | JLCONE 앱 기준 Green+HASL `$45.40~` / Green+ENIG `$59.40~` |
+| Via Covering | **Plugged** (기본값, `$0.00`) | 4층 기본 무료 |
+| Mark on PCB | **Remove Mark** (기본값, `$0.00`) | 공장 마크 없이 깔끔하게 제작 |
+| Confirm Production File | **Yes** (무료) | 제작 전 최종 거버 이미지 확인 권장 |
+| 배송 (한국, 0.59 kg) | **UPS Worldwide Express Saver (`$9.19`, 3–5영업일)** 권장 | 기본 선택된 DHL(`$32.40`)에서 변경 시 `$23.21` 절약 |
+| PCB Assembly (PCBA) | **OFF (베어 PCB만 발주)** | 손납땜 진행 |
+| Stencil | **OFF** | 손납땜 진행 |
+| 최소 선폭 / 간격 / 비아 | 0.20 mm / 0.15 mm / Ø0.55 mm (드릴 Ø0.30 mm) | JLCPCB 표준 규격 내 여유 |
 
 ## 포함 파일 목록
 

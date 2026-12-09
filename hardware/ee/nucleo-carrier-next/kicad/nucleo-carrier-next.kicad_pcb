@@ -3498,7 +3498,7 @@
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
-			(uuid "e71bd79b-6c08-4545-bc19-83a3acae6ece")
+			(uuid "38ee351f-70b3-44a3-a587-2c28b2cddf36")
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -3509,7 +3509,7 @@
 			(at 0 0 0)
 			(layer "F.Fab")
 			(hide yes)
-			(uuid "b6de047d-9b77-4fa7-ae8c-10998e0253a9")
+			(uuid "d5335580-6d0f-40a6-8b12-3f45288a4e4f")
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -21302,7 +21302,7 @@
 			(at 1.27 0)
 			(size 2)
 			(layer "F.Fab")
-			(uuid "3104145a-917a-47c2-a2db-a0f9c82efe90")
+			(uuid "96d72be9-7aaa-418a-9996-4520696354bc")
 		)
 		(pad "1" thru_hole rect
 			(at 0 0)
@@ -31144,7 +31144,7 @@
 			(at 1.27 0)
 			(size 2)
 			(layer "F.Fab")
-			(uuid "886e86f5-3525-4d80-a105-eedb98a78a5a")
+			(uuid "7b0296fd-25e2-4348-b32c-d38e17c003bc")
 		)
 		(pad "1" thru_hole rect
 			(at 0 0)
@@ -39317,7 +39317,7 @@
 			(at 1.27 0)
 			(size 2)
 			(layer "F.Fab")
-			(uuid "f52ed6c8-8e2a-4f5f-91a9-b8f71fd09217")
+			(uuid "ab6fdb55-dfea-4013-977a-3856bf63a83f")
 		)
 		(pad "1" thru_hole rect
 			(at 0 0)
@@ -42244,6 +42244,16 @@
 		(uuid "db715f68-2e66-5859-b820-6c5e6fe2bb00")
 	)
 	(gr_line
+		(start 87.5 45.6)
+		(end 112.5 45.6)
+		(stroke
+			(width 0.2)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "c1ff31ba-6217-5ffc-b0b6-abb35d178a1f")
+	)
+	(gr_line
 		(start 136 127.81)
 		(end 152.32 127.81)
 		(stroke
@@ -42583,6 +42593,16 @@
 		(layer "F.SilkS")
 		(uuid "799a68ae-4bb3-5cc4-be12-6e939094ecd6")
 	)
+	(gr_line
+		(start 14 53)
+		(end 62 53)
+		(stroke
+			(width 0.25)
+			(type solid)
+		)
+		(layer "B.SilkS")
+		(uuid "3020c056-9eb0-5888-bfe9-80f4dc43bce0")
+	)
 	(gr_arc
 		(start 0 3)
 		(mid 0.87868 0.87868)
@@ -42755,6 +42775,17 @@
 			)
 		)
 	)
+	(gr_text "STM32 Nucleo Carrier Board"
+		(at 100 47.4 0)
+		(layer "F.SilkS")
+		(uuid "181fb027-d836-579e-848d-026e8c58085b")
+		(effects
+			(font
+				(size 0.85 0.85)
+				(thickness 0.136)
+			)
+		)
+	)
 	(gr_text "DE1"
 		(at 105 146 0)
 		(layer "F.SilkS")
@@ -42865,15 +42896,14 @@
 			)
 		)
 	)
-	(gr_text "FA249 20.32mm: MEASURE BEFORE FAB!"
+	(gr_text "FA249 20.32mm (1:TX)"
 		(at 145 146 0)
 		(layer "F.SilkS")
-		(uuid "a8544857-ae7a-5084-8843-f700a06ac23e")
+		(uuid "7a54805b-8b17-507f-95c8-19119dfe1c46")
 		(effects
 			(font
 				(size 0.9 0.9)
 				(thickness 0.144)
-				(bold yes)
 			)
 		)
 	)
@@ -42914,17 +42944,6 @@
 		(at 42 53 0)
 		(layer "F.SilkS")
 		(uuid "240b5a1e-adb5-58c1-a7fa-511848f01a1d")
-		(effects
-			(font
-				(size 1 1)
-				(thickness 0.16)
-			)
-		)
-	)
-	(gr_text "4L 1.6mm | 1ch/2ch/4ch"
-		(at 44 64 0)
-		(layer "F.SilkS")
-		(uuid "0f82fffd-d14c-58f6-9724-9bae2322c30b")
 		(effects
 			(font
 				(size 1 1)
@@ -42998,14 +43017,26 @@
 			)
 		)
 	)
-	(gr_text "HyperNova Nucleo Carrier Next Rev R7"
-		(at 119 2 0)
+	(gr_text "HyperNova EE | STM32 Nucleo Carrier Board"
+		(at 118 2 0)
 		(layer "F.SilkS")
-		(uuid "a8c12e0d-1cb8-533e-be8f-77c1af2e5286")
+		(uuid "23de3ce0-41f0-5ac5-8a5e-255a75050bf9")
 		(effects
 			(font
-				(size 1.05 1.05)
-				(thickness 0.168)
+				(size 1 1)
+				(thickness 0.16)
+				(bold yes)
+			)
+		)
+	)
+	(gr_text "HyperNova EE"
+		(at 100 43.2 0)
+		(layer "F.SilkS")
+		(uuid "f057b578-097f-5db4-a453-d4cde3a646c5")
+		(effects
+			(font
+				(size 2.6 2.6)
+				(thickness 0.416)
 				(bold yes)
 			)
 		)
@@ -43046,7 +43077,7 @@
 			(justify mirror)
 		)
 	)
-	(gr_text "FA249 20.32mm?"
+	(gr_text "FA249 20.32mm"
 		(at 144 142 0)
 		(layer "B.SilkS")
 		(uuid "fa1ba5a8-b8f7-5acf-843b-4980de39457d")
@@ -43058,14 +43089,26 @@
 			(justify mirror)
 		)
 	)
-	(gr_text "HyperNova Nucleo Carrier Next Rev R7 (Bottom / Solder Side)"
-		(at 86 86 0)
+	(gr_text "STM32 Nucleo Carrier Board"
+		(at 38 56 0)
+		(layer "B.SilkS")
+		(uuid "f4232872-61ca-528e-93f6-9dbfeaa29070")
+		(effects
+			(font
+				(size 1.35 1.35)
+				(thickness 0.216)
+			)
+			(justify mirror)
+		)
+	)
+	(gr_text "HyperNova EE"
+		(at 38 47 0)
 		(layer "B.SilkS")
 		(uuid "2442f476-ef6b-5e3d-bc4b-ac48af54333b")
 		(effects
 			(font
-				(size 1.4 1.4)
-				(thickness 0.224)
+				(size 5 5)
+				(thickness 0.8)
 				(bold yes)
 			)
 			(justify mirror)
