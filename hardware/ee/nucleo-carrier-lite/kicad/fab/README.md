@@ -11,6 +11,7 @@ KiCad 10.0.6에서 생성한 150 × 115 mm, 두께 1.60 mm의 4층 FR-4 기판�
 | `check-1to1-print.pdf` | 실제 크기(100%)로 출력합니다. Morpho 소켓 중심 간격 60.96 mm로 인쇄 배율을 확인합니다. |
 | `render-top.png`, `render-bottom.png`, `render-iso.png` | 2000 × 1600 px 출력입니다. 모듈 외곽은 소켓 좌표를 기준으로 별도로 검증했습니다. |
 | `SHA256SUMS.txt` | ZIP, PDF, PNG, 이 문서, 원본 PCB 및 회로도, ERC·DRC 보고서의 SHA-256입니다. |
+| [`pcba-stage3/`](pcba-stage3/pcba_stage3_audit.md) | JLCPCB 3단계 Economic PCBA(4층 Green, Top SMD 86개 전량 실장) 전용 양수 좌표 Gerber ZIP, BOM, CPL, 남은 구매 BOM 및 검증 가이드입니다. |
 
 JLCONE의 4층 표준 JLC04161H-7628 적층을 선택합니다. 외층은 F.Cu/B.Cu이고 In1.Cu는
 분할 전원층, In2.Cu는 GND층입니다. R7과 같은 CAD 유전체 중심 두께는 0.180/1.115/0.180 mm이고
