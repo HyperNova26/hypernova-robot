@@ -1,0 +1,3 @@
+(sym_lib_table (version 7)
+  (lib (name "CarrierLite") (type "KiCad") (uri "${KIPRJMOD}/CarrierLite.kicad_sym") (options "") (descr "HyperNova Carrier Lite; CERN-OHL-S-2.0"))
+)

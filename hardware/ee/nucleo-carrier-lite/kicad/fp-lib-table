@@ -1,0 +1,5 @@
+(fp_lib_table
+  (version 7)
+  (lib (name "CarrierNext") (type "KiCad") (uri "${KIPRJMOD}/CarrierNext.pretty") (options "") (descr "HyperNova carrier sockets; CERN-OHL-S-2.0"))
+  (lib (name "CarrierLite") (type "KiCad") (uri "${KIPRJMOD}/CarrierLite.pretty") (options "") (descr "L1 regulator sockets; CERN-OHL-S-2.0"))
+)

@@ -1,0 +1,5376 @@
+{
+  "schema": 1,
+  "project": "nucleo-carrier-lite",
+  "sheet_uuid": "194d872a-d99a-5922-a4c3-9b525cc0d86f",
+  "bob_mode": "socket",
+  "license": "CERN-OHL-S-2.0",
+  "pin_convention": "KiCad XML exported net names including explicit unconnected nets. MP occurs twice on J22. H1-H4 are isolated NPTH.",
+  "pcb_transfer": "Copy path, footprint, value, fields, population flags and numbered pad nets exactly. J14.1 corresponds to FA249 pin 5.",
+  "engineering_review": [
+    "Open: RUN divider below NAND guaranteed VIH; see STATUS.md."
+  ],
+  "components": [
+    {
+      "ref": "J1",
+      "value": "12 V input",
+      "symbol": "CarrierLite:J1_XH",
+      "footprint": "Connector_JST:JST_XH_B2B-XH-A_1x02_P2.50mm_Vertical",
+      "uuid": "f49ad365-8e23-5215-8908-ed6f106e8563",
+      "path": "/f49ad365-8e23-5215-8908-ed6f106e8563",
+      "pins": {
+        "2": "GND",
+        "1": "VIN12_RAW"
+      },
+      "pin_names": {
+        "1": "12V",
+        "2": "GND"
+      },
+      "pin_functions": {
+        "2": "GND_2",
+        "1": "12V_1"
+      },
+      "pin_types": {
+        "2": "power_out",
+        "1": "passive"
+      },
+      "fields": {
+        "MPN": "B2B-XH-A(LF)(SN)",
+        "Package": "JST XH 1x2",
+        "Footprint": "Connector_JST:JST_XH_B2B-XH-A_1x02_P2.50mm_Vertical",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "F1",
+      "value": "2 A hold / 30 V",
+      "symbol": "CarrierLite:PTC",
+      "footprint": "Fuse:Fuse_1812_4532Metric",
+      "uuid": "9b9fdd2b-fb75-517a-8d7f-918d94209c24",
+      "path": "/9b9fdd2b-fb75-517a-8d7f-918d94209c24",
+      "pins": {
+        "2": "VIN12_FUSED",
+        "1": "VIN12_RAW"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "2": "2_2",
+        "1": "1_1"
+      },
+      "pin_types": {
+        "2": "passive",
+        "1": "passive"
+      },
+      "fields": {
+        "MPN": "SMD1812B200TF/30",
+        "Package": "1812",
+        "Footprint": "Fuse:Fuse_1812_4532Metric",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "D1",
+      "value": "SMBJ15CA",
+      "symbol": "CarrierLite:TVS",
+      "footprint": "Diode_SMD:D_SMB",
+      "uuid": "f8500b1f-fd1b-5791-ac9d-978a69cf3ed9",
+      "path": "/f8500b1f-fd1b-5791-ac9d-978a69cf3ed9",
+      "pins": {
+        "2": "GND",
+        "1": "VIN12_FUSED"
+      },
+      "pin_names": {
+        "1": "K",
+        "2": "A"
+      },
+      "pin_functions": {
+        "2": "A_2",
+        "1": "K_1"
+      },
+      "pin_types": {
+        "2": "passive",
+        "1": "passive"
+      },
+      "fields": {
+        "MPN": "SMBJ15CA",
+        "Package": "SMB",
+        "Footprint": "Diode_SMD:D_SMB",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "D_REV1",
+      "value": "B340A-13-F",
+      "symbol": "CarrierLite:Schottky",
+      "footprint": "Diode_SMD:D_SMA",
+      "uuid": "9d43caf7-9a8c-5ce5-9bd3-b0754234c249",
+      "path": "/9d43caf7-9a8c-5ce5-9bd3-b0754234c249",
+      "pins": {
+        "2": "VIN12_FUSED",
+        "1": "VIN12_PROT"
+      },
+      "pin_names": {
+        "1": "K",
+        "2": "A"
+      },
+      "pin_functions": {
+        "2": "A_2",
+        "1": "K_1"
+      },
+      "pin_types": {
+        "2": "passive",
+        "1": "passive"
+      },
+      "fields": {
+        "MPN": "B340A-13-F",
+        "Package": "SMA",
+        "Footprint": "Diode_SMD:D_SMA",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "C_IN1",
+      "value": "10 uF / 25 V",
+      "symbol": "CarrierLite:C",
+      "footprint": "Capacitor_SMD:C_1206_3216Metric_Pad1.33x1.80mm_HandSolder",
+      "uuid": "89bddd67-b909-5854-a02f-fa3e7a327274",
+      "path": "/89bddd67-b909-5854-a02f-fa3e7a327274",
+      "pins": {
+        "2": "GND",
+        "1": "VIN12_PROT"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "2": "2_2",
+        "1": "1_1"
+      },
+      "pin_types": {
+        "2": "passive",
+        "1": "passive"
+      },
+      "fields": {
+        "MPN": "GRM31CR71E106KA12L",
+        "Package": "1206",
+        "Footprint": "Capacitor_SMD:C_1206_3216Metric_Pad1.33x1.80mm_HandSolder",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "C_IN2",
+      "value": "100 nF / 50 V",
+      "symbol": "CarrierLite:C",
+      "footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+      "uuid": "4509f3ec-1680-5a84-9040-6634991b97b5",
+      "path": "/4509f3ec-1680-5a84-9040-6634991b97b5",
+      "pins": {
+        "2": "GND",
+        "1": "VIN12_PROT"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "2": "2_2",
+        "1": "1_1"
+      },
+      "pin_types": {
+        "2": "passive",
+        "1": "passive"
+      },
+      "fields": {
+        "MPN": "GRM21BR71H104KA01L",
+        "Package": "0805",
+        "Footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "PS1",
+      "value": "E5V module",
+      "symbol": "CarrierLite:BuckSocket",
+      "footprint": "CarrierLite:MillMax_801-43-003-10-012000",
+      "uuid": "9bd79b08-9c6c-56a7-aea4-4a811a7edd2f",
+      "path": "/9bd79b08-9c6c-56a7-aea4-4a811a7edd2f",
+      "pins": {
+        "3": "E5V_RAW",
+        "2": "GND",
+        "1": "VIN12_PROT"
+      },
+      "pin_names": {
+        "1": "VIN",
+        "2": "GND",
+        "3": "VOUT"
+      },
+      "pin_functions": {
+        "3": "VOUT_3",
+        "2": "GND_2",
+        "1": "VIN_1"
+      },
+      "pin_types": {
+        "3": "power_out",
+        "2": "power_in",
+        "1": "power_in"
+      },
+      "fields": {
+        "MPN": "801-43-003-10-012000",
+        "Package": "SIP3 socket",
+        "Footprint": "CarrierLite:MillMax_801-43-003-10-012000",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 3,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "F2",
+      "value": "0.75 A hold",
+      "symbol": "CarrierLite:PTC",
+      "footprint": "Fuse:Fuse_1206_3216Metric",
+      "uuid": "a61d9898-3482-5934-882b-0a3d53f3a073",
+      "path": "/a61d9898-3482-5934-882b-0a3d53f3a073",
+      "pins": {
+        "2": "E5V",
+        "1": "E5V_RAW"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "2": "2_2",
+        "1": "1_1"
+      },
+      "pin_types": {
+        "2": "passive",
+        "1": "passive"
+      },
+      "fields": {
+        "MPN": "1206L075/16WR",
+        "Package": "1206",
+        "Footprint": "Fuse:Fuse_1206_3216Metric",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "D2",
+      "value": "SMAJ6.0A",
+      "symbol": "CarrierLite:TVS",
+      "footprint": "Diode_SMD:D_SMA",
+      "uuid": "acdca462-357b-50cd-9639-5d6591a0a383",
+      "path": "/acdca462-357b-50cd-9639-5d6591a0a383",
+      "pins": {
+        "1": "E5V",
+        "2": "GND"
+      },
+      "pin_names": {
+        "1": "K",
+        "2": "A"
+      },
+      "pin_functions": {
+        "1": "K_1",
+        "2": "A_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "SMAJ6.0A",
+        "Package": "SMA",
+        "Footprint": "Diode_SMD:D_SMA",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "C_E5V1",
+      "value": "10 uF / 16 V",
+      "symbol": "CarrierLite:C",
+      "footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+      "uuid": "75f58e90-ed2d-5472-8df1-08510481fab2",
+      "path": "/75f58e90-ed2d-5472-8df1-08510481fab2",
+      "pins": {
+        "1": "E5V",
+        "2": "GND"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "1": "1_1",
+        "2": "2_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "GRM21BR71C106KE51L",
+        "Package": "0805",
+        "Footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "C_E5V2",
+      "value": "100 nF / 50 V",
+      "symbol": "CarrierLite:C",
+      "footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+      "uuid": "a2f7e91c-c907-512e-b25c-d0edafa37d93",
+      "path": "/a2f7e91c-c907-512e-b25c-d0edafa37d93",
+      "pins": {
+        "1": "E5V",
+        "2": "GND"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "1": "1_1",
+        "2": "2_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "GRM21BR71H104KA01L",
+        "Package": "0805",
+        "Footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "PS2",
+      "value": "COMM_3V3 module",
+      "symbol": "CarrierLite:BuckSocket",
+      "footprint": "CarrierLite:MillMax_801-43-003-10-012000",
+      "uuid": "4e1fa829-93aa-5939-b68d-b9318924e5f2",
+      "path": "/4e1fa829-93aa-5939-b68d-b9318924e5f2",
+      "pins": {
+        "3": "COMM_RAW",
+        "2": "GND",
+        "1": "VIN12_PROT"
+      },
+      "pin_names": {
+        "1": "VIN",
+        "2": "GND",
+        "3": "VOUT"
+      },
+      "pin_functions": {
+        "3": "VOUT_3",
+        "2": "GND_2",
+        "1": "VIN_1"
+      },
+      "pin_types": {
+        "3": "power_out",
+        "2": "power_in",
+        "1": "power_in"
+      },
+      "fields": {
+        "MPN": "801-43-003-10-012000",
+        "Package": "SIP3 socket",
+        "Footprint": "CarrierLite:MillMax_801-43-003-10-012000",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 3,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "F3",
+      "value": "1.1 A hold",
+      "symbol": "CarrierLite:PTC",
+      "footprint": "Fuse:Fuse_1206_3216Metric",
+      "uuid": "a5f81eb2-5682-555b-bc6f-c0b12e6e5808",
+      "path": "/a5f81eb2-5682-555b-bc6f-c0b12e6e5808",
+      "pins": {
+        "2": "COMM_3V3",
+        "1": "COMM_RAW"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "2": "2_2",
+        "1": "1_1"
+      },
+      "pin_types": {
+        "2": "passive",
+        "1": "passive"
+      },
+      "fields": {
+        "MPN": "1206L110/12SLYR",
+        "Package": "1206",
+        "Footprint": "Fuse:Fuse_1206_3216Metric",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "D3",
+      "value": "SMAJ5.0A",
+      "symbol": "CarrierLite:TVS",
+      "footprint": "Diode_SMD:D_SMA",
+      "uuid": "3bfd8ee6-c384-5a88-bffd-64fd236fc5df",
+      "path": "/3bfd8ee6-c384-5a88-bffd-64fd236fc5df",
+      "pins": {
+        "1": "COMM_3V3",
+        "2": "GND"
+      },
+      "pin_names": {
+        "1": "K",
+        "2": "A"
+      },
+      "pin_functions": {
+        "1": "K_1",
+        "2": "A_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "SMAJ5.0A",
+        "Package": "SMA",
+        "Footprint": "Diode_SMD:D_SMA",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "C_COM1",
+      "value": "10 uF / 16 V",
+      "symbol": "CarrierLite:C",
+      "footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+      "uuid": "1b2c95f1-34e9-5df6-b823-fe0d37db6d0e",
+      "path": "/1b2c95f1-34e9-5df6-b823-fe0d37db6d0e",
+      "pins": {
+        "1": "COMM_3V3",
+        "2": "GND"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "1": "1_1",
+        "2": "2_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "GRM21BR71C106KE51L",
+        "Package": "0805",
+        "Footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "C_COM2",
+      "value": "100 nF / 50 V",
+      "symbol": "CarrierLite:C",
+      "footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+      "uuid": "8ff33430-0466-546a-99c1-643aa0beb4ec",
+      "path": "/8ff33430-0466-546a-99c1-643aa0beb4ec",
+      "pins": {
+        "1": "COMM_3V3",
+        "2": "GND"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "1": "1_1",
+        "2": "2_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "GRM21BR71H104KA01L",
+        "Package": "0805",
+        "Footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "J2",
+      "value": "RUN contact",
+      "symbol": "CarrierLite:J2_PH",
+      "footprint": "Connector_JST:JST_PH_B2B-PH-K_1x02_P2.00mm_Vertical",
+      "uuid": "21d91812-aaba-55ab-abf7-bbfb608b872d",
+      "path": "/21d91812-aaba-55ab-abf7-bbfb608b872d",
+      "pins": {
+        "2": "EXT_INTLK_RET",
+        "1": "RUN_SEND"
+      },
+      "pin_names": {
+        "1": "SEND",
+        "2": "RETURN"
+      },
+      "pin_functions": {
+        "2": "RETURN_2",
+        "1": "SEND_1"
+      },
+      "pin_types": {
+        "2": "passive",
+        "1": "passive"
+      },
+      "fields": {
+        "MPN": "B2B-PH-K-S(LF)(SN)",
+        "Package": "JST PH 1x2",
+        "Footprint": "Connector_JST:JST_PH_B2B-PH-K_1x02_P2.00mm_Vertical",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "R1",
+      "value": "1K5",
+      "symbol": "CarrierLite:R",
+      "footprint": "Resistor_SMD:R_0805_2012Metric",
+      "uuid": "75d9cb82-21da-5cec-b850-2945a78f3b83",
+      "path": "/75d9cb82-21da-5cec-b850-2945a78f3b83",
+      "pins": {
+        "1": "E5V",
+        "2": "RUN_SEND"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "1": "1_1",
+        "2": "2_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "RC0805FR-071K5L",
+        "Package": "0805 1%",
+        "Footprint": "Resistor_SMD:R_0805_2012Metric",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "R2",
+      "value": "2K2",
+      "symbol": "CarrierLite:R",
+      "footprint": "Resistor_SMD:R_0805_2012Metric",
+      "uuid": "d6d4ad7c-e381-5313-b38c-56c614ed9097",
+      "path": "/d6d4ad7c-e381-5313-b38c-56c614ed9097",
+      "pins": {
+        "1": "EXT_INTLK_RET",
+        "2": "GND"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "1": "1_1",
+        "2": "2_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "RC0805FR-072K2L",
+        "Package": "0805 1%",
+        "Footprint": "Resistor_SMD:R_0805_2012Metric",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "D7",
+      "value": "BZT52C4V7-7-F",
+      "symbol": "CarrierLite:Zener",
+      "footprint": "Diode_SMD:D_SOD-123",
+      "uuid": "7ce3581d-1226-5ab7-813f-8819fbbfa7cb",
+      "path": "/7ce3581d-1226-5ab7-813f-8819fbbfa7cb",
+      "pins": {
+        "1": "EXT_INTLK_RET",
+        "2": "GND"
+      },
+      "pin_names": {
+        "1": "K",
+        "2": "A"
+      },
+      "pin_functions": {
+        "1": "K_1",
+        "2": "A_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "BZT52C4V7-7-F",
+        "Package": "SOD-123",
+        "Footprint": "Diode_SMD:D_SOD-123",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "U1",
+      "value": "SN74LVC10A",
+      "symbol": "CarrierLite:SN74LVC10A",
+      "footprint": "Package_SO:SOIC-14_3.9x8.7mm_P1.27mm",
+      "uuid": "6decdccc-c894-5b4a-be60-704495064d88",
+      "path": "/6decdccc-c894-5b4a-be60-704495064d88",
+      "pins": {
+        "14": "COMM_3V3",
+        "2": "EXT_INTLK_RET",
+        "10": "GND",
+        "11": "GND",
+        "3": "GND",
+        "4": "GND",
+        "5": "GND",
+        "7": "GND",
+        "9": "GND",
+        "1": "MCU_TX_EN",
+        "13": "NRST",
+        "12": "OE_DE_n",
+        "6": "unconnected-(U1-2Y-Pad6)",
+        "8": "unconnected-(U1-3Y-Pad8)"
+      },
+      "pin_names": {
+        "1": "1A",
+        "2": "1B",
+        "3": "2A",
+        "4": "2B",
+        "5": "2C",
+        "6": "2Y",
+        "7": "GND",
+        "8": "3Y",
+        "9": "3A",
+        "10": "3B",
+        "11": "3C",
+        "12": "1Y",
+        "13": "1C",
+        "14": "VCC"
+      },
+      "pin_functions": {
+        "14": "VCC_14",
+        "2": "1B_2",
+        "10": "3B_10",
+        "11": "3C_11",
+        "3": "2A_3",
+        "4": "2B_4",
+        "5": "2C_5",
+        "7": "GND_7",
+        "9": "3A_9",
+        "1": "1A_1",
+        "13": "1C_13",
+        "12": "1Y_12",
+        "6": "2Y_6",
+        "8": "3Y_8"
+      },
+      "pin_types": {
+        "14": "power_in",
+        "2": "input",
+        "10": "input",
+        "11": "input",
+        "3": "input",
+        "4": "input",
+        "5": "input",
+        "7": "power_in",
+        "9": "input",
+        "1": "input",
+        "13": "input",
+        "12": "output",
+        "6": "output+no_connect",
+        "8": "output+no_connect"
+      },
+      "fields": {
+        "MPN": "SN74LVC10ADR",
+        "Package": "SOIC-14",
+        "Footprint": "Package_SO:SOIC-14_3.9x8.7mm_P1.27mm",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [
+        "6",
+        "8"
+      ],
+      "physical_copper_pads": 14,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "C1",
+      "value": "100 nF / 50 V",
+      "symbol": "CarrierLite:C",
+      "footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+      "uuid": "7e61484f-de1c-5028-8d8c-6b6655f73fe0",
+      "path": "/7e61484f-de1c-5028-8d8c-6b6655f73fe0",
+      "pins": {
+        "1": "COMM_3V3",
+        "2": "GND"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "1": "1_1",
+        "2": "2_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "GRM21BR71H104KA01L",
+        "Package": "0805",
+        "Footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "R3",
+      "value": "10K",
+      "symbol": "CarrierLite:R",
+      "footprint": "Resistor_SMD:R_0805_2012Metric",
+      "uuid": "48c6cadb-e744-5bdd-a8b3-58fe4305d9f4",
+      "path": "/48c6cadb-e744-5bdd-a8b3-58fe4305d9f4",
+      "pins": {
+        "2": "GND",
+        "1": "MCU_TX_EN"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "2": "2_2",
+        "1": "1_1"
+      },
+      "pin_types": {
+        "2": "passive",
+        "1": "passive"
+      },
+      "fields": {
+        "MPN": "RC0805FR-0710KL",
+        "Package": "0805 1%",
+        "Footprint": "Resistor_SMD:R_0805_2012Metric",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "R4",
+      "value": "10K",
+      "symbol": "CarrierLite:R",
+      "footprint": "Resistor_SMD:R_0805_2012Metric",
+      "uuid": "d0fa7790-5215-5e06-b527-b88c02fde6a9",
+      "path": "/d0fa7790-5215-5e06-b527-b88c02fde6a9",
+      "pins": {
+        "1": "COMM_3V3",
+        "2": "OE_DE_n"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "1": "1_1",
+        "2": "2_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "RC0805FR-0710KL",
+        "Package": "0805 1%",
+        "Footprint": "Resistor_SMD:R_0805_2012Metric",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "R34",
+      "value": "470K",
+      "symbol": "CarrierLite:R",
+      "footprint": "Resistor_SMD:R_0805_2012Metric",
+      "uuid": "2cd6489a-f8c9-56cb-a9ac-8308e8dd4fb0",
+      "path": "/2cd6489a-f8c9-56cb-a9ac-8308e8dd4fb0",
+      "pins": {
+        "2": "GND",
+        "1": "NRST"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "2": "2_2",
+        "1": "1_1"
+      },
+      "pin_types": {
+        "2": "passive",
+        "1": "passive"
+      },
+      "fields": {
+        "MPN": "RC0805FR-07470KL",
+        "Package": "0805 1%",
+        "Footprint": "Resistor_SMD:R_0805_2012Metric",
+        "Datasheet": "",
+        "Description": "R7 NRST fail-low bias; Nucleo provides its reset pull-up."
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "U2",
+      "value": "SN74LVC244A",
+      "symbol": "CarrierLite:SN74LVC244A",
+      "footprint": "Package_SO:SOIC-20W_7.5x12.8mm_P1.27mm",
+      "uuid": "7098b747-e1d6-5f3b-99f4-12332766b7ba",
+      "path": "/7098b747-e1d6-5f3b-99f4-12332766b7ba",
+      "pins": {
+        "20": "COMM_3V3",
+        "18": "DE1",
+        "16": "DE2",
+        "14": "DE3",
+        "12": "DE4",
+        "9": "DI1",
+        "7": "DI2",
+        "5": "DI3",
+        "3": "DI4",
+        "10": "GND",
+        "2": "MCU_DE1",
+        "4": "MCU_DE2",
+        "6": "MCU_DE3",
+        "8": "MCU_DE4",
+        "11": "MCU_TX1",
+        "13": "MCU_TX2",
+        "15": "MCU_TX3",
+        "17": "MCU_TX4",
+        "1": "OE_DE_n",
+        "19": "OE_DE_n"
+      },
+      "pin_names": {
+        "1": "1OE_n",
+        "2": "1A1",
+        "3": "2Y4",
+        "4": "1A2",
+        "5": "2Y3",
+        "6": "1A3",
+        "7": "2Y2",
+        "8": "1A4",
+        "9": "2Y1",
+        "10": "GND",
+        "11": "2A1",
+        "12": "1Y4",
+        "13": "2A2",
+        "14": "1Y3",
+        "15": "2A3",
+        "16": "1Y2",
+        "17": "2A4",
+        "18": "1Y1",
+        "19": "2OE_n",
+        "20": "VCC"
+      },
+      "pin_functions": {
+        "20": "VCC_20",
+        "18": "1Y1_18",
+        "16": "1Y2_16",
+        "14": "1Y3_14",
+        "12": "1Y4_12",
+        "9": "2Y1_9",
+        "7": "2Y2_7",
+        "5": "2Y3_5",
+        "3": "2Y4_3",
+        "10": "GND_10",
+        "2": "1A1_2",
+        "4": "1A2_4",
+        "6": "1A3_6",
+        "8": "1A4_8",
+        "11": "2A1_11",
+        "13": "2A2_13",
+        "15": "2A3_15",
+        "17": "2A4_17",
+        "1": "1OE_n_1",
+        "19": "2OE_n_19"
+      },
+      "pin_types": {
+        "20": "power_in",
+        "18": "tri_state",
+        "16": "tri_state",
+        "14": "tri_state",
+        "12": "tri_state",
+        "9": "tri_state",
+        "7": "tri_state",
+        "5": "tri_state",
+        "3": "tri_state",
+        "10": "power_in",
+        "2": "input",
+        "4": "input",
+        "6": "input",
+        "8": "input",
+        "11": "input",
+        "13": "input",
+        "15": "input",
+        "17": "input",
+        "1": "input",
+        "19": "input"
+      },
+      "fields": {
+        "MPN": "SN74LVC244ADWR",
+        "Package": "SOIC-20W",
+        "Footprint": "Package_SO:SOIC-20W_7.5x12.8mm_P1.27mm",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 20,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "C2",
+      "value": "100 nF / 50 V",
+      "symbol": "CarrierLite:C",
+      "footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+      "uuid": "d9300586-984b-5434-8b7c-53aa159ccc93",
+      "path": "/d9300586-984b-5434-8b7c-53aa159ccc93",
+      "pins": {
+        "1": "COMM_3V3",
+        "2": "GND"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "1": "1_1",
+        "2": "2_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "GRM21BR71H104KA01L",
+        "Package": "0805",
+        "Footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "U3",
+      "value": "SN74LVC125A",
+      "symbol": "CarrierLite:SN74LVC125A",
+      "footprint": "Package_SO:SOIC-14_3.9x8.7mm_P1.27mm",
+      "uuid": "e2bd7bd9-2bca-59fa-8da8-ee273f1a7610",
+      "path": "/e2bd7bd9-2bca-59fa-8da8-ee273f1a7610",
+      "pins": {
+        "1": "GND",
+        "10": "GND",
+        "13": "GND",
+        "4": "GND",
+        "7": "GND",
+        "14": "MCU_3V3",
+        "3": "MCU_RX1",
+        "6": "MCU_RX2",
+        "8": "MCU_RX3",
+        "11": "MCU_RX4",
+        "2": "RO1",
+        "5": "RO2",
+        "9": "RO3",
+        "12": "RO4"
+      },
+      "pin_names": {
+        "1": "1OE_n",
+        "2": "1A",
+        "3": "1Y",
+        "4": "2OE_n",
+        "5": "2A",
+        "6": "2Y",
+        "7": "GND",
+        "8": "3Y",
+        "9": "3A",
+        "10": "3OE_n",
+        "11": "4Y",
+        "12": "4A",
+        "13": "4OE_n",
+        "14": "VCC"
+      },
+      "pin_functions": {
+        "1": "1OE_n_1",
+        "10": "3OE_n_10",
+        "13": "4OE_n_13",
+        "4": "2OE_n_4",
+        "7": "GND_7",
+        "14": "VCC_14",
+        "3": "1Y_3",
+        "6": "2Y_6",
+        "8": "3Y_8",
+        "11": "4Y_11",
+        "2": "1A_2",
+        "5": "2A_5",
+        "9": "3A_9",
+        "12": "4A_12"
+      },
+      "pin_types": {
+        "1": "input",
+        "10": "input",
+        "13": "input",
+        "4": "input",
+        "7": "power_in",
+        "14": "power_in",
+        "3": "tri_state",
+        "6": "tri_state",
+        "8": "tri_state",
+        "11": "tri_state",
+        "2": "input",
+        "5": "input",
+        "9": "input",
+        "12": "input"
+      },
+      "fields": {
+        "MPN": "SN74LVC125ADR",
+        "Package": "SOIC-14",
+        "Footprint": "Package_SO:SOIC-14_3.9x8.7mm_P1.27mm",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 14,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "C3",
+      "value": "100 nF / 50 V",
+      "symbol": "CarrierLite:C",
+      "footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+      "uuid": "8d5cabbc-0745-551c-97ec-b5edc4a5f39f",
+      "path": "/8d5cabbc-0745-551c-97ec-b5edc4a5f39f",
+      "pins": {
+        "2": "GND",
+        "1": "MCU_3V3"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "2": "2_2",
+        "1": "1_1"
+      },
+      "pin_types": {
+        "2": "passive",
+        "1": "passive"
+      },
+      "fields": {
+        "MPN": "GRM21BR71H104KA01L",
+        "Package": "0805",
+        "Footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "D13",
+      "value": "MBR0520LT1G",
+      "symbol": "CarrierLite:Schottky",
+      "footprint": "Diode_SMD:D_SOD-123",
+      "uuid": "e329c5fe-6da4-56ef-bf8d-d7c69f05fcbd",
+      "path": "/e329c5fe-6da4-56ef-bf8d-d7c69f05fcbd",
+      "pins": {
+        "1": "BIAS_A",
+        "2": "COMM_3V3"
+      },
+      "pin_names": {
+        "1": "K",
+        "2": "A"
+      },
+      "pin_functions": {
+        "1": "K_1",
+        "2": "A_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "MBR0520LT1G",
+        "Package": "SOD-123",
+        "Footprint": "Diode_SMD:D_SOD-123",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "R5",
+      "value": "330R",
+      "symbol": "CarrierLite:R",
+      "footprint": "Resistor_SMD:R_0805_2012Metric",
+      "uuid": "c6c630d7-fe71-5c1c-b7dc-81f879de26d3",
+      "path": "/c6c630d7-fe71-5c1c-b7dc-81f879de26d3",
+      "pins": {
+        "1": "BIAS_A",
+        "2": "RS485_A1"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "1": "1_1",
+        "2": "2_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "RC0805FR-07330RL",
+        "Package": "0805 1%",
+        "Footprint": "Resistor_SMD:R_0805_2012Metric",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 1
+    },
+    {
+      "ref": "R9",
+      "value": "330R",
+      "symbol": "CarrierLite:R",
+      "footprint": "Resistor_SMD:R_0805_2012Metric",
+      "uuid": "865d056d-b621-5021-b402-1f05fef568f6",
+      "path": "/865d056d-b621-5021-b402-1f05fef568f6",
+      "pins": {
+        "2": "GND",
+        "1": "RS485_B1"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "2": "2_2",
+        "1": "1_1"
+      },
+      "pin_types": {
+        "2": "passive",
+        "1": "passive"
+      },
+      "fields": {
+        "MPN": "RC0805FR-07330RL",
+        "Package": "0805 1%",
+        "Footprint": "Resistor_SMD:R_0805_2012Metric",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 1
+    },
+    {
+      "ref": "R13",
+      "value": "10K",
+      "symbol": "CarrierLite:R",
+      "footprint": "Resistor_SMD:R_0805_2012Metric",
+      "uuid": "a239ca54-acaf-52a3-987c-b2cb5a2ce88e",
+      "path": "/a239ca54-acaf-52a3-987c-b2cb5a2ce88e",
+      "pins": {
+        "2": "GND",
+        "1": "MCU_DE1"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "2": "2_2",
+        "1": "1_1"
+      },
+      "pin_types": {
+        "2": "passive",
+        "1": "passive"
+      },
+      "fields": {
+        "MPN": "RC0805FR-0710KL",
+        "Package": "0805 1%",
+        "Footprint": "Resistor_SMD:R_0805_2012Metric",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "R17",
+      "value": "10K",
+      "symbol": "CarrierLite:R",
+      "footprint": "Resistor_SMD:R_0805_2012Metric",
+      "uuid": "e684e987-c7ec-5c4f-8141-534bceaacc97",
+      "path": "/e684e987-c7ec-5c4f-8141-534bceaacc97",
+      "pins": {
+        "1": "MCU_3V3",
+        "2": "MCU_TX1"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "1": "1_1",
+        "2": "2_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "RC0805FR-0710KL",
+        "Package": "0805 1%",
+        "Footprint": "Resistor_SMD:R_0805_2012Metric",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "R21",
+      "value": "10K",
+      "symbol": "CarrierLite:R",
+      "footprint": "Resistor_SMD:R_0805_2012Metric",
+      "uuid": "126ade8b-92bf-56e2-9854-d713a211e9ea",
+      "path": "/126ade8b-92bf-56e2-9854-d713a211e9ea",
+      "pins": {
+        "1": "COMM_3V3",
+        "2": "RO1"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "1": "1_1",
+        "2": "2_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "RC0805FR-0710KL",
+        "Package": "0805 1%",
+        "Footprint": "Resistor_SMD:R_0805_2012Metric",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "R25",
+      "value": "10K",
+      "symbol": "CarrierLite:R",
+      "footprint": "Resistor_SMD:R_0805_2012Metric",
+      "uuid": "3d7ded26-ae26-5509-8e52-4cd93a5d33ed",
+      "path": "/3d7ded26-ae26-5509-8e52-4cd93a5d33ed",
+      "pins": {
+        "1": "COMM_3V3",
+        "2": "DI1"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "1": "1_1",
+        "2": "2_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "RC0805FR-0710KL",
+        "Package": "0805 1%",
+        "Footprint": "Resistor_SMD:R_0805_2012Metric",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 1
+    },
+    {
+      "ref": "J3",
+      "value": "BOB socket 1",
+      "symbol": "CarrierLite:BOB10124",
+      "footprint": "CarrierNext:SparkFun_BOB10124_DualSocket",
+      "uuid": "3f04ccfa-d20e-525b-9d54-ce56537d5046",
+      "path": "/3f04ccfa-d20e-525b-9d54-ce56537d5046",
+      "pins": {
+        "1": "COMM_3V3",
+        "4": "DE1",
+        "2": "DI1",
+        "5": "GND",
+        "6": "GND",
+        "3": "RO1",
+        "7": "RS485_A1",
+        "8": "RS485_B1"
+      },
+      "pin_names": {
+        "1": "VCC",
+        "2": "DI",
+        "3": "RO",
+        "4": "RTS",
+        "5": "GND",
+        "6": "GND",
+        "7": "A",
+        "8": "B"
+      },
+      "pin_functions": {
+        "1": "VCC_1",
+        "4": "RTS_4",
+        "2": "DI_2",
+        "5": "GND_5",
+        "6": "GND_6",
+        "3": "RO_3",
+        "7": "A_7",
+        "8": "B_8"
+      },
+      "pin_types": {
+        "1": "passive",
+        "4": "passive",
+        "2": "passive",
+        "5": "passive",
+        "6": "passive",
+        "3": "passive",
+        "7": "passive",
+        "8": "passive"
+      },
+      "fields": {
+        "MPN": "SSW-105-01-G-S + SSW-103-01-G-S",
+        "Package": "2.54 mm 1x05 + 1x03",
+        "Footprint": "CarrierNext:SparkFun_BOB10124_DualSocket",
+        "Datasheet": "",
+        "Description": "External BOB: remove R4 and install 10 k from RTS to ground."
+      },
+      "no_connect": [],
+      "physical_copper_pads": 8,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 1
+    },
+    {
+      "ref": "J7",
+      "value": "Leg 1 bus",
+      "symbol": "CarrierLite:J7_XH",
+      "footprint": "Connector_JST:JST_XH_B3B-XH-A_1x03_P2.50mm_Vertical",
+      "uuid": "d63255a7-5b70-5697-8a02-1cb3cf14c645",
+      "path": "/d63255a7-5b70-5697-8a02-1cb3cf14c645",
+      "pins": {
+        "3": "GND",
+        "1": "RS485_A1",
+        "2": "RS485_B1"
+      },
+      "pin_names": {
+        "1": "A",
+        "2": "B",
+        "3": "GND"
+      },
+      "pin_functions": {
+        "3": "GND_3",
+        "1": "A_1",
+        "2": "B_2"
+      },
+      "pin_types": {
+        "3": "passive",
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "B3B-XH-A(LF)(SN)",
+        "Package": "JST XH 1x3",
+        "Footprint": "Connector_JST:JST_XH_B3B-XH-A_1x03_P2.50mm_Vertical",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 3,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 1
+    },
+    {
+      "ref": "R35",
+      "value": "120 R / 0.25 W",
+      "symbol": "CarrierLite:R",
+      "footprint": "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal",
+      "uuid": "96473fcf-d736-5113-a5e3-0417bc628c28",
+      "path": "/96473fcf-d736-5113-a5e3-0417bc628c28",
+      "pins": {
+        "1": "RS485_A1",
+        "2": "RS485_B1"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "1": "1_1",
+        "2": "2_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "Unmarked owned stock (MPN unknown)",
+        "Package": "Axial DIN0207 1% 0.25 W",
+        "Footprint": "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 1
+    },
+    {
+      "ref": "C4",
+      "value": "100 nF / 50 V",
+      "symbol": "CarrierLite:C",
+      "footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+      "uuid": "afa30c67-4cf0-5c96-940a-b86c846f0f15",
+      "path": "/afa30c67-4cf0-5c96-940a-b86c846f0f15",
+      "pins": {
+        "1": "COMM_3V3",
+        "2": "GND"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "1": "1_1",
+        "2": "2_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "GRM21BR71H104KA01L",
+        "Package": "0805",
+        "Footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 1
+    },
+    {
+      "ref": "R6",
+      "value": "330R",
+      "symbol": "CarrierLite:R",
+      "footprint": "Resistor_SMD:R_0805_2012Metric",
+      "uuid": "0b39403b-9b08-51ea-8b3e-3ae76c90897c",
+      "path": "/0b39403b-9b08-51ea-8b3e-3ae76c90897c",
+      "pins": {
+        "1": "BIAS_A",
+        "2": "RS485_A2"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "1": "1_1",
+        "2": "2_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "RC0805FR-07330RL",
+        "Package": "0805 1%",
+        "Footprint": "Resistor_SMD:R_0805_2012Metric",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 2
+    },
+    {
+      "ref": "R10",
+      "value": "330R",
+      "symbol": "CarrierLite:R",
+      "footprint": "Resistor_SMD:R_0805_2012Metric",
+      "uuid": "923b765f-ffd2-5239-b5c6-3259e6c84615",
+      "path": "/923b765f-ffd2-5239-b5c6-3259e6c84615",
+      "pins": {
+        "2": "GND",
+        "1": "RS485_B2"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "2": "2_2",
+        "1": "1_1"
+      },
+      "pin_types": {
+        "2": "passive",
+        "1": "passive"
+      },
+      "fields": {
+        "MPN": "RC0805FR-07330RL",
+        "Package": "0805 1%",
+        "Footprint": "Resistor_SMD:R_0805_2012Metric",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 2
+    },
+    {
+      "ref": "R14",
+      "value": "10K",
+      "symbol": "CarrierLite:R",
+      "footprint": "Resistor_SMD:R_0805_2012Metric",
+      "uuid": "3614786f-6ad3-5719-9e5e-06232ab1a250",
+      "path": "/3614786f-6ad3-5719-9e5e-06232ab1a250",
+      "pins": {
+        "2": "GND",
+        "1": "MCU_DE2"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "2": "2_2",
+        "1": "1_1"
+      },
+      "pin_types": {
+        "2": "passive",
+        "1": "passive"
+      },
+      "fields": {
+        "MPN": "RC0805FR-0710KL",
+        "Package": "0805 1%",
+        "Footprint": "Resistor_SMD:R_0805_2012Metric",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "R18",
+      "value": "10K",
+      "symbol": "CarrierLite:R",
+      "footprint": "Resistor_SMD:R_0805_2012Metric",
+      "uuid": "7e0a9b6a-57b3-5283-a12f-c815a43d2230",
+      "path": "/7e0a9b6a-57b3-5283-a12f-c815a43d2230",
+      "pins": {
+        "1": "MCU_3V3",
+        "2": "MCU_TX2"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "1": "1_1",
+        "2": "2_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "RC0805FR-0710KL",
+        "Package": "0805 1%",
+        "Footprint": "Resistor_SMD:R_0805_2012Metric",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "R22",
+      "value": "10K",
+      "symbol": "CarrierLite:R",
+      "footprint": "Resistor_SMD:R_0805_2012Metric",
+      "uuid": "dd67f4dc-5be0-5aae-8b7c-865c73dc1ccd",
+      "path": "/dd67f4dc-5be0-5aae-8b7c-865c73dc1ccd",
+      "pins": {
+        "1": "COMM_3V3",
+        "2": "RO2"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "1": "1_1",
+        "2": "2_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "RC0805FR-0710KL",
+        "Package": "0805 1%",
+        "Footprint": "Resistor_SMD:R_0805_2012Metric",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "R26",
+      "value": "10K",
+      "symbol": "CarrierLite:R",
+      "footprint": "Resistor_SMD:R_0805_2012Metric",
+      "uuid": "14a87bec-f074-5796-83d0-05df28d2f6df",
+      "path": "/14a87bec-f074-5796-83d0-05df28d2f6df",
+      "pins": {
+        "1": "COMM_3V3",
+        "2": "DI2"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "1": "1_1",
+        "2": "2_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "RC0805FR-0710KL",
+        "Package": "0805 1%",
+        "Footprint": "Resistor_SMD:R_0805_2012Metric",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 2
+    },
+    {
+      "ref": "J4",
+      "value": "BOB socket 2",
+      "symbol": "CarrierLite:BOB10124",
+      "footprint": "CarrierNext:SparkFun_BOB10124_DualSocket",
+      "uuid": "d2b58f4f-b03a-51fa-8b31-b2d4d136e12c",
+      "path": "/d2b58f4f-b03a-51fa-8b31-b2d4d136e12c",
+      "pins": {
+        "1": "COMM_3V3",
+        "4": "DE2",
+        "2": "DI2",
+        "5": "GND",
+        "6": "GND",
+        "3": "RO2",
+        "7": "RS485_A2",
+        "8": "RS485_B2"
+      },
+      "pin_names": {
+        "1": "VCC",
+        "2": "DI",
+        "3": "RO",
+        "4": "RTS",
+        "5": "GND",
+        "6": "GND",
+        "7": "A",
+        "8": "B"
+      },
+      "pin_functions": {
+        "1": "VCC_1",
+        "4": "RTS_4",
+        "2": "DI_2",
+        "5": "GND_5",
+        "6": "GND_6",
+        "3": "RO_3",
+        "7": "A_7",
+        "8": "B_8"
+      },
+      "pin_types": {
+        "1": "passive",
+        "4": "passive",
+        "2": "passive",
+        "5": "passive",
+        "6": "passive",
+        "3": "passive",
+        "7": "passive",
+        "8": "passive"
+      },
+      "fields": {
+        "MPN": "SSW-105-01-G-S + SSW-103-01-G-S",
+        "Package": "2.54 mm 1x05 + 1x03",
+        "Footprint": "CarrierNext:SparkFun_BOB10124_DualSocket",
+        "Datasheet": "",
+        "Description": "External BOB: remove R4 and install 10 k from RTS to ground."
+      },
+      "no_connect": [],
+      "physical_copper_pads": 8,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 2
+    },
+    {
+      "ref": "J8",
+      "value": "Leg 2 bus",
+      "symbol": "CarrierLite:J8_XH",
+      "footprint": "Connector_JST:JST_XH_B3B-XH-A_1x03_P2.50mm_Vertical",
+      "uuid": "186016c9-472d-5952-ac8b-8a2fab530cb2",
+      "path": "/186016c9-472d-5952-ac8b-8a2fab530cb2",
+      "pins": {
+        "3": "GND",
+        "1": "RS485_A2",
+        "2": "RS485_B2"
+      },
+      "pin_names": {
+        "1": "A",
+        "2": "B",
+        "3": "GND"
+      },
+      "pin_functions": {
+        "3": "GND_3",
+        "1": "A_1",
+        "2": "B_2"
+      },
+      "pin_types": {
+        "3": "passive",
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "B3B-XH-A(LF)(SN)",
+        "Package": "JST XH 1x3",
+        "Footprint": "Connector_JST:JST_XH_B3B-XH-A_1x03_P2.50mm_Vertical",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 3,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 2
+    },
+    {
+      "ref": "R36",
+      "value": "120 R / 0.25 W",
+      "symbol": "CarrierLite:R",
+      "footprint": "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal",
+      "uuid": "10d8f7a3-94bc-52dc-949a-5d86a32fb03a",
+      "path": "/10d8f7a3-94bc-52dc-949a-5d86a32fb03a",
+      "pins": {
+        "1": "RS485_A2",
+        "2": "RS485_B2"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "1": "1_1",
+        "2": "2_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "Unmarked owned stock (MPN unknown)",
+        "Package": "Axial DIN0207 1% 0.25 W",
+        "Footprint": "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 2
+    },
+    {
+      "ref": "C5",
+      "value": "100 nF / 50 V",
+      "symbol": "CarrierLite:C",
+      "footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+      "uuid": "d138a2ae-670c-5bb2-98f8-53d0177a48f3",
+      "path": "/d138a2ae-670c-5bb2-98f8-53d0177a48f3",
+      "pins": {
+        "1": "COMM_3V3",
+        "2": "GND"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "1": "1_1",
+        "2": "2_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "GRM21BR71H104KA01L",
+        "Package": "0805",
+        "Footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 2
+    },
+    {
+      "ref": "R7",
+      "value": "330R",
+      "symbol": "CarrierLite:R",
+      "footprint": "Resistor_SMD:R_0805_2012Metric",
+      "uuid": "8a6448c7-4400-5cff-8159-226ca76991dd",
+      "path": "/8a6448c7-4400-5cff-8159-226ca76991dd",
+      "pins": {
+        "1": "BIAS_A",
+        "2": "RS485_A3"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "1": "1_1",
+        "2": "2_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "RC0805FR-07330RL",
+        "Package": "0805 1%",
+        "Footprint": "Resistor_SMD:R_0805_2012Metric",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 3
+    },
+    {
+      "ref": "R11",
+      "value": "330R",
+      "symbol": "CarrierLite:R",
+      "footprint": "Resistor_SMD:R_0805_2012Metric",
+      "uuid": "f34ca717-a347-55fe-b4d0-243c2cd835b1",
+      "path": "/f34ca717-a347-55fe-b4d0-243c2cd835b1",
+      "pins": {
+        "2": "GND",
+        "1": "RS485_B3"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "2": "2_2",
+        "1": "1_1"
+      },
+      "pin_types": {
+        "2": "passive",
+        "1": "passive"
+      },
+      "fields": {
+        "MPN": "RC0805FR-07330RL",
+        "Package": "0805 1%",
+        "Footprint": "Resistor_SMD:R_0805_2012Metric",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 3
+    },
+    {
+      "ref": "R15",
+      "value": "10K",
+      "symbol": "CarrierLite:R",
+      "footprint": "Resistor_SMD:R_0805_2012Metric",
+      "uuid": "35dea550-67e0-5e22-a90f-35f3e711f66e",
+      "path": "/35dea550-67e0-5e22-a90f-35f3e711f66e",
+      "pins": {
+        "2": "GND",
+        "1": "MCU_DE3"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "2": "2_2",
+        "1": "1_1"
+      },
+      "pin_types": {
+        "2": "passive",
+        "1": "passive"
+      },
+      "fields": {
+        "MPN": "RC0805FR-0710KL",
+        "Package": "0805 1%",
+        "Footprint": "Resistor_SMD:R_0805_2012Metric",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "R19",
+      "value": "10K",
+      "symbol": "CarrierLite:R",
+      "footprint": "Resistor_SMD:R_0805_2012Metric",
+      "uuid": "3260f049-ecc2-520b-b650-ebf2e0b187a8",
+      "path": "/3260f049-ecc2-520b-b650-ebf2e0b187a8",
+      "pins": {
+        "1": "MCU_3V3",
+        "2": "MCU_TX3"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "1": "1_1",
+        "2": "2_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "RC0805FR-0710KL",
+        "Package": "0805 1%",
+        "Footprint": "Resistor_SMD:R_0805_2012Metric",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "R23",
+      "value": "10K",
+      "symbol": "CarrierLite:R",
+      "footprint": "Resistor_SMD:R_0805_2012Metric",
+      "uuid": "d79bfb23-16b3-522e-af64-c83f31f52f5d",
+      "path": "/d79bfb23-16b3-522e-af64-c83f31f52f5d",
+      "pins": {
+        "1": "COMM_3V3",
+        "2": "RO3"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "1": "1_1",
+        "2": "2_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "RC0805FR-0710KL",
+        "Package": "0805 1%",
+        "Footprint": "Resistor_SMD:R_0805_2012Metric",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "R27",
+      "value": "10K",
+      "symbol": "CarrierLite:R",
+      "footprint": "Resistor_SMD:R_0805_2012Metric",
+      "uuid": "f17a2fe9-be13-5456-9d69-597e16339cab",
+      "path": "/f17a2fe9-be13-5456-9d69-597e16339cab",
+      "pins": {
+        "1": "COMM_3V3",
+        "2": "DI3"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "1": "1_1",
+        "2": "2_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "RC0805FR-0710KL",
+        "Package": "0805 1%",
+        "Footprint": "Resistor_SMD:R_0805_2012Metric",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 3
+    },
+    {
+      "ref": "J5",
+      "value": "BOB socket 3",
+      "symbol": "CarrierLite:BOB10124",
+      "footprint": "CarrierNext:SparkFun_BOB10124_DualSocket",
+      "uuid": "1755853e-62f4-57e2-b190-a0dcd3c5d24e",
+      "path": "/1755853e-62f4-57e2-b190-a0dcd3c5d24e",
+      "pins": {
+        "1": "COMM_3V3",
+        "4": "DE3",
+        "2": "DI3",
+        "5": "GND",
+        "6": "GND",
+        "3": "RO3",
+        "7": "RS485_A3",
+        "8": "RS485_B3"
+      },
+      "pin_names": {
+        "1": "VCC",
+        "2": "DI",
+        "3": "RO",
+        "4": "RTS",
+        "5": "GND",
+        "6": "GND",
+        "7": "A",
+        "8": "B"
+      },
+      "pin_functions": {
+        "1": "VCC_1",
+        "4": "RTS_4",
+        "2": "DI_2",
+        "5": "GND_5",
+        "6": "GND_6",
+        "3": "RO_3",
+        "7": "A_7",
+        "8": "B_8"
+      },
+      "pin_types": {
+        "1": "passive",
+        "4": "passive",
+        "2": "passive",
+        "5": "passive",
+        "6": "passive",
+        "3": "passive",
+        "7": "passive",
+        "8": "passive"
+      },
+      "fields": {
+        "MPN": "SSW-105-01-G-S + SSW-103-01-G-S",
+        "Package": "2.54 mm 1x05 + 1x03",
+        "Footprint": "CarrierNext:SparkFun_BOB10124_DualSocket",
+        "Datasheet": "",
+        "Description": "External BOB: remove R4 and install 10 k from RTS to ground."
+      },
+      "no_connect": [],
+      "physical_copper_pads": 8,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 3
+    },
+    {
+      "ref": "J9",
+      "value": "Leg 3 bus",
+      "symbol": "CarrierLite:J9_XH",
+      "footprint": "Connector_JST:JST_XH_B3B-XH-A_1x03_P2.50mm_Vertical",
+      "uuid": "fec7568e-76a8-518c-ac65-9d01c48bccc3",
+      "path": "/fec7568e-76a8-518c-ac65-9d01c48bccc3",
+      "pins": {
+        "3": "GND",
+        "1": "RS485_A3",
+        "2": "RS485_B3"
+      },
+      "pin_names": {
+        "1": "A",
+        "2": "B",
+        "3": "GND"
+      },
+      "pin_functions": {
+        "3": "GND_3",
+        "1": "A_1",
+        "2": "B_2"
+      },
+      "pin_types": {
+        "3": "passive",
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "B3B-XH-A(LF)(SN)",
+        "Package": "JST XH 1x3",
+        "Footprint": "Connector_JST:JST_XH_B3B-XH-A_1x03_P2.50mm_Vertical",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 3,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 3
+    },
+    {
+      "ref": "R37",
+      "value": "120 R / 0.25 W",
+      "symbol": "CarrierLite:R",
+      "footprint": "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal",
+      "uuid": "a42bbfd8-a310-50b9-ad10-dd7c2b4cb88f",
+      "path": "/a42bbfd8-a310-50b9-ad10-dd7c2b4cb88f",
+      "pins": {
+        "1": "RS485_A3",
+        "2": "RS485_B3"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "1": "1_1",
+        "2": "2_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "Unmarked owned stock (MPN unknown)",
+        "Package": "Axial DIN0207 1% 0.25 W",
+        "Footprint": "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 3
+    },
+    {
+      "ref": "C6",
+      "value": "100 nF / 50 V",
+      "symbol": "CarrierLite:C",
+      "footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+      "uuid": "02fece17-2ef7-5492-ba84-961e761004d5",
+      "path": "/02fece17-2ef7-5492-ba84-961e761004d5",
+      "pins": {
+        "1": "COMM_3V3",
+        "2": "GND"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "1": "1_1",
+        "2": "2_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "GRM21BR71H104KA01L",
+        "Package": "0805",
+        "Footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 3
+    },
+    {
+      "ref": "R8",
+      "value": "330R",
+      "symbol": "CarrierLite:R",
+      "footprint": "Resistor_SMD:R_0805_2012Metric",
+      "uuid": "bcff1f78-8aa9-57d9-99ca-c5d822691794",
+      "path": "/bcff1f78-8aa9-57d9-99ca-c5d822691794",
+      "pins": {
+        "1": "BIAS_A",
+        "2": "RS485_A4"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "1": "1_1",
+        "2": "2_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "RC0805FR-07330RL",
+        "Package": "0805 1%",
+        "Footprint": "Resistor_SMD:R_0805_2012Metric",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 4
+    },
+    {
+      "ref": "R12",
+      "value": "330R",
+      "symbol": "CarrierLite:R",
+      "footprint": "Resistor_SMD:R_0805_2012Metric",
+      "uuid": "ef4834ea-aa05-5308-8290-6fe3cbf26f96",
+      "path": "/ef4834ea-aa05-5308-8290-6fe3cbf26f96",
+      "pins": {
+        "2": "GND",
+        "1": "RS485_B4"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "2": "2_2",
+        "1": "1_1"
+      },
+      "pin_types": {
+        "2": "passive",
+        "1": "passive"
+      },
+      "fields": {
+        "MPN": "RC0805FR-07330RL",
+        "Package": "0805 1%",
+        "Footprint": "Resistor_SMD:R_0805_2012Metric",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 4
+    },
+    {
+      "ref": "R16",
+      "value": "10K",
+      "symbol": "CarrierLite:R",
+      "footprint": "Resistor_SMD:R_0805_2012Metric",
+      "uuid": "be97d42e-bdb8-58dc-b9a6-66db1f4eefdc",
+      "path": "/be97d42e-bdb8-58dc-b9a6-66db1f4eefdc",
+      "pins": {
+        "2": "GND",
+        "1": "MCU_DE4"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "2": "2_2",
+        "1": "1_1"
+      },
+      "pin_types": {
+        "2": "passive",
+        "1": "passive"
+      },
+      "fields": {
+        "MPN": "RC0805FR-0710KL",
+        "Package": "0805 1%",
+        "Footprint": "Resistor_SMD:R_0805_2012Metric",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "R20",
+      "value": "10K",
+      "symbol": "CarrierLite:R",
+      "footprint": "Resistor_SMD:R_0805_2012Metric",
+      "uuid": "6532f63b-7ef7-569c-906b-de9458f83e3d",
+      "path": "/6532f63b-7ef7-569c-906b-de9458f83e3d",
+      "pins": {
+        "1": "MCU_3V3",
+        "2": "MCU_TX4"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "1": "1_1",
+        "2": "2_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "RC0805FR-0710KL",
+        "Package": "0805 1%",
+        "Footprint": "Resistor_SMD:R_0805_2012Metric",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "R24",
+      "value": "10K",
+      "symbol": "CarrierLite:R",
+      "footprint": "Resistor_SMD:R_0805_2012Metric",
+      "uuid": "89be29c7-7a3b-5634-9850-0f76fdbd729e",
+      "path": "/89be29c7-7a3b-5634-9850-0f76fdbd729e",
+      "pins": {
+        "1": "COMM_3V3",
+        "2": "RO4"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "1": "1_1",
+        "2": "2_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "RC0805FR-0710KL",
+        "Package": "0805 1%",
+        "Footprint": "Resistor_SMD:R_0805_2012Metric",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "R28",
+      "value": "10K",
+      "symbol": "CarrierLite:R",
+      "footprint": "Resistor_SMD:R_0805_2012Metric",
+      "uuid": "0d6ffde3-56ed-5116-8960-85ba88bcb77d",
+      "path": "/0d6ffde3-56ed-5116-8960-85ba88bcb77d",
+      "pins": {
+        "1": "COMM_3V3",
+        "2": "DI4"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "1": "1_1",
+        "2": "2_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "RC0805FR-0710KL",
+        "Package": "0805 1%",
+        "Footprint": "Resistor_SMD:R_0805_2012Metric",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 4
+    },
+    {
+      "ref": "J6",
+      "value": "BOB socket 4",
+      "symbol": "CarrierLite:BOB10124",
+      "footprint": "CarrierNext:SparkFun_BOB10124_DualSocket",
+      "uuid": "61ba5bb9-0c6c-5ed3-9f1a-9b0fe00b2edf",
+      "path": "/61ba5bb9-0c6c-5ed3-9f1a-9b0fe00b2edf",
+      "pins": {
+        "1": "COMM_3V3",
+        "4": "DE4",
+        "2": "DI4",
+        "5": "GND",
+        "6": "GND",
+        "3": "RO4",
+        "7": "RS485_A4",
+        "8": "RS485_B4"
+      },
+      "pin_names": {
+        "1": "VCC",
+        "2": "DI",
+        "3": "RO",
+        "4": "RTS",
+        "5": "GND",
+        "6": "GND",
+        "7": "A",
+        "8": "B"
+      },
+      "pin_functions": {
+        "1": "VCC_1",
+        "4": "RTS_4",
+        "2": "DI_2",
+        "5": "GND_5",
+        "6": "GND_6",
+        "3": "RO_3",
+        "7": "A_7",
+        "8": "B_8"
+      },
+      "pin_types": {
+        "1": "passive",
+        "4": "passive",
+        "2": "passive",
+        "5": "passive",
+        "6": "passive",
+        "3": "passive",
+        "7": "passive",
+        "8": "passive"
+      },
+      "fields": {
+        "MPN": "SSW-105-01-G-S + SSW-103-01-G-S",
+        "Package": "2.54 mm 1x05 + 1x03",
+        "Footprint": "CarrierNext:SparkFun_BOB10124_DualSocket",
+        "Datasheet": "",
+        "Description": "External BOB: remove R4 and install 10 k from RTS to ground."
+      },
+      "no_connect": [],
+      "physical_copper_pads": 8,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 4
+    },
+    {
+      "ref": "J10",
+      "value": "Leg 4 bus",
+      "symbol": "CarrierLite:J10_XH",
+      "footprint": "Connector_JST:JST_XH_B3B-XH-A_1x03_P2.50mm_Vertical",
+      "uuid": "8fe80d7d-252e-5c86-b8eb-9da8f520659c",
+      "path": "/8fe80d7d-252e-5c86-b8eb-9da8f520659c",
+      "pins": {
+        "3": "GND",
+        "1": "RS485_A4",
+        "2": "RS485_B4"
+      },
+      "pin_names": {
+        "1": "A",
+        "2": "B",
+        "3": "GND"
+      },
+      "pin_functions": {
+        "3": "GND_3",
+        "1": "A_1",
+        "2": "B_2"
+      },
+      "pin_types": {
+        "3": "passive",
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "B3B-XH-A(LF)(SN)",
+        "Package": "JST XH 1x3",
+        "Footprint": "Connector_JST:JST_XH_B3B-XH-A_1x03_P2.50mm_Vertical",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 3,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 4
+    },
+    {
+      "ref": "R38",
+      "value": "120 R / 0.25 W",
+      "symbol": "CarrierLite:R",
+      "footprint": "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal",
+      "uuid": "e67bcf60-2352-5c0b-9396-2ffaed47a3a9",
+      "path": "/e67bcf60-2352-5c0b-9396-2ffaed47a3a9",
+      "pins": {
+        "1": "RS485_A4",
+        "2": "RS485_B4"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "1": "1_1",
+        "2": "2_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "Unmarked owned stock (MPN unknown)",
+        "Package": "Axial DIN0207 1% 0.25 W",
+        "Footprint": "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 4
+    },
+    {
+      "ref": "C7",
+      "value": "100 nF / 50 V",
+      "symbol": "CarrierLite:C",
+      "footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+      "uuid": "1e5f0d1a-f5af-5e92-928f-2d51aa3b9ef0",
+      "path": "/1e5f0d1a-f5af-5e92-928f-2d51aa3b9ef0",
+      "pins": {
+        "1": "COMM_3V3",
+        "2": "GND"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "1": "1_1",
+        "2": "2_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "GRM21BR71H104KA01L",
+        "Package": "0805",
+        "Footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 4
+    },
+    {
+      "ref": "J11",
+      "value": "Nucleo CN7",
+      "symbol": "CarrierLite:CN7",
+      "footprint": "CarrierNext:Morpho_Socket_2x19_P2.54mm_Top_Mating",
+      "uuid": "b5cca98d-c32d-51cd-a6f4-f5c0a9fbcddb",
+      "path": "/b5cca98d-c32d-51cd-a6f4-f5c0a9fbcddb",
+      "pins": {
+        "30": "DOCK_PRESENT",
+        "6": "E5V",
+        "19": "GND",
+        "20": "GND",
+        "22": "GND",
+        "8": "GND",
+        "32": "IMU_CS_ACC",
+        "34": "IMU_CS_GYR",
+        "35": "IMU_INT1_ACC",
+        "37": "IMU_INT3_GYR",
+        "38": "LED_CAN",
+        "36": "LED_RUN",
+        "28": "LIDAR_SYNC_MCU",
+        "16": "MCU_3V3",
+        "17": "MCU_DE1",
+        "2": "MCU_RX1",
+        "4": "MCU_RX4",
+        "1": "MCU_TX1",
+        "3": "MCU_TX4",
+        "14": "NRST",
+        "21": "TOF_XSHUT3",
+        "18": "unconnected-(J11-5V-Pad18)",
+        "7": "unconnected-(J11-BOOT0-Pad7)",
+        "12": "unconnected-(J11-IOREF-Pad12)",
+        "9": "unconnected-(J11-NC-Pad9)",
+        "10": "unconnected-(J11-NC-Pad10)",
+        "11": "unconnected-(J11-NC-Pad11)",
+        "26": "unconnected-(J11-NC-Pad26)",
+        "13": "unconnected-(J11-PA13-Pad13)",
+        "15": "unconnected-(J11-PA14-Pad15)",
+        "23": "unconnected-(J11-PC13-Pad23)",
+        "25": "unconnected-(J11-PC14-Pad25)",
+        "27": "unconnected-(J11-PC15-Pad27)",
+        "29": "unconnected-(J11-PF0-Pad29)",
+        "31": "unconnected-(J11-PF1-Pad31)",
+        "33": "unconnected-(J11-VBAT-Pad33)",
+        "5": "unconnected-(J11-VDD-Pad5)",
+        "24": "unconnected-(J11-VIN-Pad24)"
+      },
+      "pin_names": {
+        "1": "PC10",
+        "2": "PC11",
+        "3": "PC12",
+        "4": "PD2",
+        "5": "VDD",
+        "6": "E5V",
+        "7": "BOOT0",
+        "8": "GND",
+        "9": "NC",
+        "10": "NC",
+        "11": "NC",
+        "12": "IOREF",
+        "13": "PA13",
+        "14": "NRST",
+        "15": "PA14",
+        "16": "3V3",
+        "17": "PA15",
+        "18": "5V",
+        "19": "GND",
+        "20": "GND",
+        "21": "PB7",
+        "22": "GND",
+        "23": "PC13",
+        "24": "VIN",
+        "25": "PC14",
+        "26": "NC",
+        "27": "PC15",
+        "28": "PA0",
+        "29": "PF0",
+        "30": "PA1",
+        "31": "PF1",
+        "32": "PA4",
+        "33": "VBAT",
+        "34": "PB0",
+        "35": "PC2",
+        "36": "PC1",
+        "37": "PC3",
+        "38": "PC0"
+      },
+      "pin_functions": {
+        "30": "PA1_30",
+        "6": "E5V_6",
+        "19": "GND_19",
+        "20": "GND_20",
+        "22": "GND_22",
+        "8": "GND_8",
+        "32": "PA4_32",
+        "34": "PB0_34",
+        "35": "PC2_35",
+        "37": "PC3_37",
+        "38": "PC0_38",
+        "36": "PC1_36",
+        "28": "PA0_28",
+        "16": "3V3_16",
+        "17": "PA15_17",
+        "2": "PC11_2",
+        "4": "PD2_4",
+        "1": "PC10_1",
+        "3": "PC12_3",
+        "14": "NRST_14",
+        "21": "PB7_21",
+        "18": "5V_18",
+        "7": "BOOT0_7",
+        "12": "IOREF_12",
+        "9": "NC_9",
+        "10": "NC_10",
+        "11": "NC_11",
+        "26": "NC_26",
+        "13": "PA13_13",
+        "15": "PA14_15",
+        "23": "PC13_23",
+        "25": "PC14_25",
+        "27": "PC15_27",
+        "29": "PF0_29",
+        "31": "PF1_31",
+        "33": "VBAT_33",
+        "5": "VDD_5",
+        "24": "VIN_24"
+      },
+      "pin_types": {
+        "30": "passive",
+        "6": "passive",
+        "19": "passive",
+        "20": "passive",
+        "22": "passive",
+        "8": "passive",
+        "32": "passive",
+        "34": "passive",
+        "35": "passive",
+        "37": "passive",
+        "38": "passive",
+        "36": "passive",
+        "28": "passive",
+        "16": "power_out",
+        "17": "passive",
+        "2": "passive",
+        "4": "passive",
+        "1": "passive",
+        "3": "passive",
+        "14": "passive",
+        "21": "passive",
+        "18": "passive+no_connect",
+        "7": "passive+no_connect",
+        "12": "passive+no_connect",
+        "9": "passive+no_connect",
+        "10": "passive+no_connect",
+        "11": "passive+no_connect",
+        "26": "passive+no_connect",
+        "13": "passive+no_connect",
+        "15": "passive+no_connect",
+        "23": "passive+no_connect",
+        "25": "passive+no_connect",
+        "27": "passive+no_connect",
+        "29": "passive+no_connect",
+        "31": "passive+no_connect",
+        "33": "passive+no_connect",
+        "5": "passive+no_connect",
+        "24": "passive+no_connect"
+      },
+      "fields": {
+        "MPN": "SSW-119-03-G-D",
+        "Package": "2.54 mm 2x19",
+        "Footprint": "CarrierNext:Morpho_Socket_2x19_P2.54mm_Top_Mating",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [
+        "5",
+        "7",
+        "9",
+        "10",
+        "11",
+        "12",
+        "13",
+        "15",
+        "18",
+        "23",
+        "24",
+        "25",
+        "26",
+        "27",
+        "29",
+        "31",
+        "33"
+      ],
+      "physical_copper_pads": 38,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "J12",
+      "value": "Nucleo CN10",
+      "symbol": "CarrierLite:CN10",
+      "footprint": "CarrierNext:Morpho_Socket_2x19_P2.54mm_Top_Mating",
+      "uuid": "a2ca57c8-8262-5284-aa7c-2efa8b21ad96",
+      "path": "/a2ca57c8-8262-5284-aa7c-2efa8b21ad96",
+      "pins": {
+        "24": "BUZZER_PWM",
+        "16": "CAN_RX",
+        "26": "CAN_STB",
+        "30": "CAN_TX",
+        "29": "CHG_ACTIVE",
+        "17": "CHG_HEALTHY",
+        "14": "ESTOP_SENSE",
+        "20": "GND",
+        "32": "GND",
+        "9": "GND",
+        "13": "IMU_MISO",
+        "15": "IMU_MOSI",
+        "11": "IMU_SCK",
+        "33": "LED_FAULT",
+        "12": "MCU_DE2",
+        "28": "MCU_DE3",
+        "27": "MCU_DE4",
+        "6": "MCU_RX2",
+        "18": "MCU_RX3",
+        "34": "MCU_TX2",
+        "25": "MCU_TX3",
+        "22": "MCU_TX_EN",
+        "21": "TOF_SCL",
+        "23": "TOF_SDA",
+        "4": "TOF_XSHUT1",
+        "19": "TOF_XSHUT2",
+        "5": "TOF_XSHUT4",
+        "10": "unconnected-(J12-NC-Pad10)",
+        "36": "unconnected-(J12-NC-Pad36)",
+        "38": "unconnected-(J12-NC-Pad38)",
+        "35": "unconnected-(J12-PA2_PC4-Pad35)",
+        "37": "unconnected-(J12-PA3_PC5-Pad37)",
+        "31": "unconnected-(J12-PB3-Pad31)",
+        "3": "unconnected-(J12-PB8-Pad3)",
+        "2": "unconnected-(J12-PC8-Pad2)",
+        "1": "unconnected-(J12-PC9-Pad1)",
+        "8": "unconnected-(J12-USB5V-Pad8)",
+        "7": "unconnected-(J12-VREFP-Pad7)"
+      },
+      "pin_names": {
+        "1": "PC9",
+        "2": "PC8",
+        "3": "PB8",
+        "4": "PC6",
+        "5": "PB9",
+        "6": "PC5",
+        "7": "VREFP",
+        "8": "USB5V",
+        "9": "GND",
+        "10": "NC",
+        "11": "PA5",
+        "12": "PA12",
+        "13": "PA6",
+        "14": "PA11",
+        "15": "PA7",
+        "16": "PB12",
+        "17": "PB6",
+        "18": "PB11",
+        "19": "PC7",
+        "20": "GND",
+        "21": "PA9",
+        "22": "PB2",
+        "23": "PA8",
+        "24": "PB1",
+        "25": "PB10",
+        "26": "PB15",
+        "27": "PB4",
+        "28": "PB14",
+        "29": "PB5",
+        "30": "PB13",
+        "31": "PB3",
+        "32": "AGND",
+        "33": "PA10",
+        "34": "PC4",
+        "35": "PA2_PC4",
+        "36": "NC",
+        "37": "PA3_PC5",
+        "38": "NC"
+      },
+      "pin_functions": {
+        "24": "PB1_24",
+        "16": "PB12_16",
+        "26": "PB15_26",
+        "30": "PB13_30",
+        "29": "PB5_29",
+        "17": "PB6_17",
+        "14": "PA11_14",
+        "20": "GND_20",
+        "32": "AGND_32",
+        "9": "GND_9",
+        "13": "PA6_13",
+        "15": "PA7_15",
+        "11": "PA5_11",
+        "33": "PA10_33",
+        "12": "PA12_12",
+        "28": "PB14_28",
+        "27": "PB4_27",
+        "6": "PC5_6",
+        "18": "PB11_18",
+        "34": "PC4_34",
+        "25": "PB10_25",
+        "22": "PB2_22",
+        "21": "PA9_21",
+        "23": "PA8_23",
+        "4": "PC6_4",
+        "19": "PC7_19",
+        "5": "PB9_5",
+        "10": "NC_10",
+        "36": "NC_36",
+        "38": "NC_38",
+        "35": "PA2_PC4_35",
+        "37": "PA3_PC5_37",
+        "31": "PB3_31",
+        "3": "PB8_3",
+        "2": "PC8_2",
+        "1": "PC9_1",
+        "8": "USB5V_8",
+        "7": "VREFP_7"
+      },
+      "pin_types": {
+        "24": "passive",
+        "16": "passive",
+        "26": "passive",
+        "30": "passive",
+        "29": "passive",
+        "17": "passive",
+        "14": "passive",
+        "20": "passive",
+        "32": "passive",
+        "9": "passive",
+        "13": "passive",
+        "15": "passive",
+        "11": "passive",
+        "33": "passive",
+        "12": "passive",
+        "28": "passive",
+        "27": "passive",
+        "6": "passive",
+        "18": "passive",
+        "34": "passive",
+        "25": "passive",
+        "22": "passive",
+        "21": "passive",
+        "23": "passive",
+        "4": "passive",
+        "19": "passive",
+        "5": "passive",
+        "10": "passive+no_connect",
+        "36": "passive+no_connect",
+        "38": "passive+no_connect",
+        "35": "passive+no_connect",
+        "37": "passive+no_connect",
+        "31": "passive+no_connect",
+        "3": "passive+no_connect",
+        "2": "passive+no_connect",
+        "1": "passive+no_connect",
+        "8": "passive+no_connect",
+        "7": "passive+no_connect"
+      },
+      "fields": {
+        "MPN": "SSW-119-03-G-D",
+        "Package": "2.54 mm 2x19",
+        "Footprint": "CarrierNext:Morpho_Socket_2x19_P2.54mm_Top_Mating",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [
+        "1",
+        "2",
+        "3",
+        "7",
+        "8",
+        "10",
+        "31",
+        "35",
+        "36",
+        "37",
+        "38"
+      ],
+      "physical_copper_pads": 38,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "J13",
+      "value": "FA249 / 1-4",
+      "symbol": "CarrierLite:FA249_row1",
+      "footprint": "Connector_PinSocket_2.54mm:PinSocket_1x04_P2.54mm_Vertical",
+      "uuid": "17ad9325-e205-5961-967d-c22a032f537f",
+      "path": "/17ad9325-e205-5961-967d-c22a032f537f",
+      "pins": {
+        "4": "CAN_RX",
+        "1": "CAN_TX",
+        "3": "COMM_3V3",
+        "2": "GND"
+      },
+      "pin_names": {
+        "1": "TXD",
+        "2": "GND",
+        "3": "VCC",
+        "4": "RXD"
+      },
+      "pin_functions": {
+        "4": "RXD_4",
+        "1": "TXD_1",
+        "3": "VCC_3",
+        "2": "GND_2"
+      },
+      "pin_types": {
+        "4": "passive",
+        "1": "passive",
+        "3": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "SSW-104-01-G-S",
+        "Package": "2.54 mm 1x04",
+        "Footprint": "Connector_PinSocket_2.54mm:PinSocket_1x04_P2.54mm_Vertical",
+        "Datasheet": "",
+        "Description": "Rotate second row 180 deg: J14.1 at DIP pin 5. Row pitch 20.32 mm."
+      },
+      "no_connect": [],
+      "physical_copper_pads": 4,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "C8",
+      "value": "100 nF / 50 V",
+      "symbol": "CarrierLite:C",
+      "footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+      "uuid": "73a48a52-fd62-5c9d-9ccf-aeca93f69d63",
+      "path": "/73a48a52-fd62-5c9d-9ccf-aeca93f69d63",
+      "pins": {
+        "1": "COMM_3V3",
+        "2": "GND"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "1": "1_1",
+        "2": "2_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "GRM21BR71H104KA01L",
+        "Package": "0805",
+        "Footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "J14",
+      "value": "FA249 / 5-8",
+      "symbol": "CarrierLite:FA249_row2",
+      "footprint": "Connector_PinSocket_2.54mm:PinSocket_1x04_P2.54mm_Vertical",
+      "uuid": "8eebb7d5-6856-527b-a843-2acfb7925dec",
+      "path": "/8eebb7d5-6856-527b-a843-2acfb7925dec",
+      "pins": {
+        "3": "CANH",
+        "2": "CANL",
+        "4": "CAN_STB",
+        "1": "MCU_3V3"
+      },
+      "pin_names": {
+        "1": "VIO",
+        "2": "CANL",
+        "3": "CANH",
+        "4": "STB"
+      },
+      "pin_functions": {
+        "3": "CANH_3",
+        "2": "CANL_2",
+        "4": "STB_4",
+        "1": "VIO_1"
+      },
+      "pin_types": {
+        "3": "passive",
+        "2": "passive",
+        "4": "passive",
+        "1": "passive"
+      },
+      "fields": {
+        "MPN": "SSW-104-01-G-S",
+        "Package": "2.54 mm 1x04",
+        "Footprint": "Connector_PinSocket_2.54mm:PinSocket_1x04_P2.54mm_Vertical",
+        "Datasheet": "",
+        "Description": "Rotate second row 180 deg: J14.1 at DIP pin 5. Row pitch 20.32 mm."
+      },
+      "no_connect": [],
+      "physical_copper_pads": 4,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "C9",
+      "value": "100 nF / 50 V",
+      "symbol": "CarrierLite:C",
+      "footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+      "uuid": "88216ce0-6851-512c-bc8c-8dc9cdf38d5b",
+      "path": "/88216ce0-6851-512c-bc8c-8dc9cdf38d5b",
+      "pins": {
+        "2": "GND",
+        "1": "MCU_3V3"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "2": "2_2",
+        "1": "1_1"
+      },
+      "pin_types": {
+        "2": "passive",
+        "1": "passive"
+      },
+      "fields": {
+        "MPN": "GRM21BR71H104KA01L",
+        "Package": "0805",
+        "Footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "J15",
+      "value": "CAN-FD bus",
+      "symbol": "CarrierLite:J15_XH",
+      "footprint": "Connector_JST:JST_XH_B3B-XH-A_1x03_P2.50mm_Vertical",
+      "uuid": "d3ccc56c-4853-50cd-a4a0-5ceabe5d1c9c",
+      "path": "/d3ccc56c-4853-50cd-a4a0-5ceabe5d1c9c",
+      "pins": {
+        "1": "CANH",
+        "2": "CANL",
+        "3": "GND"
+      },
+      "pin_names": {
+        "1": "CANH",
+        "2": "CANL",
+        "3": "GND"
+      },
+      "pin_functions": {
+        "1": "CANH_1",
+        "2": "CANL_2",
+        "3": "GND_3"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive",
+        "3": "passive"
+      },
+      "fields": {
+        "MPN": "B3B-XH-A(LF)(SN)",
+        "Package": "JST XH 1x3",
+        "Footprint": "Connector_JST:JST_XH_B3B-XH-A_1x03_P2.50mm_Vertical",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 3,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "R39",
+      "value": "120 R / 0.25 W",
+      "symbol": "CarrierLite:R",
+      "footprint": "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal",
+      "uuid": "277cafaf-4701-56ca-b391-9840a12f8608",
+      "path": "/277cafaf-4701-56ca-b391-9840a12f8608",
+      "pins": {
+        "1": "CANH",
+        "2": "CANL"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "1": "1_1",
+        "2": "2_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "Unmarked owned stock (MPN unknown)",
+        "Package": "Axial DIN0207 1% 0.25 W",
+        "Footprint": "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "J16",
+      "value": "BMI088 shuttle",
+      "symbol": "CarrierLite:BST00767",
+      "footprint": "CarrierNext:Bosch_BST00767_Socket_1p27mm",
+      "uuid": "2ba424d8-36dc-5845-9830-01aca2fda7c4",
+      "path": "/2ba424d8-36dc-5845-9830-01aca2fda7c4",
+      "pins": {
+        "13": "GND",
+        "3": "GND",
+        "8": "IMU_CS_ACC",
+        "12": "IMU_CS_GYR",
+        "6": "IMU_INT1_ACC",
+        "7": "IMU_INT3_GYR",
+        "10": "IMU_MISO",
+        "11": "IMU_MOSI",
+        "9": "IMU_SCK",
+        "1": "MCU_3V3",
+        "2": "MCU_3V3",
+        "4": "unconnected-(J16-GPIO0-Pad4)",
+        "5": "unconnected-(J16-GPIO1-Pad5)",
+        "14": "unconnected-(J16-GPIO6-Pad14)",
+        "15": "unconnected-(J16-GPIO7-Pad15)",
+        "16": "unconnected-(J16-PROM_RW-Pad16)"
+      },
+      "pin_names": {
+        "1": "VDD",
+        "2": "VDDIO",
+        "3": "GND",
+        "4": "GPIO0",
+        "5": "GPIO1",
+        "6": "INT1",
+        "7": "INT2",
+        "8": "CS",
+        "9": "SCK",
+        "10": "SDO",
+        "11": "SDI",
+        "12": "CS_GYR",
+        "13": "PS",
+        "14": "GPIO6",
+        "15": "GPIO7",
+        "16": "PROM_RW"
+      },
+      "pin_functions": {
+        "13": "PS_13",
+        "3": "GND_3",
+        "8": "CS_8",
+        "12": "CS_GYR_12",
+        "6": "INT1_6",
+        "7": "INT2_7",
+        "10": "SDO_10",
+        "11": "SDI_11",
+        "9": "SCK_9",
+        "1": "VDD_1",
+        "2": "VDDIO_2",
+        "4": "GPIO0_4",
+        "5": "GPIO1_5",
+        "14": "GPIO6_14",
+        "15": "GPIO7_15",
+        "16": "PROM_RW_16"
+      },
+      "pin_types": {
+        "13": "passive",
+        "3": "passive",
+        "8": "passive",
+        "12": "passive",
+        "6": "passive",
+        "7": "passive",
+        "10": "passive",
+        "11": "passive",
+        "9": "passive",
+        "1": "passive",
+        "2": "passive",
+        "4": "passive+no_connect",
+        "5": "passive+no_connect",
+        "14": "passive+no_connect",
+        "15": "passive+no_connect",
+        "16": "passive+no_connect"
+      },
+      "fields": {
+        "MPN": "LPPB071NFFN-RC + LPPB091NFFN-RC",
+        "Package": "1.27 mm 1x07 + 1x09",
+        "Footprint": "CarrierNext:Bosch_BST00767_Socket_1p27mm",
+        "Datasheet": "",
+        "Description": "P1.1-7 = pads 1-7; P2.1-9 = pads 8-16. PS low selects gyro SPI."
+      },
+      "no_connect": [
+        "4",
+        "5",
+        "14",
+        "15",
+        "16"
+      ],
+      "physical_copper_pads": 16,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "C10",
+      "value": "100 nF / 50 V",
+      "symbol": "CarrierLite:C",
+      "footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+      "uuid": "47bc2af1-6604-5462-a434-0da668af75dd",
+      "path": "/47bc2af1-6604-5462-a434-0da668af75dd",
+      "pins": {
+        "2": "GND",
+        "1": "MCU_3V3"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "2": "2_2",
+        "1": "1_1"
+      },
+      "pin_types": {
+        "2": "passive",
+        "1": "passive"
+      },
+      "fields": {
+        "MPN": "GRM21BR71H104KA01L",
+        "Package": "0805",
+        "Footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "J17",
+      "value": "ToF 1",
+      "symbol": "CarrierLite:J17_PH",
+      "footprint": "Connector_JST:JST_PH_B5B-PH-K_1x05_P2.00mm_Vertical",
+      "uuid": "153721b7-2726-5b74-a645-edb2f89e18a9",
+      "path": "/153721b7-2726-5b74-a645-edb2f89e18a9",
+      "pins": {
+        "2": "GND",
+        "1": "MCU_3V3",
+        "3": "TOF_SCL",
+        "4": "TOF_SDA",
+        "5": "TOF_XSHUT1"
+      },
+      "pin_names": {
+        "1": "3V3",
+        "2": "GND",
+        "3": "SCL",
+        "4": "SDA",
+        "5": "XSHUT"
+      },
+      "pin_functions": {
+        "2": "GND_2",
+        "1": "3V3_1",
+        "3": "SCL_3",
+        "4": "SDA_4",
+        "5": "XSHUT_5"
+      },
+      "pin_types": {
+        "2": "passive",
+        "1": "passive",
+        "3": "passive",
+        "4": "passive",
+        "5": "passive"
+      },
+      "fields": {
+        "MPN": "B5B-PH-K-S(LF)(SN)",
+        "Package": "JST PH 1x5",
+        "Footprint": "Connector_JST:JST_PH_B5B-PH-K_1x05_P2.00mm_Vertical",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 5,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "J18",
+      "value": "ToF 2",
+      "symbol": "CarrierLite:J18_PH",
+      "footprint": "Connector_JST:JST_PH_B5B-PH-K_1x05_P2.00mm_Vertical",
+      "uuid": "5ed42238-d564-5f4a-8254-0ef600b1ebbb",
+      "path": "/5ed42238-d564-5f4a-8254-0ef600b1ebbb",
+      "pins": {
+        "2": "GND",
+        "1": "MCU_3V3",
+        "3": "TOF_SCL",
+        "4": "TOF_SDA",
+        "5": "TOF_XSHUT2"
+      },
+      "pin_names": {
+        "1": "3V3",
+        "2": "GND",
+        "3": "SCL",
+        "4": "SDA",
+        "5": "XSHUT"
+      },
+      "pin_functions": {
+        "2": "GND_2",
+        "1": "3V3_1",
+        "3": "SCL_3",
+        "4": "SDA_4",
+        "5": "XSHUT_5"
+      },
+      "pin_types": {
+        "2": "passive",
+        "1": "passive",
+        "3": "passive",
+        "4": "passive",
+        "5": "passive"
+      },
+      "fields": {
+        "MPN": "B5B-PH-K-S(LF)(SN)",
+        "Package": "JST PH 1x5",
+        "Footprint": "Connector_JST:JST_PH_B5B-PH-K_1x05_P2.00mm_Vertical",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 5,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "J19",
+      "value": "ToF 3",
+      "symbol": "CarrierLite:J19_PH",
+      "footprint": "Connector_JST:JST_PH_B5B-PH-K_1x05_P2.00mm_Vertical",
+      "uuid": "ebd79133-7b48-5018-9704-acf3ae36933c",
+      "path": "/ebd79133-7b48-5018-9704-acf3ae36933c",
+      "pins": {
+        "2": "GND",
+        "1": "MCU_3V3",
+        "3": "TOF_SCL",
+        "4": "TOF_SDA",
+        "5": "TOF_XSHUT3"
+      },
+      "pin_names": {
+        "1": "3V3",
+        "2": "GND",
+        "3": "SCL",
+        "4": "SDA",
+        "5": "XSHUT"
+      },
+      "pin_functions": {
+        "2": "GND_2",
+        "1": "3V3_1",
+        "3": "SCL_3",
+        "4": "SDA_4",
+        "5": "XSHUT_5"
+      },
+      "pin_types": {
+        "2": "passive",
+        "1": "passive",
+        "3": "passive",
+        "4": "passive",
+        "5": "passive"
+      },
+      "fields": {
+        "MPN": "B5B-PH-K-S(LF)(SN)",
+        "Package": "JST PH 1x5",
+        "Footprint": "Connector_JST:JST_PH_B5B-PH-K_1x05_P2.00mm_Vertical",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 5,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "J20",
+      "value": "ToF 4",
+      "symbol": "CarrierLite:J20_PH",
+      "footprint": "Connector_JST:JST_PH_B5B-PH-K_1x05_P2.00mm_Vertical",
+      "uuid": "81749a16-9214-5a6c-8b89-c557fcf15484",
+      "path": "/81749a16-9214-5a6c-8b89-c557fcf15484",
+      "pins": {
+        "2": "GND",
+        "1": "MCU_3V3",
+        "3": "TOF_SCL",
+        "4": "TOF_SDA",
+        "5": "TOF_XSHUT4"
+      },
+      "pin_names": {
+        "1": "3V3",
+        "2": "GND",
+        "3": "SCL",
+        "4": "SDA",
+        "5": "XSHUT"
+      },
+      "pin_functions": {
+        "2": "GND_2",
+        "1": "3V3_1",
+        "3": "SCL_3",
+        "4": "SDA_4",
+        "5": "XSHUT_5"
+      },
+      "pin_types": {
+        "2": "passive",
+        "1": "passive",
+        "3": "passive",
+        "4": "passive",
+        "5": "passive"
+      },
+      "fields": {
+        "MPN": "B5B-PH-K-S(LF)(SN)",
+        "Package": "JST PH 1x5",
+        "Footprint": "Connector_JST:JST_PH_B5B-PH-K_1x05_P2.00mm_Vertical",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 5,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "J22",
+      "value": "LiDAR SYNC",
+      "symbol": "CarrierLite:GH_SYNC",
+      "footprint": "Connector_JST:JST_GH_SM04B-GHS-TB_1x04-1MP_P1.25mm_Horizontal",
+      "uuid": "af4550cb-3287-5aea-9245-10aa19072456",
+      "path": "/af4550cb-3287-5aea-9245-10aa19072456",
+      "pins": {
+        "2": "GND",
+        "MP": "GND",
+        "1": "SYNC_IN",
+        "3": "unconnected-(J22-NC-Pad3)",
+        "4": "unconnected-(J22-NC-Pad4)"
+      },
+      "pin_names": {
+        "1": "SYNC",
+        "2": "GND",
+        "3": "NC",
+        "4": "NC",
+        "MP": "SHELL"
+      },
+      "pin_functions": {
+        "2": "GND_2",
+        "MP": "SHELL_MP",
+        "1": "SYNC_1",
+        "3": "NC_3",
+        "4": "NC_4"
+      },
+      "pin_types": {
+        "2": "passive",
+        "MP": "passive",
+        "1": "passive",
+        "3": "passive+no_connect",
+        "4": "passive+no_connect"
+      },
+      "fields": {
+        "MPN": "SM04B-GHS-TB(LF)(SN)",
+        "Package": "JST GH 1x04 side entry",
+        "Footprint": "Connector_JST:JST_GH_SM04B-GHS-TB_1x04-1MP_P1.25mm_Horizontal",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [
+        "3",
+        "4"
+      ],
+      "physical_copper_pads": 6,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "R42",
+      "value": "1K5",
+      "symbol": "CarrierLite:R",
+      "footprint": "Resistor_SMD:R_0805_2012Metric",
+      "uuid": "fddbedd6-201b-5d08-83f9-b164152dccb9",
+      "path": "/fddbedd6-201b-5d08-83f9-b164152dccb9",
+      "pins": {
+        "2": "LIDAR_SYNC_MCU",
+        "1": "SYNC_IN"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "2": "2_2",
+        "1": "1_1"
+      },
+      "pin_types": {
+        "2": "passive",
+        "1": "passive"
+      },
+      "fields": {
+        "MPN": "RC0805FR-071K5L",
+        "Package": "0805 1%",
+        "Footprint": "Resistor_SMD:R_0805_2012Metric",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "R43",
+      "value": "1K5",
+      "symbol": "CarrierLite:R",
+      "footprint": "Resistor_SMD:R_0805_2012Metric",
+      "uuid": "ec7c2371-c75b-5fb1-9c73-6d6176ed2e13",
+      "path": "/ec7c2371-c75b-5fb1-9c73-6d6176ed2e13",
+      "pins": {
+        "1": "MCU_3V3",
+        "2": "SYNC_IN"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "1": "1_1",
+        "2": "2_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "RC0805FR-071K5L",
+        "Package": "0805 1%",
+        "Footprint": "Resistor_SMD:R_0805_2012Metric",
+        "Datasheet": "",
+        "Description": "ML-X120 open-collector optocoupler pull-up (2.07 mA @ 3.3 V; OEM 1-10 mA spec, TIM2_CH1 falling edge)."
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "D8",
+      "value": "BAT54S",
+      "symbol": "CarrierLite:BAT54S",
+      "footprint": "Package_TO_SOT_SMD:SOT-23",
+      "uuid": "45d0fe7c-2392-5dd3-a676-f8d67f0e64fa",
+      "path": "/45d0fe7c-2392-5dd3-a676-f8d67f0e64fa",
+      "pins": {
+        "1": "GND",
+        "3": "LIDAR_SYNC_MCU",
+        "2": "MCU_3V3"
+      },
+      "pin_names": {
+        "1": "A1",
+        "2": "K2",
+        "3": "K1/A2"
+      },
+      "pin_functions": {
+        "1": "A1_1",
+        "3": "K1/A2_3",
+        "2": "K2_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "3": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "BAT54S,215",
+        "Package": "SOT-23",
+        "Footprint": "Package_TO_SOT_SMD:SOT-23",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 3,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "R44",
+      "value": "1K",
+      "symbol": "CarrierLite:R",
+      "footprint": "Resistor_SMD:R_0805_2012Metric",
+      "uuid": "96fc0508-401b-52dd-a6b5-ca181dc2dc4b",
+      "path": "/96fc0508-401b-52dd-a6b5-ca181dc2dc4b",
+      "pins": {
+        "1": "LED_CAN",
+        "2": "LED_CAN_A"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "1": "1_1",
+        "2": "2_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "RC0805FR-071KL",
+        "Package": "0805 1%",
+        "Footprint": "Resistor_SMD:R_0805_2012Metric",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "D4",
+      "value": "Green",
+      "symbol": "CarrierLite:LED",
+      "footprint": "LED_THT:LED_D3.0mm",
+      "uuid": "89d08892-886c-5ab4-b128-ae28364d81d0",
+      "path": "/89d08892-886c-5ab4-b128-ae28364d81d0",
+      "pins": {
+        "1": "GND",
+        "2": "LED_CAN_A"
+      },
+      "pin_names": {
+        "1": "K",
+        "2": "A"
+      },
+      "pin_functions": {
+        "1": "K_1",
+        "2": "A_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "WP710A10GD",
+        "Package": "3 mm radial",
+        "Footprint": "LED_THT:LED_D3.0mm",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "R45",
+      "value": "1K",
+      "symbol": "CarrierLite:R",
+      "footprint": "Resistor_SMD:R_0805_2012Metric",
+      "uuid": "7e038c52-8273-58d4-91df-a5e022599763",
+      "path": "/7e038c52-8273-58d4-91df-a5e022599763",
+      "pins": {
+        "1": "LED_RUN",
+        "2": "LED_RUN_A"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "1": "1_1",
+        "2": "2_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "RC0805FR-071KL",
+        "Package": "0805 1%",
+        "Footprint": "Resistor_SMD:R_0805_2012Metric",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "D5",
+      "value": "Green",
+      "symbol": "CarrierLite:LED",
+      "footprint": "LED_THT:LED_D3.0mm",
+      "uuid": "6c9cc7df-b22b-5f68-9714-dc60330dd20a",
+      "path": "/6c9cc7df-b22b-5f68-9714-dc60330dd20a",
+      "pins": {
+        "1": "GND",
+        "2": "LED_RUN_A"
+      },
+      "pin_names": {
+        "1": "K",
+        "2": "A"
+      },
+      "pin_functions": {
+        "1": "K_1",
+        "2": "A_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "WP710A10GD",
+        "Package": "3 mm radial",
+        "Footprint": "LED_THT:LED_D3.0mm",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "R46",
+      "value": "1K",
+      "symbol": "CarrierLite:R",
+      "footprint": "Resistor_SMD:R_0805_2012Metric",
+      "uuid": "f1527efb-e34e-59b6-ab46-697143df75f9",
+      "path": "/f1527efb-e34e-59b6-ab46-697143df75f9",
+      "pins": {
+        "1": "LED_FAULT",
+        "2": "LED_FAULT_A"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "1": "1_1",
+        "2": "2_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "RC0805FR-071KL",
+        "Package": "0805 1%",
+        "Footprint": "Resistor_SMD:R_0805_2012Metric",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "D6",
+      "value": "Red",
+      "symbol": "CarrierLite:LED",
+      "footprint": "LED_THT:LED_D3.0mm",
+      "uuid": "f1ccfca4-acb2-551e-84f9-94f69fad8393",
+      "path": "/f1ccfca4-acb2-551e-84f9-94f69fad8393",
+      "pins": {
+        "1": "GND",
+        "2": "LED_FAULT_A"
+      },
+      "pin_names": {
+        "1": "K",
+        "2": "A"
+      },
+      "pin_functions": {
+        "1": "K_1",
+        "2": "A_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "WP710A10ID",
+        "Package": "3 mm radial",
+        "Footprint": "LED_THT:LED_D3.0mm",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "J23",
+      "value": "Piezo",
+      "symbol": "CarrierLite:J23_PH",
+      "footprint": "Connector_JST:JST_PH_B2B-PH-K_1x02_P2.00mm_Vertical",
+      "uuid": "ceee4774-828b-5210-9361-aa1cbe3a50c9",
+      "path": "/ceee4774-828b-5210-9361-aa1cbe3a50c9",
+      "pins": {
+        "2": "BUZZ_SW",
+        "1": "MCU_3V3"
+      },
+      "pin_names": {
+        "1": "3V3",
+        "2": "SW"
+      },
+      "pin_functions": {
+        "2": "SW_2",
+        "1": "3V3_1"
+      },
+      "pin_types": {
+        "2": "passive",
+        "1": "passive"
+      },
+      "fields": {
+        "MPN": "B2B-PH-K-S(LF)(SN)",
+        "Package": "JST PH 1x2",
+        "Footprint": "Connector_JST:JST_PH_B2B-PH-K_1x02_P2.00mm_Vertical",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "Q1",
+      "value": "BSS138",
+      "symbol": "CarrierLite:BSS138",
+      "footprint": "Package_TO_SOT_SMD:SOT-23",
+      "uuid": "bf7259d0-d272-5604-b765-95eaa422bfb7",
+      "path": "/bf7259d0-d272-5604-b765-95eaa422bfb7",
+      "pins": {
+        "1": "BUZZ_GATE",
+        "3": "BUZZ_SW",
+        "2": "GND"
+      },
+      "pin_names": {
+        "1": "G",
+        "2": "S",
+        "3": "D"
+      },
+      "pin_functions": {
+        "1": "G_1",
+        "3": "D_3",
+        "2": "S_2"
+      },
+      "pin_types": {
+        "1": "input",
+        "3": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "BSS138-7-F",
+        "Package": "SOT-23",
+        "Footprint": "Package_TO_SOT_SMD:SOT-23",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 3,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "R47",
+      "value": "100R",
+      "symbol": "CarrierLite:R",
+      "footprint": "Resistor_SMD:R_0805_2012Metric",
+      "uuid": "8aaedd78-9337-504e-9929-2de2af5cedda",
+      "path": "/8aaedd78-9337-504e-9929-2de2af5cedda",
+      "pins": {
+        "1": "BUZZER_PWM",
+        "2": "BUZZ_GATE"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "1": "1_1",
+        "2": "2_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "RC0805FR-07100RL",
+        "Package": "0805 1%",
+        "Footprint": "Resistor_SMD:R_0805_2012Metric",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "R48",
+      "value": "1K",
+      "symbol": "CarrierLite:R",
+      "footprint": "Resistor_SMD:R_0805_2012Metric",
+      "uuid": "b91746fd-3475-5846-b7ea-a341deb33b7c",
+      "path": "/b91746fd-3475-5846-b7ea-a341deb33b7c",
+      "pins": {
+        "2": "BUZZ_SW",
+        "1": "MCU_3V3"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "2": "2_2",
+        "1": "1_1"
+      },
+      "pin_types": {
+        "2": "passive",
+        "1": "passive"
+      },
+      "fields": {
+        "MPN": "RC0805FR-071KL",
+        "Package": "0805 1%",
+        "Footprint": "Resistor_SMD:R_0805_2012Metric",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "R49",
+      "value": "10K",
+      "symbol": "CarrierLite:R",
+      "footprint": "Resistor_SMD:R_0805_2012Metric",
+      "uuid": "d0e9c3c8-fc85-55e3-8e37-07d7cee9c626",
+      "path": "/d0e9c3c8-fc85-55e3-8e37-07d7cee9c626",
+      "pins": {
+        "1": "BUZZ_GATE",
+        "2": "GND"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "1": "1_1",
+        "2": "2_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "RC0805FR-0710KL",
+        "Package": "0805 1%",
+        "Footprint": "Resistor_SMD:R_0805_2012Metric",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "R50",
+      "value": "10K",
+      "symbol": "CarrierLite:R",
+      "footprint": "Resistor_SMD:R_0805_2012Metric",
+      "uuid": "c69705ef-e824-5e31-9fd7-407eb1d5a7ff",
+      "path": "/c69705ef-e824-5e31-9fd7-407eb1d5a7ff",
+      "pins": {
+        "1": "BUZZER_PWM",
+        "2": "GND"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "1": "1_1",
+        "2": "2_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "RC0805FR-0710KL",
+        "Package": "0805 1%",
+        "Footprint": "Resistor_SMD:R_0805_2012Metric",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "R51",
+      "value": "10K",
+      "symbol": "CarrierLite:R",
+      "footprint": "Resistor_SMD:R_0805_2012Metric",
+      "uuid": "53bc7c9f-7c39-50c2-a05e-be070cc8f5ec",
+      "path": "/53bc7c9f-7c39-50c2-a05e-be070cc8f5ec",
+      "pins": {
+        "2": "IMU_CS_ACC",
+        "1": "MCU_3V3"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "2": "2_2",
+        "1": "1_1"
+      },
+      "pin_types": {
+        "2": "passive",
+        "1": "passive"
+      },
+      "fields": {
+        "MPN": "RC0805FR-0710KL",
+        "Package": "0805 1%",
+        "Footprint": "Resistor_SMD:R_0805_2012Metric",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "R52",
+      "value": "10K",
+      "symbol": "CarrierLite:R",
+      "footprint": "Resistor_SMD:R_0805_2012Metric",
+      "uuid": "2a7d7df2-4abf-5277-bde5-183e2e7b617c",
+      "path": "/2a7d7df2-4abf-5277-bde5-183e2e7b617c",
+      "pins": {
+        "2": "IMU_CS_GYR",
+        "1": "MCU_3V3"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "2": "2_2",
+        "1": "1_1"
+      },
+      "pin_types": {
+        "2": "passive",
+        "1": "passive"
+      },
+      "fields": {
+        "MPN": "RC0805FR-0710KL",
+        "Package": "0805 1%",
+        "Footprint": "Resistor_SMD:R_0805_2012Metric",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "R53",
+      "value": "10K",
+      "symbol": "CarrierLite:R",
+      "footprint": "Resistor_SMD:R_0805_2012Metric",
+      "uuid": "6cf531ba-2190-5bac-978e-c7b7d75ceef5",
+      "path": "/6cf531ba-2190-5bac-978e-c7b7d75ceef5",
+      "pins": {
+        "2": "CAN_STB",
+        "1": "MCU_3V3"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "2": "2_2",
+        "1": "1_1"
+      },
+      "pin_types": {
+        "2": "passive",
+        "1": "passive"
+      },
+      "fields": {
+        "MPN": "RC0805FR-0710KL",
+        "Package": "0805 1%",
+        "Footprint": "Resistor_SMD:R_0805_2012Metric",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "R54",
+      "value": "10K",
+      "symbol": "CarrierLite:R",
+      "footprint": "Resistor_SMD:R_0805_2012Metric",
+      "uuid": "9c9a2989-def1-5e0e-bacd-aa4bd33b2f62",
+      "path": "/9c9a2989-def1-5e0e-bacd-aa4bd33b2f62",
+      "pins": {
+        "2": "CAN_TX",
+        "1": "MCU_3V3"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "2": "2_2",
+        "1": "1_1"
+      },
+      "pin_types": {
+        "2": "passive",
+        "1": "passive"
+      },
+      "fields": {
+        "MPN": "RC0805FR-0710KL",
+        "Package": "0805 1%",
+        "Footprint": "Resistor_SMD:R_0805_2012Metric",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "J24",
+      "value": "Dock reserve",
+      "symbol": "CarrierLite:J24_XH",
+      "footprint": "Connector_JST:JST_XH_B5B-XH-A_1x05_P2.50mm_Vertical",
+      "uuid": "b7ce311f-3e18-545b-86cd-f699bd811ba0",
+      "path": "/b7ce311f-3e18-545b-86cd-f699bd811ba0",
+      "pins": {
+        "4": "CHG_ACTIVE_EXT",
+        "5": "CHG_HEALTHY_EXT",
+        "3": "DOCK_PRESENT_EXT",
+        "2": "GND",
+        "1": "MCU_3V3_PROT"
+      },
+      "pin_names": {
+        "1": "PROT",
+        "2": "GND",
+        "3": "DOCK",
+        "4": "ACTIVE",
+        "5": "HEALTHY"
+      },
+      "pin_functions": {
+        "4": "ACTIVE_4",
+        "5": "HEALTHY_5",
+        "3": "DOCK_3",
+        "2": "GND_2",
+        "1": "PROT_1"
+      },
+      "pin_types": {
+        "4": "passive",
+        "5": "passive",
+        "3": "passive",
+        "2": "passive",
+        "1": "passive"
+      },
+      "fields": {
+        "MPN": "B5B-XH-A(LF)(SN)",
+        "Package": "JST XH 1x5",
+        "Footprint": "Connector_JST:JST_XH_B5B-XH-A_1x05_P2.50mm_Vertical",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 5,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "R55",
+      "value": "470R",
+      "symbol": "CarrierLite:R",
+      "footprint": "Resistor_SMD:R_0805_2012Metric",
+      "uuid": "66ec470e-91fc-57d4-a7d0-e2ec6beb1e68",
+      "path": "/66ec470e-91fc-57d4-a7d0-e2ec6beb1e68",
+      "pins": {
+        "1": "MCU_3V3",
+        "2": "MCU_3V3_PROT"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "1": "1_1",
+        "2": "2_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "RC0805FR-07470RL",
+        "Package": "0805 1%",
+        "Footprint": "Resistor_SMD:R_0805_2012Metric",
+        "Datasheet": "",
+        "Description": "470 ohm common feed. Configure the STM32 UCPD dead-battery pull-downs per the board bring-up procedure."
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "J25",
+      "value": "E-stop aux",
+      "symbol": "CarrierLite:J25_PH",
+      "footprint": "Connector_JST:JST_PH_B2B-PH-K_1x02_P2.00mm_Vertical",
+      "uuid": "00fd4546-3c5a-53ef-8bf8-7dc40677c209",
+      "path": "/00fd4546-3c5a-53ef-8bf8-7dc40677c209",
+      "pins": {
+        "2": "ESTOP_EXT",
+        "1": "MCU_3V3_PROT"
+      },
+      "pin_names": {
+        "1": "PROT",
+        "2": "SENSE"
+      },
+      "pin_functions": {
+        "2": "SENSE_2",
+        "1": "PROT_1"
+      },
+      "pin_types": {
+        "2": "passive",
+        "1": "passive"
+      },
+      "fields": {
+        "MPN": "B2B-PH-K-S(LF)(SN)",
+        "Package": "JST PH 1x2",
+        "Footprint": "Connector_JST:JST_PH_B2B-PH-K_1x02_P2.00mm_Vertical",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "R56",
+      "value": "1K",
+      "symbol": "CarrierLite:R",
+      "footprint": "Resistor_SMD:R_0805_2012Metric",
+      "uuid": "1a2f20b2-c0ce-56e1-870c-86c376e072be",
+      "path": "/1a2f20b2-c0ce-56e1-870c-86c376e072be",
+      "pins": {
+        "2": "DOCK_PRESENT",
+        "1": "DOCK_PRESENT_EXT"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "2": "2_2",
+        "1": "1_1"
+      },
+      "pin_types": {
+        "2": "passive",
+        "1": "passive"
+      },
+      "fields": {
+        "MPN": "RC0805FR-071KL",
+        "Package": "0805 1%",
+        "Footprint": "Resistor_SMD:R_0805_2012Metric",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "D9",
+      "value": "BAT54S",
+      "symbol": "CarrierLite:BAT54S",
+      "footprint": "Package_TO_SOT_SMD:SOT-23",
+      "uuid": "cefa4665-b3de-5c64-9051-afa3d0699c1c",
+      "path": "/cefa4665-b3de-5c64-9051-afa3d0699c1c",
+      "pins": {
+        "3": "DOCK_PRESENT",
+        "1": "GND",
+        "2": "MCU_3V3"
+      },
+      "pin_names": {
+        "1": "A1",
+        "2": "K2",
+        "3": "K1/A2"
+      },
+      "pin_functions": {
+        "3": "K1/A2_3",
+        "1": "A1_1",
+        "2": "K2_2"
+      },
+      "pin_types": {
+        "3": "passive",
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "BAT54S,215",
+        "Package": "SOT-23",
+        "Footprint": "Package_TO_SOT_SMD:SOT-23",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 3,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "R57",
+      "value": "10K",
+      "symbol": "CarrierLite:R",
+      "footprint": "Resistor_SMD:R_0805_2012Metric",
+      "uuid": "44fa6a10-2c35-5e10-a3f2-c9d963cffca0",
+      "path": "/44fa6a10-2c35-5e10-a3f2-c9d963cffca0",
+      "pins": {
+        "1": "DOCK_PRESENT",
+        "2": "GND"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "1": "1_1",
+        "2": "2_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "RC0805FR-0710KL",
+        "Package": "0805 1%",
+        "Footprint": "Resistor_SMD:R_0805_2012Metric",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "R58",
+      "value": "1K",
+      "symbol": "CarrierLite:R",
+      "footprint": "Resistor_SMD:R_0805_2012Metric",
+      "uuid": "a946d715-65bf-543b-8eca-5a77f2c5ffd0",
+      "path": "/a946d715-65bf-543b-8eca-5a77f2c5ffd0",
+      "pins": {
+        "2": "CHG_ACTIVE",
+        "1": "CHG_ACTIVE_EXT"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "2": "2_2",
+        "1": "1_1"
+      },
+      "pin_types": {
+        "2": "passive",
+        "1": "passive"
+      },
+      "fields": {
+        "MPN": "RC0805FR-071KL",
+        "Package": "0805 1%",
+        "Footprint": "Resistor_SMD:R_0805_2012Metric",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "D10",
+      "value": "BAT54S",
+      "symbol": "CarrierLite:BAT54S",
+      "footprint": "Package_TO_SOT_SMD:SOT-23",
+      "uuid": "6ed8925f-04c2-54ff-8013-3e2689fce3e5",
+      "path": "/6ed8925f-04c2-54ff-8013-3e2689fce3e5",
+      "pins": {
+        "3": "CHG_ACTIVE",
+        "1": "GND",
+        "2": "MCU_3V3"
+      },
+      "pin_names": {
+        "1": "A1",
+        "2": "K2",
+        "3": "K1/A2"
+      },
+      "pin_functions": {
+        "3": "K1/A2_3",
+        "1": "A1_1",
+        "2": "K2_2"
+      },
+      "pin_types": {
+        "3": "passive",
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "BAT54S,215",
+        "Package": "SOT-23",
+        "Footprint": "Package_TO_SOT_SMD:SOT-23",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 3,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "R59",
+      "value": "10K",
+      "symbol": "CarrierLite:R",
+      "footprint": "Resistor_SMD:R_0805_2012Metric",
+      "uuid": "1ec19751-c2df-57d2-bb47-e0d0bc016c92",
+      "path": "/1ec19751-c2df-57d2-bb47-e0d0bc016c92",
+      "pins": {
+        "1": "CHG_ACTIVE",
+        "2": "GND"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "1": "1_1",
+        "2": "2_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "RC0805FR-0710KL",
+        "Package": "0805 1%",
+        "Footprint": "Resistor_SMD:R_0805_2012Metric",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "R60",
+      "value": "1K",
+      "symbol": "CarrierLite:R",
+      "footprint": "Resistor_SMD:R_0805_2012Metric",
+      "uuid": "3c88f10b-ba19-57b0-9055-222cdd44dc7b",
+      "path": "/3c88f10b-ba19-57b0-9055-222cdd44dc7b",
+      "pins": {
+        "2": "CHG_HEALTHY",
+        "1": "CHG_HEALTHY_EXT"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "2": "2_2",
+        "1": "1_1"
+      },
+      "pin_types": {
+        "2": "passive",
+        "1": "passive"
+      },
+      "fields": {
+        "MPN": "RC0805FR-071KL",
+        "Package": "0805 1%",
+        "Footprint": "Resistor_SMD:R_0805_2012Metric",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "D11",
+      "value": "BAT54S",
+      "symbol": "CarrierLite:BAT54S",
+      "footprint": "Package_TO_SOT_SMD:SOT-23",
+      "uuid": "388210c4-5f3b-5bb1-9817-31cfacf62736",
+      "path": "/388210c4-5f3b-5bb1-9817-31cfacf62736",
+      "pins": {
+        "3": "CHG_HEALTHY",
+        "1": "GND",
+        "2": "MCU_3V3"
+      },
+      "pin_names": {
+        "1": "A1",
+        "2": "K2",
+        "3": "K1/A2"
+      },
+      "pin_functions": {
+        "3": "K1/A2_3",
+        "1": "A1_1",
+        "2": "K2_2"
+      },
+      "pin_types": {
+        "3": "passive",
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "BAT54S,215",
+        "Package": "SOT-23",
+        "Footprint": "Package_TO_SOT_SMD:SOT-23",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 3,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "R61",
+      "value": "10K",
+      "symbol": "CarrierLite:R",
+      "footprint": "Resistor_SMD:R_0805_2012Metric",
+      "uuid": "72577ea8-7844-567e-80e7-0921948264bd",
+      "path": "/72577ea8-7844-567e-80e7-0921948264bd",
+      "pins": {
+        "1": "CHG_HEALTHY",
+        "2": "GND"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "1": "1_1",
+        "2": "2_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "RC0805FR-0710KL",
+        "Package": "0805 1%",
+        "Footprint": "Resistor_SMD:R_0805_2012Metric",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "R62",
+      "value": "1K",
+      "symbol": "CarrierLite:R",
+      "footprint": "Resistor_SMD:R_0805_2012Metric",
+      "uuid": "212eecfa-5d41-5833-a9c4-46e17fc0aedf",
+      "path": "/212eecfa-5d41-5833-a9c4-46e17fc0aedf",
+      "pins": {
+        "1": "ESTOP_EXT",
+        "2": "ESTOP_SENSE"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "1": "1_1",
+        "2": "2_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "RC0805FR-071KL",
+        "Package": "0805 1%",
+        "Footprint": "Resistor_SMD:R_0805_2012Metric",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "D12",
+      "value": "BAT54S",
+      "symbol": "CarrierLite:BAT54S",
+      "footprint": "Package_TO_SOT_SMD:SOT-23",
+      "uuid": "98d0f089-48f7-5d98-86ba-14559b2252fa",
+      "path": "/98d0f089-48f7-5d98-86ba-14559b2252fa",
+      "pins": {
+        "3": "ESTOP_SENSE",
+        "1": "GND",
+        "2": "MCU_3V3"
+      },
+      "pin_names": {
+        "1": "A1",
+        "2": "K2",
+        "3": "K1/A2"
+      },
+      "pin_functions": {
+        "3": "K1/A2_3",
+        "1": "A1_1",
+        "2": "K2_2"
+      },
+      "pin_types": {
+        "3": "passive",
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "BAT54S,215",
+        "Package": "SOT-23",
+        "Footprint": "Package_TO_SOT_SMD:SOT-23",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 3,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "R63",
+      "value": "10K",
+      "symbol": "CarrierLite:R",
+      "footprint": "Resistor_SMD:R_0805_2012Metric",
+      "uuid": "fd31725c-d93a-5e64-91d9-57bd43dd1900",
+      "path": "/fd31725c-d93a-5e64-91d9-57bd43dd1900",
+      "pins": {
+        "1": "ESTOP_SENSE",
+        "2": "GND"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "1": "1_1",
+        "2": "2_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "RC0805FR-0710KL",
+        "Package": "0805 1%",
+        "Footprint": "Resistor_SMD:R_0805_2012Metric",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "TP1",
+      "value": "GND",
+      "symbol": "CarrierLite:Probe",
+      "footprint": "TestPoint:TestPoint_Pad_D1.5mm",
+      "uuid": "f43c8273-0a4c-5d67-9b20-f896910254dc",
+      "path": "/f43c8273-0a4c-5d67-9b20-f896910254dc",
+      "pins": {
+        "1": "GND"
+      },
+      "pin_names": {
+        "1": "TP"
+      },
+      "pin_functions": {
+        "1": "TP_1"
+      },
+      "pin_types": {
+        "1": "passive"
+      },
+      "fields": {
+        "MPN": "",
+        "Package": "1.5 mm copper",
+        "Footprint": "TestPoint:TestPoint_Pad_D1.5mm",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 1,
+      "exclude_from_bom": true,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "TP2",
+      "value": "VIN12_PROT",
+      "symbol": "CarrierLite:Probe",
+      "footprint": "TestPoint:TestPoint_Pad_D1.5mm",
+      "uuid": "353ff875-1e20-5016-898a-ad3becfe05c1",
+      "path": "/353ff875-1e20-5016-898a-ad3becfe05c1",
+      "pins": {
+        "1": "VIN12_PROT"
+      },
+      "pin_names": {
+        "1": "TP"
+      },
+      "pin_functions": {
+        "1": "TP_1"
+      },
+      "pin_types": {
+        "1": "passive"
+      },
+      "fields": {
+        "MPN": "",
+        "Package": "1.5 mm copper",
+        "Footprint": "TestPoint:TestPoint_Pad_D1.5mm",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 1,
+      "exclude_from_bom": true,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "TP3",
+      "value": "E5V",
+      "symbol": "CarrierLite:Probe",
+      "footprint": "TestPoint:TestPoint_Pad_D1.5mm",
+      "uuid": "ef862ce2-2303-5599-885d-0654b29ccc10",
+      "path": "/ef862ce2-2303-5599-885d-0654b29ccc10",
+      "pins": {
+        "1": "E5V"
+      },
+      "pin_names": {
+        "1": "TP"
+      },
+      "pin_functions": {
+        "1": "TP_1"
+      },
+      "pin_types": {
+        "1": "passive"
+      },
+      "fields": {
+        "MPN": "",
+        "Package": "1.5 mm copper",
+        "Footprint": "TestPoint:TestPoint_Pad_D1.5mm",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 1,
+      "exclude_from_bom": true,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "TP4",
+      "value": "COMM_3V3",
+      "symbol": "CarrierLite:Probe",
+      "footprint": "TestPoint:TestPoint_Pad_D1.5mm",
+      "uuid": "b25b289d-ee09-5fc5-8e4c-290276cd4efb",
+      "path": "/b25b289d-ee09-5fc5-8e4c-290276cd4efb",
+      "pins": {
+        "1": "COMM_3V3"
+      },
+      "pin_names": {
+        "1": "TP"
+      },
+      "pin_functions": {
+        "1": "TP_1"
+      },
+      "pin_types": {
+        "1": "passive"
+      },
+      "fields": {
+        "MPN": "",
+        "Package": "1.5 mm copper",
+        "Footprint": "TestPoint:TestPoint_Pad_D1.5mm",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 1,
+      "exclude_from_bom": true,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "TP5",
+      "value": "MCU_3V3",
+      "symbol": "CarrierLite:Probe",
+      "footprint": "TestPoint:TestPoint_Pad_D1.5mm",
+      "uuid": "efdb775b-2aa2-514a-bba4-e3dc52175777",
+      "path": "/efdb775b-2aa2-514a-bba4-e3dc52175777",
+      "pins": {
+        "1": "MCU_3V3"
+      },
+      "pin_names": {
+        "1": "TP"
+      },
+      "pin_functions": {
+        "1": "TP_1"
+      },
+      "pin_types": {
+        "1": "passive"
+      },
+      "fields": {
+        "MPN": "",
+        "Package": "1.5 mm copper",
+        "Footprint": "TestPoint:TestPoint_Pad_D1.5mm",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 1,
+      "exclude_from_bom": true,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "TP6",
+      "value": "OE_DE_n",
+      "symbol": "CarrierLite:Probe",
+      "footprint": "TestPoint:TestPoint_Pad_D1.5mm",
+      "uuid": "bc1f23a2-2e34-56cb-b9a8-c6d7d5a5678b",
+      "path": "/bc1f23a2-2e34-56cb-b9a8-c6d7d5a5678b",
+      "pins": {
+        "1": "OE_DE_n"
+      },
+      "pin_names": {
+        "1": "TP"
+      },
+      "pin_functions": {
+        "1": "TP_1"
+      },
+      "pin_types": {
+        "1": "passive"
+      },
+      "fields": {
+        "MPN": "",
+        "Package": "1.5 mm copper",
+        "Footprint": "TestPoint:TestPoint_Pad_D1.5mm",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 1,
+      "exclude_from_bom": true,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "H1",
+      "value": "M3 NPTH",
+      "symbol": "CarrierLite:Mount",
+      "footprint": "MountingHole:MountingHole_3.2mm_M3",
+      "uuid": "c943037c-08e9-5834-b87e-eac58f6a1962",
+      "path": "/c943037c-08e9-5834-b87e-eac58f6a1962",
+      "pins": {},
+      "pin_names": {},
+      "pin_functions": {},
+      "pin_types": {},
+      "fields": {
+        "MPN": "",
+        "Package": "3.2 mm NPTH",
+        "Footprint": "MountingHole:MountingHole_3.2mm_M3",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 0,
+      "exclude_from_bom": true,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "H2",
+      "value": "M3 NPTH",
+      "symbol": "CarrierLite:Mount",
+      "footprint": "MountingHole:MountingHole_3.2mm_M3",
+      "uuid": "aa3cc88e-a354-5858-999b-be885d52f880",
+      "path": "/aa3cc88e-a354-5858-999b-be885d52f880",
+      "pins": {},
+      "pin_names": {},
+      "pin_functions": {},
+      "pin_types": {},
+      "fields": {
+        "MPN": "",
+        "Package": "3.2 mm NPTH",
+        "Footprint": "MountingHole:MountingHole_3.2mm_M3",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 0,
+      "exclude_from_bom": true,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "H3",
+      "value": "M3 NPTH",
+      "symbol": "CarrierLite:Mount",
+      "footprint": "MountingHole:MountingHole_3.2mm_M3",
+      "uuid": "c753fdc6-6ab8-5065-876b-cce6e7be160a",
+      "path": "/c753fdc6-6ab8-5065-876b-cce6e7be160a",
+      "pins": {},
+      "pin_names": {},
+      "pin_functions": {},
+      "pin_types": {},
+      "fields": {
+        "MPN": "",
+        "Package": "3.2 mm NPTH",
+        "Footprint": "MountingHole:MountingHole_3.2mm_M3",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 0,
+      "exclude_from_bom": true,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "H4",
+      "value": "M3 NPTH",
+      "symbol": "CarrierLite:Mount",
+      "footprint": "MountingHole:MountingHole_3.2mm_M3",
+      "uuid": "5786e7d7-e0cc-5a94-946b-2c48473765e3",
+      "path": "/5786e7d7-e0cc-5a94-946b-2c48473765e3",
+      "pins": {},
+      "pin_names": {},
+      "pin_functions": {},
+      "pin_types": {},
+      "fields": {
+        "MPN": "",
+        "Package": "3.2 mm NPTH",
+        "Footprint": "MountingHole:MountingHole_3.2mm_M3",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 0,
+      "exclude_from_bom": true,
+      "dnp": false,
+      "channel": 0
+    }
+  ]
+}
