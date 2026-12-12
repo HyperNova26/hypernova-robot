@@ -13,3 +13,7 @@ orientations of D8 and D9–D12. Verify C692149, stock and assembly fees in the 
 
 Fit through-hole parts separately. Use XH-2 for J2, PH-3 for J23 (center empty)
 and PH-2 for J25. Mount the 120 Ω resistors R35–R38 upright, R39 flat.
+
+Fit a 2.54 mm 1×9 vertical female socket at J16 for the upright BMI088V1.0.
+Set the module switch to SPI. Match VCC to square pad 1 (3.3 V, west),
+GND to pad 2 and INT3 to pad 9 (east).

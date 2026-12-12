@@ -95,7 +95,8 @@ def placement():
     put("J14",110.32,77.62,180)
     put("J15",116.9,72.54,-90)
     put("R39",107,82.75,180)
-    put("J16",125,70)
+    # Keep C10 at its Stage 3 position. Pad 1 is west, pad 9 east.
+    put("J16",125,72.75,90)
     put("PS1",16.5,90.75,90)
     put("PS2",38.5,90.75,90)
     put("J1",14.25,107.5,180)
@@ -346,7 +347,9 @@ def rectangle(ref,pos):
     if ref == "J13":
         return x-1.34,y-1.19,x+21.66,y+8.81
     if ref == "J16":
-        return x-2.11,y-1.5,x+19.89,y+12.5
+        # Upright BMI088V1.0, centered on the 20.32 mm span of the socket.
+        cx = x + 4*2.54
+        return cx-12.75,y-2.5,cx+12.75,y+2.5
     if ref.startswith("PS"):
         return x-4.96,y-7.50,x+10.04,y+5.75
     return x-2.54,y-8.89,x+20.32,y+19.05
@@ -492,7 +495,7 @@ class Router:
             if p.ref in ("J11","J12"):
                 direction = 1j if int(p.number)%2 else -1j
             elif p.ref == "J16":
-                direction = -1 if int(p.number)<=7 else 1
+                direction = -1j
             elif p.ref in ("J3","J4","J5","J6"):
                 direction = -1 if int(p.number)<=5 else 1
             else:
@@ -587,7 +590,7 @@ class Router:
         tap("COMM_3V3",(48,99.5),(47,99.5),(49.75,98))
         link("COMM_3V3","C8.1","J13.3")
         link("MCU_3V3","C9.1","J14.1")
-        link("MCU_3V3","C10.1","J16.1","J16.2")
+        link("MCU_3V3","C10.1","J16.1")
         # Short feed between the logic and sensor regions, under the CAN adapter.
         link("MCU_3V3",(78,80),(100,80),layer=1)
         tap("MCU_3V3",(78,80),(100,80))
@@ -1039,7 +1042,9 @@ def artwork(pos, footprints):
     label("BOB VCC DI RO RTS GND  /  G A B",111,1.35)
     label("FA249 PIN1 / VCC=COMM VIO=MCU",99.5,86.15)
     label("H L G",117,82.25)
-    label("BMI088",146.1,85.5)
+    imu = pos["J16"][0]
+    for pin,txt in ((1,"1:3V3"),(5,"BMI088V1.0"),(9,"9:INT3")):
+        label(txt,imu.real+(pin-1)*2.54,imu.imag+4.5)
     label("CAN",128.8,85.7)
     label("RUN",136.8,85.7)
     label("FAULT",140.75,89.25)

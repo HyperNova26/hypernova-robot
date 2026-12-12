@@ -44,7 +44,7 @@ FP = {
     "test_hole": "TestPoint:TestPoint_THTPad_D1.5mm_Drill0.7mm",
     "test_pad": "TestPoint:TestPoint_Pad_D1.5mm",
     "m3_isolated_npth": "MountingHole:MountingHole_3.2mm_M3",
-    "bmi088": "CarrierNext:Bosch_BST00767_Socket_1p27mm",
+    "bmi088": "Connector_PinSocket_2.54mm:PinSocket_1x09_P2.54mm_Vertical",
     "rs485": "CarrierNext:SparkFun_BOB10124_DualSocket",
     "morpho_socket": "CarrierNext:Morpho_Socket_2x19_P2.54mm_Top_Mating",
     "r": "Resistor_SMD:R_0805_2012Metric",
@@ -313,11 +313,11 @@ def interfaces(c):
     c.termination("R39", "CANH", "CANL")
 
     c.at("sensors", 0)
-    c.add("J16", "BST00767", "BMI088 shuttle", "LPPB071NFFN-RC + LPPB091NFFN-RC",
-          "bmi088", "1.27 mm 1x07 + 1x09",
-          "VDD VDDIO GND GPIO0 GPIO1 INT1 INT2 CS SCK SDO SDI CS_GYR PS GPIO6 GPIO7 PROM_RW",
-          "MCU_3V3 MCU_3V3 GND - - IMU_INT1_ACC IMU_INT3_GYR IMU_CS_ACC IMU_SCK IMU_MISO IMU_MOSI IMU_CS_GYR GND - - -",
-          pieces=2, note="P1.1-7 = pads 1-7; P2.1-9 = pads 8-16. PS low selects gyro SPI.")
+    c.add("J16", "BMI088V1_0", "BMI088V1.0 1x9", "SSW-109-01-G-S",
+          "bmi088", "2.54 mm 1x09", "VCC GND MISO MOSI SCLK CSB1 CSB2 INT1 INT3",
+          "MCU_3V3 GND IMU_MISO IMU_MOSI IMU_SCK IMU_CS_ACC IMU_CS_GYR IMU_INT1_ACC IMU_INT3_GYR",
+          pieces=1, note="Cut nine contacts from a 2.54 mm 1x40 female strip or use the listed socket. "
+                         "Set the module switch to SPI and align VCC with square pad 1.")
     c.cap("100n", MCU)
     for i in range(1, 5):
         c.at("sensors", 1 + (i - 1) // 2)
@@ -394,7 +394,7 @@ PANELS = [
      ("legs", "Four RS-485 buses", 4, ["Remove R4 from each BOB. Install 10 k from RTS to GND on every fitted module."])],
     [("morpho", "NUCLEO-G474RE / MB1367", 2, ["CN10.1 / .2 retain the R7 INA_SDA / INA_SCL names. No J21 or load fitted."]),
      ("can", "CAN-FD adapter", 3, ["J14.1 is DIP pin 5. Rows are 20.32 mm apart."]),
-     ("sensors", "BMI088 and four ToF sensors", 3, []),
+     ("sensors", "BMI088V1.0 (set switch to SPI) and four ToF sensors", 3, []),
      ("signals", "LiDAR sync, LEDs and piezo", 3, []),
      ("dock", "Dock and E-stop auxiliary inputs", 3, [])],
 ]
@@ -494,8 +494,8 @@ def drawing(part):
     count = len(part.names)
     if style == "odd_even":
         sides = [list(range(0, count, 2)), list(range(1, count, 2))]
-    elif part.symbol == "BST00767":
-        sides = [list(range(7)), list(range(7, 16))]
+    elif part.symbol == "BMI088V1_0":
+        sides = [list(range(count))]
     elif part.symbol == "BOB10124":
         sides = [list(range(5)), list(range(5, 8))]
     else:
@@ -631,7 +631,7 @@ def schematic(c, dest):
           '(options "") (descr "HyperNova Carrier Lite; CERN-OHL-S-2.0"))\n)')
     out = [f'(kicad_sch (version 20260306) (generator "carrier_lite") (generator_version "L2")',
            f'(uuid "{uid(PROJECT)}") (paper "A1")',
-           '(title_block (title "HyperNova Nucleo Carrier Lite") (date "2026-12-12") '
+           '(title_block (title "HyperNova Nucleo Carrier Lite") (date "2026-12-13") '
            f'(rev "L2") (company "HyperNova") (comment 1 "CERN-OHL-S-2.0"))',
            "(lib_symbols", *(symbol(p, True) for p in ordered), ")",
            text_item("HyperNova Nucleo Carrier Lite", 16, 17.5, 3.4, True),
@@ -758,10 +758,6 @@ CATALOG = {
         "https://www.digikey.com/en/products/detail/jst-sales-america-inc/B5B-XH-A-LF-SN/1530483"),
     "BOB-10124": ("DigiKey", "1568-10124-ND",
         "https://www.digikey.com/en/products/detail/sparkfun-electronics/10124/6006043"),
-    "LPPB071NFFN-RC": ("DigiKey", "S9008E-07-ND",
-        "https://www.digikey.com/en/products/detail/sullins-connector-solutions/LPPB071NFFN-RC/1786365"),
-    "LPPB091NFFN-RC": ("DigiKey", "S9008E-09-ND",
-        "https://www.digikey.com/en/products/detail/sullins-connector-solutions/LPPB091NFFN-RC/1786367"),
     "OKI-78SR-3.3/1.5-W36-C": ("DigiKey", "811-2195-5-ND",
         "https://www.digikey.com/en/products/detail/murata-power-solutions-inc/OKI-78SR-3-3-1-5-W36-C/2259780"),
     "OKI-78SR-5/1.5-W36-C": ("DigiKey", "811-2196-5-ND",
@@ -774,6 +770,8 @@ CATALOG = {
         "https://www.digikey.com/en/products/detail/samtec-inc/SSW-104-01-G-S/1112103"),
     "SSW-105-01-G-S": ("DigiKey", "612-SSW-105-01-G-S-ND",
         "https://www.digikey.com/en/products/detail/samtec-inc/SSW-105-01-G-S/1112102"),
+    "SSW-109-01-G-S": ("Samtec", "SSW-109-01-G-S",
+        "https://www.samtec.com/products/ssw-109-01-g-s"),
     "SSW-119-03-G-D": ("Samtec", "SSW-119-03-G-D",
         "https://www.samtec.com/products/ssw-119-03-g-d"),
     "WP710A10GD": ("DigiKey", "754-1603-ND",
@@ -814,6 +812,7 @@ def make_bom(parts, channels, dest):
         for ref, label, mpn, status, note in [
             ("J13/J14", "CAN adapter", "FA249", "OWNED", "Row pitch 20.32 mm."),
             ("J13/J14", "CAN-FD transceiver", "TCAN3413DR", "OWNED", "Mount on adapter."),
+            ("J16", "SPI IMU module", "BMI088V1.0", "OWNED", "Set the IIC/SPI switch to SPI."),
             ("PS1", "5 V buck", "OKI-78SR-5/1.5-W36-C", "BUY", "Alternate: R-78E5.0-1.0."),
             ("PS2", "3.3 V buck", "OKI-78SR-3.3/1.5-W36-C", "BUY", "Alternate: R-78E3.3-1.0.")]:
             bom_row(["External", ref, label, mpn, "Plug-in assembly", "", 1, status, note])

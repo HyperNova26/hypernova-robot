@@ -2,7 +2,7 @@
   "smd_count": 97,
   "smd_body_edge_mm": 2.85,
   "closest_smd": "D13",
-  "via_count": 556,
+  "via_count": 545,
   "f3_taps": 3,
   "minimum_f3_plane_depth_mm": 5.0,
   "via_in_pad": 0,
@@ -10,7 +10,7 @@
   "minimum_drill_smd_mm": 0.225,
   "copper_edge_mm": 0.6,
   "zone_inset_mm": 0.6,
-  "silk_texts": 93,
+  "silk_texts": 89,
   "minimum_font_mm": 1.0,
   "minimum_stroke_mm": 0.15,
   "power_widths_mm": {
@@ -35,6 +35,22 @@
     "VIN12_RAW": [
       1.6
     ]
+  },
+  "bmi088_bounds_mm": [
+    122.41,
+    70.25,
+    147.91,
+    75.25
+  ],
+  "bmi088_clearances_mm": {
+    "C10": 0.355,
+    "J15": 2.635,
+    "D4": 8.215,
+    "D5": 8.215,
+    "D6": 8.215,
+    "J6": 3.65,
+    "front_logo": 14.711,
+    "edge": 2.09
   },
   "ink_collisions": 0,
   "outline_mm": [

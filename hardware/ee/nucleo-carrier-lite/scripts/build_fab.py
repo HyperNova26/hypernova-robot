@@ -108,11 +108,21 @@ def modules(fps):
         check(abs(pins('J14')[str(5-n)]-p[str(n)]-20.32*axis) < 0.001, f'FA249 row at {n}')
     result['FA249'] = envelope(p['1'], axis, (-1.34,-1.19,21.66,8.81))
     p = pins('J16')
-    axis = basis('J16', '1', '8', 17.78)
-    for n in range(1,17):
-        row, idx = (0,n-1) if n<=7 else (17.78,n-8)
-        check(abs(p[str(n)]-p['1']-axis*complex(row,idx*1.27)) < 0.001, f'J16.{n} socket')
-    result['BMI088'] = envelope(p['1'], axis, (-2.65,-2.05,20.45,13.05))
+    check(fps['J16'][1]=='Connector_PinSocket_2.54mm:PinSocket_1x09_P2.54mm_Vertical', 'J16 socket')
+    pads = list(children(fps['J16'], 'pad'))
+    nets = ('MCU_3V3','GND','IMU_MISO','IMU_MOSI','IMU_SCK',
+            'IMU_CS_ACC','IMU_CS_GYR','IMU_INT1_ACC','IMU_INT3_GYR')
+    check(len(pads)==len(nets) and set(p)==set('123456789'), 'J16 needs nine numbered pads')
+    for pad in pads:
+        n = pad[1]
+        check(pad[2]=='thru_hole' and pad[3]==('rect' if n=='1' else 'circle'), f'J16.{n} pad')
+        if n=='1':
+            size = xy(field(pad,'size'))
+            check(size.real==size.imag, 'J16.1 requires a square VCC pad')
+        check(field(pad,'net')[-1]==nets[int(n)-1], f'J16.{n} net')
+        check(abs(p[n]-p['1']-(int(n)-1)*2.54)<0.001, f'J16.{n} must run east on 2.54 mm pitch')
+    # The upright module is centred on the 20.32 mm span, with 2.59 mm overhang per end.
+    result['BMI088'] = box((p['1']+p['9'])/2, 1, 25.5, 5.0)
     for ref in ('PS1','PS2'):
         p = pins(ref)
         axis = basis(ref, '1', '3', 5.08)
@@ -246,6 +256,7 @@ def manufacturing(board, fps):
     required = {'PS1 5V (I50115) 1:VIN 2:G 3:OUT','PS2 3V3 (I33115) 1:VIN 2:G 3:OUT',
                 'JP5=E5V ONLY (NO USB+12V)','TP6 HIGH=TX OFF','12V +/-','H L G','USB',
                 'RUN XH-2P','PIEZO PH-3P 3V3','ESTOP PH-2P','FA249 PIN1 / VCC=COMM VIO=MCU',
+                '1:3V3','BMI088V1.0','9:INT3',
                 'BOB VCC DI RO RTS GND  /  G A B',*(f'{i}  A B G' for i in range(1,5))}
     check(required <= visible, f'missing assembly legends {required-visible}')
     widths = {}
@@ -449,6 +460,16 @@ def mechanical(work):
             if other!=ref:
                 check(union_distance([env[ref]],comp.shapes['F.Cu'])[0]>0.001, f'{other} in {ref} module keepout')
     logos = logo_plot(board, board_items(src), work)
+    imu = env['BMI088']
+    imu_gaps = {ref:union_distance([imu],comps[ref].shapes['F.Cu'])[0]
+                for ref in ('C10','J15','D4','D5','D6')}
+    imu_gaps.update({'J6':union_distance([imu],[env['J6']])[0],
+                     'front_logo':union_distance([imu],[logos['F.SilkS']])[0],
+                     'edge':feature_clearance(imu)})
+    for ref,gap in imu_gaps.items():
+        check(0.001<gap<math.inf, f'J16 module clearance to {ref}: {gap:.3f} mm')
+    metrics['bmi088_bounds_mm'] = [round(v,3) for v in imu.bounds]
+    metrics['bmi088_clearances_mm'] = {ref:round(gap,3) for ref,gap in imu_gaps.items()}
     copper = {s:[] for s in ('F.Cu','B.Cu')}
     for fp in fps.values():
         for p in children(fp,'pad'):
@@ -592,9 +613,11 @@ def exact_render_size(path):
             f.write(struct.pack('>I',len(buf))+tag+buf+struct.pack('>I',zlib.crc32(tag+buf)))
 
 def previews(target):
-    # Preserve the CLI's 1:1 vector scale and center the result on A4.
+    # The 1:1 fit check needs the bodies, holes and actual silk. F.Fab
+    # reference/value text would overprint the J16 holes and INT3 legend.
     cli('pcb','export','pdf','--mode-single','--scale','1','--black-and-white',
         '--no-property-popups','--drill-shape-opt','2','--sketch-pads-on-fab-layers',
+        '--exclude-refdes','--exclude-value',
         '-l','Edge.Cuts,F.Fab,F.SilkS,F.Mask','-o',target/'check-1to1-print.pdf', BOARD)
     center_print_page(target/'check-1to1-print.pdf')
     pdf = (target/'check-1to1-print.pdf').read_bytes()
@@ -688,6 +711,7 @@ def stage3(work, destination):
         rows[ref] = [ref,f'{p.real:.4f}',f'{115-p.imag:.4f}','Top',f'{(angle+correction)%360:g}']
         joints += len(pads)
     check(set(rows)==set(bom) and len(rows)==97 and joints==246,'Stage 3 paste population')
+    check(rows['J22']==['J22','5.7500','28.0000','Top','270'], 'J22 Stage 3 corrected CPL datum')
     def order(ref):
         m = re.fullmatch(r'(.*?)(\d+)',ref)
         return (m[1],int(m[2])) if m else (ref,0)
@@ -700,6 +724,8 @@ def stage3(work, destination):
         w = csv.writer(f)
         w.writerow(['Designator','Mid X','Mid Y','Layer','Rotation'])
         w.writerows(rows[ref] for ref in sorted(rows,key=order))
+    for path in folder.glob('jlcpcb-*-stage3.csv'):
+        check(not path.read_bytes().startswith(b'\xef\xbb\xbf'), f'{path.name} has a UTF-8 BOM')
     make_zip(work, folder/(NAME+'-gerber-drill-stage3.zip'), stage=True)
     (folder/'pcba_stage3_audit.md').write_text(f"""# HyperNova Nucleo Carrier Lite · Rev L2 · Stage 3
 
@@ -716,6 +742,10 @@ orientations of D8 and D9–D12. Verify C692149, stock and assembly fees in the 
 
 Fit through-hole parts separately. Use XH-2 for J2, PH-3 for J23 (center empty)
 and PH-2 for J25. Mount the 120 Ω resistors R35–R38 upright, R39 flat.
+
+Fit a 2.54 mm 1×9 vertical female socket at J16 for the upright BMI088V1.0.
+Set the module switch to SPI. Match VCC to square pad 1 (3.3 V, west),
+GND to pad 2 and INT3 to pad 9 (east).
 """,encoding='utf-8')
     print(f'Stage 3: {len(rows)} Top SMD, {joints} paste lands, {len(groups)} SKUs',flush=True)
     return folder

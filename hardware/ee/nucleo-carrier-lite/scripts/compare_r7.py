@@ -22,13 +22,19 @@ def compare_interfaces(lite, r7):
     morpho_contacts = 0
     xh = "Connector_JST:JST_XH_B2B-XH-A_1x02_P2.50mm_Vertical"
     ph = "Connector_JST:JST_PH_B3B-PH-K_1x03_P2.00mm_Vertical"
+    imu = "Connector_PinSocket_2.54mm:PinSocket_1x09_P2.54mm_Vertical"
     for ref in INTERFACES:
         new, old = lite[ref], r7[ref]
-        expected_fp = {"J2": xh, "J23": ph}.get(ref, old["footprint"])
+        expected_fp = {"J2": xh, "J16": imu, "J23": ph}.get(ref, old["footprint"])
         if new["footprint"] != expected_fp:
             changes.append(dict(ref=ref, expected=expected_fp, footprint=new["footprint"]))
         names = dict(old["pin_names"])
         nets = dict(old["pins"])
+        if ref == "J16":
+            # Compare the retained signals in BMI088V1.0 order. The module
+            # combines the two supplies and selects SPI with its own switch.
+            names = dict(zip("123456789", "VCC GND MISO MOSI SCLK CSB1 CSB2 INT1 INT3".split(), strict=True))
+            nets = {str(i): nets[str(pin)] for i,pin in enumerate((1,3,10,11,9,8,12,6,7), 1)}
         if ref == "J23":
             # The 3V3 contact stays at 1, the switched terminal moves from 2 to 3.
             names = {"1": names["1"], "2": "NC", "3": names["2"]}
@@ -92,6 +98,7 @@ def check_electrical(parts):
     pads("U3", "GND RO1 MCU_RX1 GND RO2 MCU_RX2 GND MCU_RX3 RO3 GND MCU_RX4 RO4 GND MCU_3V3")
     pads("J1","VIN12_RAW GND")
     pads("J2","RUN_SEND EXT_INTLK_RET")
+    pads("J16","MCU_3V3 GND IMU_MISO IMU_MOSI IMU_SCK IMU_CS_ACC IMU_CS_GYR IMU_INT1_ACC IMU_INT3_GYR")
     pads("J23","MCU_3V3 - BUZZ_SW")
     pads("J25","MCU_3V3_PROT ESTOP_EXT")
     pads("Q1","BUZZ_GATE GND BUZZ_SW")
@@ -277,7 +284,7 @@ def board_audit(directory, stem, manifest=None):
     details = {a+"-"+b:route(net,(a,b)) for net,a,b in [
         ("VIN12_RAW","J1.1","F1.1"),("VIN12_FUSED","F1.2","D_REV1.2"),
         ("VIN12_PROT","D_REV1.1","PS1.1"),("VIN12_PROT","D_REV1.1","PS2.1"),
-        ("MCU_3V3","C10.1","J16.1"),("MCU_3V3","C10.1","J16.2"),("ESTOP_EXT","J25.2","R62.1")]}
+        ("MCU_3V3","C10.1","J16.1"),("ESTOP_EXT","J25.2","R62.1")]}
     common = details["J1.1-F1.1"]["vias"] + details["F1.2-D_REV1.2"]["vias"]
     return dict(carrier_joints_on_PCB=counts, bus_module_to_header_mm_excluding_barrels=paths,
                 smd_components=len(smd), footprints=len(refs), copper_paths=details,
@@ -300,11 +307,12 @@ def main():
     counts_ok = all(output["population"]["L2"][ch]["schematic_numbered_solder_lands"] == total
                     for ch, total in pcb["carrier_joints_on_PCB"].items())
     buses_ok = all(path is not None for path in pcb["bus_module_to_header_mm_excluding_barrels"].values())
+    imu_feed = pcb["copper_paths"]["C10.1-J16.1"]
     print(json.dumps(output, indent=2))
     return int(bool(check["changes"] or electrical["wiring_failures"])
                or check["morpho_contacts"] != 76 or not electrical["run_high_pass"]
                or not counts_ok or not buses_ok or max(pcb["input_vias"].values()) > 4
-               or pcb["copper_paths"]["C10.1-J16.1"]["mm"] >= 8
+               or imu_feed["mm"] >= 5 or imu_feed["vias"] != 0
                or pcb["copper_paths"]["J25.2-R62.1"]["mm"] >= 8)
 
 

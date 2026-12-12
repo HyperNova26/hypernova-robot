@@ -92,8 +92,7 @@ Carrier,J14,FA249 / 5-8,SSW-104-01-G-S,2.54 mm 1x04,Connector_PinSocket_2.54mm:P
 Carrier,C9,100 nF / 50 V,CC0805KRX7R9BB104,0805,Capacitor_SMD:C_0805_2012Metric,1,BUY,,JLCPCB,C49678,https://jlcpcb.com/partdetail/C49678
 Carrier,J15,CAN-FD bus,B3B-XH-A(LF)(SN),JST XH 1x3,Connector_JST:JST_XH_B3B-XH-A_1x03_P2.50mm_Vertical,1,BUY,,DigiKey,455-2248-ND,https://www.digikey.com/en/products/detail/jst-sales-america-inc/B3B-XH-A-LF-SN/1651046
 Carrier,R39,120 R / 0.25 W,Unmarked owned stock (MPN unknown),Axial DIN0207 1% 0.25 W,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal,1,OWNED,,,,
-Carrier,J16,BMI088 shuttle,LPPB071NFFN-RC,1.27 mm 1x07 + 1x09,CarrierNext:Bosch_BST00767_Socket_1p27mm,1,BUY,P1.1-7 = pads 1-7; P2.1-9 = pads 8-16. PS low selects gyro SPI.,DigiKey,S9008E-07-ND,https://www.digikey.com/en/products/detail/sullins-connector-solutions/LPPB071NFFN-RC/1786365
-Carrier,J16,BMI088 shuttle,LPPB091NFFN-RC,1.27 mm 1x07 + 1x09,CarrierNext:Bosch_BST00767_Socket_1p27mm,1,BUY,P1.1-7 = pads 1-7; P2.1-9 = pads 8-16. PS low selects gyro SPI.,DigiKey,S9008E-09-ND,https://www.digikey.com/en/products/detail/sullins-connector-solutions/LPPB091NFFN-RC/1786367
+Carrier,J16,BMI088V1.0 1x9,SSW-109-01-G-S,2.54 mm 1x09,Connector_PinSocket_2.54mm:PinSocket_1x09_P2.54mm_Vertical,1,BUY,Cut nine contacts from a 2.54 mm 1x40 female strip or use the listed socket. Set the module switch to SPI and align VCC with square pad 1.,Samtec,SSW-109-01-G-S,https://www.samtec.com/products/ssw-109-01-g-s
 Carrier,C10,100 nF / 50 V,CC0805KRX7R9BB104,0805,Capacitor_SMD:C_0805_2012Metric,1,BUY,,JLCPCB,C49678,https://jlcpcb.com/partdetail/C49678
 Carrier,J17,ToF 1,B5B-PH-K-S(LF)(SN),JST PH 1x5,Connector_JST:JST_PH_B5B-PH-K_1x05_P2.00mm_Vertical,1,BUY,,DigiKey,455-1707-ND,https://www.digikey.com/en/products/detail/jst-sales-america-inc/B5B-PH-K-S/926614
 Carrier,J18,ToF 2,B5B-PH-K-S(LF)(SN),JST PH 1x5,Connector_JST:JST_PH_B5B-PH-K_1x05_P2.00mm_Vertical,1,BUY,,DigiKey,455-1707-ND,https://www.digikey.com/en/products/detail/jst-sales-america-inc/B5B-PH-K-S/926614
@@ -144,5 +143,6 @@ External,J6,RS-485 module,BOB-10124,SparkFun breakout,,1,BUY,Remove R4. Install 
 External,J6,RTS pulldown,RC0805FR-0710KL,0805,,1,BUY,Use insulated connections at module pins.,DigiKey,311-10.0KCRCT-ND,https://www.digikey.com/en/products/detail/yageo/RC0805FR-0710KL/727535
 External,J13/J14,CAN adapter,FA249,Plug-in assembly,,1,OWNED,Row pitch 20.32 mm.,,,
 External,J13/J14,CAN-FD transceiver,TCAN3413DR,Plug-in assembly,,1,OWNED,Mount on adapter.,,,
+External,J16,SPI IMU module,BMI088V1.0,Plug-in assembly,,1,OWNED,Set the IIC/SPI switch to SPI.,,,
 External,PS1,5 V buck,OKI-78SR-5/1.5-W36-C,Plug-in assembly,,1,BUY,Alternate: R-78E5.0-1.0.,DigiKey,811-2196-5-ND,https://www.digikey.com/en/products/detail/murata-power-solutions-inc/OKI-78SR-5-1-5-W36-C/2259781
 External,PS2,3.3 V buck,OKI-78SR-3.3/1.5-W36-C,Plug-in assembly,,1,BUY,Alternate: R-78E3.3-1.0.,DigiKey,811-2195-5-ND,https://www.digikey.com/en/products/detail/murata-power-solutions-inc/OKI-78SR-3-3-1-5-W36-C/2259780
