@@ -24,6 +24,7 @@ GND, MCU, COMM = "GND", "MCU_3V3", "COMM_3V3"
 INSTALL = Path("C:/Program Files/KiCad/10.0")
 CLI = str(INSTALL / "bin/kicad-cli.exe")
 FPLIB = INSTALL / "share/kicad/footprints"
+LOCAL_LIBS = ("CarrierLite", "CarrierNext", "Connector_JST")
 FP = {
     "termination_120ohm_1pct_quarter_watt": "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal",
     "termination_upright": "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P2.54mm_Vertical",
@@ -671,7 +672,7 @@ def schematic(c, dest):
 @lru_cache(None)
 def pad_table(footprint):
     lib, name = footprint.split(":")
-    folder = OUT if lib in ("CarrierNext", "CarrierLite") else FPLIB
+    folder = OUT if lib in LOCAL_LIBS else FPLIB
     source = folder / (lib + ".pretty") / (name + ".kicad_mod")
     tree = parse_sexpr(source.read_text(encoding="utf-8-sig"))
     return [(pad[1], pad[2]) for pad in children(tree, "pad")
@@ -836,8 +837,9 @@ def main():
         dest = Path(temp)
         for filename in ("fp-lib-table", PROJECT + ".kicad_pro"):
             shutil.copyfile(OUT / filename, dest / filename)
-        for lib in ("CarrierLite.pretty", "CarrierNext.pretty"):
-            shutil.copytree(OUT / lib, dest / lib)
+        for lib in LOCAL_LIBS:
+            folder = lib + ".pretty"
+            shutil.copytree(OUT / folder, dest / folder)
         schematic(c, dest)
         sch = dest / SCH.name
         xml = dest / "connectivity.xml"

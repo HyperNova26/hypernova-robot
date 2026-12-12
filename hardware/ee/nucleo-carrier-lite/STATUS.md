@@ -8,6 +8,8 @@
 
 ## Verified changes
 
+2026-12-13 · YEONHO SMW250용 J1, J2, J7–J10, J15, J24의 PTH 24개를 Ø1.05 mm로, PS1·PS2 소켓의 PTH 6개를 Ø0.90 mm로 확대했습니다. 최소 환형 링 폭은 각각 0.325/0.375 mm, 인접 패드 간격은 0.800/0.890 mm입니다. `build_pcb.py`는 KiCad 10.0.6의 Connector_JST에서 이 기판에 쓰는 풋프린트만 프로젝트에 복사하고 XH 드릴만 변경합니다.
+
 | Metric | L1 | L2 |
 | --- | ---: | ---: |
 | 1ch pieces / solder joints | 100 / 363 | 104 / 367 |

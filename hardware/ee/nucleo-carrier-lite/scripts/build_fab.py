@@ -397,6 +397,15 @@ def mechanical(work):
     fps = {next(p[2] for p in children(fp,'property') if p[1]=='Reference'):fp
            for fp in children(board,'footprint')}
     check(len(fps)==len(list(children(board,'footprint'))), 'duplicate reference')
+    for refs, count, drill, width in (
+        (('J1','J2','J7','J8','J9','J10','J15','J24'), 24, 1.05, 1.70),
+        (('PS1','PS2'), 6, 0.90, 1.65),
+    ):
+        pads = [p for ref in refs for p in children(fps[ref],'pad')]
+        check(len(pads)==count and all(
+            p[2]=='thru_hole' and list(map(float,field(p,'drill')))==[drill]
+            and min(map(float,field(p,'size')))==width for p in pads),
+            f'PTH drill or pad width mismatch for {refs}')
     for ref,fp in fps.items():
         check(face(fp)=='F.Cu', f'back component {ref}')
         check(not re.search(r'0402|1005Metric',fp[1],re.I),f'{ref} 0402 footprint')
@@ -742,6 +751,9 @@ orientations of D8 and D9–D12. Verify C692149, stock and assembly fees in the 
 
 Fit through-hole parts separately. Use XH-2 for J2, PH-3 for J23 (center empty)
 and PH-2 for J25. Mount the 120 Ω resistors R35–R38 upright, R39 flat.
+
+2026-12-13 · YEONHO SMW250용 J1, J2, J7–J10, J15, J24의 PTH 24개를 Ø1.05 mm로,
+PS1·PS2 소켓의 PTH 6개를 Ø0.90 mm로 확대했습니다.
 
 Fit a 2.54 mm 1×9 vertical female socket at J16 for the upright BMI088V1.0.
 Set the module switch to SPI. Match VCC to square pad 1 (3.3 V, west),

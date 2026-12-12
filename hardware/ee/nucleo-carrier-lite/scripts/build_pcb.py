@@ -199,9 +199,33 @@ def sexpr(item):
     return quote(item) if isinstance(item, Quoted) else str(item)
 
 
+def build_jst_library(parts):
+    """Keep the schematic IDs and KiCad library checks for the SMW250 holes."""
+    # A project nickname shadows the whole global library, including PH and GH.
+    folder = KICAD / "Connector_JST.pretty"
+    folder.mkdir(exist_ok=True)
+    jst = {p["ref"]: p["footprint"].split(":")[1] for p in parts
+           if p["footprint"].startswith("Connector_JST:")}
+    xh = {ref for ref, name in jst.items() if name.startswith("JST_XH_")}
+    if xh != {"J1", "J2", "J7", "J8", "J9", "J10", "J15", "J24"}:
+        raise ValueError(f"Unexpected SMW250 population: {sorted(xh)}")
+    for name in sorted(set(jst.values())):
+        source = LIBRARY / folder.name / (name + ".kicad_mod")
+        fp = library_tree(source.read_text(encoding="utf-8"))
+        if name.startswith("JST_XH_"):
+            for pad in children(fp, "pad"):
+                if pad[2] != "thru_hole" or field(pad, "size")[0] != "1.7":
+                    raise ValueError(f"{name}: expected 1.70 mm wide plated XH pad")
+                next(children(pad, "drill"))[1] = "1.05"
+        body = "\n  ".join(map(sexpr, fp[2:]))
+        (folder / source.name).write_text(
+            f"(footprint {sexpr(fp[1])}\n  {body}\n)\n", encoding="utf-8", newline="\n")
+
+
 def library(ident):
     lib, name = ident.split(":")
-    folder = KICAD / (lib + ".pretty") if lib in ("CarrierNext","CarrierLite") else LIBRARY / (lib + ".pretty")
+    root = KICAD if lib in ("CarrierNext", "CarrierLite", "Connector_JST") else LIBRARY
+    folder = root / (lib + ".pretty")
     return library_tree((folder / (name + ".kicad_mod")).read_text(encoding="utf-8"))
 
 
@@ -1113,6 +1137,7 @@ def main():
            '(comment 1 "SPDX-License-Identifier: CERN-OHL-S-2.0"))',
            "(layers " + " ".join(f'({i} "{s}" {k})' for i,s,k in layers) + ")", stackup()]
     pads, footprints = [], []
+    build_jst_library(parts)
     for part in parts:
         fp = library(part["footprint"])
         pads.extend(transfer(part,fp,pos[part["ref"]]))
