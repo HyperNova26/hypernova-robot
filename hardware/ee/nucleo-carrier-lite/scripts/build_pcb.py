@@ -16,7 +16,7 @@ import uuid
 from dataclasses import dataclass
 
 sys.dont_write_bytecode = True
-from check_a02_clearance import (DEFAULT_LAYERS, TOKEN, box, children, field, parse_sexpr,
+from check_a02_clearance import (graphic_geometry, polygon, DEFAULT_LAYERS, TOKEN, box, children, field, parse_sexpr,
                                  read_component, union_distance)
 
 
@@ -29,8 +29,20 @@ STEP = .25
 NX, NY = int(WIDTH / STEP) + 1, int(HEIGHT / STEP) + 1
 PLANE = NX * NY
 POWER = set("VIN12_RAW VIN12_FUSED VIN12_PROT E5V_RAW E5V COMM_RAW COMM_3V3 MCU_3V3".split())
-ISLANDS = [("E5V", .4, 42), ("GND", 42.5, 49), ("MCU_3V3", 49.5, 82),
-           ("COMM_3V3", 82.5, WIDTH - .4)]
+EDGE_CU = .60
+ZONE_CORNER_R = 2.40
+MIN_DRILL_CENTER_TO_SMD = .35
+# Split In1 around the actual loads. The lower COMM arm reaches F3 and
+# the upper arm supplies all four groups of buffer pullups.
+L, R, T, B = EDGE_CU, WIDTH-EDGE_CU, EDGE_CU, HEIGHT-EDGE_CU
+ISLANDS = {
+    "E5V": [(L,T),(41.5,T),(41.5,B),(L,B)],
+    "GND": [(42,34.5),(43.5,34.5),(43.5,81),(42,81)],
+    "MCU_3V3": [(44,34.5),(82,34.5),(82,81),(44,81)],
+    "COMM_3V3": [(42,T),(R,T),(R,67.5),(96,67.5),(96,B),(42,B),
+                 (42,81.5),(82.5,81.5),(82.5,34),(42,34)],
+    "MCU_EAST": [(96.5,68),(R,68),(R,B),(96.5,B)],
+}
 BACK_LOGO = (100, 88, 137, 98)
 FRONT_LOGO = (100, 88, 137, 98)
 NAMESPACE = uuid.UUID("9642d13a-c019-5497-a461-2ac607a4310b")
@@ -74,76 +86,87 @@ def placement():
                                      (89,47,112.95),(120.5,47,145))):
         put(f"J{i+3}",x,y)
         put(f"J{i+7}",leg_x,y+5.08,90)
-        put(f"R{i+35}",leg_x,y+11,-90)
+        put(f"R{i+35}",leg_x-1.27,y+10.35)
+        if i%2:
+            put(f"R{i+64}",x-4.15,y+9.95,-90)
+        else:
+            put(f"R{i+64}",x-5,y+7.62,180)
     put("J13",90,70)
     put("J14",110.32,77.62,180)
     put("J15",116.9,72.54,-90)
     put("R39",107,82.75,180)
     put("J16",125,70)
-    put("PS1",14,90,90)
-    put("PS2",37,90,90)
-    put("J1",12,106)
-    put("J2",53,107)
-    put("J22",4.5,87,-90)
-    put("J23",95,106)
-    put("J24",109,106)
-    put("J25",133,106)
-    row("TP1 TP2 TP3 TP4 TP5 TP6", 59,110,6)
+    put("PS1",16.5,90.75,90)
+    put("PS2",38.5,90.75,90)
+    put("J1",14.25,107.5,180)
+    put("J2",52,107.5)
+    put("J22",5.5,87,-90)
+    put("J23",94,107)
+    put("J24",109,108)
+    put("J25",133,108)
+    put("TP1",60,109)
+    row("TP2 TP3 TP4", 33.5,109,5.5)
+    row("TP7 TP8 TP9 TP6 TP5", 65.5,109,5.5)
+    put("TP10",11,99)
+    put("TP11",115,6.25)
     put("U1",62,94)
     put("U2",77,94)
     put("U3",71,59)
     put("Q1",94,97)
-    row("D4 D5 D6",107,100.15,9)
-    put("F1",23,107)
-    put("D1",32,107)
+    row("D4 D5 D6",123.5,85.7,8)
+    put("F1",20.5,107.5)
+    put("D1",27.5,108.5)
     put("F2",24,98)
-    put("F3",43,98)
-    put("D2",16,100)
-    put("D3",36,101)
-    put("D7",54,99)
-    put("D8",6,97.8)
-    put("D13",82,41)
-    for i in range(4):
-        put(f"D{i+9}",36+i*8,67)
-    put("D_REV1",43,109)
-    put("C_IN1",27.2,89)
-    put("C_IN2",29.5,92)
-    put("C_E5V1",21.75,101.4)
-    put("C_E5V2",26,102)
-    put("C_COM1",44,102)
-    put("C_COM2",46.5,105)
+    put("F3",46.5,98)
+    put("D2",30,99.1)
+    put("D3",48.5,101.5)
+    put("D7",55.5,99)
+    put("D8",6,96.5)
+    put("D_REV1",27,103.75,180)
+    put("C_IN1",10.2,90,90)
+    put("C_IN2",10.2,94.35,-90)
+    put("C_IN3",32.1,90,90)
+    put("C_RAW5",28.5,90.75)
+    put("C_RAW3",50.5,90.75)
+    put("C_E5V1",28.5,93.75)
+    put("C_E5V2",28.5,96)
+    put("C_COM1",50.5,93.75)
+    put("C_COM2",50.75,96)
     put("C1",65.5,87.5)
     put("C2",82.5,85.5)
     put("C3",75.5,52.5)
     for i,(x,y) in enumerate(((83.5,14.5),(115,10),(83.5,47),(115,42)),4):
-        put(f"C{i}",x,y)
-    put("C8",85,72.5)
-    put("C9",110.5,83)
-    put("C10",144.5,84.5)
-    put("R1",54,103.2)
-    put("R2",51,95)
+        put(f"C{i}",x,y,180 if i == 6 else 0)
+    put("C8",86.25,75.08,180)
+    put("C9",110.32,81.5,-90)
+    put("C10",121.05,70.95,-90)
+    put("R1",39.9125,105.5)
+    put("R2",54.4,95)
+    put("R68",54.4,92.5)
     put("R3",55,90)
     put("R4",69.8,88.25,90)
-    put("R34",58,83.5)
-    for i,(x,y) in enumerate(((105,2.3),(132,2.3),(98,36.1),(132,36.1))):
+    put("R34",58,85.5)
+    for i,(x,y) in enumerate(((104,3.8),(135,3.8),(104,36.1),(135,36.1))):
+        put(f"D{i+13}",x-5.25,y,180)
         put(f"R{i+5}",x,y)
-        put(f"R{i+9}",x+5,y)
+        put(f"R{i+9}",x+4.75,y)
     row("R13 R14 R15 R16",50,46,7)
     row("R17 R18 R19 R20",50,50,7)
     row("R21 R22 R23 R24",50,24,7)
     row("R25 R26 R27 R28",50,28,7)
-    put("R42",5,101.2)
-    put("R43",4.6,104.8)
+    put("R42",5,100)
+    put("R43",5,103)
     row("R44 R45 R46",44,60,8)
     put("R47",89,98.5)
     put("R48",98,100)
     put("R49",92.5,101.5)
     put("R50",85,100)
     row("R51 R52 R53 R54",43,56,5)
-    put("R55",128,105)
-    for i in range(4):
-        put(f"R{56+i*2}",36+8*i,64)
-        put(f"R{57+i*2}",36+8*i,70)
+    put("R55",105,103)
+    for i,x in enumerate((108.5,116.5,124.5,135)):
+        put(f"R{56+i*2}",x,103.1,90)
+        put(f"D{9+i}",x+3.1,100.3,180)
+        put(f"R{57+i*2}",x-.65,99.6)
 
     return pos
 
@@ -215,7 +238,9 @@ def transfer(part, fp, position):
     fp.insert(3, ["uuid", Quoted(part["uuid"])])
     if ref == "F1":
         for model in children(fp,"model"):
-            model[1]=Quoted("${KIPRJMOD}/CarrierLite.3dshapes/SMD1812B200TF.wrl")
+            # KiCad ships no generic 1812 fuse solid. Use a scaled 1210 envelope.
+            model[1]=Quoted("${KICAD10_3DMODEL_DIR}/Fuse.3dshapes/Fuse_1210_3225Metric.step")
+            next(children(field(model,"scale"),"xyz"))[1:] = [4.5/3.2,3.2/2.5,1]
     if ref in ("D4","D5"):
         for model in children(fp,"model"):
             model[1]=Quoted(model[1].replace("LED_D3.0mm.step","LED_D3.0mm_Green.step"))
@@ -256,6 +281,9 @@ def transfer(part, fp, position):
             continue
         number = item[1]
         net = part.get("pins", {}).get(number, "")
+        if net == "GND" and item[2] == "thru_hole":
+            # The barrel already joins the solid inner ground plane.
+            item.append(["zone_connect", 2])
         if net:
             item.extend([["net", Quoted(net)], ["pinfunction", Quoted(part["pin_functions"][number])],
                          ["pintype", Quoted(part["pin_types"][number])]])
@@ -336,8 +364,10 @@ def module_checks(pos):
 
 
 def trace_width(net):
-    if net in POWER:
+    if net == "MCU_3V3":
         return .6
+    if net in POWER:
+        return 1.6 if net.startswith("VIN12_") else 1.2
     return .25 if net.startswith("RS485_") or net in ("CANH", "CANL") else .20
 
 
@@ -387,7 +417,14 @@ class Obstacle:
 
 
 class Router:
-    def __init__(self, pads):
+    def __init__(self, pads, ink=()):
+        # This immutable bitmap is also the starting point for every negotiated
+        # reroute. Even same-net copper cannot waive paste or ink exclusions.
+        self.no_drill = bytearray(PLANE)
+        self.fixed = set()
+        self.by_pin = {(p.ref,p.number):p for p in pads}
+        for left,top,right,bottom in ink:
+            Obstacle("",(0,),left,top,right,bottom).paint(self.no_drill,.20)
         self.pads = pads
         self.objects = []
         self.tracks = []
@@ -398,6 +435,8 @@ class Router:
         for p in pads:
             self.objects.append(Obstacle.copper(p.net, (0,1) if p.through else (0,),
                                                 p.center-p.size/2, p.center+p.size/2, 0, p.through))
+            if not p.through:
+                self.objects[-1].paint(self.no_drill, MIN_DRILL_CENTER_TO_SMD)
             if p.net:
                 self.groups[p.net].append(p)
             if re.fullmatch(r"H[1-4]",p.ref):
@@ -419,6 +458,8 @@ class Router:
                                                 a+(b-a)*(i+1)/steps,width/2))
 
     def via(self, net, p):
+        if self.no_drill[index(p)] or abs(location(index(p))-p) > 1e-7:
+            raise ValueError(f"Via exclusion: {net} {p}")
         size = .6 if net in POWER or net == "GND" else .55
         self.vias.append((net, p, size))
         self.objects.append(Obstacle.copper(net, (0,1), p, p, size/2, True))
@@ -478,6 +519,8 @@ class Router:
             if any(lead.gap(o) < .202 for o in regular):
                 continue
             if reserve:
+                if self.no_drill[index(q)]:
+                    continue
                 disc = Obstacle.copper(p.net, (0,1), q, q, .30)
                 if (any(disc.gap(o) < .202 for o in near if o.net != p.net or o.hole)
                         or any(disc.gap(o) < .10 for o in own_pads)):
@@ -502,23 +545,91 @@ class Router:
         else:
             self.errors.append(f"{p.ref}.{p.number}: no escape for {p.net}")
 
+    def trunks(self):
+        """Lock the high-current paths and short local branches before grid search."""
+        def link(net, *path, layer=0):
+            last = None
+            for item in path:
+                if isinstance(item,str):
+                    p = self.by_pin[tuple(item.split("."))]
+                    if p.net != net:
+                        raise ValueError(f"{item}: expected {net}, found {p.net}")
+                    self.fixed.add(id(p))
+                    here = p.center
+                else:
+                    here = complex(*item)
+                if last is not None:
+                    self.track(net,last,here,layer)
+                last = here
+
+        def tap(net, *points):
+            for x,y in points:
+                self.via(net,complex(x,y))
+
+        link("VIN12_RAW","J1.1","F1.1")
+        link("VIN12_FUSED","F1.2",(24.35,107.5),"D1.1","D_REV1.2")
+        link("VIN12_PROT","D_REV1.1",(29,101.75))
+        link("VIN12_PROT","PS1.1",(16.5,100.25),(18,101.75),(37,101.75),(38.5,100.25),"PS2.1")
+        link("VIN12_PROT","C_IN2.1","C_IN1.1",(15.775,91.475),"PS1.1")
+        link("VIN12_PROT","C_IN3.1",(37.775,91.475),"PS2.1")
+        link("VIN12_PROT","D_REV1.1",(33.5,103.75),"TP2.1")
+        for net,ps,cap,fuse,x in (("E5V_RAW","PS1","C_RAW5","F2",22.6),
+                                  ("COMM_RAW","PS2","C_RAW3","F3",45.1)):
+            link(net,ps+".3",cap+".1")
+            link(net,(x,90.75),fuse+".1")
+        link("E5V","F2.2",(26.5,99.1),"D2.1")
+        link("E5V","D2.1","C_E5V2.1","C_E5V1.1")
+        link("E5V","F2.2",(25.5,96),(25.5,95))
+        link("E5V","R1.1",(39,107),"TP3.1")
+        tap("E5V",(25.5,96),(25.5,95),(39,107))
+        link("COMM_3V3","F3.2",(48,99.5),(47,99.5),"D3.1")
+        link("COMM_3V3","F3.2",(49.75,98),"C_COM2.1","C_COM1.1")
+        tap("COMM_3V3",(48,99.5),(47,99.5),(49.75,98))
+        link("COMM_3V3","C8.1","J13.3")
+        link("MCU_3V3","C9.1","J14.1")
+        link("MCU_3V3","C10.1","J16.1","J16.2")
+        # Short feed between the logic and sensor regions, under the CAN adapter.
+        link("MCU_3V3",(78,80),(100,80),layer=1)
+        tap("MCU_3V3",(78,80),(100,80))
+
+        for i in range(4):
+            # The unprotected connector copper terminates directly at the series part.
+            net = ("DOCK_PRESENT_EXT","CHG_ACTIVE_EXT","CHG_HEALTHY_EXT","ESTOP_EXT")[i]
+            pin = f"J24.{i+3}" if i < 3 else "J25.2"
+            res = f"R{56+2*i}.1"
+            end = self.by_pin[tuple(res.split("."))].center.real
+            if i == 0:
+                link(net,pin,(114,105.75),(end,105.75),res)
+            elif i == 2:
+                link(net,pin,(119,105.75),(end,105.75),res)
+            else:
+                link(net,pin,res)
+            leg = f"J{i+7}"
+            for k,letter in enumerate("AB",1):
+                src = self.by_pin[leg,str(k)].center
+                dst = self.by_pin[f"R{i+35}",str(k)].center
+                x = src.real + (-1.65 if k==1 else 1.65)
+                link(f"RS485_{letter}{i+1}",f"{leg}.{k}",(x,src.imag+1.65),
+                     (x,dst.imag-.38),f"R{i+35}.{k}",layer=1)
+
     def prepare(self):
         self.bus_pairs()
+        self.trunks()
+        planes = [(name if name!="MCU_EAST" else "MCU_3V3",
+                   polygon([complex(x,y) for x,y in corners])) for name,corners in ISLANDS.items()]
         for p in self.pads:
-            if not p.net or len(self.groups[p.net]) < 2:
+            if not p.net or len(self.groups[p.net]) < 2 or id(p) in self.fixed:
                 continue
-            on_plane = p.net == "GND" or any(n == p.net and x0+1 < p.center.real < x1-1
-                                              for n,x0,x1 in ISLANDS)
-            if p.through and on_plane:
+            on_plane = p.net == "GND" or any(
+                n == p.net and shape.inside_core(p.center)
+                and min(abs(e.nearest(p.center)-p.center) for e in shape.edges) > 1
+                for n,shape in planes)
+            if on_plane:
                 self.terminal_planes[p.net].add(id(p))
-            elif not p.through and on_plane:
-                self.escape(p, True)
-                if p.terminal >= 0:
-                    self.terminal_planes[p.net].add(id(p))
+                if not p.through:
+                    self.escape(p, True)
             else:
                 self.escape(p, False)
-        # All through pads, including those on their designated plane, can
-        # anchor branches serving loads outside the split polygon.
         for p in self.pads:
             if p.through and p.net != "GND" and id(p) in self.terminal_planes[p.net]:
                 self.escape(p, False)
@@ -526,12 +637,12 @@ class Router:
     def masks(self, net):
         size = trace_width(net)
         track = bytearray(2*PLANE)
-        via = bytearray(PLANE)
+        via = self.no_drill.copy()
         frame = [Obstacle("",(0,1),0,0,WIDTH,0), Obstacle("",(0,1),0,HEIGHT,WIDTH,HEIGHT),
                  Obstacle("",(0,1),0,0,0,HEIGHT), Obstacle("",(0,1),WIDTH,0,WIDTH,HEIGHT)]
         for o in self.objects + frame:
             if o.net != net:
-                margin = .55 if not o.net and o in frame else .201
+                margin = EDGE_CU if not o.net and o in frame else .201
                 o.paint(track, size/2+margin)
                 o.paint(via, .30+margin, (0,))
             elif o.hole:
@@ -585,7 +696,7 @@ class Router:
                     i = prev[i]
                 return path
             top = i < PLANE
-            horiz, vert = (10,43) if top else (43,10)
+            horiz, vert = (10,18) if top else (18,10)
             moves = [(i+1,horiz),(i-1,horiz),(i+NX,vert),(i-NX,vert)]
             if diagonal:
                 for dx,dy in ((1,NX),(1,-NX),(-1,NX),(-1,-NX)):
@@ -604,7 +715,7 @@ class Router:
                         break
                     j=parent
                 if not close_via:
-                    moves.append((i+PLANE if top else i-PLANE, 35))
+                    moves.append((i+PLANE if top else i-PLANE, 110))
             for j, weight in moves:
                 penalty = 0
                 if self.soft:
@@ -765,7 +876,7 @@ class Router:
     def stitch_returns(self):
         # Tie both outer GND fills to the internal reference beside transitions.
         # Use a fresh physical-copper mask, including same-net lands/holes.
-        mask = bytearray(PLANE)
+        mask = self.no_drill.copy()
         for o in self.objects:
             o.paint(mask,.30+.205,(0,))
         grounds = [p for n,p,_ in self.vias if n == "GND"]
@@ -800,7 +911,7 @@ def stackup():
         material = ' (material "FR4") (epsilon_r 4.5) (loss_tangent 0.02)' if name.startswith("dielectric") else ""
         thick = f" (thickness {num(thickness)})" if thickness else ""
         rows.append(f'(layer "{name}" (type "{kind}"){thick}{material})')
-    return "(setup (stackup " + "\n".join(rows) + ") (pad_to_mask_clearance 0))"
+    return "(setup (stackup " + "\n".join(rows) + ") (aux_axis_origin 0 115) (pad_to_mask_clearance 0))"
 
 
 def outline():
@@ -825,25 +936,26 @@ def legend(text, x, y, size=1, bold=False, layer="F.SilkS", key=None):
             f'(effects (font (size {size} {size}) (thickness {num(size*.16)}){weight}){mirror}))')
 
 
-def zone(net,layer,x0,x1,y0=.4):
-    y1 = HEIGHT-.4
-    # Follow the inset circular corners so the actual ground pullback is
-    # 0.40 mm at the corners as well as along the straight sides.
+def zone(name, layer, corners):
+    net = "MCU_3V3" if name == "MCU_EAST" else name
     pts = []
-    for left, north, first in [(True,True,180),(False,True,270),
-                               (False,False,0),(True,False,90)]:
-        x,y = x0 if left else x1,y0 if north else y1
-        if ((left and x0 == .4) or (not left and x1 == WIDTH-.4)) and (not north or y0 == .4):
-            cx,cy = 3 if left else WIDTH-3, 3 if north else HEIGHT-3
+    for x,y in corners:
+        if x in (L,R) and y in (T,B):
+            cx,cy = (3 if x==L else WIDTH-3), (3 if y==T else HEIGHT-3)
+            first = {(L,T):180,(R,T):270,(R,B):0,(L,B):90}[x,y]
             for i in range(10):
                 a = math.radians(first+i*10)
-                pts.append(complex(cx+2.6*math.cos(a),cy+2.6*math.sin(a)))
+                pts.append(complex(cx+ZONE_CORNER_R*math.cos(a),cy+ZONE_CORNER_R*math.sin(a)))
         else:
             pts.append(complex(x,y))
-    polygon = " ".join(f"(xy {coords(p)})" for p in pts)
-    return (f'(zone (net {quote(net)}) (layer "{layer}") (uuid "{uid("zone/"+layer+"/"+net)}") '
-            f'(hatch edge 0.5) (connect_pads yes (clearance 0.25)) (min_thickness 0.20) '
-            f'(fill yes (thermal_gap 0.3) (thermal_bridge_width 0.3)) (polygon (pts {polygon})))')
+    poly = " ".join(f"(xy {coords(p)})" for p in pts)
+    # Thermal relief on the component face, solid connections on buried planes.
+    spreader = net in ("VIN12_FUSED","VIN12_PROT")
+    priority = "(priority 1)" if spreader else ""
+    mode = "" if layer == "F.Cu" and not spreader else " yes"
+    return (f'(zone (net {quote(net)}) (layer "{layer}") (uuid "{uid("zone/"+layer+"/"+name)}") '
+            f'{priority} (hatch edge 0.5) (connect_pads{mode} (clearance 0.25)) (min_thickness 0.20) '
+            f'(fill yes (thermal_gap 0.25) (thermal_bridge_width 0.25)) (polygon (pts {poly})))')
 
 
 def washer_keepout(ref,center):
@@ -877,74 +989,106 @@ def regulator_keepouts(pos,footprints):
                    f'(footprints not_allowed)) (polygon (pts {poly})))')
 
 
-def artwork(pos, pads, footprints):
+def footprint_ink(fp):
+    origin = point(fp, "at")
+    axis = turn(int(field(fp,"at")[2]))
+    def place(p):
+        return origin+axis*p
+    for item in fp:
+        if not isinstance(item,list) or field(item,"layer",[""])[0] != "F.SilkS":
+            continue
+        if item[0]=="fp_text":
+            p = place(point(item,"at"))
+            w = len(item[2])*.58
+            yield (p.real-w,p.imag-.85,p.real+w,p.imag+.85)
+        elif item[0].startswith("fp_"):
+            for shape in graphic_geometry([item],place,body=False):
+                if shape.filled:
+                    yield shape.bounds
+                else:
+                    for e in shape.edges:
+                        r = shape.radius
+                        yield (min(e.a.real,e.b.real)-r,min(e.a.imag,e.b.imag)-r,
+                               max(e.a.real,e.b.real)+r,max(e.a.imag,e.b.imag)+r)
+
+
+def artwork(pos, footprints):
     bounds = module_checks(pos)
-    forbidden = list(bounds.values()) + [FRONT_LOGO]
-    art = []
-    def line(a,b,layer,tag,width=.15):
+    art, ink = [], [FRONT_LOGO]
+    for fp in footprints:
+        ink.extend(footprint_ink(fp))
+    def line(a,b,layer,tag,width=.16):
         art.append(f'(gr_line (start {coords(a)}) (end {coords(b)}) (stroke (width {num(width)}) '
                    f'(type solid)) (layer "{layer}") (uuid "{uid(tag)}"))')
-    def label(txt,x,y,size=.8,bold=False,side="F.SilkS"):
+        ink.append((min(a.real,b.real)-width/2,min(a.imag,b.imag)-width/2,
+                    max(a.real,b.real)+width/2,max(a.imag,b.imag)+width/2))
+    def label(txt,x,y,size=1,bold=False,side="F.SilkS"):
         art.append(legend(txt,x,y,size,bold,side,key=f"{side}/{txt}/{x}/{y}"))
-        if side == "F.SilkS":
-            hw = max(1,len(txt)*size*.55)
-            forbidden.append((x-hw,y-size,x+hw,y+size))
-    for bx,by,size,layer in [(118,91.4,2.3,"F.SilkS"),(118,91.4,2.3,"B.SilkS")]:
-        label("HyperNova EE",bx,by,size,True,layer)
-        line(complex(bx-12,by+2.43),complex(bx+12,by+2.43),layer,"brand/"+layer,.16)
-        label("STM32 Nucleo Carrier Board",bx,by+4.35,.88,False,layer)
-    for ref in ("PS1","PS2"):
-        x0,y0,x1,y1=bounds[ref]
-        # 15 x 12 printed box; the mechanical reservation extends farther at both ends.
-        a=complex(x0,y0+1); b=complex(x1,y1-.25)
-        art.append(f'(gr_rect (start {coords(a)}) (end {coords(b)}) '
-                   f'(stroke (width 0.14) (type solid)) (fill none) (layer "F.SilkS") '
-                   f'(uuid "{uid(ref+"/outline")}"))')
-        x,y = pos[ref][0].real,pos[ref][0].imag
-        label("1:VIN  2:GND  3:VOUT",x+2.54,y+3.4,.80)
-        label(ref + (" 5V" if ref=="PS1" else " 3V3"),x+2.54,y-3.75,.85)
-    for ref in ("J3","J4","J5","J6","J11","J16"):
-        x0,y0,x1,y1=bounds[ref]
-        for i,(x,y,dx,dy) in enumerate(((x0,y0,1,1),(x1,y0,-1,1),(x1,y1,-1,-1),(x0,y1,1,-1))):
-            for j,d in enumerate((complex(1.25*dx,0),complex(0,1.25*dy))):
-                line(complex(x,y),complex(x,y)+d,"F.SilkS",f"module/{ref}/{i}/{j}")
-    for i,net in enumerate(("GND","VIN12_PROT","E5V","COMM_3V3","MCU_3V3","OE_DE_n")):
-        x,y=pos[f"TP{i+1}"][0].real, pos[f"TP{i+1}"][0].imag
-        label(net,x,y+2.1+(i%2)*1.15,.80)
-    items={}
+        w = len(txt)*size*.56
+        ink.append((x-w,y-.85*size,x+w,y+.85*size))
+    for layer in ("F.SilkS","B.SilkS"):
+        label("HyperNova EE",118,91.4,2.3,True,layer)
+        line(106+93.83j,130+93.83j,layer,"brand/"+layer)
+        label("STM32 Nucleo Carrier Board",118,95.75,1,False,layer)
+    label("PS1 5V (I50115) 1:VIN 2:G 3:OUT",22.5,82.25)
+    label("PS2 3V3 (I33115) 1:VIN 2:G 3:OUT",50,82.25)
+    label("JP5=E5V ONLY (NO USB+12V)",77.25,82.25)
+    label("USB",7.7,10)
+    for i,tip in enumerate((5+10j,3+9.3j,3+10.7j)):
+        line(2+10j,tip,"F.SilkS",f"usb/{i}",.2)
+    label("BOB VCC DI RO RTS GND  /  G A B",111,1.35)
+    label("FA249 PIN1 / VCC=COMM VIO=MCU",99.5,86.15)
+    label("H L G",117,82.25)
+    label("BMI088",146.1,85.5)
+    label("CAN",128.8,85.7)
+    label("RUN",136.8,85.7)
+    label("FAULT",140.75,89.25)
+    label("1",87,70)
+    for i in range(4):
+        p = pos[f"J{i+7}"][0]
+        label(f"{i+1}  A B G",p.real+.3,p.imag+8.25)
+        label(f"ToF {i+1}",pos[f"J{i+17}"][0].real+4,1.4)
+    label("12V +/-",13,112.55,1.15,True)
+    label("RUN XH-2P",53.25,112.95)
+    label("PIEZO PH-3P 3V3",97,112.55)
+    label("DOCK",114,113.2)
+    label("ESTOP PH-2P",134,112.85)
+    label("SYNC",5.3,93.2)
+    label("Rev L2",24,112.6,1.15,True)
+    for i,txt in enumerate(("GND","VIN","E5V","COMM","MCU","OE","RUN","PB2","NRST"),1):
+        x = pos[f"TP{i}"][0].real
+        label(f"TP{i}",x,111.5)
+        label(txt,x,113.3)
+    label("TP6 HIGH=TX OFF",81.5,105.75)
+    label("TP10 GND",10.5,101.5)
+    label("-",11.75,102.95)
+    label("+",14.25,102.95)
+    label("TP11 GND",115.5,3.65)
+    return art,ink
+
+
+def designators(footprints, pos, ink, vias):
+    """Fit secondary markings only in open, post-assembly visible space."""
+    occupied = list(ink)+list(module_checks(pos).values())
+    occupied.extend((p.real-.3,p.imag-.3,p.real+.3,p.imag+.3) for _,p,d in vias)
+    items = {}
     for fp in footprints:
-        comp=read_component(fp,DEFAULT_LAYERS.split(","),True,False,False)
+        comp = read_component(fp,DEFAULT_LAYERS.split(","),True,False,False)
         shapes = [sh.bounds for sh in comp.shapes["F.Cu"]]
-        if shapes:
-            items[comp.ref] = (min(b[0] for b in shapes),min(b[1] for b in shapes),
-                               max(b[2] for b in shapes),max(b[3] for b in shapes))
-    forbidden += list(items.values())
-    titles={"J1":"12V IN","J2":"RUN","J15":"CAN","J22":"SYNC","J23":"PIEZO","J24":"DOCK","J25":"ESTOP AUX"}
-    titles.update({f"J{i+7}":f"LEG {i+1}" for i in range(4)})
-    titles.update({f"J{i+17}":f"ToF {i+1}" for i in range(4)})
-    for ref in sorted(items,key=lambda ref:(ref not in titles,ref)):
-        if ref.startswith(("H","TP","PS")) or ref in bounds or ref in ("J12","J14"):
+        items[comp.ref] = tuple(fn(b[i] for b in shapes) for i,fn in enumerate((min,min,max,max)))
+    occupied.extend(items.values())
+    for ref in sorted(items):
+        if ref.startswith(("H","TP","PS","J")) or ref in ("D4","D5","D6"):
             continue
-        # A component beneath a module has its designator in the assembly/Fab layers.
-        x0,y0,x1,y1=items[ref]; cx=(x0+x1)/2; cy=(y0+y1)/2
-        if any(l<cx<r and t<cy<b for l,t,r,b in bounds.values()):
-            continue
-        txt=titles.get(ref,ref)
-        size = .83 if ref in titles else .80
-        hw=len(txt)*size*.55+.15; hh=size*.76+.15
-        found=False
-        for dist in (.4,1.4,2.4,3.4):
-            for frac in (0,-.25,.25):
-                for x,y in ((cx+frac*(x1-x0),y0-hh-dist),(cx+frac*(x1-x0),y1+hh+dist),
-                            (x0-hw-dist,cy+frac*(y1-y0)),(x1+hw+dist,cy+frac*(y1-y0))):
-                    bb=x-hw,y-hh,x+hw,y+hh
-                    if min(bb[0],bb[1],WIDTH-bb[2],HEIGHT-bb[3])>.6 and not any(intersects(bb,q,.16) for q in forbidden):
-                        label(txt,round(x,3),round(y,3),size)
-                        found=True
-                        break
-                if found: break
-            if found: break
-    return art
+        x0,y0,x1,y1 = items[ref]
+        cx,cy = (x0+x1)/2,(y0+y1)/2
+        w,h = len(ref)*.56,.82
+        for x,y in ((cx,y0-h-.25),(cx,y1+h+.25),(x0-w-.25,cy),(x1+w+.25,cy)):
+            bb = (x-w,y-h,x+w,y+h)
+            if min(x-w,y-h,WIDTH-x-w,HEIGHT-y-h)>.6 and not any(intersects(bb,q,.15) for q in occupied):
+                yield legend(ref,round(x,3),round(y,3))
+                occupied.append(bb)
+                break
 
 
 def main():
@@ -960,7 +1104,7 @@ def main():
               (35,"F.Fab","user"),(33,"B.Fab","user")]
     out = ['(kicad_pcb (version 20260206) (generator "build_pcb") (generator_version "1.0")',
            '(general (thickness 1.6)) (paper "A3")',
-           '(title_block (title "HyperNova Nucleo Carrier Lite") (rev "L1") '
+           '(title_block (title "HyperNova Nucleo Carrier Lite") (rev "L2") '
            '(comment 1 "SPDX-License-Identifier: CERN-OHL-S-2.0"))',
            "(layers " + " ".join(f'({i} "{s}" {k})' for i,s,k in layers) + ")", stackup()]
     pads, footprints = [], []
@@ -971,14 +1115,16 @@ def main():
         out.append(sexpr(fp))
     verify_morpho(pads, footprints)
     out.extend(outline())
-    out.extend(artwork(pos, pads, footprints))
-    router = Router(pads)
+    art, ink = artwork(pos, footprints)
+    out.extend(art)
+    router = Router(pads, ink)
     router.run()
     if router.errors:
         for message in router.errors:
             print(message, file=sys.stderr)
         return 1
     router.stitch_returns()
+    out.extend(designators(footprints,pos,ink,router.vias))
     for i,(net,a,b,layer,width) in enumerate(router.tracks):
         side = ("F.Cu","B.Cu")[layer]
         out.append(f'(segment (start {coords(a)}) (end {coords(b)}) (width {num(width)}) '
@@ -987,8 +1133,11 @@ def main():
         out.append(f'(via (at {coords(p)}) (size {size}) (drill 0.3) (layers "F.Cu" "B.Cu") '
                    f'(net {quote(net)}) (uuid "{uid(f"via/{i}")}"))')
     for layer in ("F.Cu","In2.Cu","B.Cu"):
-        out.append(zone("GND",layer,.4,WIDTH-.4))
-    out.extend(zone(net,"In1.Cu",x0,x1) for net,x0,x1 in ISLANDS)
+        out.append(zone("GND",layer,[(L,T),(R,T),(R,B),(L,B)]))
+    out.extend(zone(name,"In1.Cu",corners) for name,corners in ISLANDS.items())
+    # Separate heat spreaders on both sides of the series SMA.
+    out.append(zone("VIN12_FUSED","F.Cu",[(21.5,102),(26.65,102),(26.65,110),(21.5,110)]))
+    out.append(zone("VIN12_PROT","F.Cu",[(27.1,101),(35,101),(35,106.25),(27.1,106.25)]))
     out.extend(regulator_keepouts(pos,footprints))
     out.extend(washer_keepout(ref,pos[ref][0]) for ref in ("H1","H2","H3","H4"))
     out.append(")")

@@ -1,0 +1,67 @@
+{
+  "smd_count": 97,
+  "smd_body_edge_mm": 2.85,
+  "closest_smd": "D13",
+  "via_count": 556,
+  "f3_taps": 3,
+  "minimum_f3_plane_depth_mm": 5.0,
+  "via_in_pad": 0,
+  "tangencies": 0,
+  "minimum_drill_smd_mm": 0.225,
+  "copper_edge_mm": 0.6,
+  "zone_inset_mm": 0.6,
+  "silk_texts": 93,
+  "minimum_font_mm": 1.0,
+  "minimum_stroke_mm": 0.15,
+  "power_widths_mm": {
+    "COMM_3V3": [
+      1.2
+    ],
+    "COMM_RAW": [
+      1.2
+    ],
+    "E5V": [
+      1.2
+    ],
+    "E5V_RAW": [
+      1.2
+    ],
+    "VIN12_FUSED": [
+      1.6
+    ],
+    "VIN12_PROT": [
+      1.6
+    ],
+    "VIN12_RAW": [
+      1.6
+    ]
+  },
+  "ink_collisions": 0,
+  "outline_mm": [
+    150.0,
+    115.0
+  ],
+  "minimum_module_gap_mm": 1.19,
+  "closest_pair": [
+    "Nucleo",
+    "J3"
+  ],
+  "module_count": 9,
+  "logo_bounds_mm": {
+    "F.SilkS": [
+      105.92,
+      89.9609,
+      130.08,
+      96.2843
+    ],
+    "B.SilkS": [
+      105.92,
+      89.9609,
+      130.08,
+      96.2843
+    ]
+  },
+  "0402_footprints": 0,
+  "back_footprints": 0,
+  "washer_keepouts": 4
+}

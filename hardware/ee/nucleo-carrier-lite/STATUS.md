@@ -1,45 +1,41 @@
 <!-- SPDX-License-Identifier: CC-BY-4.0 -->
 
-# HyperNova Nucleo Carrier Lite · Rev L1
+# HyperNova Nucleo Carrier Lite · Rev L2
 
-2026-12-11 · Windows · KiCad CLI 10.0.6 · bundled Python 3.11.5
+2026-12-12 · KiCad 10.0.6 · 150 × 115 × 1.60 mm · JLC04161H-7628 · four layers · Top SMD only · zero 0402
 
-**✅ 발주 가능 (2026-12-11 R1 풀업을 E5V 5V로 수정 완료 · ERC 0/0, DRC 0/0/0, compare_r7 PASS)**
-J2 RUN 닫힘 시 EXT_INTLK_RET = 2.973 V 공칭 / 2.801 V 최악(−5% 레일·±1% 저항)으로 TI SN74LVC10A VIH ≥ 2.000 V 규격을 +0.801 V 여유로 통과합니다.
+**CAD verification passed. Physical bring-up is pending.** The four-channel [Stage 3 package](kicad/fab/pcba-stage3/pcba_stage3_audit.md) uses a lower-left origin. Use its ZIP, BOM and CPL together. The [bare-board package](kicad/fab/README.md) includes separate previews and a 1:1 print. Verify availability and feeder fees at order time. The old price estimates under `docs/` describe L1.
 
-## Population and pin compatibility
+## Verified changes
 
-| Carrier assembly | Rev R7 | Rev L1 | Difference |
-| --- | ---: | ---: | ---: |
-| Bare-board design dimensions | 180 × 150 mm | 150 × 115 mm | −36.1% area |
-| 1ch soldered pieces | 141 | 100 | −41 |
-| 1ch solder joints | 518 | 363 | −155 |
-| 4ch soldered pieces | 156 | 124 | −32 |
-| 4ch solder joints | 563 | 426 | −137 |
-| Distinct purchased carrier MPNs, either population | 72 | 40 | −32 |
+| Metric | L1 | L2 |
+|---|---:|---:|
+| 1ch pieces / solder joints | 100 / 363 | 105 / 374 |
+| 4ch pieces / solder joints | 124 / 426 | 135 / 449 |
+| 4ch populated references / total footprints | 119 / 129 | 130 / 145 |
+| Top SMD placements / paste lands / SKUs | 86 / 224 / 26 | 97 / 246 / 24 |
+| Via drills intersecting / tangent to SMT copper | 18 / 22 | 0 / 0 |
+| All vias / drills below 0.15 mm SMT clearance | 1,031 / 48 | 556 / 0 |
+| Minimum copper / SMD body edge gap, mm | 0.400 / 1.625 | 0.600 / 2.850 |
+| 12 V / regulated power traces, mm | 0.60 / 0.60 | 1.60 / 1.20 |
+| J1 → PS1 / PS2 series vias | 20 / 12 | 0 / 0 |
+| C10.1 → J16.1, mm / vias | 41.4627 / 4 | 3.9500 / 0 |
+| J25.2 → R62.1, mm / vias | 178.5875 / 18 | 3.9875 / 0 |
 
-Counts come from the variant BOMs, exported netlists and physical PCB pad counts. Composite BOB and BMI088 sockets count as two pieces per fitted reference. H1–H4 and TP1–TP6 require no soldered parts. Counts exclude removable modules, external BOB rework and harnesses. Including all external BUY rows, L1 has 42 distinct MPNs at 1ch and 43 at 4ch. R7 has 72 and 73 respectively. The separate R7 procurement baseline provided for this build is 48 DigiKey SKUs. For the catalog items explicitly marked BUY in the Lite BOMs, 1ch uses 40 DigiKey + 1 Samtec + 1 LCSC SKU, and 4ch uses 41 DigiKey + 1 Samtec + 1 LCSC SKU. These are catalog selections. The R7 figure has no cart here for independently reproducing its scope. The selected input fuse is Yageo SMD1812B200TF/30. [DigiKey F1 listing](https://www.digikey.com/en/products/detail/yageo/SMD1812B200TF-30/26283773)
+Lengths follow track centers and exclude barrel depth. Body gaps include F.Fab stroke width. Composite sockets count as two pieces. Holes, probes, plug-ins and harnesses are excluded. All **76/76** Morpho pin names and nets match R7. CN10.1/2 retain INA_SDA/SCL as unloaded contacts without J21. Only J2 and J23 change keying across retained interfaces.
 
-The four-layer order target is JLC04161H-7628, 1.60 mm FR-4. Lite retains the R7 KiCad dielectric model (0.180 / 1.115 / 0.180 mm, 0.0175 mm inner copper). JLC lists 0.2104 / 1.065 / 0.2104 mm and 0.0152 mm inner copper for that order code. Use the manufacturer's stack for impedance calculations and order review. [JLC stackup table](https://jlcpcb.com/impedance)
+- R64–R67 hold module DE low at 2.2 kΩ. R13/R16 use 2.2 kΩ on PA15/PB4. A 25 kΩ pull-up gives 0.267 V at 3.3 V or 0.294 V at 3.6 V with the pulldown at +1%. Each B5819W SL (D13–D16) feeds its own 330 Ω A bias. Fit R35–R38 upright and R39 flat.
+- J2 closes E5V through R1 (470 Ω) into R2 ∥ R68 (687.5 Ω). HIGH is 2.970 V nominal and 2.798 V at 4.75 V with adverse 1% resistors. The calculated 500 pF discharge to 0.8 V falls from 1.444 to 0.451 µs. Measure full bus release separately. R47 limits initial AO3400A gate drive to about 10 mA at 3.3 V. R48 remains 1 kΩ.
+- Both bucks have 22 µF / 25 V on VIN, raw output and fused output. F2/F3 use [C692149](https://www.lcsc.com/product-detail/C692149.html). At 65 mΩ and 300/460 mA, the drops are 19.5/29.9 mV. With −4% outputs this leaves 4.7805/3.1381 V **before** copper and contact losses. COMM has just 3.1 mV left above 3.135 V. Confirm loaded margins and effective MLCC capacitance.
+- The SS34 has separate heat spreaders. F3 uses three parallel In1 taps at least 5 mm inside COMM. In2 is GND. The outer GND fills use thermal relief on front SMT lands. C8–C10 sit beside their modules and J24/J25 have local input protection. F1 uses the existing Stage 3 ASMD1812-200-30V selection. Its 3D body is an approximate envelope.
 
-The exported Lite and R7 netlists agree on the MCU pin names at all 76 Morpho contacts. All retained J3–J20 and J22–J25 interfaces have the same pin-to-net assignments. Removing J21 frees CN10.1 (PC9, former INA_SDA) and CN10.2 (PC8, former INA_SCL). Both contacts remain physically present and are marked NC. The LED, piezo, LiDAR, status input, ToF, IMU, CAN-FD and four UART/DE firmware assignments are preserved. CN7.6 is E5V, CN7.14 is NRST, and CN7.16 is MCU_3V3.
+## Bring-up checklist
 
-From the staged directory, run `scripts/compare_r7.py <R7-kicad-directory>` with KiCad Python and `-B` to repeat the comparison. All interface, electrical, and solder-land checks pass (exit code 0). Net names and quantities come from the exported files.
+1. Isolate motor power and keep the independent cutoff active. Check shorts, PS1 5 V / PS2 3.3 V orientation (VIN, GND, OUT), and [JP5 pins 5–6 for E5V](https://www.st.com/resource/en/user_manual/um2505-stm32g4-nucleo64-boards-mb1367-stmicroelectronics.pdf#page=19). Disconnect USB before applying 12 V. **J1 and J2 both accept XH-2.** Mark harnesses. J1.1 is +12 V, J1.2 GND. J2 takes only a dry contact. J23 PH-3 uses 3V3 / NC / SW. J25 PH-2 is auxiliary sensing.
+2. Current-limit the supply. Use TP1/10/11 for ground. Check TP2 protected VIN, TP3 E5V, TP4 COMM and TP5 MCU. Verify ≥4.75 V at CN7.6 and ≥3.135 V at the farthest BOB under load, including start-up, brownout and rail loss.
+3. Open [SB6](https://www.st.com/resource/en/user_manual/um2505-stm32g4-nucleo64-boards-mb1367-stmicroelectronics.pdf#page=23) for PA5 IMU SCK. Select **SWD-only before PB2**. Preload PB2 and all DE outputs LOW before enabling GPIO drive. Enable the PWR clock and set `PWR_CR3.UCPD1_DBDIS = 1` before sampling dock inputs. The [STM32G474 CMSIS header](https://github.com/STMicroelectronics/cmsis-device-g4/blob/master/Include/stm32g474xx.h) names the mask `PWR_CR3_UCPD_DBDIS`.
+4. Remove each BOB’s R4 and fit its external 10 kΩ RTS pulldown. Verify TP7 LOW with RUN open and HIGH closed. Scope TP8 (PB2), TP9 (NRST), TP6 (HIGH disables TX), RTS and bus release on each leg. Check reset, harness disconnect, idle bias, **Unitree A/B polarity**, and both bus terminators before enabling transmission. Verify CAN, IMU, piezo, dock and auxiliary inputs.
 
-## Electrical release conditions
+## Reproduce
 
-- **RUN contact (fixed to E5V).** J2-open pulls EXT_INTLK_RET to GND. J2-closed feeds the 1.5 kΩ / 2.2 kΩ divider from protected E5V (5.0 V), giving 2.973 V nominal and 2.801 V at 4.75 V with adverse ±1% resistor tolerances (passing TI SN74LVC10A VIH ≥ 2.000 V with +0.801 V margin, while D7 BZT52C4V7 clamps well within 5.5 V Ioff-tolerant limits). [TI SN74LVC10A, recommended operating conditions](https://www.ti.com/lit/ds/symlink/sn74lvc10a.pdf)
-- **Cutoff time.** The complete path includes J2 harness and D7 capacitance, U1, U2 enable-to-high-impedance delay, the external 10 kΩ BOB RTS pulldown, and SP3485 driver turn-off. With the specified circuit, 500 pF at the return alone takes approximately 0.99 µs to discharge from 1.962 V to 0.8 V through 2.2 kΩ. This is an illustrative load. End-to-end timing and RUN input slew require the installed harness. Measure J2 release, U1 input, TP6, module RTS and bus release on each leg with the motor supply isolated. [SparkFun BOB-10124](https://www.sparkfun.com/sparkfun-transceiver-breakout-rs-485.html) · [TI slow-input guidance](https://www.ti.com/document-viewer/lit/html/SCEA046B/GUID-0E90A9D8-1C65-464E-B995-05F8EA13EC9F)
-- **UART bias.** D13 pad 2 is COMM_3V3 and cathode pad 1 is BIAS_A. The 330 Ω ±1% pair gives 223.8 mV under the R7 comparison assumptions of COMM_3V3 = 3.135 V at the bias source, D13 Vf = 0.350 V, two 120 Ω terminators at −1%, and four parallel 12 kΩ loads. Confirm rail voltage, biased bus idle and powered-off rail leakage on hardware. A Schottky diode has finite reverse leakage. The manufacturer specifies up to 75 µA at 10 V and 25°C. [onsemi MBR0520LT1G datasheet](https://www.onsemi.com/pdf/datasheet/mbr0520lt1-d.pdf)
-- **Rail faults and power-up.** F1 is a 30 V, 2 A hold PTC. D1 follows F1 and precedes the series Schottky D_REV1. The numeric suffix supports KiCad annotation. PS1 and PS2 share VIN12_PROT. F2/F3 are resettable fuses and D2/D3 are transient clamps. Lite omits the R7 rail-window supervision, startup delay and active protection. A buck-output overvoltage or falling COMM rail can reach peripherals before the PTC trips or valid logic returns. Test 5 V/3.3 V output selection, sequencing, independent rail loss and USB power configurations with current-limited supplies. The external motor-power cutoff remains independent of J2 and J25.
-- **Delivered regulator voltage.** ST specifies 4.75–5.25 V at CN7.6 and JP5 pins 5–6 for E5V. The 5 V RECOM's ±5% output accuracy alone permits 4.75 V at its own output. That leaves zero allowance at the low corner for F2, connector or copper drop at positive load. Verify CN7.6 and each loaded 3.3 V module pin across supply, load and temperature for each regulator option before claiming interchangeability over the full range. [ST UM2505](https://www.st.com/resource/en/user_manual/um2505-stm32g4-nucleo64-boards-mb1367-stmicroelectronics.pdf#page=19) · [RECOM output tolerances](https://g.recomcdn.com/media/Datasheet/pdf/.ft_PFiEZ/.tac185dad0176a7816122/Datasheet-274/R-78E-1_0.pdf#page=2)
-- **Reset and population.** R34 copies the R7 470 kΩ pulldown from NRST to GND. The plugged-in Nucleo supplies the reset pullup. Eight 0805 resistor values preserve the specified functions and R7 reset behavior. Fit external BOB RTS-to-GND 10 kΩ after removing its R4. Assemble one local and one far-end terminator per bus. Fit U3's receive pullups for the single-channel population per BOM. ToF pullups are supplied by the attached modules.
-- **Power-module sockets.** PS1/PS2 use the 2.54 mm, three-position Mill-Max 801-43-003-10-012000. Both specified vertical Murata and RECOM families map positive input, common and positive output to pins 1–3. The socket accepts 0.635–0.940 mm effective lead diameter. Murata round leads span approximately 0.711–0.813 mm. RECOM rectangular leads span 0.680–0.854 mm on the diagonal. Confirm contact engagement, retention and polarity on actual parts, particularly in vibration. Other 78xx-style modules need their own pin, envelope and contact checks. [Murata drawing](https://www.murata.com/-/media/webrenewal/products/power/datasheet/oki-78sr.ashx) · [RECOM drawing](https://g.recomcdn.com/media/Datasheet/pdf/.ft_PFiEZ/.tac185dad0176a7816122/Datasheet-274/R-78E-1_0.pdf) · [Mill-Max socket](https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/7182/801-43-003-10-012000.pdf) · [Mill-Max rectangular lead sizing](https://www.mill-max.com/sites/default/files/external/catalog/2019-06/248-249.pdf)
-
-If a prototype shows unexpected transmit or rail behavior, isolate motor power and remove 12 V and USB before reverting to the existing R7 carrier. No physical bring-up, installation or motor test was performed.
-
-## CAD and fabrication checks
-
-The implementation and verification artifacts below apply only to the files in this staged directory.
-
-
+From this directory run KiCad’s bundled Python with `-B` on `scripts/build_schematic.py`, `scripts/build_pcb.py`, `scripts/compare_r7.py ../r7-kicad` and `scripts/build_fab.py` in order. All four exited 0. ERC errors/warnings were 0/0. DRC violations/unconnected/parity were 0/0/0. [Geometry checks](kicad/fab/verification.json) measured a 0.225 mm minimum drill-to-SMT gap, 1.00/0.15 mm minimum lettering height/stroke and zero ink collisions. Both logos, nine module envelopes (1.19 mm minimum gap), four washer exclusions and both SHA-256 manifests passed.

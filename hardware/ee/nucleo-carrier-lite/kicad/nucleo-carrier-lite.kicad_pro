@@ -13,7 +13,7 @@
         "min_clearance": 0.15,
         "min_via_diameter": 0.5,
         "min_through_hole_diameter": 0.3,
-        "min_copper_edge_clearance": 0.3
+        "min_copper_edge_clearance": 0.5
       }
     }
   },
@@ -37,7 +37,7 @@
         "name": "Power_12V",
         "priority": 0,
         "clearance": 0.15,
-        "track_width": 0.8,
+        "track_width": 1.6,
         "via_diameter": 0.6,
         "via_drill": 0.3,
         "diff_pair_width": 0.25,
@@ -48,7 +48,7 @@
         "name": "Power_5V",
         "priority": 1,
         "clearance": 0.2,
-        "track_width": 0.6,
+        "track_width": 1.2,
         "via_diameter": 0.6,
         "via_drill": 0.3,
         "diff_pair_width": 0.25,
@@ -59,7 +59,7 @@
         "name": "Power_3V3",
         "priority": 2,
         "clearance": 0.2,
-        "track_width": 0.5,
+        "track_width": 1.2,
         "via_diameter": 0.6,
         "via_drill": 0.3,
         "diff_pair_width": 0.25,
@@ -125,13 +125,16 @@
       {
         "netclass": "CAN_Diff",
         "pattern": "CANL"
+      },
+      {
+        "netclass": "Power_3V3",
+        "pattern": "COMM_RAW"
       }
     ]
   },
   "text_variables": {
-    "TARGET_STACKUP": "JLCPCB 4L, 1.60 mm; F.Cu / In1.Cu power / In2.Cu GND / B.Cu",
+    "TARGET_STACKUP": "JLC04161H-7628 1.60 mm | F.Cu / In1.Cu power / In2.Cu GND / B.Cu",
     "TARGET_COPPER_UM": "35 / 17.5 / 17.5 / 35",
     "DESIGN_LICENSE": "CERN-OHL-S-2.0"
   }
 }
-

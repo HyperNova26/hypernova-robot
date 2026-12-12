@@ -6,8 +6,9 @@
   "license": "CERN-OHL-S-2.0",
   "pin_convention": "KiCad XML exported net names including explicit unconnected nets. MP occurs twice on J22. H1-H4 are isolated NPTH.",
   "pcb_transfer": "Copy path, footprint, value, fields, population flags and numbered pad nets exactly. J14.1 corresponds to FA249 pin 5.",
+  "revision": "L2",
   "engineering_review": [
-    "Open: RUN divider below NAND guaranteed VIH; see STATUS.md."
+    "Verify loaded rails and release timing per STATUS.md."
   ],
   "components": [
     {
@@ -70,8 +71,9 @@
         "1": "passive"
       },
       "fields": {
-        "MPN": "SMD1812B200TF/30",
+        "MPN": "ASMD1812-200-30V",
         "Package": "1812",
+        "LCSC": "C2982282",
         "Footprint": "Fuse:Fuse_1812_4532Metric",
         "Datasheet": "",
         "Description": ""
@@ -108,6 +110,7 @@
       "fields": {
         "MPN": "SMBJ15CA",
         "Package": "SMB",
+        "LCSC": "C113989",
         "Footprint": "Diode_SMD:D_SMB",
         "Datasheet": "",
         "Description": ""
@@ -120,7 +123,7 @@
     },
     {
       "ref": "D_REV1",
-      "value": "B340A-13-F",
+      "value": "SS34 (SMA)",
       "symbol": "CarrierLite:Schottky",
       "footprint": "Diode_SMD:D_SMA",
       "uuid": "9d43caf7-9a8c-5ce5-9bd3-b0754234c249",
@@ -142,11 +145,12 @@
         "1": "passive"
       },
       "fields": {
-        "MPN": "B340A-13-F",
+        "MPN": "SS34",
         "Package": "SMA",
+        "LCSC": "C8678",
         "Footprint": "Diode_SMD:D_SMA",
         "Datasheet": "",
-        "Description": ""
+        "Description": "SS34 (SMA), C8678"
       },
       "no_connect": [],
       "physical_copper_pads": 2,
@@ -156,9 +160,9 @@
     },
     {
       "ref": "C_IN1",
-      "value": "10 uF / 25 V",
+      "value": "22 uF / 25 V",
       "symbol": "CarrierLite:C",
-      "footprint": "Capacitor_SMD:C_1206_3216Metric_Pad1.33x1.80mm_HandSolder",
+      "footprint": "Capacitor_SMD:C_1206_3216Metric",
       "uuid": "89bddd67-b909-5854-a02f-fa3e7a327274",
       "path": "/89bddd67-b909-5854-a02f-fa3e7a327274",
       "pins": {
@@ -178,9 +182,10 @@
         "1": "passive"
       },
       "fields": {
-        "MPN": "GRM31CR71E106KA12L",
+        "MPN": "CL31A226KAHNNNE",
         "Package": "1206",
-        "Footprint": "Capacitor_SMD:C_1206_3216Metric_Pad1.33x1.80mm_HandSolder",
+        "LCSC": "C12891",
+        "Footprint": "Capacitor_SMD:C_1206_3216Metric",
         "Datasheet": "",
         "Description": ""
       },
@@ -194,7 +199,7 @@
       "ref": "C_IN2",
       "value": "100 nF / 50 V",
       "symbol": "CarrierLite:C",
-      "footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+      "footprint": "Capacitor_SMD:C_0805_2012Metric",
       "uuid": "4509f3ec-1680-5a84-9040-6634991b97b5",
       "path": "/4509f3ec-1680-5a84-9040-6634991b97b5",
       "pins": {
@@ -214,9 +219,47 @@
         "1": "passive"
       },
       "fields": {
-        "MPN": "GRM21BR71H104KA01L",
+        "MPN": "CC0805KRX7R9BB104",
         "Package": "0805",
-        "Footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+        "LCSC": "C49678",
+        "Footprint": "Capacitor_SMD:C_0805_2012Metric",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "C_IN3",
+      "value": "22 uF / 25 V",
+      "symbol": "CarrierLite:C",
+      "footprint": "Capacitor_SMD:C_1206_3216Metric",
+      "uuid": "b46dad0a-5852-5e7a-a94c-27e8598fae6e",
+      "path": "/b46dad0a-5852-5e7a-a94c-27e8598fae6e",
+      "pins": {
+        "2": "GND",
+        "1": "VIN12_PROT"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "2": "2_2",
+        "1": "1_1"
+      },
+      "pin_types": {
+        "2": "passive",
+        "1": "passive"
+      },
+      "fields": {
+        "MPN": "CL31A226KAHNNNE",
+        "Package": "1206",
+        "LCSC": "C12891",
+        "Footprint": "Capacitor_SMD:C_1206_3216Metric",
         "Datasheet": "",
         "Description": ""
       },
@@ -228,7 +271,7 @@
     },
     {
       "ref": "PS1",
-      "value": "E5V module",
+      "value": "5 V / I50115",
       "symbol": "CarrierLite:BuckSocket",
       "footprint": "CarrierLite:MillMax_801-43-003-10-012000",
       "uuid": "9bd79b08-9c6c-56a7-aea4-4a811a7edd2f",
@@ -267,8 +310,45 @@
       "channel": 0
     },
     {
+      "ref": "C_RAW5",
+      "value": "22 uF / 25 V",
+      "symbol": "CarrierLite:C",
+      "footprint": "Capacitor_SMD:C_0805_2012Metric",
+      "uuid": "48597903-d2b5-534a-8318-3c38d8ed2aeb",
+      "path": "/48597903-d2b5-534a-8318-3c38d8ed2aeb",
+      "pins": {
+        "1": "E5V_RAW",
+        "2": "GND"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "1": "1_1",
+        "2": "2_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "CL21A226MAQNNNE",
+        "Package": "0805",
+        "LCSC": "C45783",
+        "Footprint": "Capacitor_SMD:C_0805_2012Metric",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
       "ref": "F2",
-      "value": "0.75 A hold",
+      "value": "1.5 A hold / 12 V",
       "symbol": "CarrierLite:PTC",
       "footprint": "Fuse:Fuse_1206_3216Metric",
       "uuid": "a61d9898-3482-5934-882b-0a3d53f3a073",
@@ -290,11 +370,12 @@
         "1": "passive"
       },
       "fields": {
-        "MPN": "1206L075/16WR",
+        "MPN": "JK-nSMD150L-12",
         "Package": "1206",
+        "LCSC": "C692149",
         "Footprint": "Fuse:Fuse_1206_3216Metric",
         "Datasheet": "",
-        "Description": ""
+        "Description": "C692149 (JK-NSMD150L-12V), R1 max 65 mΩ"
       },
       "no_connect": [],
       "physical_copper_pads": 2,
@@ -328,6 +409,7 @@
       "fields": {
         "MPN": "SMAJ6.0A",
         "Package": "SMA",
+        "LCSC": "C353434",
         "Footprint": "Diode_SMD:D_SMA",
         "Datasheet": "",
         "Description": ""
@@ -340,9 +422,9 @@
     },
     {
       "ref": "C_E5V1",
-      "value": "10 uF / 16 V",
+      "value": "22 uF / 25 V",
       "symbol": "CarrierLite:C",
-      "footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+      "footprint": "Capacitor_SMD:C_0805_2012Metric",
       "uuid": "75f58e90-ed2d-5472-8df1-08510481fab2",
       "path": "/75f58e90-ed2d-5472-8df1-08510481fab2",
       "pins": {
@@ -362,9 +444,10 @@
         "2": "passive"
       },
       "fields": {
-        "MPN": "GRM21BR71C106KE51L",
+        "MPN": "CL21A226MAQNNNE",
         "Package": "0805",
-        "Footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+        "LCSC": "C45783",
+        "Footprint": "Capacitor_SMD:C_0805_2012Metric",
         "Datasheet": "",
         "Description": ""
       },
@@ -378,7 +461,7 @@
       "ref": "C_E5V2",
       "value": "100 nF / 50 V",
       "symbol": "CarrierLite:C",
-      "footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+      "footprint": "Capacitor_SMD:C_0805_2012Metric",
       "uuid": "a2f7e91c-c907-512e-b25c-d0edafa37d93",
       "path": "/a2f7e91c-c907-512e-b25c-d0edafa37d93",
       "pins": {
@@ -398,9 +481,10 @@
         "2": "passive"
       },
       "fields": {
-        "MPN": "GRM21BR71H104KA01L",
+        "MPN": "CC0805KRX7R9BB104",
         "Package": "0805",
-        "Footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+        "LCSC": "C49678",
+        "Footprint": "Capacitor_SMD:C_0805_2012Metric",
         "Datasheet": "",
         "Description": ""
       },
@@ -412,7 +496,7 @@
     },
     {
       "ref": "PS2",
-      "value": "COMM_3V3 module",
+      "value": "3V3 / I33115",
       "symbol": "CarrierLite:BuckSocket",
       "footprint": "CarrierLite:MillMax_801-43-003-10-012000",
       "uuid": "4e1fa829-93aa-5939-b68d-b9318924e5f2",
@@ -451,8 +535,45 @@
       "channel": 0
     },
     {
+      "ref": "C_RAW3",
+      "value": "22 uF / 25 V",
+      "symbol": "CarrierLite:C",
+      "footprint": "Capacitor_SMD:C_0805_2012Metric",
+      "uuid": "06eb065b-80d8-5c02-9d05-516d03d8b154",
+      "path": "/06eb065b-80d8-5c02-9d05-516d03d8b154",
+      "pins": {
+        "1": "COMM_RAW",
+        "2": "GND"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "1": "1_1",
+        "2": "2_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "CL21A226MAQNNNE",
+        "Package": "0805",
+        "LCSC": "C45783",
+        "Footprint": "Capacitor_SMD:C_0805_2012Metric",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
       "ref": "F3",
-      "value": "1.1 A hold",
+      "value": "1.5 A hold / 12 V",
       "symbol": "CarrierLite:PTC",
       "footprint": "Fuse:Fuse_1206_3216Metric",
       "uuid": "a5f81eb2-5682-555b-bc6f-c0b12e6e5808",
@@ -474,11 +595,12 @@
         "1": "passive"
       },
       "fields": {
-        "MPN": "1206L110/12SLYR",
+        "MPN": "JK-nSMD150L-12",
         "Package": "1206",
+        "LCSC": "C692149",
         "Footprint": "Fuse:Fuse_1206_3216Metric",
         "Datasheet": "",
-        "Description": ""
+        "Description": "C692149 (JK-NSMD150L-12V), R1 max 65 mΩ"
       },
       "no_connect": [],
       "physical_copper_pads": 2,
@@ -512,6 +634,7 @@
       "fields": {
         "MPN": "SMAJ5.0A",
         "Package": "SMA",
+        "LCSC": "C113952",
         "Footprint": "Diode_SMD:D_SMA",
         "Datasheet": "",
         "Description": ""
@@ -524,9 +647,9 @@
     },
     {
       "ref": "C_COM1",
-      "value": "10 uF / 16 V",
+      "value": "22 uF / 25 V",
       "symbol": "CarrierLite:C",
-      "footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+      "footprint": "Capacitor_SMD:C_0805_2012Metric",
       "uuid": "1b2c95f1-34e9-5df6-b823-fe0d37db6d0e",
       "path": "/1b2c95f1-34e9-5df6-b823-fe0d37db6d0e",
       "pins": {
@@ -546,9 +669,10 @@
         "2": "passive"
       },
       "fields": {
-        "MPN": "GRM21BR71C106KE51L",
+        "MPN": "CL21A226MAQNNNE",
         "Package": "0805",
-        "Footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+        "LCSC": "C45783",
+        "Footprint": "Capacitor_SMD:C_0805_2012Metric",
         "Datasheet": "",
         "Description": ""
       },
@@ -562,7 +686,7 @@
       "ref": "C_COM2",
       "value": "100 nF / 50 V",
       "symbol": "CarrierLite:C",
-      "footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+      "footprint": "Capacitor_SMD:C_0805_2012Metric",
       "uuid": "8ff33430-0466-546a-99c1-643aa0beb4ec",
       "path": "/8ff33430-0466-546a-99c1-643aa0beb4ec",
       "pins": {
@@ -582,9 +706,10 @@
         "2": "passive"
       },
       "fields": {
-        "MPN": "GRM21BR71H104KA01L",
+        "MPN": "CC0805KRX7R9BB104",
         "Package": "0805",
-        "Footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+        "LCSC": "C49678",
+        "Footprint": "Capacitor_SMD:C_0805_2012Metric",
         "Datasheet": "",
         "Description": ""
       },
@@ -597,8 +722,8 @@
     {
       "ref": "J2",
       "value": "RUN contact",
-      "symbol": "CarrierLite:J2_PH",
-      "footprint": "Connector_JST:JST_PH_B2B-PH-K_1x02_P2.00mm_Vertical",
+      "symbol": "CarrierLite:J2_XH",
+      "footprint": "Connector_JST:JST_XH_B2B-XH-A_1x02_P2.50mm_Vertical",
       "uuid": "21d91812-aaba-55ab-abf7-bbfb608b872d",
       "path": "/21d91812-aaba-55ab-abf7-bbfb608b872d",
       "pins": {
@@ -618,9 +743,9 @@
         "1": "passive"
       },
       "fields": {
-        "MPN": "B2B-PH-K-S(LF)(SN)",
-        "Package": "JST PH 1x2",
-        "Footprint": "Connector_JST:JST_PH_B2B-PH-K_1x02_P2.00mm_Vertical",
+        "MPN": "B2B-XH-A(LF)(SN)",
+        "Package": "JST XH 1x2",
+        "Footprint": "Connector_JST:JST_XH_B2B-XH-A_1x02_P2.50mm_Vertical",
         "Datasheet": "",
         "Description": ""
       },
@@ -632,7 +757,7 @@
     },
     {
       "ref": "R1",
-      "value": "1K5",
+      "value": "470R",
       "symbol": "CarrierLite:R",
       "footprint": "Resistor_SMD:R_0805_2012Metric",
       "uuid": "75d9cb82-21da-5cec-b850-2945a78f3b83",
@@ -654,8 +779,9 @@
         "2": "passive"
       },
       "fields": {
-        "MPN": "RC0805FR-071K5L",
+        "MPN": "0805W8F4700T5E",
         "Package": "0805 1%",
+        "LCSC": "C17710",
         "Footprint": "Resistor_SMD:R_0805_2012Metric",
         "Datasheet": "",
         "Description": ""
@@ -690,8 +816,46 @@
         "2": "passive"
       },
       "fields": {
-        "MPN": "RC0805FR-072K2L",
+        "MPN": "0805W8F2201T5E",
         "Package": "0805 1%",
+        "LCSC": "C17520",
+        "Footprint": "Resistor_SMD:R_0805_2012Metric",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "R68",
+      "value": "1K",
+      "symbol": "CarrierLite:R",
+      "footprint": "Resistor_SMD:R_0805_2012Metric",
+      "uuid": "295816ae-de73-57b0-bd2d-1a4dd6f6a4ba",
+      "path": "/295816ae-de73-57b0-bd2d-1a4dd6f6a4ba",
+      "pins": {
+        "1": "EXT_INTLK_RET",
+        "2": "GND"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "1": "1_1",
+        "2": "2_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "0805W8F1001T5E",
+        "Package": "0805 1%",
+        "LCSC": "C17513",
         "Footprint": "Resistor_SMD:R_0805_2012Metric",
         "Datasheet": "",
         "Description": ""
@@ -704,7 +868,7 @@
     },
     {
       "ref": "D7",
-      "value": "BZT52C4V7-7-F",
+      "value": "BZT52C4V7",
       "symbol": "CarrierLite:Zener",
       "footprint": "Diode_SMD:D_SOD-123",
       "uuid": "7ce3581d-1226-5ab7-813f-8819fbbfa7cb",
@@ -726,8 +890,9 @@
         "2": "passive"
       },
       "fields": {
-        "MPN": "BZT52C4V7-7-F",
+        "MPN": "BZT52C4V7",
         "Package": "SOD-123",
+        "LCSC": "C2116",
         "Footprint": "Diode_SMD:D_SOD-123",
         "Datasheet": "",
         "Description": ""
@@ -812,6 +977,7 @@
       "fields": {
         "MPN": "SN74LVC10ADR",
         "Package": "SOIC-14",
+        "LCSC": "C2878730",
         "Footprint": "Package_SO:SOIC-14_3.9x8.7mm_P1.27mm",
         "Datasheet": "",
         "Description": ""
@@ -829,7 +995,7 @@
       "ref": "C1",
       "value": "100 nF / 50 V",
       "symbol": "CarrierLite:C",
-      "footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+      "footprint": "Capacitor_SMD:C_0805_2012Metric",
       "uuid": "7e61484f-de1c-5028-8d8c-6b6655f73fe0",
       "path": "/7e61484f-de1c-5028-8d8c-6b6655f73fe0",
       "pins": {
@@ -849,9 +1015,10 @@
         "2": "passive"
       },
       "fields": {
-        "MPN": "GRM21BR71H104KA01L",
+        "MPN": "CC0805KRX7R9BB104",
         "Package": "0805",
-        "Footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+        "LCSC": "C49678",
+        "Footprint": "Capacitor_SMD:C_0805_2012Metric",
         "Datasheet": "",
         "Description": ""
       },
@@ -885,8 +1052,9 @@
         "1": "passive"
       },
       "fields": {
-        "MPN": "RC0805FR-0710KL",
+        "MPN": "0805W8F1002T5E",
         "Package": "0805 1%",
+        "LCSC": "C17414",
         "Footprint": "Resistor_SMD:R_0805_2012Metric",
         "Datasheet": "",
         "Description": ""
@@ -921,8 +1089,9 @@
         "2": "passive"
       },
       "fields": {
-        "MPN": "RC0805FR-0710KL",
+        "MPN": "0805W8F1002T5E",
         "Package": "0805 1%",
+        "LCSC": "C17414",
         "Footprint": "Resistor_SMD:R_0805_2012Metric",
         "Datasheet": "",
         "Description": ""
@@ -957,8 +1126,9 @@
         "1": "passive"
       },
       "fields": {
-        "MPN": "RC0805FR-07470KL",
+        "MPN": "0805W8F4703T5E",
         "Package": "0805 1%",
+        "LCSC": "C17709",
         "Footprint": "Resistor_SMD:R_0805_2012Metric",
         "Datasheet": "",
         "Description": "R7 NRST fail-low bias; Nucleo provides its reset pull-up."
@@ -1067,6 +1237,7 @@
       "fields": {
         "MPN": "SN74LVC244ADWR",
         "Package": "SOIC-20W",
+        "LCSC": "C507250",
         "Footprint": "Package_SO:SOIC-20W_7.5x12.8mm_P1.27mm",
         "Datasheet": "",
         "Description": ""
@@ -1081,7 +1252,7 @@
       "ref": "C2",
       "value": "100 nF / 50 V",
       "symbol": "CarrierLite:C",
-      "footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+      "footprint": "Capacitor_SMD:C_0805_2012Metric",
       "uuid": "d9300586-984b-5434-8b7c-53aa159ccc93",
       "path": "/d9300586-984b-5434-8b7c-53aa159ccc93",
       "pins": {
@@ -1101,9 +1272,10 @@
         "2": "passive"
       },
       "fields": {
-        "MPN": "GRM21BR71H104KA01L",
+        "MPN": "CC0805KRX7R9BB104",
         "Package": "0805",
-        "Footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+        "LCSC": "C49678",
+        "Footprint": "Capacitor_SMD:C_0805_2012Metric",
         "Datasheet": "",
         "Description": ""
       },
@@ -1187,6 +1359,7 @@
       "fields": {
         "MPN": "SN74LVC125ADR",
         "Package": "SOIC-14",
+        "LCSC": "C7661",
         "Footprint": "Package_SO:SOIC-14_3.9x8.7mm_P1.27mm",
         "Datasheet": "",
         "Description": ""
@@ -1201,7 +1374,7 @@
       "ref": "C3",
       "value": "100 nF / 50 V",
       "symbol": "CarrierLite:C",
-      "footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+      "footprint": "Capacitor_SMD:C_0805_2012Metric",
       "uuid": "8d5cabbc-0745-551c-97ec-b5edc4a5f39f",
       "path": "/8d5cabbc-0745-551c-97ec-b5edc4a5f39f",
       "pins": {
@@ -1221,9 +1394,10 @@
         "1": "passive"
       },
       "fields": {
-        "MPN": "GRM21BR71H104KA01L",
+        "MPN": "CC0805KRX7R9BB104",
         "Package": "0805",
-        "Footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+        "LCSC": "C49678",
+        "Footprint": "Capacitor_SMD:C_0805_2012Metric",
         "Datasheet": "",
         "Description": ""
       },
@@ -1235,13 +1409,13 @@
     },
     {
       "ref": "D13",
-      "value": "MBR0520LT1G",
+      "value": "B5819W SL",
       "symbol": "CarrierLite:Schottky",
       "footprint": "Diode_SMD:D_SOD-123",
       "uuid": "e329c5fe-6da4-56ef-bf8d-d7c69f05fcbd",
       "path": "/e329c5fe-6da4-56ef-bf8d-d7c69f05fcbd",
       "pins": {
-        "1": "BIAS_A",
+        "1": "BIAS_A1",
         "2": "COMM_3V3"
       },
       "pin_names": {
@@ -1257,17 +1431,18 @@
         "2": "passive"
       },
       "fields": {
-        "MPN": "MBR0520LT1G",
+        "MPN": "B5819W SL",
         "Package": "SOD-123",
+        "LCSC": "C8598",
         "Footprint": "Diode_SMD:D_SOD-123",
         "Datasheet": "",
-        "Description": ""
+        "Description": "C8598, 40 V 1 A. Cathode feeds only this leg."
       },
       "no_connect": [],
       "physical_copper_pads": 2,
       "exclude_from_bom": false,
       "dnp": false,
-      "channel": 0
+      "channel": 1
     },
     {
       "ref": "R5",
@@ -1277,7 +1452,7 @@
       "uuid": "c6c630d7-fe71-5c1c-b7dc-81f879de26d3",
       "path": "/c6c630d7-fe71-5c1c-b7dc-81f879de26d3",
       "pins": {
-        "1": "BIAS_A",
+        "1": "BIAS_A1",
         "2": "RS485_A1"
       },
       "pin_names": {
@@ -1293,8 +1468,9 @@
         "2": "passive"
       },
       "fields": {
-        "MPN": "RC0805FR-07330RL",
+        "MPN": "0805W8F3300T5E",
         "Package": "0805 1%",
+        "LCSC": "C17630",
         "Footprint": "Resistor_SMD:R_0805_2012Metric",
         "Datasheet": "",
         "Description": ""
@@ -1329,8 +1505,46 @@
         "1": "passive"
       },
       "fields": {
-        "MPN": "RC0805FR-07330RL",
+        "MPN": "0805W8F3300T5E",
         "Package": "0805 1%",
+        "LCSC": "C17630",
+        "Footprint": "Resistor_SMD:R_0805_2012Metric",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 1
+    },
+    {
+      "ref": "R64",
+      "value": "2K2",
+      "symbol": "CarrierLite:R",
+      "footprint": "Resistor_SMD:R_0805_2012Metric",
+      "uuid": "45e7b6d4-05b5-547c-a51b-36b2ba422bbc",
+      "path": "/45e7b6d4-05b5-547c-a51b-36b2ba422bbc",
+      "pins": {
+        "1": "DE1",
+        "2": "GND"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "1": "1_1",
+        "2": "2_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "0805W8F2201T5E",
+        "Package": "0805 1%",
+        "LCSC": "C17520",
         "Footprint": "Resistor_SMD:R_0805_2012Metric",
         "Datasheet": "",
         "Description": ""
@@ -1343,7 +1557,7 @@
     },
     {
       "ref": "R13",
-      "value": "10K",
+      "value": "2K2",
       "symbol": "CarrierLite:R",
       "footprint": "Resistor_SMD:R_0805_2012Metric",
       "uuid": "a239ca54-acaf-52a3-987c-b2cb5a2ce88e",
@@ -1365,8 +1579,9 @@
         "1": "passive"
       },
       "fields": {
-        "MPN": "RC0805FR-0710KL",
+        "MPN": "0805W8F2201T5E",
         "Package": "0805 1%",
+        "LCSC": "C17520",
         "Footprint": "Resistor_SMD:R_0805_2012Metric",
         "Datasheet": "",
         "Description": ""
@@ -1401,8 +1616,9 @@
         "2": "passive"
       },
       "fields": {
-        "MPN": "RC0805FR-0710KL",
+        "MPN": "0805W8F1002T5E",
         "Package": "0805 1%",
+        "LCSC": "C17414",
         "Footprint": "Resistor_SMD:R_0805_2012Metric",
         "Datasheet": "",
         "Description": ""
@@ -1437,8 +1653,9 @@
         "2": "passive"
       },
       "fields": {
-        "MPN": "RC0805FR-0710KL",
+        "MPN": "0805W8F1002T5E",
         "Package": "0805 1%",
+        "LCSC": "C17414",
         "Footprint": "Resistor_SMD:R_0805_2012Metric",
         "Datasheet": "",
         "Description": ""
@@ -1473,8 +1690,9 @@
         "2": "passive"
       },
       "fields": {
-        "MPN": "RC0805FR-0710KL",
+        "MPN": "0805W8F1002T5E",
         "Package": "0805 1%",
+        "LCSC": "C17414",
         "Footprint": "Resistor_SMD:R_0805_2012Metric",
         "Datasheet": "",
         "Description": ""
@@ -1589,7 +1807,7 @@
       "ref": "R35",
       "value": "120 R / 0.25 W",
       "symbol": "CarrierLite:R",
-      "footprint": "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal",
+      "footprint": "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P2.54mm_Vertical",
       "uuid": "96473fcf-d736-5113-a5e3-0417bc628c28",
       "path": "/96473fcf-d736-5113-a5e3-0417bc628c28",
       "pins": {
@@ -1611,9 +1829,9 @@
       "fields": {
         "MPN": "Unmarked owned stock (MPN unknown)",
         "Package": "Axial DIN0207 1% 0.25 W",
-        "Footprint": "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal",
+        "Footprint": "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P2.54mm_Vertical",
         "Datasheet": "",
-        "Description": ""
+        "Description": "Fit upright on 2.54 mm pitch."
       },
       "no_connect": [],
       "physical_copper_pads": 2,
@@ -1625,7 +1843,7 @@
       "ref": "C4",
       "value": "100 nF / 50 V",
       "symbol": "CarrierLite:C",
-      "footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+      "footprint": "Capacitor_SMD:C_0805_2012Metric",
       "uuid": "afa30c67-4cf0-5c96-940a-b86c846f0f15",
       "path": "/afa30c67-4cf0-5c96-940a-b86c846f0f15",
       "pins": {
@@ -1645,9 +1863,10 @@
         "2": "passive"
       },
       "fields": {
-        "MPN": "GRM21BR71H104KA01L",
+        "MPN": "CC0805KRX7R9BB104",
         "Package": "0805",
-        "Footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+        "LCSC": "C49678",
+        "Footprint": "Capacitor_SMD:C_0805_2012Metric",
         "Datasheet": "",
         "Description": ""
       },
@@ -1658,6 +1877,43 @@
       "channel": 1
     },
     {
+      "ref": "D14",
+      "value": "B5819W SL",
+      "symbol": "CarrierLite:Schottky",
+      "footprint": "Diode_SMD:D_SOD-123",
+      "uuid": "d1f078b2-816c-5ec6-bd25-e511d79168b8",
+      "path": "/d1f078b2-816c-5ec6-bd25-e511d79168b8",
+      "pins": {
+        "1": "BIAS_A2",
+        "2": "COMM_3V3"
+      },
+      "pin_names": {
+        "1": "K",
+        "2": "A"
+      },
+      "pin_functions": {
+        "1": "K_1",
+        "2": "A_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "B5819W SL",
+        "Package": "SOD-123",
+        "LCSC": "C8598",
+        "Footprint": "Diode_SMD:D_SOD-123",
+        "Datasheet": "",
+        "Description": "C8598, 40 V 1 A. Cathode feeds only this leg."
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 2
+    },
+    {
       "ref": "R6",
       "value": "330R",
       "symbol": "CarrierLite:R",
@@ -1665,7 +1921,7 @@
       "uuid": "0b39403b-9b08-51ea-8b3e-3ae76c90897c",
       "path": "/0b39403b-9b08-51ea-8b3e-3ae76c90897c",
       "pins": {
-        "1": "BIAS_A",
+        "1": "BIAS_A2",
         "2": "RS485_A2"
       },
       "pin_names": {
@@ -1681,8 +1937,9 @@
         "2": "passive"
       },
       "fields": {
-        "MPN": "RC0805FR-07330RL",
+        "MPN": "0805W8F3300T5E",
         "Package": "0805 1%",
+        "LCSC": "C17630",
         "Footprint": "Resistor_SMD:R_0805_2012Metric",
         "Datasheet": "",
         "Description": ""
@@ -1717,8 +1974,46 @@
         "1": "passive"
       },
       "fields": {
-        "MPN": "RC0805FR-07330RL",
+        "MPN": "0805W8F3300T5E",
         "Package": "0805 1%",
+        "LCSC": "C17630",
+        "Footprint": "Resistor_SMD:R_0805_2012Metric",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 2
+    },
+    {
+      "ref": "R65",
+      "value": "2K2",
+      "symbol": "CarrierLite:R",
+      "footprint": "Resistor_SMD:R_0805_2012Metric",
+      "uuid": "da66b0fa-82b7-5ced-b4de-4e6a00209a46",
+      "path": "/da66b0fa-82b7-5ced-b4de-4e6a00209a46",
+      "pins": {
+        "1": "DE2",
+        "2": "GND"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "1": "1_1",
+        "2": "2_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "0805W8F2201T5E",
+        "Package": "0805 1%",
+        "LCSC": "C17520",
         "Footprint": "Resistor_SMD:R_0805_2012Metric",
         "Datasheet": "",
         "Description": ""
@@ -1753,8 +2048,9 @@
         "1": "passive"
       },
       "fields": {
-        "MPN": "RC0805FR-0710KL",
+        "MPN": "0805W8F1002T5E",
         "Package": "0805 1%",
+        "LCSC": "C17414",
         "Footprint": "Resistor_SMD:R_0805_2012Metric",
         "Datasheet": "",
         "Description": ""
@@ -1789,8 +2085,9 @@
         "2": "passive"
       },
       "fields": {
-        "MPN": "RC0805FR-0710KL",
+        "MPN": "0805W8F1002T5E",
         "Package": "0805 1%",
+        "LCSC": "C17414",
         "Footprint": "Resistor_SMD:R_0805_2012Metric",
         "Datasheet": "",
         "Description": ""
@@ -1825,8 +2122,9 @@
         "2": "passive"
       },
       "fields": {
-        "MPN": "RC0805FR-0710KL",
+        "MPN": "0805W8F1002T5E",
         "Package": "0805 1%",
+        "LCSC": "C17414",
         "Footprint": "Resistor_SMD:R_0805_2012Metric",
         "Datasheet": "",
         "Description": ""
@@ -1861,8 +2159,9 @@
         "2": "passive"
       },
       "fields": {
-        "MPN": "RC0805FR-0710KL",
+        "MPN": "0805W8F1002T5E",
         "Package": "0805 1%",
+        "LCSC": "C17414",
         "Footprint": "Resistor_SMD:R_0805_2012Metric",
         "Datasheet": "",
         "Description": ""
@@ -1977,7 +2276,7 @@
       "ref": "R36",
       "value": "120 R / 0.25 W",
       "symbol": "CarrierLite:R",
-      "footprint": "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal",
+      "footprint": "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P2.54mm_Vertical",
       "uuid": "10d8f7a3-94bc-52dc-949a-5d86a32fb03a",
       "path": "/10d8f7a3-94bc-52dc-949a-5d86a32fb03a",
       "pins": {
@@ -1999,9 +2298,9 @@
       "fields": {
         "MPN": "Unmarked owned stock (MPN unknown)",
         "Package": "Axial DIN0207 1% 0.25 W",
-        "Footprint": "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal",
+        "Footprint": "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P2.54mm_Vertical",
         "Datasheet": "",
-        "Description": ""
+        "Description": "Fit upright on 2.54 mm pitch."
       },
       "no_connect": [],
       "physical_copper_pads": 2,
@@ -2013,7 +2312,7 @@
       "ref": "C5",
       "value": "100 nF / 50 V",
       "symbol": "CarrierLite:C",
-      "footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+      "footprint": "Capacitor_SMD:C_0805_2012Metric",
       "uuid": "d138a2ae-670c-5bb2-98f8-53d0177a48f3",
       "path": "/d138a2ae-670c-5bb2-98f8-53d0177a48f3",
       "pins": {
@@ -2033,9 +2332,10 @@
         "2": "passive"
       },
       "fields": {
-        "MPN": "GRM21BR71H104KA01L",
+        "MPN": "CC0805KRX7R9BB104",
         "Package": "0805",
-        "Footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+        "LCSC": "C49678",
+        "Footprint": "Capacitor_SMD:C_0805_2012Metric",
         "Datasheet": "",
         "Description": ""
       },
@@ -2046,6 +2346,43 @@
       "channel": 2
     },
     {
+      "ref": "D15",
+      "value": "B5819W SL",
+      "symbol": "CarrierLite:Schottky",
+      "footprint": "Diode_SMD:D_SOD-123",
+      "uuid": "e3423dee-4e89-5e40-aa90-d22bd4a5f655",
+      "path": "/e3423dee-4e89-5e40-aa90-d22bd4a5f655",
+      "pins": {
+        "1": "BIAS_A3",
+        "2": "COMM_3V3"
+      },
+      "pin_names": {
+        "1": "K",
+        "2": "A"
+      },
+      "pin_functions": {
+        "1": "K_1",
+        "2": "A_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "B5819W SL",
+        "Package": "SOD-123",
+        "LCSC": "C8598",
+        "Footprint": "Diode_SMD:D_SOD-123",
+        "Datasheet": "",
+        "Description": "C8598, 40 V 1 A. Cathode feeds only this leg."
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 3
+    },
+    {
       "ref": "R7",
       "value": "330R",
       "symbol": "CarrierLite:R",
@@ -2053,7 +2390,7 @@
       "uuid": "8a6448c7-4400-5cff-8159-226ca76991dd",
       "path": "/8a6448c7-4400-5cff-8159-226ca76991dd",
       "pins": {
-        "1": "BIAS_A",
+        "1": "BIAS_A3",
         "2": "RS485_A3"
       },
       "pin_names": {
@@ -2069,8 +2406,9 @@
         "2": "passive"
       },
       "fields": {
-        "MPN": "RC0805FR-07330RL",
+        "MPN": "0805W8F3300T5E",
         "Package": "0805 1%",
+        "LCSC": "C17630",
         "Footprint": "Resistor_SMD:R_0805_2012Metric",
         "Datasheet": "",
         "Description": ""
@@ -2105,8 +2443,46 @@
         "1": "passive"
       },
       "fields": {
-        "MPN": "RC0805FR-07330RL",
+        "MPN": "0805W8F3300T5E",
         "Package": "0805 1%",
+        "LCSC": "C17630",
+        "Footprint": "Resistor_SMD:R_0805_2012Metric",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 3
+    },
+    {
+      "ref": "R66",
+      "value": "2K2",
+      "symbol": "CarrierLite:R",
+      "footprint": "Resistor_SMD:R_0805_2012Metric",
+      "uuid": "1d5b7d09-ea94-5267-9ce0-45ac3e1e5572",
+      "path": "/1d5b7d09-ea94-5267-9ce0-45ac3e1e5572",
+      "pins": {
+        "1": "DE3",
+        "2": "GND"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "1": "1_1",
+        "2": "2_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "0805W8F2201T5E",
+        "Package": "0805 1%",
+        "LCSC": "C17520",
         "Footprint": "Resistor_SMD:R_0805_2012Metric",
         "Datasheet": "",
         "Description": ""
@@ -2141,8 +2517,9 @@
         "1": "passive"
       },
       "fields": {
-        "MPN": "RC0805FR-0710KL",
+        "MPN": "0805W8F1002T5E",
         "Package": "0805 1%",
+        "LCSC": "C17414",
         "Footprint": "Resistor_SMD:R_0805_2012Metric",
         "Datasheet": "",
         "Description": ""
@@ -2177,8 +2554,9 @@
         "2": "passive"
       },
       "fields": {
-        "MPN": "RC0805FR-0710KL",
+        "MPN": "0805W8F1002T5E",
         "Package": "0805 1%",
+        "LCSC": "C17414",
         "Footprint": "Resistor_SMD:R_0805_2012Metric",
         "Datasheet": "",
         "Description": ""
@@ -2213,8 +2591,9 @@
         "2": "passive"
       },
       "fields": {
-        "MPN": "RC0805FR-0710KL",
+        "MPN": "0805W8F1002T5E",
         "Package": "0805 1%",
+        "LCSC": "C17414",
         "Footprint": "Resistor_SMD:R_0805_2012Metric",
         "Datasheet": "",
         "Description": ""
@@ -2249,8 +2628,9 @@
         "2": "passive"
       },
       "fields": {
-        "MPN": "RC0805FR-0710KL",
+        "MPN": "0805W8F1002T5E",
         "Package": "0805 1%",
+        "LCSC": "C17414",
         "Footprint": "Resistor_SMD:R_0805_2012Metric",
         "Datasheet": "",
         "Description": ""
@@ -2365,7 +2745,7 @@
       "ref": "R37",
       "value": "120 R / 0.25 W",
       "symbol": "CarrierLite:R",
-      "footprint": "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal",
+      "footprint": "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P2.54mm_Vertical",
       "uuid": "a42bbfd8-a310-50b9-ad10-dd7c2b4cb88f",
       "path": "/a42bbfd8-a310-50b9-ad10-dd7c2b4cb88f",
       "pins": {
@@ -2387,9 +2767,9 @@
       "fields": {
         "MPN": "Unmarked owned stock (MPN unknown)",
         "Package": "Axial DIN0207 1% 0.25 W",
-        "Footprint": "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal",
+        "Footprint": "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P2.54mm_Vertical",
         "Datasheet": "",
-        "Description": ""
+        "Description": "Fit upright on 2.54 mm pitch."
       },
       "no_connect": [],
       "physical_copper_pads": 2,
@@ -2401,7 +2781,7 @@
       "ref": "C6",
       "value": "100 nF / 50 V",
       "symbol": "CarrierLite:C",
-      "footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+      "footprint": "Capacitor_SMD:C_0805_2012Metric",
       "uuid": "02fece17-2ef7-5492-ba84-961e761004d5",
       "path": "/02fece17-2ef7-5492-ba84-961e761004d5",
       "pins": {
@@ -2421,9 +2801,10 @@
         "2": "passive"
       },
       "fields": {
-        "MPN": "GRM21BR71H104KA01L",
+        "MPN": "CC0805KRX7R9BB104",
         "Package": "0805",
-        "Footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+        "LCSC": "C49678",
+        "Footprint": "Capacitor_SMD:C_0805_2012Metric",
         "Datasheet": "",
         "Description": ""
       },
@@ -2434,6 +2815,43 @@
       "channel": 3
     },
     {
+      "ref": "D16",
+      "value": "B5819W SL",
+      "symbol": "CarrierLite:Schottky",
+      "footprint": "Diode_SMD:D_SOD-123",
+      "uuid": "ef0093e7-1a73-53fc-b4ea-70a40e058434",
+      "path": "/ef0093e7-1a73-53fc-b4ea-70a40e058434",
+      "pins": {
+        "1": "BIAS_A4",
+        "2": "COMM_3V3"
+      },
+      "pin_names": {
+        "1": "K",
+        "2": "A"
+      },
+      "pin_functions": {
+        "1": "K_1",
+        "2": "A_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "B5819W SL",
+        "Package": "SOD-123",
+        "LCSC": "C8598",
+        "Footprint": "Diode_SMD:D_SOD-123",
+        "Datasheet": "",
+        "Description": "C8598, 40 V 1 A. Cathode feeds only this leg."
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 4
+    },
+    {
       "ref": "R8",
       "value": "330R",
       "symbol": "CarrierLite:R",
@@ -2441,7 +2859,7 @@
       "uuid": "bcff1f78-8aa9-57d9-99ca-c5d822691794",
       "path": "/bcff1f78-8aa9-57d9-99ca-c5d822691794",
       "pins": {
-        "1": "BIAS_A",
+        "1": "BIAS_A4",
         "2": "RS485_A4"
       },
       "pin_names": {
@@ -2457,8 +2875,9 @@
         "2": "passive"
       },
       "fields": {
-        "MPN": "RC0805FR-07330RL",
+        "MPN": "0805W8F3300T5E",
         "Package": "0805 1%",
+        "LCSC": "C17630",
         "Footprint": "Resistor_SMD:R_0805_2012Metric",
         "Datasheet": "",
         "Description": ""
@@ -2493,8 +2912,46 @@
         "1": "passive"
       },
       "fields": {
-        "MPN": "RC0805FR-07330RL",
+        "MPN": "0805W8F3300T5E",
         "Package": "0805 1%",
+        "LCSC": "C17630",
+        "Footprint": "Resistor_SMD:R_0805_2012Metric",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 4
+    },
+    {
+      "ref": "R67",
+      "value": "2K2",
+      "symbol": "CarrierLite:R",
+      "footprint": "Resistor_SMD:R_0805_2012Metric",
+      "uuid": "ca212d5f-24f2-5329-a437-58a10d185c69",
+      "path": "/ca212d5f-24f2-5329-a437-58a10d185c69",
+      "pins": {
+        "1": "DE4",
+        "2": "GND"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "1": "1_1",
+        "2": "2_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "0805W8F2201T5E",
+        "Package": "0805 1%",
+        "LCSC": "C17520",
         "Footprint": "Resistor_SMD:R_0805_2012Metric",
         "Datasheet": "",
         "Description": ""
@@ -2507,7 +2964,7 @@
     },
     {
       "ref": "R16",
-      "value": "10K",
+      "value": "2K2",
       "symbol": "CarrierLite:R",
       "footprint": "Resistor_SMD:R_0805_2012Metric",
       "uuid": "be97d42e-bdb8-58dc-b9a6-66db1f4eefdc",
@@ -2529,8 +2986,9 @@
         "1": "passive"
       },
       "fields": {
-        "MPN": "RC0805FR-0710KL",
+        "MPN": "0805W8F2201T5E",
         "Package": "0805 1%",
+        "LCSC": "C17520",
         "Footprint": "Resistor_SMD:R_0805_2012Metric",
         "Datasheet": "",
         "Description": ""
@@ -2565,8 +3023,9 @@
         "2": "passive"
       },
       "fields": {
-        "MPN": "RC0805FR-0710KL",
+        "MPN": "0805W8F1002T5E",
         "Package": "0805 1%",
+        "LCSC": "C17414",
         "Footprint": "Resistor_SMD:R_0805_2012Metric",
         "Datasheet": "",
         "Description": ""
@@ -2601,8 +3060,9 @@
         "2": "passive"
       },
       "fields": {
-        "MPN": "RC0805FR-0710KL",
+        "MPN": "0805W8F1002T5E",
         "Package": "0805 1%",
+        "LCSC": "C17414",
         "Footprint": "Resistor_SMD:R_0805_2012Metric",
         "Datasheet": "",
         "Description": ""
@@ -2637,8 +3097,9 @@
         "2": "passive"
       },
       "fields": {
-        "MPN": "RC0805FR-0710KL",
+        "MPN": "0805W8F1002T5E",
         "Package": "0805 1%",
+        "LCSC": "C17414",
         "Footprint": "Resistor_SMD:R_0805_2012Metric",
         "Datasheet": "",
         "Description": ""
@@ -2753,7 +3214,7 @@
       "ref": "R38",
       "value": "120 R / 0.25 W",
       "symbol": "CarrierLite:R",
-      "footprint": "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal",
+      "footprint": "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P2.54mm_Vertical",
       "uuid": "e67bcf60-2352-5c0b-9396-2ffaed47a3a9",
       "path": "/e67bcf60-2352-5c0b-9396-2ffaed47a3a9",
       "pins": {
@@ -2775,9 +3236,9 @@
       "fields": {
         "MPN": "Unmarked owned stock (MPN unknown)",
         "Package": "Axial DIN0207 1% 0.25 W",
-        "Footprint": "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal",
+        "Footprint": "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P2.54mm_Vertical",
         "Datasheet": "",
-        "Description": ""
+        "Description": "Fit upright on 2.54 mm pitch."
       },
       "no_connect": [],
       "physical_copper_pads": 2,
@@ -2789,7 +3250,7 @@
       "ref": "C7",
       "value": "100 nF / 50 V",
       "symbol": "CarrierLite:C",
-      "footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+      "footprint": "Capacitor_SMD:C_0805_2012Metric",
       "uuid": "1e5f0d1a-f5af-5e92-928f-2d51aa3b9ef0",
       "path": "/1e5f0d1a-f5af-5e92-928f-2d51aa3b9ef0",
       "pins": {
@@ -2809,9 +3270,10 @@
         "2": "passive"
       },
       "fields": {
-        "MPN": "GRM21BR71H104KA01L",
+        "MPN": "CC0805KRX7R9BB104",
         "Package": "0805",
-        "Footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+        "LCSC": "C49678",
+        "Footprint": "Capacitor_SMD:C_0805_2012Metric",
         "Datasheet": "",
         "Description": ""
       },
@@ -3040,6 +3502,8 @@
         "13": "IMU_MISO",
         "15": "IMU_MOSI",
         "11": "IMU_SCK",
+        "2": "INA_SCL",
+        "1": "INA_SDA",
         "33": "LED_FAULT",
         "12": "MCU_DE2",
         "28": "MCU_DE3",
@@ -3061,8 +3525,6 @@
         "37": "unconnected-(J12-PA3_PC5-Pad37)",
         "31": "unconnected-(J12-PB3-Pad31)",
         "3": "unconnected-(J12-PB8-Pad3)",
-        "2": "unconnected-(J12-PC8-Pad2)",
-        "1": "unconnected-(J12-PC9-Pad1)",
         "8": "unconnected-(J12-USB5V-Pad8)",
         "7": "unconnected-(J12-VREFP-Pad7)"
       },
@@ -3120,6 +3582,8 @@
         "13": "PA6_13",
         "15": "PA7_15",
         "11": "PA5_11",
+        "2": "PC8_2",
+        "1": "PC9_1",
         "33": "PA10_33",
         "12": "PA12_12",
         "28": "PB14_28",
@@ -3141,8 +3605,6 @@
         "37": "PA3_PC5_37",
         "31": "PB3_31",
         "3": "PB8_3",
-        "2": "PC8_2",
-        "1": "PC9_1",
         "8": "USB5V_8",
         "7": "VREFP_7"
       },
@@ -3160,6 +3622,8 @@
         "13": "passive",
         "15": "passive",
         "11": "passive",
+        "2": "passive+no_connect",
+        "1": "passive+no_connect",
         "33": "passive",
         "12": "passive",
         "28": "passive",
@@ -3181,8 +3645,6 @@
         "37": "passive+no_connect",
         "31": "passive+no_connect",
         "3": "passive+no_connect",
-        "2": "passive+no_connect",
-        "1": "passive+no_connect",
         "8": "passive+no_connect",
         "7": "passive+no_connect"
       },
@@ -3194,8 +3656,6 @@
         "Description": ""
       },
       "no_connect": [
-        "1",
-        "2",
         "3",
         "7",
         "8",
@@ -3259,7 +3719,7 @@
       "ref": "C8",
       "value": "100 nF / 50 V",
       "symbol": "CarrierLite:C",
-      "footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+      "footprint": "Capacitor_SMD:C_0805_2012Metric",
       "uuid": "73a48a52-fd62-5c9d-9ccf-aeca93f69d63",
       "path": "/73a48a52-fd62-5c9d-9ccf-aeca93f69d63",
       "pins": {
@@ -3279,9 +3739,10 @@
         "2": "passive"
       },
       "fields": {
-        "MPN": "GRM21BR71H104KA01L",
+        "MPN": "CC0805KRX7R9BB104",
         "Package": "0805",
-        "Footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+        "LCSC": "C49678",
+        "Footprint": "Capacitor_SMD:C_0805_2012Metric",
         "Datasheet": "",
         "Description": ""
       },
@@ -3339,7 +3800,7 @@
       "ref": "C9",
       "value": "100 nF / 50 V",
       "symbol": "CarrierLite:C",
-      "footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+      "footprint": "Capacitor_SMD:C_0805_2012Metric",
       "uuid": "88216ce0-6851-512c-bc8c-8dc9cdf38d5b",
       "path": "/88216ce0-6851-512c-bc8c-8dc9cdf38d5b",
       "pins": {
@@ -3359,9 +3820,10 @@
         "1": "passive"
       },
       "fields": {
-        "MPN": "GRM21BR71H104KA01L",
+        "MPN": "CC0805KRX7R9BB104",
         "Package": "0805",
-        "Footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+        "LCSC": "C49678",
+        "Footprint": "Capacitor_SMD:C_0805_2012Metric",
         "Datasheet": "",
         "Description": ""
       },
@@ -3549,7 +4011,7 @@
       "ref": "C10",
       "value": "100 nF / 50 V",
       "symbol": "CarrierLite:C",
-      "footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+      "footprint": "Capacitor_SMD:C_0805_2012Metric",
       "uuid": "47bc2af1-6604-5462-a434-0da668af75dd",
       "path": "/47bc2af1-6604-5462-a434-0da668af75dd",
       "pins": {
@@ -3569,9 +4031,10 @@
         "1": "passive"
       },
       "fields": {
-        "MPN": "GRM21BR71H104KA01L",
+        "MPN": "CC0805KRX7R9BB104",
         "Package": "0805",
-        "Footprint": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+        "LCSC": "C49678",
+        "Footprint": "Capacitor_SMD:C_0805_2012Metric",
         "Datasheet": "",
         "Description": ""
       },
@@ -3811,6 +4274,7 @@
       "fields": {
         "MPN": "SM04B-GHS-TB(LF)(SN)",
         "Package": "JST GH 1x04 side entry",
+        "LCSC": "C189895",
         "Footprint": "Connector_JST:JST_GH_SM04B-GHS-TB_1x04-1MP_P1.25mm_Horizontal",
         "Datasheet": "",
         "Description": ""
@@ -3848,8 +4312,9 @@
         "1": "passive"
       },
       "fields": {
-        "MPN": "RC0805FR-071K5L",
+        "MPN": "0805W8F1501T5E",
         "Package": "0805 1%",
+        "LCSC": "C4310",
         "Footprint": "Resistor_SMD:R_0805_2012Metric",
         "Datasheet": "",
         "Description": ""
@@ -3884,8 +4349,9 @@
         "2": "passive"
       },
       "fields": {
-        "MPN": "RC0805FR-071K5L",
+        "MPN": "0805W8F1501T5E",
         "Package": "0805 1%",
+        "LCSC": "C4310",
         "Footprint": "Resistor_SMD:R_0805_2012Metric",
         "Datasheet": "",
         "Description": "ML-X120 open-collector optocoupler pull-up (2.07 mA @ 3.3 V; OEM 1-10 mA spec, TIM2_CH1 falling edge)."
@@ -3926,6 +4392,7 @@
       "fields": {
         "MPN": "BAT54S,215",
         "Package": "SOT-23",
+        "LCSC": "C47546",
         "Footprint": "Package_TO_SOT_SMD:SOT-23",
         "Datasheet": "",
         "Description": ""
@@ -3960,8 +4427,9 @@
         "2": "passive"
       },
       "fields": {
-        "MPN": "RC0805FR-071KL",
+        "MPN": "0805W8F1001T5E",
         "Package": "0805 1%",
+        "LCSC": "C17513",
         "Footprint": "Resistor_SMD:R_0805_2012Metric",
         "Datasheet": "",
         "Description": ""
@@ -4032,8 +4500,9 @@
         "2": "passive"
       },
       "fields": {
-        "MPN": "RC0805FR-071KL",
+        "MPN": "0805W8F1001T5E",
         "Package": "0805 1%",
+        "LCSC": "C17513",
         "Footprint": "Resistor_SMD:R_0805_2012Metric",
         "Datasheet": "",
         "Description": ""
@@ -4104,8 +4573,9 @@
         "2": "passive"
       },
       "fields": {
-        "MPN": "RC0805FR-071KL",
+        "MPN": "0805W8F1001T5E",
         "Package": "0805 1%",
+        "LCSC": "C17513",
         "Footprint": "Resistor_SMD:R_0805_2012Metric",
         "Datasheet": "",
         "Description": ""
@@ -4156,42 +4626,48 @@
       "ref": "J23",
       "value": "Piezo",
       "symbol": "CarrierLite:J23_PH",
-      "footprint": "Connector_JST:JST_PH_B2B-PH-K_1x02_P2.00mm_Vertical",
+      "footprint": "Connector_JST:JST_PH_B3B-PH-K_1x03_P2.00mm_Vertical",
       "uuid": "ceee4774-828b-5210-9361-aa1cbe3a50c9",
       "path": "/ceee4774-828b-5210-9361-aa1cbe3a50c9",
       "pins": {
-        "2": "BUZZ_SW",
-        "1": "MCU_3V3"
+        "3": "BUZZ_SW",
+        "1": "MCU_3V3",
+        "2": "unconnected-(J23-NC-Pad2)"
       },
       "pin_names": {
         "1": "3V3",
-        "2": "SW"
+        "2": "NC",
+        "3": "SW"
       },
       "pin_functions": {
-        "2": "SW_2",
-        "1": "3V3_1"
+        "3": "SW_3",
+        "1": "3V3_1",
+        "2": "NC_2"
       },
       "pin_types": {
-        "2": "passive",
-        "1": "passive"
+        "3": "passive",
+        "1": "passive",
+        "2": "passive+no_connect"
       },
       "fields": {
-        "MPN": "B2B-PH-K-S(LF)(SN)",
-        "Package": "JST PH 1x2",
-        "Footprint": "Connector_JST:JST_PH_B2B-PH-K_1x02_P2.00mm_Vertical",
+        "MPN": "B3B-PH-K-S(LF)(SN)",
+        "Package": "JST PH 1x3",
+        "Footprint": "Connector_JST:JST_PH_B3B-PH-K_1x03_P2.00mm_Vertical",
         "Datasheet": "",
         "Description": ""
       },
-      "no_connect": [],
-      "physical_copper_pads": 2,
+      "no_connect": [
+        "2"
+      ],
+      "physical_copper_pads": 3,
       "exclude_from_bom": false,
       "dnp": false,
       "channel": 0
     },
     {
       "ref": "Q1",
-      "value": "BSS138",
-      "symbol": "CarrierLite:BSS138",
+      "value": "AO3400A",
+      "symbol": "CarrierLite:AO3400A",
       "footprint": "Package_TO_SOT_SMD:SOT-23",
       "uuid": "bf7259d0-d272-5604-b765-95eaa422bfb7",
       "path": "/bf7259d0-d272-5604-b765-95eaa422bfb7",
@@ -4216,11 +4692,12 @@
         "2": "passive"
       },
       "fields": {
-        "MPN": "BSS138-7-F",
+        "MPN": "AO3400A",
         "Package": "SOT-23",
+        "LCSC": "C20917",
         "Footprint": "Package_TO_SOT_SMD:SOT-23",
         "Datasheet": "",
-        "Description": ""
+        "Description": "AO3400A, C20917"
       },
       "no_connect": [],
       "physical_copper_pads": 3,
@@ -4230,7 +4707,7 @@
     },
     {
       "ref": "R47",
-      "value": "100R",
+      "value": "330R",
       "symbol": "CarrierLite:R",
       "footprint": "Resistor_SMD:R_0805_2012Metric",
       "uuid": "8aaedd78-9337-504e-9929-2de2af5cedda",
@@ -4252,8 +4729,9 @@
         "2": "passive"
       },
       "fields": {
-        "MPN": "RC0805FR-07100RL",
+        "MPN": "0805W8F3300T5E",
         "Package": "0805 1%",
+        "LCSC": "C17630",
         "Footprint": "Resistor_SMD:R_0805_2012Metric",
         "Datasheet": "",
         "Description": ""
@@ -4288,8 +4766,9 @@
         "1": "passive"
       },
       "fields": {
-        "MPN": "RC0805FR-071KL",
+        "MPN": "0805W8F1001T5E",
         "Package": "0805 1%",
+        "LCSC": "C17513",
         "Footprint": "Resistor_SMD:R_0805_2012Metric",
         "Datasheet": "",
         "Description": ""
@@ -4324,8 +4803,9 @@
         "2": "passive"
       },
       "fields": {
-        "MPN": "RC0805FR-0710KL",
+        "MPN": "0805W8F1002T5E",
         "Package": "0805 1%",
+        "LCSC": "C17414",
         "Footprint": "Resistor_SMD:R_0805_2012Metric",
         "Datasheet": "",
         "Description": ""
@@ -4360,8 +4840,9 @@
         "2": "passive"
       },
       "fields": {
-        "MPN": "RC0805FR-0710KL",
+        "MPN": "0805W8F1002T5E",
         "Package": "0805 1%",
+        "LCSC": "C17414",
         "Footprint": "Resistor_SMD:R_0805_2012Metric",
         "Datasheet": "",
         "Description": ""
@@ -4396,8 +4877,9 @@
         "1": "passive"
       },
       "fields": {
-        "MPN": "RC0805FR-0710KL",
+        "MPN": "0805W8F1002T5E",
         "Package": "0805 1%",
+        "LCSC": "C17414",
         "Footprint": "Resistor_SMD:R_0805_2012Metric",
         "Datasheet": "",
         "Description": ""
@@ -4432,8 +4914,9 @@
         "1": "passive"
       },
       "fields": {
-        "MPN": "RC0805FR-0710KL",
+        "MPN": "0805W8F1002T5E",
         "Package": "0805 1%",
+        "LCSC": "C17414",
         "Footprint": "Resistor_SMD:R_0805_2012Metric",
         "Datasheet": "",
         "Description": ""
@@ -4468,8 +4951,9 @@
         "1": "passive"
       },
       "fields": {
-        "MPN": "RC0805FR-0710KL",
+        "MPN": "0805W8F1002T5E",
         "Package": "0805 1%",
+        "LCSC": "C17414",
         "Footprint": "Resistor_SMD:R_0805_2012Metric",
         "Datasheet": "",
         "Description": ""
@@ -4504,8 +4988,9 @@
         "1": "passive"
       },
       "fields": {
-        "MPN": "RC0805FR-0710KL",
+        "MPN": "0805W8F1002T5E",
         "Package": "0805 1%",
+        "LCSC": "C17414",
         "Footprint": "Resistor_SMD:R_0805_2012Metric",
         "Datasheet": "",
         "Description": ""
@@ -4588,8 +5073,9 @@
         "2": "passive"
       },
       "fields": {
-        "MPN": "RC0805FR-07470RL",
+        "MPN": "0805W8F4700T5E",
         "Package": "0805 1%",
+        "LCSC": "C17710",
         "Footprint": "Resistor_SMD:R_0805_2012Metric",
         "Datasheet": "",
         "Description": "470 ohm common feed. Configure the STM32 UCPD dead-battery pull-downs per the board bring-up procedure."
@@ -4660,8 +5146,9 @@
         "1": "passive"
       },
       "fields": {
-        "MPN": "RC0805FR-071KL",
+        "MPN": "0805W8F1001T5E",
         "Package": "0805 1%",
+        "LCSC": "C17513",
         "Footprint": "Resistor_SMD:R_0805_2012Metric",
         "Datasheet": "",
         "Description": ""
@@ -4702,6 +5189,7 @@
       "fields": {
         "MPN": "BAT54S,215",
         "Package": "SOT-23",
+        "LCSC": "C47546",
         "Footprint": "Package_TO_SOT_SMD:SOT-23",
         "Datasheet": "",
         "Description": ""
@@ -4736,8 +5224,9 @@
         "2": "passive"
       },
       "fields": {
-        "MPN": "RC0805FR-0710KL",
+        "MPN": "0805W8F1002T5E",
         "Package": "0805 1%",
+        "LCSC": "C17414",
         "Footprint": "Resistor_SMD:R_0805_2012Metric",
         "Datasheet": "",
         "Description": ""
@@ -4772,8 +5261,9 @@
         "1": "passive"
       },
       "fields": {
-        "MPN": "RC0805FR-071KL",
+        "MPN": "0805W8F1001T5E",
         "Package": "0805 1%",
+        "LCSC": "C17513",
         "Footprint": "Resistor_SMD:R_0805_2012Metric",
         "Datasheet": "",
         "Description": ""
@@ -4814,6 +5304,7 @@
       "fields": {
         "MPN": "BAT54S,215",
         "Package": "SOT-23",
+        "LCSC": "C47546",
         "Footprint": "Package_TO_SOT_SMD:SOT-23",
         "Datasheet": "",
         "Description": ""
@@ -4848,8 +5339,9 @@
         "2": "passive"
       },
       "fields": {
-        "MPN": "RC0805FR-0710KL",
+        "MPN": "0805W8F1002T5E",
         "Package": "0805 1%",
+        "LCSC": "C17414",
         "Footprint": "Resistor_SMD:R_0805_2012Metric",
         "Datasheet": "",
         "Description": ""
@@ -4884,8 +5376,9 @@
         "1": "passive"
       },
       "fields": {
-        "MPN": "RC0805FR-071KL",
+        "MPN": "0805W8F1001T5E",
         "Package": "0805 1%",
+        "LCSC": "C17513",
         "Footprint": "Resistor_SMD:R_0805_2012Metric",
         "Datasheet": "",
         "Description": ""
@@ -4926,6 +5419,7 @@
       "fields": {
         "MPN": "BAT54S,215",
         "Package": "SOT-23",
+        "LCSC": "C47546",
         "Footprint": "Package_TO_SOT_SMD:SOT-23",
         "Datasheet": "",
         "Description": ""
@@ -4960,8 +5454,9 @@
         "2": "passive"
       },
       "fields": {
-        "MPN": "RC0805FR-0710KL",
+        "MPN": "0805W8F1002T5E",
         "Package": "0805 1%",
+        "LCSC": "C17414",
         "Footprint": "Resistor_SMD:R_0805_2012Metric",
         "Datasheet": "",
         "Description": ""
@@ -4996,8 +5491,9 @@
         "2": "passive"
       },
       "fields": {
-        "MPN": "RC0805FR-071KL",
+        "MPN": "0805W8F1001T5E",
         "Package": "0805 1%",
+        "LCSC": "C17513",
         "Footprint": "Resistor_SMD:R_0805_2012Metric",
         "Datasheet": "",
         "Description": ""
@@ -5038,6 +5534,7 @@
       "fields": {
         "MPN": "BAT54S,215",
         "Package": "SOT-23",
+        "LCSC": "C47546",
         "Footprint": "Package_TO_SOT_SMD:SOT-23",
         "Datasheet": "",
         "Description": ""
@@ -5072,8 +5569,9 @@
         "2": "passive"
       },
       "fields": {
-        "MPN": "RC0805FR-0710KL",
+        "MPN": "0805W8F1002T5E",
         "Package": "0805 1%",
+        "LCSC": "C17414",
         "Footprint": "Resistor_SMD:R_0805_2012Metric",
         "Datasheet": "",
         "Description": ""
@@ -5267,6 +5765,166 @@
         "MPN": "",
         "Package": "1.5 mm copper",
         "Footprint": "TestPoint:TestPoint_Pad_D1.5mm",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 1,
+      "exclude_from_bom": true,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "TP7",
+      "value": "EXT_INTLK_RET",
+      "symbol": "CarrierLite:Probe",
+      "footprint": "TestPoint:TestPoint_Pad_D1.5mm",
+      "uuid": "435c93fc-bcae-52fb-b11c-61304e495f19",
+      "path": "/435c93fc-bcae-52fb-b11c-61304e495f19",
+      "pins": {
+        "1": "EXT_INTLK_RET"
+      },
+      "pin_names": {
+        "1": "TP"
+      },
+      "pin_functions": {
+        "1": "TP_1"
+      },
+      "pin_types": {
+        "1": "passive"
+      },
+      "fields": {
+        "MPN": "",
+        "Package": "1.5 mm copper",
+        "Footprint": "TestPoint:TestPoint_Pad_D1.5mm",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 1,
+      "exclude_from_bom": true,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "TP8",
+      "value": "MCU_TX_EN",
+      "symbol": "CarrierLite:Probe",
+      "footprint": "TestPoint:TestPoint_Pad_D1.5mm",
+      "uuid": "0560ce08-6862-5ab5-b34c-817f81dca7a6",
+      "path": "/0560ce08-6862-5ab5-b34c-817f81dca7a6",
+      "pins": {
+        "1": "MCU_TX_EN"
+      },
+      "pin_names": {
+        "1": "TP"
+      },
+      "pin_functions": {
+        "1": "TP_1"
+      },
+      "pin_types": {
+        "1": "passive"
+      },
+      "fields": {
+        "MPN": "",
+        "Package": "1.5 mm copper",
+        "Footprint": "TestPoint:TestPoint_Pad_D1.5mm",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 1,
+      "exclude_from_bom": true,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "TP9",
+      "value": "NRST",
+      "symbol": "CarrierLite:Probe",
+      "footprint": "TestPoint:TestPoint_Pad_D1.5mm",
+      "uuid": "2f22fafe-544a-598d-9037-35922ae54606",
+      "path": "/2f22fafe-544a-598d-9037-35922ae54606",
+      "pins": {
+        "1": "NRST"
+      },
+      "pin_names": {
+        "1": "TP"
+      },
+      "pin_functions": {
+        "1": "TP_1"
+      },
+      "pin_types": {
+        "1": "passive"
+      },
+      "fields": {
+        "MPN": "",
+        "Package": "1.5 mm copper",
+        "Footprint": "TestPoint:TestPoint_Pad_D1.5mm",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 1,
+      "exclude_from_bom": true,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "TP10",
+      "value": "GND",
+      "symbol": "CarrierLite:Probe",
+      "footprint": "TestPoint:TestPoint_THTPad_D1.5mm_Drill0.7mm",
+      "uuid": "d47bf241-5d07-56c0-85f0-62d53a87d710",
+      "path": "/d47bf241-5d07-56c0-85f0-62d53a87d710",
+      "pins": {
+        "1": "GND"
+      },
+      "pin_names": {
+        "1": "TP"
+      },
+      "pin_functions": {
+        "1": "TP_1"
+      },
+      "pin_types": {
+        "1": "passive"
+      },
+      "fields": {
+        "MPN": "",
+        "Package": "1.5 mm PTH 0.7 mm drill",
+        "Footprint": "TestPoint:TestPoint_THTPad_D1.5mm_Drill0.7mm",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 1,
+      "exclude_from_bom": true,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "TP11",
+      "value": "GND",
+      "symbol": "CarrierLite:Probe",
+      "footprint": "TestPoint:TestPoint_THTPad_D1.5mm_Drill0.7mm",
+      "uuid": "210ef6c6-4cc8-5f72-be53-31166916f2da",
+      "path": "/210ef6c6-4cc8-5f72-be53-31166916f2da",
+      "pins": {
+        "1": "GND"
+      },
+      "pin_names": {
+        "1": "TP"
+      },
+      "pin_functions": {
+        "1": "TP_1"
+      },
+      "pin_types": {
+        "1": "passive"
+      },
+      "fields": {
+        "MPN": "",
+        "Package": "1.5 mm PTH 0.7 mm drill",
+        "Footprint": "TestPoint:TestPoint_THTPad_D1.5mm_Drill0.7mm",
         "Datasheet": "",
         "Description": ""
       },

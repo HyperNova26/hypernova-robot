@@ -2,6 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Verify the populated carrier and export its bare-board package with KiCad 10.0.6."""
 import argparse
+import csv
+import math
 import hashlib
 import itertools
 import json
@@ -16,7 +18,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 from check_a02_clearance import (
-    TOKEN, arc_edges, box, children, disk, field, pad_geometry, parse_sexpr,
+    TOKEN, Edge, Shape, graphic_geometry, shape_distance, arc_edges, box, children, disk, field, pad_geometry, parse_sexpr,
     polygon, read_component, rotation, union_distance, xy,
 )
 
@@ -170,6 +172,213 @@ def logo_plot(board, raw, work):
     return rectangles
 
 
+def edge_gap(p):
+    """Signed distance to the 150 by 115 rounded rectangle, positive inside."""
+    dx = abs(p.real-75)-72
+    dy = abs(p.imag-57.5)-54.5
+    return 3 - math.hypot(max(dx,0),max(dy,0)) - min(max(dx,dy),0)
+
+
+def feature_clearance(shape):
+    # The inset board is convex. A straight segment is inside if both ends
+    # are inside. For a quadrant arc also bound its enclosing rectangle.
+    values = []
+    for e in shape.edges:
+        values.extend((edge_gap(e.a),edge_gap(e.b)))
+        if e.center is not None:
+            values.extend((edge_gap(complex(e.a.real,e.b.imag)),edge_gap(complex(e.b.real,e.a.imag))))
+    return min(values)-shape.radius
+
+
+def manufacturing(board, fps):
+    check(field(field(board,'title_block'),'rev') == ['L2'], 'PCB revision')
+    settings = json.loads(BOARD.with_suffix('.kicad_pro').read_text('utf-8'))
+    check(settings['board']['design_settings']['rules']['min_copper_edge_clearance'] >= .5,
+          'project copper edge rule')
+    copper, lands, bodies, legends = [], [], [], []
+    def inspect_text(node):
+        if face(node) not in ('F.SilkS','B.SilkS') or field(node,'hide',[]) == ['yes']:
+            return
+        font = field(field(node,'effects'),'font')
+        size = min(map(float,field(font,'size')))
+        thickness = float(field(font,'thickness')[0])
+        check(size >= 1 and thickness >= .15, f'undersized silk {node[1:3]}')
+        legends.append((size,thickness))
+
+    for node in board[1:]:
+        if node[0] in ('gr_text','gr_text_box'):
+            inspect_text(node)
+        if node[0].startswith('gr_') and face(node) in COPPER:
+            copper.extend(feature_clearance(s) for s in graphic_geometry([node],lambda p:p,body=False))
+    for ref,fp in fps.items():
+        place = located(fp)
+        smd = False
+        for node in fp:
+            if not isinstance(node,list):
+                continue
+            if node[0] in ('property','fp_text','fp_text_box'):
+                inspect_text(node)
+            elif node[0].startswith('fp_') and face(node) in COPPER:
+                copper.extend(feature_clearance(s) for s in graphic_geometry([node],place,body=False))
+        for p in children(fp,'pad'):
+            if p[2]=='np_thru_hole':
+                continue
+            for side in COPPER:
+                if not set(field(p,'layers')).intersection((side,'*.Cu','F&B.Cu')):
+                    continue
+                for shape in pad_geometry(p,place,side):
+                    copper.append(feature_clearance(shape))
+                    if p[2]=='smd':
+                        lands.append((ref,p[1],shape))
+                        smd = True
+            if p[2]=='smd' and field(p,'net',[''])[-1]=='GND':
+                check(field(p,'zone_connect',['0'])[0] in ('0','1'), f'{ref} solid ground pad')
+        if smd and not ref.startswith('TP'):
+            graphics = [g for g in fp if isinstance(g,list) and g[0].startswith('fp_')
+                        and not g[0].startswith('fp_text') and face(g)=='F.Fab']
+            body = graphic_geometry(graphics,place,body=True)
+            check(body, f'{ref} missing F.Fab body')
+            gap = min(map(feature_clearance,body))
+            check(gap >= 2.5-1e-6,f'{ref} body only {gap:.6f} mm from edge')
+            bodies.append((gap,ref))
+    check(legends and bodies and lands,'missing silk, SMD bodies or pads')
+    visible = {t[1] for t in children(board,'gr_text') if face(t)=='F.SilkS'}
+    required = {'PS1 5V (I50115) 1:VIN 2:G 3:OUT','PS2 3V3 (I33115) 1:VIN 2:G 3:OUT',
+                'JP5=E5V ONLY (NO USB+12V)','TP6 HIGH=TX OFF','12V +/-','H L G','USB',
+                'RUN XH-2P','PIEZO PH-3P 3V3','ESTOP PH-2P','FA249 PIN1 / VCC=COMM VIO=MCU',
+                'BOB VCC DI RO RTS GND  /  G A B',*(f'{i}  A B G' for i in range(1,5))}
+    check(required <= visible, f'missing assembly legends {required-visible}')
+    widths = {}
+    rails = {'VIN12_RAW','VIN12_FUSED','VIN12_PROT','E5V_RAW','E5V','COMM_RAW','COMM_3V3'}
+    for item in board[1:]:
+        if item[0] not in ('segment','arc'):
+            continue
+        a,b = (xy(field(item,k)) for k in ('start','end'))
+        width = float(field(item,'width')[0])
+        edges = [Edge(a,b)] if item[0]=='segment' else arc_edges(a,xy(field(item,'mid')),b)
+        copper.append(feature_clearance(Shape(edges,width/2)))
+        net = field(item,'net',[''])[-1]
+        if net in rails:
+            check(1.2<=width<=1.6,f'{net} trace width {width}')
+            widths.setdefault(net,set()).add(width)
+    check(set(widths)==rails,'missing power trunks')
+    zone_gap = float('inf')
+    for z in children(board,'zone'):
+        if field(z,'keepout',[]):
+            continue
+        if face(z)=='F.Cu' and field(z,'net')[-1]=='GND':
+            check(not any(v in ('yes','no','thru_hole_only') for v in field(z,'connect_pads')),
+                  'F.Cu GND thermal relief required')
+        # Inspect both source polygons and every contour of the saved fill.
+        for contour in (*children(z,'polygon'), *children(z,'filled_polygon')):
+            pts = field(contour,'pts')
+            check(all(p[0]=='xy' for p in pts), 'unsupported zone vertex')
+            clearance = min(edge_gap(xy(p[1:])) for p in pts)
+            zone_gap = min(zone_gap,clearance)
+            copper.append(clearance)
+    check(zone_gap >= .60-2e-6, f'zone inset {zone_gap:.6f} mm')
+    comm, = (z for z in children(board,'zone') if face(z)=='In1.Cu' and field(z,'net',[''])[-1]=='COMM_3V3')
+    plane = polygon([xy(p[1:]) for p in field(field(comm,'polygon'),'pts')])
+    output = next(p for p in children(fps['F3'],'pad') if p[1]=='2')
+    f3 = located(fps['F3'])(xy(field(output,'at')))
+    depths, gaps = [], []
+    for via in children(board,'via'):
+        at = xy(field(via,'at'))
+        if field(via,'net',[''])[-1]=='COMM_3V3' and abs(at-f3)<3:
+            depth = min(abs(e.nearest(at)-at) for e in plane.edges)
+            check(plane.inside_core(at) and depth>=1, f'F3 tap outside plane margin at {at}')
+            depths.append(depth)
+        drill = float(field(via,'drill')[0])
+        check(abs(drill-.30)<1e-6,f'via at {at} has {drill} mm drill')
+        copper.append(edge_gap(at)-float(field(via,'size')[0])/2)
+        hole = disk(at,drill/2)
+        for ref,pin,land in lands:
+            l,t,r,b = land.bounds
+            if not (l-1 <= at.real <= r+1 and t-1 <= at.imag <= b+1):
+                continue
+            gap = shape_distance(hole,land)[0]
+            check(gap >= .15-1e-7,f'drill at {at} to {ref}.{pin} only {gap:.6f} mm')
+            check(gap >= .20-1e-7,f'L2 drill clearance to {ref}.{pin} only {gap:.6f} mm')
+            gaps.append(gap)
+    check(min(copper) >= .50-1e-6,f'copper to edge {min(copper):.6f} mm')
+    check(gaps,'no local drill/pad pairs measured')
+    check(len(depths)>=2,'F3 requires parallel plane taps')
+    return dict(smd_count=len(bodies), smd_body_edge_mm=round(min(bodies)[0],6),
+                closest_smd=min(bodies)[1], via_count=len(list(children(board,'via'))),
+                f3_taps=len(depths), minimum_f3_plane_depth_mm=round(min(depths),6),
+                via_in_pad=0, tangencies=0, minimum_drill_smd_mm=round(min(gaps),6),
+                copper_edge_mm=round(min(copper),6),zone_inset_mm=round(zone_gap,6),
+                silk_texts=len(legends),minimum_font_mm=min(s for s,t in legends),
+                minimum_stroke_mm=min(t for s,t in legends),
+                power_widths_mm={n:sorted(widths[n]) for n in sorted(widths)})
+
+
+def silk_shapes(path):
+    """Read untrimmed KiCad 10 silk Gerbers in board coordinates, including glyph strokes."""
+    data = path.read_text('ascii')
+    check('%FSLAX46Y46*%' in data and '%MOMM*%' in data, 'silk Gerber unit format')
+    apertures = {int(n):float(d)/2 for n,d in re.findall(r'%ADD(\d+)C,([\d.]+)\*%',data)}
+    radius, last, mode, region = None, None, 1, None
+    for line in data.splitlines():
+        if line in ('G01*','G02*','G03*'):
+            mode = int(line[2])
+        elif line == 'G36*':
+            region = []
+        elif line == 'G37*':
+            yield polygon(region)
+            region = None
+        elif select := re.fullmatch(r'D(\d+)\*',line):
+            radius = apertures[int(select[1])]
+        elif line.startswith('X'):
+            m = re.fullmatch(r'X(-?\d+)Y(-?\d+)(?:I(-?\d+)J(-?\d+))?D0([123])\*',line)
+            check(m is not None, f'unrecognised silk motion {line}')
+            end = complex(int(m[1]),-int(m[2]))/1e6
+            if region is not None:
+                check(m[3] is None, 'curved silk region')
+                region.append(end)
+            elif m[5]=='3':
+                yield disk(end,radius)
+            elif m[5]=='1':
+                if mode==1:
+                    yield Shape([Edge(last,end)],radius)
+                else:
+                    c = last+complex(int(m[3]),-int(m[4]))/1e6
+                    start = math.atan2((last-c).imag,(last-c).real)
+                    stop = math.atan2((end-c).imag,(end-c).real)
+                    direction = 1 if mode==2 else -1
+                    sweep = (direction*(stop-start))%math.tau or math.tau
+                    mid = start+direction*sweep/2
+                    point = c+abs(last-c)*complex(math.cos(mid),math.sin(mid))
+                    if end==last:
+                        yield Shape([Edge(c+v*abs(last-c),c+v*1j*abs(last-c),c)
+                                     for v in (1,1j,-1,-1j)], radius)
+                    else:
+                        yield Shape(arc_edges(last,point,end),radius)
+            last = end
+    check(region is None and last is not None,'invalid silk Gerber')
+
+
+def check_ink(work,board,copper):
+    # Plot *without* mask subtraction. Clipping a label must not hide a collision.
+    folder = work/'full-ink'
+    folder.mkdir()
+    cli('pcb','export','gerbers','-l','F.SilkS,B.SilkS','-o',folder,BOARD)
+    holes = [disk(xy(field(v,'at')),float(field(v,'drill')[0])/2) for v in children(board,'via')]
+    def cells(s):
+        l,t,r,b = s.bounds
+        return itertools.product(range(math.floor(l),math.floor(r)+1),range(math.floor(t),math.floor(b)+1))
+    for side,ext in (('F.Cu','gto'),('B.Cu','gbo')):
+        index = {}
+        for obs in holes+copper[side]:
+            for cell in cells(obs):
+                index.setdefault(cell,[]).append(obs)
+        for stroke in silk_shapes(next(folder.glob('*.'+ext))):
+            for cell in cells(stroke):
+                for obs in index.get(cell,()):
+                    check(shape_distance(stroke,obs)[0]>1e-6,
+                          f'{side} ink {stroke.bounds} overlaps pad or drill {obs.bounds}')
+
+
 def mechanical(work):
     src = BOARD.read_text('utf-8')
     board = parse_sexpr(src)
@@ -198,6 +407,7 @@ def mechanical(work):
                 if l in copper_zones:
                     copper_zones[l].add(field(z,'net')[-1])
     expected_zones = {c:({'E5V','MCU_3V3','COMM_3V3','GND'} if c=='In1.Cu' else {'GND'}) for c in COPPER}
+    expected_zones['F.Cu'].update(('VIN12_FUSED','VIN12_PROT'))
     check(copper_zones==expected_zones,f'copper zones {copper_zones}')
     check(not any('JLCJLCJLCJLC' in p for p in src.splitlines()),'forbidden order label')
     line_ends, corner_r = [], []
@@ -212,14 +422,20 @@ def mechanical(work):
     xs, ys = [p.real for p in line_ends], [p.imag for p in line_ends]
     X,Y = min(xs),min(ys)
     width,height = max(xs)-X,max(ys)-Y
-    check(width<=155.001 and height<=120.001,'maximum board dimensions')
-    tp_nets = ('GND','VIN12_PROT','E5V','COMM_3V3','MCU_3V3','OE_DE_n')
+    check((X,Y,width,height)==(0,0,150,115),'expected 150 x 115 mm at board origin')
+    metrics = manufacturing(board,fps)
+    tp_nets = ('GND','VIN12_PROT','E5V','COMM_3V3','MCU_3V3','OE_DE_n',
+               'EXT_INTLK_RET','MCU_TX_EN','NRST','GND','GND')
     for idx,net in enumerate(tp_nets,1):
         fp = fps[f'TP{idx}']
         p, = children(fp,'pad')
         at = located(fp)(xy(field(p,'at')))
         check(field(p,'net')[-1]==net,f'TP{idx} net')
-        check(0 < Y+height-at.imag < 12, f'TP{idx} bottom edge distance')
+        if idx <= 9:
+            check(0 < Y+height-at.imag < 12, f'TP{idx} bottom edge distance')
+        else:
+            check(p[2]=='thru_hole' and abs(float(field(p,'drill')[0])-.7)<1e-6,f'TP{idx} scope hole')
+            check(abs(at-(14.25+107.5j if idx==10 else 120.5+15j))<12, f'TP{idx} local ground')
     env = modules(fps)
     for name,body in env.items():
         a,b,c,d = body.bounds
@@ -240,6 +456,7 @@ def mechanical(work):
             for side, shapes in copper.items():
                 if side in layers or '*.Cu' in layers or 'F&B.Cu' in layers:
                     shapes.extend(pad_geometry(p,located(fp),side))
+    check_ink(work,board,copper)
     vias = [disk(xy(field(v,'at')),float(field(v,'size')[0])/2) for v in children(board,'via')]
     for side,logo in logos.items():
         front = side.startswith('F')
@@ -267,7 +484,7 @@ def mechanical(work):
                 for p2 in children(fp2,'pad'):
                     check(union_distance([washer],pad_geometry(p2,located(fp2),'F.Cu'))[0]>0.001,
                           f'{ref} washer on {other} pad')
-    return {'outline_mm':[width,height],'minimum_module_gap_mm':round(closest[0],3),
+    return {**metrics,'ink_collisions':0,'outline_mm':[width,height],'minimum_module_gap_mm':round(closest[0],3),
             'closest_pair':list(closest[1:]),'module_count':len(env),
             'logo_bounds_mm':{s:[round(v,4) for v in shape.bounds] for s,shape in logos.items()},
             '0402_footprints':0,'back_footprints':0,'washer_keepouts':4}
@@ -392,18 +609,26 @@ def previews(target):
         check(header[:8]==b'\x89PNG\r\n\x1a\n' and struct.unpack('>II',header[16:24])==(2000,1600), f'{name} render')
 
 
-def make_zip(work, target):
-    gerbers = work/'manufacture'
+def make_zip(work, target, stage=False):
+    gerbers = work/('stage3' if stage else 'manufacture')
     gerbers.mkdir()
     cli('pcb','export','gerbers','--subtract-soldermask','--disable-aperture-macros','--check-zones',
+        *(['--use-drill-file-origin'] if stage else []),
         '-l',','.join(LAYERS),'-o',gerbers,BOARD)
-    cli('pcb','export','drill','--excellon-separate-th','--generate-map','--map-format','gerberx2',
+    drill_options = ['--drill-origin','plot'] if stage else ['--generate-map','--map-format','gerberx2']
+    cli('pcb','export','drill','--excellon-separate-th',*drill_options,
         '-o',gerbers,BOARD)
     expected = {
         'F_Cu.gtl','In1_Cu.g1','In2_Cu.g2','B_Cu.gbl',
         'F_Mask.gts','B_Mask.gbs','F_Silkscreen.gto','B_Silkscreen.gbo','F_Paste.gtp','B_Paste.gbp',
         'Edge_Cuts.gm1','job.gbrjob','PTH.drl','NPTH.drl','PTH-drl_map.gbr','NPTH-drl_map.gbr',
     }
+    if stage:
+        expected -= {'PTH-drl_map.gbr','NPTH-drl_map.gbr'}
+        outline = (gerbers/(NAME+'-Edge_Cuts.gm1')).read_text('ascii')
+        check('X3000000Y115000000D0' in outline,'Stage 3 Gerber origin')
+        drill = (gerbers/(NAME+'-NPTH.drl')).read_text('ascii')
+        check(re.search(r'X5(?:\.0*)?Y110(?:\.0*)?\s',drill),'Stage 3 drill origin')
     files = sorted(gerbers.iterdir())
     check({f.name for f in files}=={f'{NAME}-{s}' for s in expected},'Gerber/drill member set')
     with zipfile.ZipFile(target,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=9) as archive:
@@ -420,12 +645,89 @@ def make_zip(work, target):
             info = zipfile.ZipInfo(f.name, date_time=(1980,1,1,0,0,0))
             archive.writestr(info,data,compress_type=zipfile.ZIP_DEFLATED,compresslevel=9)
     with zipfile.ZipFile(target) as archive:
-        check(len(archive.infolist())==16 and archive.testzip() is None,'ZIP integrity')
+        check(len(archive.infolist())==len(expected) and archive.testzip() is None,'ZIP integrity')
 
 
 def sha(path):
     with path.open('rb') as stream:
         return hashlib.file_digest(stream,'sha256').hexdigest()
+
+
+def stage3(work, destination):
+    """Use L2 board properties and positions for the full four-leg Top population."""
+    folder = destination/'pcba-stage3'
+    folder.mkdir(exist_ok=True)
+    board = parse_sexpr(BOARD.read_text('utf-8'))
+    check(xy(field(field(board,'setup'),'aux_axis_origin'))==115j,'Stage 3 plot origin')
+    with (KICAD/'bom-4ch.csv').open(encoding='utf-8-sig',newline='') as f:
+        bom = {r['Reference']:r for r in csv.DictReader(f)
+               if r['Scope']=='Carrier' and r['Supplier']=='JLCPCB' and r['Quantity']=='1'}
+    groups, rows = {}, {}
+    joints = 0
+    for fp in children(board,'footprint'):
+        pads = [p for p in children(fp,'pad') if p[2]=='smd' and 'F.Paste' in field(p,'layers')]
+        if not pads:
+            continue
+        props = {p[1]:p[2] for p in children(fp,'property')}
+        ref = props['Reference']
+        code = props['LCSC']
+        check((code,props['MPN'],props['Value'],fp[1]) ==
+              tuple(bom[ref][k] for k in ('Supplier SKU','MPN','Value','Footprint')),
+              f'Stage 3 BOM mismatch {ref}')
+        package = props['Package'].split()[0] if ref.startswith('R') else props['Package']
+        if ref=='J22':
+            package = 'JST-GH-4P-RA'
+        key = (code,props['Value'],package)
+        groups.setdefault(key,[]).append(ref)
+        # Preserve the existing JLC/EasyEDA zero-angle corrections, relative
+        # to the new absolute KiCad angles. GH datum midpoint is local -Y (-0.25mm).
+        at = field(fp,'at')
+        angle = float(at[2]) if len(at)>2 else 0
+        p = located(fp)(-.25j if ref=='J22' else 0j)
+        correction = 270 if ref.startswith('U') else 180 if package=='SOT-23' else 0
+        rows[ref] = [ref,f'{p.real:.4f}',f'{115-p.imag:.4f}','Top',f'{(angle+correction)%360:g}']
+        joints += len(pads)
+    check(set(rows)==set(bom) and len(rows)==97 and joints==246,'Stage 3 paste population')
+    def order(ref):
+        m = re.fullmatch(r'(.*?)(\d+)',ref)
+        return (m[1],int(m[2])) if m else (ref,0)
+    with (folder/'jlcpcb-bom-stage3.csv').open('w',encoding='utf-8',newline='') as f:
+        w = csv.writer(f)
+        w.writerow(['Comment','Designator','Footprint','LCSC Part #'])
+        for (code,value,package),refs in sorted(groups.items()):
+            w.writerow([value,','.join(sorted(refs,key=order)),package,code])
+    with (folder/'jlcpcb-cpl-stage3.csv').open('w',encoding='utf-8',newline='') as f:
+        w = csv.writer(f)
+        w.writerow(['Designator','Mid X','Mid Y','Layer','Rotation'])
+        w.writerows(rows[ref] for ref in sorted(rows,key=order))
+    make_zip(work, folder/(NAME+'-gerber-drill-stage3.zip'), stage=True)
+    (folder/'pcba_stage3_audit.md').write_text(f"""# HyperNova Nucleo Carrier Lite · Rev L2 · Stage 3
+
+Use the Stage 3 Gerber/drill ZIP, BOM and CPL in this directory together.
+The four-channel build has {len(rows)} Top SMD placements, {joints} paste lands and
+{len(groups)} order codes. The PCB is 150 × 115 × 1.60 mm, JLC04161H-7628.
+The CPL and plot origin are both at the lower left. See [bring-up](../../../STATUS.md).
+
+Check the assembly preview before ordering. The CPL applies the existing Stage 3
+SOIC +270° and SOT-23 +180° offsets to actual board rotations. J22 faces west,
+with its +0.250 mm X placement correction. Pin 1 of D_REV1 and D13–D16 is the
+right-hand cathode. D2, D3 and D7 have left-hand cathodes. Check the different
+orientations of D8 and D9–D12. Verify C692149, stock and assembly fees in the quote.
+
+Fit through-hole parts separately. Use XH-2 for J2, PH-3 for J23 (center empty)
+and PH-2 for J25. Mount the 120 Ω resistors R35–R38 upright, R39 flat.
+""",encoding='utf-8')
+    print(f'Stage 3: {len(rows)} Top SMD, {joints} paste lands, {len(groups)} SKUs',flush=True)
+    return folder
+
+
+def verify_hashes(folder):
+    lines = (folder/'SHA256SUMS.txt').read_text('utf-8').splitlines()
+    check(lines,'empty SHA256 manifest')
+    for line in lines:
+        digest, name = line.split('  ',1)
+        check(sha(folder/name)==digest, f'SHA256 mismatch {name}')
+    print(f'SHA256: {len(lines)} verified in {folder.name}',flush=True)
 
 
 def fab_readme(results):
@@ -438,7 +740,7 @@ def fab_readme(results):
                if 'engineering hold' in status.lower() else '발주 승인 상태는 [STATUS.md](../../STATUS.md)에서 확인합니다.')
     return f"""<!-- SPDX-License-Identifier: CC-BY-4.0 -->
 
-# HyperNova Nucleo Carrier Lite Rev L1 제조 자료
+# HyperNova Nucleo Carrier Lite Rev L2 제조 자료
 
 KiCad 10.0.6에서 생성한 {width:g} × {height:g} mm, 두께 1.60 mm의 4층 FR-4 기판입니다.
 {release}
@@ -448,6 +750,7 @@ KiCad 10.0.6에서 생성한 {width:g} × {height:g} mm, 두께 1.60 mm의 4층 
 | `nucleo-carrier-lite-gerber-drill.zip` | Gerber 11개, Job 1개, PTH 및 NPTH 드릴 2개와 드릴맵 2개입니다. |
 | `check-1to1-print.pdf` | 실제 크기(100%)로 출력합니다. Morpho 소켓 중심 간격 60.96 mm로 인쇄 배율을 확인합니다. |
 | `render-top.png`, `render-bottom.png`, `render-iso.png` | 2000 × 1600 px 출력입니다. 모듈 외곽은 소켓 좌표를 기준으로 별도로 검증했습니다. |
+| `verification.json` | 기판 형상, 이격 거리, 실크 및 배선 검사 결과입니다. |
 | `SHA256SUMS.txt` | ZIP, PDF, PNG, 이 문서, 원본 PCB 및 회로도, ERC·DRC 보고서의 SHA-256입니다. |
 
 JLCONE의 4층 표준 JLC04161H-7628 적층을 선택합니다. 외층은 F.Cu/B.Cu이고 In1.Cu는
@@ -462,6 +765,9 @@ KiCad 전체 심각도 ERC는 오류·경고 0건, DRC는 위반·미연결·회
 3D 그림은 소켓 실장 상태를 보여주며 탈착식 모듈은 별도로 확인합니다. F1은 공칭 외형을 사용한 단순 모델입니다.
 9개 플러그인 모듈의 최소 도면 간격은 {gap:.3f} mm이며 해당 쌍은 {closest}입니다.
 양면 로고의 실제 Gerber 잉크 경계 및 4개 M3 와셔 구역을 PCB 기하로 확인했습니다.
+드릴과 SMD 패드 사이의 최소 간격은 {results['minimum_drill_smd_mm']:.3f} mm입니다.
+동박 및 SMD 본체의 기판 가장자리 최소 간격은 각각 {results['copper_edge_mm']:.3f} mm,
+{results['smd_body_edge_mm']:.3f} mm입니다. 실장용 좌하단 원점 파일은 [Stage 3](pcba-stage3/pcba_stage3_audit.md)를 참조하세요.
 수령한 기판과 실장품의 대조, 전원 및 차단 시간 측정 결과는 STATUS.md에서 확인합니다.
 """
 
@@ -491,24 +797,37 @@ def main():
                   'existing fabrication ZIP: run complete build to refresh it together with its previews')
             previews(output)
             (output/'README.md').write_text(
-                '<!-- SPDX-License-Identifier: CC-BY-4.0 -->\n\n# Rev L1 CAD 검토용 출력\n\n'
+                '<!-- SPDX-License-Identifier: CC-BY-4.0 -->\n\n# Rev L2 CAD 검토용 출력\n\n'
                 '제조 승인 보류 상태입니다. DRC·ERC·기구 검사 및 설계 검토 결과는 '
                 '[STATUS.md](../../STATUS.md)에서 확인합니다. PDF 인쇄 시 실제 크기(100%)를 선택합니다.\n',
                 encoding='utf-8')
         else:
             results = mechanical(work)
             print(json.dumps(results,indent=2), flush=True)
+            (output/'verification.json').write_text(json.dumps(results,indent=2)+'\n',encoding='utf-8')
             make_zip(work, output/(NAME+'-gerber-drill.zip'))
             previews(output)
             (output/'README.md').write_text(fab_readme(results),encoding='utf-8')
-        hashes = [f'{sha(f)}  {f.name}' for f in sorted(output.iterdir())]
+            assembly = stage3(work,output)
+            # The separate, hand-maintained THT sourcing sheet remains part of its manifest.
+            prior = destination/assembly.name
+            extra = list(prior.glob('HyperNova*.csv')) if prior.exists() else []
+            entries = [f'{sha(f)}  {f.name}' for f in sorted([*assembly.iterdir(),*extra])]
+            (assembly/'SHA256SUMS.txt').write_text('\n'.join(entries)+'\n',encoding='utf-8')
+        hashes = [f'{sha(f)}  {f.name}' for f in sorted(output.iterdir()) if f.is_file()]
         for f,digest in sources.items():
             check(sha(f)==digest, f'{f.name} changed during the export; repeat the export')
             hashes.append(f'{digest}  ../{f.name}')
         (output/'SHA256SUMS.txt').write_text('\n'.join(hashes)+'\n',encoding='ascii')
         destination.mkdir(exist_ok=True)
-        for f in output.iterdir():
-            f.replace(destination/f.name)
+        for f in output.rglob('*'):
+            if f.is_file():
+                target = destination/f.relative_to(output)
+                target.parent.mkdir(exist_ok=True)
+                f.replace(target)
+        verify_hashes(destination)
+        if not args.preview:
+            verify_hashes(destination/assembly.name)
 
 
 if __name__=='__main__':

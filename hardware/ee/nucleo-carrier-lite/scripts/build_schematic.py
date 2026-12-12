@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Build the L1 schematic and verify the pin manifest by KiCad XML round-trip."""
+"""Build the L2 schematic and verify the pin manifest by KiCad XML round-trip."""
 import csv
 from collections import Counter, defaultdict
 from dataclasses import dataclass
@@ -26,8 +26,9 @@ CLI = str(INSTALL / "bin/kicad-cli.exe")
 FPLIB = INSTALL / "share/kicad/footprints"
 FP = {
     "termination_120ohm_1pct_quarter_watt": "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal",
-    "ceramic_0805": "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
-    "ceramic_1206": "Capacitor_SMD:C_1206_3216Metric_Pad1.33x1.80mm_HandSolder",
+    "termination_upright": "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P2.54mm_Vertical",
+    "ceramic_0805": "Capacitor_SMD:C_0805_2012Metric",
+    "ceramic_1206": "Capacitor_SMD:C_1206_3216Metric",
     "sot23_3": "Package_TO_SOT_SMD:SOT-23",
     "soic_14": "Package_SO:SOIC-14_3.9x8.7mm_P1.27mm",
     "soic_20_ti_dw": "Package_SO:SOIC-20W_7.5x12.8mm_P1.27mm",
@@ -36,9 +37,11 @@ FP = {
     "jst_xh_3": "Connector_JST:JST_XH_B3B-XH-A_1x03_P2.50mm_Vertical",
     "jst_xh_5": "Connector_JST:JST_XH_B5B-XH-A_1x05_P2.50mm_Vertical",
     "jst_ph_2": "Connector_JST:JST_PH_B2B-PH-K_1x02_P2.00mm_Vertical",
+    "jst_ph_3": "Connector_JST:JST_PH_B3B-PH-K_1x03_P2.00mm_Vertical",
     "jst_ph_5": "Connector_JST:JST_PH_B5B-PH-K_1x05_P2.00mm_Vertical",
     "jst_gh_4_side_entry": "Connector_JST:JST_GH_SM04B-GHS-TB_1x04-1MP_P1.25mm_Horizontal",
     "led_3mm": "LED_THT:LED_D3.0mm",
+    "test_hole": "TestPoint:TestPoint_THTPad_D1.5mm_Drill0.7mm",
     "test_pad": "TestPoint:TestPoint_Pad_D1.5mm",
     "m3_isolated_npth": "MountingHole:MountingHole_3.2mm_M3",
     "bmi088": "CarrierNext:Bosch_BST00767_Socket_1p27mm",
@@ -162,15 +165,18 @@ class Circuit:
         return part
 
     def resistor(self, ohms, n1, n2, ref=None, **options):
-        codes = {100: "100R", 330: "330R", 470: "470R", 1000: "1K",
+        codes = {330: "330R", 470: "470R", 1000: "1K",
                  1500: "1K5", 2200: "2K2", 10000: "10K", 470000: "470K"}
-        return self.add(ref or self.next_ref("R"), "R", codes[ohms], "RC0805FR-07" + codes[ohms] + "L",
+        mpn = {330: "0805W8F3300T5E", 470: "0805W8F4700T5E", 1000: "0805W8F1001T5E",
+               2200: "0805W8F2201T5E", 1500: "0805W8F1501T5E", 10000: "0805W8F1002T5E",
+               470000: "0805W8F4703T5E"}[ohms]
+        return self.add(ref or self.next_ref("R"), "R", codes[ohms], mpn,
                         "r", "0805 1%", "1 2", (n1, n2), style="R", **options)
 
     def cap(self, kind, plus, ref=None, **options):
-        specs = {"100n": ("100 nF / 50 V", "GRM21BR71H104KA01L", "0805"),
-                 "10u": ("10 uF / 16 V", "GRM21BR71C106KE51L", "0805"),
-                 "input": ("10 uF / 25 V", "GRM31CR71E106KA12L", "1206")}
+        specs = {"100n": ("100 nF / 50 V", "CC0805KRX7R9BB104", "0805"),
+                 "bulk": ("22 uF / 25 V", "CL21A226MAQNNNE", "0805"),
+                 "input": ("22 uF / 25 V", "CL31A226KAHNNNE", "1206")}
         value, mpn, package = specs[kind]
         return self.add(ref or self.next_ref("C"), "C", value, mpn, "ceramic_" + package, package,
                         "1 2", (plus, GND), style="C", **options)
@@ -183,41 +189,47 @@ class Circuit:
 
     def termination(self, ref, a, b, **options):
         return self.add(ref, "R", "120 R / 0.25 W", "Unmarked owned stock (MPN unknown)",
-                        "termination_120ohm_1pct_quarter_watt", "Axial DIN0207 1% 0.25 W",
+                        "termination_120ohm_1pct_quarter_watt" if ref == "R39" else "termination_upright",
+                        "Axial DIN0207 1% 0.25 W",
                         "1 2", (a, b), style="R", status="OWNED", **options)
 
-    def diode(self, ref, mpn, fp, package, cathode, anode, style):
-        return self.add(ref, style, mpn, mpn, fp, package, "K A", (cathode, anode), style=style)
+    def diode(self, ref, mpn, fp, package, cathode, anode, style, **options):
+        return self.add(ref, style, mpn, mpn, fp, package, "K A", (cathode, anode), style=style, **options)
 
 
 def power_input(c):
     c.at("input", 0)
     c.jst(1, "xh", "12V GND", "VIN12_RAW GND", "12 V input", types=["passive", "power_out"])
-    c.add("F1", "PTC", "2 A hold / 30 V", "SMD1812B200TF/30", "fuse18", "1812",
+    c.add("F1", "PTC", "2 A hold / 30 V", "ASMD1812-200-30V", "fuse18", "1812",
           "1 2", "VIN12_RAW VIN12_FUSED", style="F")
     c.diode("D1", "SMBJ15CA", "smb", "SMB", "VIN12_FUSED", GND, "TVS")
     c.at("input", 1)
-    c.diode("D_REV1", "B340A-13-F", "sma", "SMA", "VIN12_PROT", "VIN12_FUSED", "Schottky")
+    c.diode("D_REV1", "SS34", "sma", "SMA", "VIN12_PROT", "VIN12_FUSED", "Schottky",
+            note="SS34 (SMA), C8678").value = "SS34 (SMA)"
     c.cap("input", "VIN12_PROT", "C_IN1")
     c.cap("100n", "VIN12_PROT", "C_IN2")
-    for index, rail, raw, fuse, hold, cap_prefix in [
-            (1, "E5V", "E5V_RAW", "1206L075/16WR", "0.75 A", "C_E5V"),
-            (2, COMM, "COMM_RAW", "1206L110/12SLYR", "1.1 A", "C_COM")]:
+    c.cap("input", "VIN12_PROT", "C_IN3")
+    for index, rail, raw, cap_prefix, raw_cap in [
+            (1, "E5V", "E5V_RAW", "C_E5V", "C_RAW5"),
+            (2, COMM, "COMM_RAW", "C_COM", "C_RAW3")]:
         c.at("bucks", index-1)
-        c.add(f"PS{index}", "BuckSocket", f"{rail} module", "801-43-003-10-012000", "ps", "SIP3 socket",
+        c.add(f"PS{index}", "BuckSocket", ("5 V / I50115", "3V3 / I33115")[index-1], "801-43-003-10-012000", "ps", "SIP3 socket",
               "VIN GND VOUT", ("VIN12_PROT", GND, raw), types=("power_in", "power_in", "power_out"))
-        c.add(f"F{index+1}", "PTC", hold + " hold", fuse, "fuse12", "1206", "1 2", (raw, rail), style="F")
+        c.cap("bulk", raw, raw_cap)
+        c.add(f"F{index+1}", "PTC", "1.5 A hold / 12 V", "JK-nSMD150L-12", "fuse12", "1206",
+              "1 2", (raw, rail), style="F", note="C692149 (JK-NSMD150L-12V), R1 max 65 mΩ")
         c.diode(f"D{index+1}", ("SMAJ6.0A", "SMAJ5.0A")[index-1], "sma", "SMA", rail, GND, "TVS")
-        c.cap("10u", rail, cap_prefix + "1")
+        c.cap("bulk", rail, cap_prefix + "1")
         c.cap("100n", rail, cap_prefix + "2")
 
 
 def interlock(c):
     c.at("interlock", 0)
-    c.jst(2, "ph", "SEND RETURN", "RUN_SEND EXT_INTLK_RET", "RUN contact")
-    c.resistor(1500, "E5V", "RUN_SEND", ref="R1")
+    c.jst(2, "xh", "SEND RETURN", "RUN_SEND EXT_INTLK_RET", "RUN contact")
+    c.resistor(470, "E5V", "RUN_SEND", ref="R1")
     c.resistor(2200, "EXT_INTLK_RET", GND, ref="R2")
-    c.diode("D7", "BZT52C4V7-7-F", "zener", "SOD-123", "EXT_INTLK_RET", GND, "Zener")
+    c.resistor(1000, "EXT_INTLK_RET", GND, ref="R68")
+    c.diode("D7", "BZT52C4V7", "zener", "SOD-123", "EXT_INTLK_RET", GND, "Zener")
     c.at("interlock", 1)
     c.add("U1", "SN74LVC10A", "SN74LVC10A", "SN74LVC10ADR", "soic_14", "SOIC-14",
           "1A 1B 2A 2B 2C 2Y GND 3Y 3A 3B 3C 1Y 1C VCC",
@@ -243,14 +255,16 @@ def rs485(c):
           "GND RO1 MCU_RX1 GND RO2 MCU_RX2 GND MCU_RX3 RO3 GND MCU_RX4 RO4 GND MCU_3V3",
           types="input input tri_state input input tri_state power_in tri_state input input tri_state input input power_in".split())
     c.cap("100n", MCU)
-    c.at("buffers", 1)
-    c.diode("D13", "MBR0520LT1G", "zener", "SOD-123", "BIAS_A", COMM, "Schottky")
     for i in range(1, 5):
         a, b = f"RS485_A{i}", f"RS485_B{i}"
         c.at("bias", i-1)
-        c.resistor(330, "BIAS_A", a, ref=f"R{i+4}", channel=i)
+        bias = f"BIAS_A{i}"
+        c.diode(f"D{12+i}", "B5819W SL", "zener", "SOD-123", bias, COMM, "Schottky",
+                channel=i, note="C8598, 40 V 1 A. Cathode feeds only this leg.")
+        c.resistor(330, bias, a, ref=f"R{i+4}", channel=i)
         c.resistor(330, b, GND, ref=f"R{i+8}", channel=i)
-        c.resistor(10000, f"MCU_DE{i}", GND, ref=f"R{i+12}")
+        c.resistor(2200, f"DE{i}", GND, ref=f"R{63+i}", channel=i)
+        c.resistor(2200 if i in (1, 4) else 10000, f"MCU_DE{i}", GND, ref=f"R{i+12}")
         c.resistor(10000, MCU, f"MCU_TX{i}", ref=f"R{i+16}")
         c.resistor(10000, COMM, f"RO{i}", ref=f"R{i+20}")
         c.resistor(10000, COMM, f"DI{i}", ref=f"R{i+24}", channel=i)
@@ -260,7 +274,7 @@ def rs485(c):
               (COMM, f"DI{i}", f"RO{i}", f"DE{i}", GND, GND, a, b), pieces=2, channel=i,
               note="External BOB: remove R4 and install 10 k from RTS to ground.")
         c.jst(i+6, "xh", "A B GND", (a, b, GND), f"Leg {i} bus", channel=i)
-        c.termination(f"R{34+i}", a, b, channel=i)
+        c.termination(f"R{34+i}", a, b, channel=i, note="Fit upright on 2.54 mm pitch.")
         c.cap("100n", COMM, channel=i)
 
 
@@ -274,7 +288,7 @@ def morpho(c):
     net_rows = (
         ("MCU_TX1 MCU_RX1 MCU_TX4 MCU_RX4 - E5V - GND - - - - - NRST - MCU_3V3 "
          "MCU_DE1 - GND GND TOF_XSHUT3 GND - - - - - LIDAR_SYNC_MCU - DOCK_PRESENT - IMU_CS_ACC - IMU_CS_GYR IMU_INT1_ACC LED_RUN IMU_INT3_GYR LED_CAN"),
-        ("- - - TOF_XSHUT1 TOF_XSHUT4 MCU_RX2 - - GND - IMU_SCK MCU_DE2 IMU_MISO ESTOP_SENSE IMU_MOSI CAN_RX "
+        ("INA_SDA INA_SCL - TOF_XSHUT1 TOF_XSHUT4 MCU_RX2 - - GND - IMU_SCK MCU_DE2 IMU_MISO ESTOP_SENSE IMU_MOSI CAN_RX "
          "CHG_HEALTHY MCU_RX3 TOF_XSHUT2 GND TOF_SCL MCU_TX_EN TOF_SDA BUZZER_PWM MCU_TX3 CAN_STB MCU_DE4 MCU_DE3 CHG_ACTIVE CAN_TX - GND LED_FAULT MCU_TX2 - - - -"))
     for i, (names, nets) in enumerate(zip(pin_rows, net_rows)):
         c.at("morpho", i)
@@ -327,14 +341,13 @@ def interfaces(c):
         c.add(f"D{i}", "LED", color, mpn, "led_3mm", "3 mm radial", "K A",
               (GND, node), style="LED")
     c.at("signals", 2)
-    c.jst(23, "ph", "3V3 SW", "MCU_3V3 BUZZ_SW", "Piezo")
-    c.add("Q1", "BSS138", "BSS138", "BSS138-7-F", "sot23_3", "SOT-23",
-          "G S D", "BUZZ_GATE GND BUZZ_SW", types=["input", "passive", "passive"])
-    c.resistor(100, "BUZZER_PWM", "BUZZ_GATE")
+    c.jst(23, "ph", "3V3 NC SW", "MCU_3V3 - BUZZ_SW", "Piezo")
+    c.add("Q1", "AO3400A", "AO3400A", "AO3400A", "sot23_3", "SOT-23",
+          "G S D", "BUZZ_GATE GND BUZZ_SW", types=["input", "passive", "passive"], note="AO3400A, C20917")
+    c.resistor(330, "BUZZER_PWM", "BUZZ_GATE")
     c.resistor(1000, MCU, "BUZZ_SW")
     c.resistor(10000, "BUZZ_GATE", GND)
     c.resistor(10000, "BUZZER_PWM", GND)
-    c.at("bias", 1)
     for i, net in enumerate(("IMU_CS_ACC", "IMU_CS_GYR", "CAN_STB", "CAN_TX")):
         c.at("bias", i)
         c.resistor(10000, MCU, net)
@@ -359,10 +372,12 @@ def clamp(c, ref, net):
 
 
 def bringup(c):
-    for i, net in enumerate((GND, "VIN12_PROT", "E5V", COMM, MCU, "OE_DE_n")):
-        c.at("probe", i % 4)
-        c.add(f"TP{i+1}", "Probe", net, "", "test_pad", "1.5 mm copper", "TP", [net],
-              style="TP", pieces=0)
+    nets = (GND, "VIN12_PROT", "E5V", COMM, MCU, "OE_DE_n",
+            "EXT_INTLK_RET", "MCU_TX_EN", "NRST", GND, GND)
+    for i, net in enumerate(nets, 1):
+        c.at("probe", (i-1) % 4)
+        fp, package = ("test_hole", "1.5 mm PTH 0.7 mm drill") if i >= 10 else ("test_pad", "1.5 mm copper")
+        c.add(f"TP{i}", "Probe", net, "", fp, package, "TP", [net], style="TP", pieces=0)
     for i in range(1, 5):
         c.at("probe", i - 1)
         c.add(f"H{i}", "Mount", "M3 NPTH", "", "m3_isolated_npth", "3.2 mm NPTH", (), (),
@@ -372,12 +387,12 @@ def bringup(c):
 PANELS = [
     [("input", "Protected 12 V input", 2, []),
      ("bucks", "Removable DC-DC modules", 2, ["Pin 1 VIN, pin 2 GND, pin 3 VOUT. Verify module voltage before insertion."]),
-     ("interlock", "Hardware transmit permission", 3, ["Draft: the 3.3 V RUN divider gives 1.96 V nominal. U1 requires 2.0 V minimum for HIGH."]),
+     ("interlock", "Hardware transmit permission", 3, ["J2 open = LOW. Closed = E5V via 470 R into 2K2 || 1K (2.97 V nominal). TP6 HIGH disables TX."]),
      ("probe", "Test points and mounting", 4, [])],
     [("buffers", "Separate rail domains and RS-485 enables", 2, []),
      ("bias", "Bus bias and defined reset states", 4, []),
      ("legs", "Four RS-485 buses", 4, ["Remove R4 from each BOB. Install 10 k from RTS to GND on every fitted module."])],
-    [("morpho", "NUCLEO-G474RE / MB1367", 2, ["CN10.1 and CN10.2 are unused after removal of the I2C3 spare connector."]),
+    [("morpho", "NUCLEO-G474RE / MB1367", 2, ["CN10.1 / .2 retain the R7 INA_SDA / INA_SCL names. No J21 or load fitted."]),
      ("can", "CAN-FD adapter", 3, ["J14.1 is DIP pin 5. Rows are 20.32 mm apart."]),
      ("sensors", "BMI088 and four ToF sensors", 3, []),
      ("signals", "LiDAR sync, LEDs and piezo", 3, []),
@@ -456,7 +471,7 @@ def drawing(part):
         geom = [circle(0, 0, 0.8)] if style == "TP" else [line([(-1, 0), (0, 1), (1, 0), (0, -1), (-1, 0)])]
         return geom, [(-2.54, 0, 0, 1.75)], 1.27, 1.27
 
-    if part.symbol == "BSS138":
+    if part.symbol == "AO3400A":
         # Draw the low-side switch and its intrinsic diode.
         geom = [line([(-3.81, 0), (-2, 0)]), line([(-2, -1.85), (-2, 1.85)])]
         for base in (-2.54, -0.55, 1.44):
@@ -503,7 +518,7 @@ def symbol(part, qualified=False):
     virtual = part.style == "flag"
     graphic, ports, top, _ = drawing(part)
     hidden = "" if part.style in ("block", "odd_even") else " (hide yes)"
-    names_hidden = " (hide yes)" if key in {"BSS138", "BAT54S"} else hidden
+    names_hidden = " (hide yes)" if key in {"AO3400A", "BAT54S"} else hidden
     display = ("CarrierLite:" if qualified else "") + key
     flags = "(power global)" if virtual else ""
     bom = "yes" if part.pieces else "no"
@@ -530,6 +545,8 @@ def instance(p, x, y):
              prop("Footprint", p.footprint, x, y, hide=True), prop("Datasheet", "", x, y, hide=True),
              prop("Description", p.note, x, y, hide=True), prop("MPN", p.mpn, x, y, hide=True),
              prop("Package", p.package, x, y, hide=True)]
+    if p.mpn in JLC:
+        lines.append(prop("LCSC", JLC[p.mpn], x, y, hide=True))
     for i, num in enumerate(p.numbers):
         lines.append(f'(pin {quoted(num)} (uuid "{uid(f"{p.ref}/pin/{i}")}"))')
     lines.append(f'(instances (project "{PROJECT}" (path "/{uid(PROJECT)}" '
@@ -563,6 +580,9 @@ def lane_draw(parts, x, top):
             stub = 7.62 if p.style in {"C", "R", "F", "Zener", "TVS", "LED", "Schottky"} else 2.54
             end_x = pin_x + side * stub
             result.append(wire(pin_x, pin_y, end_x, pin_y))
+            if net in ("INA_SDA", "INA_SCL"):
+                # Retain the R7 single-contact net names, intentionally unloaded on Lite.
+                result.append(f'(no_connect (at {xy(pin_x,pin_y)}) (uuid "{uid(key+"/nc")}"))')
             terminals[side].append((net, end_x, pin_y, key))
         top = y + below + 2.54
     # Join consecutive terminals of the same net on the same side of a lane.
@@ -609,13 +629,13 @@ def schematic(c, dest):
     write(dest / "sym-lib-table", '(sym_lib_table (version 7)\n'
           '  (lib (name "CarrierLite") (type "KiCad") (uri "\u0024{KIPRJMOD}/CarrierLite.kicad_sym") '
           '(options "") (descr "HyperNova Carrier Lite; CERN-OHL-S-2.0"))\n)')
-    out = [f'(kicad_sch (version 20260306) (generator "carrier_lite") (generator_version "L1")',
+    out = [f'(kicad_sch (version 20260306) (generator "carrier_lite") (generator_version "L2")',
            f'(uuid "{uid(PROJECT)}") (paper "A1")',
-           '(title_block (title "HyperNova Nucleo Carrier Lite") (date "2026-12-11") '
-           f'(rev "L1") (company "HyperNova") (comment 1 "CERN-OHL-S-2.0"))',
+           '(title_block (title "HyperNova Nucleo Carrier Lite") (date "2026-12-12") '
+           f'(rev "L2") (company "HyperNova") (comment 1 "CERN-OHL-S-2.0"))',
            "(lib_symbols", *(symbol(p, True) for p in ordered), ")",
            text_item("HyperNova Nucleo Carrier Lite", 16, 17.5, 3.4, True),
-           text_item(f"REV L1     /     4-CHANNEL HARDWARE", 565, 17.5, 1.65)]
+           text_item("Rev L2     /     4-CHANNEL HARDWARE", 565, 17.5, 1.65)]
     for col, panels in enumerate(PANELS):
         x0 = (14, 286, 558)[col]
         width = 268
@@ -704,86 +724,50 @@ def pcb_manifest(parts, xml):
                 license="CERN-OHL-S-2.0",
                 pin_convention="KiCad XML exported net names including explicit unconnected nets. MP occurs twice on J22. H1-H4 are isolated NPTH.",
                 pcb_transfer="Copy path, footprint, value, fields, population flags and numbered pad nets exactly. J14.1 corresponds to FA249 pin 5.",
-                engineering_review=["Open: RUN divider below NAND guaranteed VIH; see STATUS.md."],
+                revision="L2", engineering_review=["Verify loaded rails and release timing per STATUS.md."],
                 components=rows)
 
 
 # Catalog references identify orderable configurations. Stock and pricing vary.
+JLC = {
+    "0805W8F1501T5E": "C4310", "0805W8F1002T5E": "C17414", "0805W8F4703T5E": "C17709",
+    "ASMD1812-200-30V": "C2982282", "BZT52C4V7": "C2116", "BAT54S,215": "C47546",
+    "SMBJ15CA": "C113989", "SMAJ6.0A": "C353434", "SMAJ5.0A": "C113952",
+    "SM04B-GHS-TB(LF)(SN)": "C189895", "SN74LVC10ADR": "C2878730",
+    "SN74LVC244ADWR": "C507250", "SN74LVC125ADR": "C7661",
+    "AO3400A": "C20917", "SS34": "C8678", "B5819W SL": "C8598", "JK-nSMD150L-12": "C692149",
+    "CL31A226KAHNNNE": "C12891", "CL21A226MAQNNNE": "C45783", "CC0805KRX7R9BB104": "C49678",
+    "0805W8F3300T5E": "C17630", "0805W8F4700T5E": "C17710",
+    "0805W8F1001T5E": "C17513", "0805W8F2201T5E": "C17520",
+}
 CATALOG = {
-    "1206L075/16WR": ("DigiKey", "F7138CT-ND",
-        "https://www.digikey.com/en/products/detail/littelfuse-inc/1206L075-16WR/3997165"),
-    "1206L110/12SLYR": ("DigiKey", "F5764CT-ND",
-        "https://www.digikey.com/en/products/detail/littelfuse-inc/1206L110-12SLYR/3593825"),
+    **{mpn: ("JLCPCB", sku, "https://jlcpcb.com/partdetail/" + sku) for mpn, sku in JLC.items()},
+    "B3B-PH-K-S(LF)(SN)": ("DigiKey", "455-1705-ND",
+        "https://www.digikey.com/en/products/detail/jst-sales-america-inc/B3B-PH-K-S/926612"),
     "801-43-003-10-012000": ("DigiKey", "ED6536-03-ND",
         "https://www.digikey.com/en/products/detail/digikey/801-43-003-10-012000/1212352"),
     "B2B-PH-K-S(LF)(SN)": ("DigiKey", "455-1704-ND",
         "https://www.digikey.com/en/products/detail/jst-sales-america-inc/B2B-PH-K-S/926611"),
     "B2B-XH-A(LF)(SN)": ("DigiKey", "455-B2B-XH-A-ND",
         "https://www.digikey.com/en/products/detail/jst-sales-america-inc/B2B-XH-A/1651045"),
-    "B340A-13-F": ("DigiKey", "B340A-FDICT-ND",
-        "https://www.digikey.com/en/products/detail/B340A-13-F/B340A-FDICT-ND/725054"),
     "B3B-XH-A(LF)(SN)": ("DigiKey", "455-2248-ND",
         "https://www.digikey.com/en/products/detail/jst-sales-america-inc/B3B-XH-A-LF-SN/1651046"),
     "B5B-PH-K-S(LF)(SN)": ("DigiKey", "455-1707-ND",
         "https://www.digikey.com/en/products/detail/jst-sales-america-inc/B5B-PH-K-S/926614"),
     "B5B-XH-A(LF)(SN)": ("DigiKey", "455-B5B-XH-A-ND",
         "https://www.digikey.com/en/products/detail/jst-sales-america-inc/B5B-XH-A-LF-SN/1530483"),
-    "BAT54S,215": ("DigiKey", "1727-2904-1-ND",
-        "https://www.digikey.com/en/products/detail/nexperia-usa-inc/BAT54S-215/763218"),
     "BOB-10124": ("DigiKey", "1568-10124-ND",
         "https://www.digikey.com/en/products/detail/sparkfun-electronics/10124/6006043"),
-    "BSS138-7-F": ("DigiKey", "BSS138-FDICT-ND",
-        "https://www.digikey.com/en/products/detail/diodes-incorporated/BSS138-7-F/717723"),
-    "BZT52C4V7-7-F": ("DigiKey", "BZT52C4V7-FDICT-ND",
-        "https://www.digikey.com/en/products/detail/diodes-incorporated/BZT52C4V7-7-F/774198"),
-    "GRM21BR71C106KE51L": ("LCSC", "C408142",
-        "https://www.lcsc.com/product-detail/C408142.html"),
-    "GRM21BR71H104KA01L": ("DigiKey", "490-1666-1-ND",
-        "https://www.digikey.com/en/products/detail/murata-electronics/GRM21BR71H104KA01L/586718"),
-    "GRM31CR71E106KA12L": ("DigiKey", "490-6518-1-ND",
-        "https://www.digikey.com/en/products/detail/murata-electronics/GRM31CR71E106KA12L/3845715"),
     "LPPB071NFFN-RC": ("DigiKey", "S9008E-07-ND",
         "https://www.digikey.com/en/products/detail/sullins-connector-solutions/LPPB071NFFN-RC/1786365"),
     "LPPB091NFFN-RC": ("DigiKey", "S9008E-09-ND",
         "https://www.digikey.com/en/products/detail/sullins-connector-solutions/LPPB091NFFN-RC/1786367"),
-    "MBR0520LT1G": ("DigiKey", "MBR0520LT1GOSCT-ND",
-        "https://www.digikey.com/en/products/detail/onsemi/MBR0520LT1G/918574"),
     "OKI-78SR-3.3/1.5-W36-C": ("DigiKey", "811-2195-5-ND",
         "https://www.digikey.com/en/products/detail/murata-power-solutions-inc/OKI-78SR-3-3-1-5-W36-C/2259780"),
     "OKI-78SR-5/1.5-W36-C": ("DigiKey", "811-2196-5-ND",
         "https://www.digikey.com/en/products/detail/murata-power-solutions-inc/OKI-78SR-5-1-5-W36-C/2259781"),
-    "RC0805FR-07100RL": ("DigiKey", "311-100CRCT-ND",
-        "https://www.digikey.com/en/products/detail/yageo/RC0805FR-07100RL/730490"),
     "RC0805FR-0710KL": ("DigiKey", "311-10.0KCRCT-ND",
         "https://www.digikey.com/en/products/detail/yageo/RC0805FR-0710KL/727535"),
-    "RC0805FR-071K5L": ("DigiKey", "311-1.50KCRCT-ND",
-        "https://www.digikey.com/en/products/detail/yageo/RC0805FR-071K5L/727496"),
-    "RC0805FR-071KL": ("DigiKey", "311-1.00KCRCT-ND",
-        "https://www.digikey.com/en/products/detail/yageo/RC0805FR-071KL/730391"),
-    "RC0805FR-072K2L": ("DigiKey", "311-2.20KCRCT-ND",
-        "https://www.digikey.com/en/products/detail/yageo/RC0805FR-072K2L/727676"),
-    "RC0805FR-07330RL": ("DigiKey", "311-330CRCT-ND",
-        "https://www.digikey.com/en/products/detail/yageo/RC0805FR-07330RL/730813"),
-    "RC0805FR-07470KL": ("DigiKey", "311-470KCRCT-ND",
-        "https://www.digikey.com/en/products/detail/yageo/RC0805FR-07470KL/727977"),
-    "RC0805FR-07470RL": ("DigiKey", "311-470CRCT-ND",
-        "https://www.digikey.com/en/products/detail/yageo/RC0805FR-07470RL/727976"),
-    "SM04B-GHS-TB(LF)(SN)": ("DigiKey", "455-1566-1-ND",
-        "https://www.digikey.com/en/products/detail/jst-sales-america-inc/SM04B-GHS-TB/807788"),
-    "SMAJ5.0A": ("DigiKey", "SMAJ5.0ALFCT-ND",
-        "https://www.digikey.com/en/products/detail/littelfuse-inc/SMAJ5.0A/762250"),
-    "SMAJ6.0A": ("DigiKey", "1801-SMAJ6.0ACT-ND",
-        "https://www.digikey.com/en/products/detail/taiwan-semiconductor-corporation/SMAJ6-0A/7369007"),
-    "SMBJ15CA": ("DigiKey", "283-SMBJ15CACT-ND",
-        "https://www.digikey.com/en/products/detail/eaton-electronics-division/SMBJ15CA/13621447"),
-    "SMD1812B200TF/30": ("DigiKey", "13-SMD1812B200TF/30CT-ND",
-        "https://www.digikey.com/en/products/detail/yageo/SMD1812B200TF-30/26283773"),
-    "SN74LVC10ADR": ("DigiKey", "296-38252-1-ND",
-        "https://www.digikey.com/en/products/detail/texas-instruments/SN74LVC10ADR/1591757"),
-    "SN74LVC125ADR": ("DigiKey", "296-8453-1-ND",
-        "https://www.digikey.com/en/products/detail/texas-instruments/SN74LVC125ADR/377412"),
-    "SN74LVC244ADWR": ("DigiKey", "296-1229-1-ND",
-        "https://www.digikey.com/en/products/detail/texas-instruments/SN74LVC244ADWR/276872"),
     "SSW-103-01-G-S": ("DigiKey", "612-SSW-103-01-G-S-ND",
         "https://www.digikey.com/en/products/detail/samtec-inc/SSW-103-01-G-S/1112104"),
     "SSW-104-01-G-S": ("DigiKey", "612-SSW-104-01-G-S-ND",
@@ -863,9 +847,14 @@ def main():
         write(dest / "netlist.json", json.dumps(data, indent=2, ensure_ascii=False))
         for channels in (1, 4):
             make_bom(parts, channels, dest)
-        subprocess.run([CLI, "sch", "erc", "--severity-all", "--exit-code-violations", "--format", "json",
-                        "--output", str(dest / "erc.json"), str(sch)], check=True)
-        for filename in (SCH.name, "sym-lib-table", "CarrierLite.kicad_sym", "netlist.json",
+        erc = subprocess.run([CLI, "sch", "erc", "--severity-all", "--exit-code-violations", "--format", "json",
+                        "--output", str(dest / "erc.json"), str(sch)])
+        if erc.returncode:
+            print((dest / "erc.json").read_text(encoding="utf-8"))
+            erc.check_returncode()
+        pdf = PROJECT + "-schematic.pdf"
+        subprocess.run([CLI, "sch", "export", "pdf", "-o", str(dest / pdf), str(sch)], check=True)
+        for filename in (SCH.name, pdf, "sym-lib-table", "CarrierLite.kicad_sym", "netlist.json",
                          "erc.json", "bom-1ch.csv", "bom-4ch.csv"):
             (dest / filename).replace(OUT / filename)
 

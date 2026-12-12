@@ -1,128 +1,139 @@
 ﻿Scope,Reference,Value,MPN,Package,Footprint,Quantity,Status,Notes,Supplier,Supplier SKU,Catalog URL
 Carrier,J1,12 V input,B2B-XH-A(LF)(SN),JST XH 1x2,Connector_JST:JST_XH_B2B-XH-A_1x02_P2.50mm_Vertical,1,BUY,,DigiKey,455-B2B-XH-A-ND,https://www.digikey.com/en/products/detail/jst-sales-america-inc/B2B-XH-A/1651045
-Carrier,F1,2 A hold / 30 V,SMD1812B200TF/30,1812,Fuse:Fuse_1812_4532Metric,1,BUY,,DigiKey,13-SMD1812B200TF/30CT-ND,https://www.digikey.com/en/products/detail/yageo/SMD1812B200TF-30/26283773
-Carrier,D1,SMBJ15CA,SMBJ15CA,SMB,Diode_SMD:D_SMB,1,BUY,,DigiKey,283-SMBJ15CACT-ND,https://www.digikey.com/en/products/detail/eaton-electronics-division/SMBJ15CA/13621447
-Carrier,D_REV1,B340A-13-F,B340A-13-F,SMA,Diode_SMD:D_SMA,1,BUY,,DigiKey,B340A-FDICT-ND,https://www.digikey.com/en/products/detail/B340A-13-F/B340A-FDICT-ND/725054
-Carrier,C_IN1,10 uF / 25 V,GRM31CR71E106KA12L,1206,Capacitor_SMD:C_1206_3216Metric_Pad1.33x1.80mm_HandSolder,1,BUY,,DigiKey,490-6518-1-ND,https://www.digikey.com/en/products/detail/murata-electronics/GRM31CR71E106KA12L/3845715
-Carrier,C_IN2,100 nF / 50 V,GRM21BR71H104KA01L,0805,Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder,1,BUY,,DigiKey,490-1666-1-ND,https://www.digikey.com/en/products/detail/murata-electronics/GRM21BR71H104KA01L/586718
-Carrier,PS1,E5V module,801-43-003-10-012000,SIP3 socket,CarrierLite:MillMax_801-43-003-10-012000,1,BUY,,DigiKey,ED6536-03-ND,https://www.digikey.com/en/products/detail/digikey/801-43-003-10-012000/1212352
-Carrier,F2,0.75 A hold,1206L075/16WR,1206,Fuse:Fuse_1206_3216Metric,1,BUY,,DigiKey,F7138CT-ND,https://www.digikey.com/en/products/detail/littelfuse-inc/1206L075-16WR/3997165
-Carrier,D2,SMAJ6.0A,SMAJ6.0A,SMA,Diode_SMD:D_SMA,1,BUY,,DigiKey,1801-SMAJ6.0ACT-ND,https://www.digikey.com/en/products/detail/taiwan-semiconductor-corporation/SMAJ6-0A/7369007
-Carrier,C_E5V1,10 uF / 16 V,GRM21BR71C106KE51L,0805,Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder,1,BUY,,LCSC,C408142,https://www.lcsc.com/product-detail/C408142.html
-Carrier,C_E5V2,100 nF / 50 V,GRM21BR71H104KA01L,0805,Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder,1,BUY,,DigiKey,490-1666-1-ND,https://www.digikey.com/en/products/detail/murata-electronics/GRM21BR71H104KA01L/586718
-Carrier,PS2,COMM_3V3 module,801-43-003-10-012000,SIP3 socket,CarrierLite:MillMax_801-43-003-10-012000,1,BUY,,DigiKey,ED6536-03-ND,https://www.digikey.com/en/products/detail/digikey/801-43-003-10-012000/1212352
-Carrier,F3,1.1 A hold,1206L110/12SLYR,1206,Fuse:Fuse_1206_3216Metric,1,BUY,,DigiKey,F5764CT-ND,https://www.digikey.com/en/products/detail/littelfuse-inc/1206L110-12SLYR/3593825
-Carrier,D3,SMAJ5.0A,SMAJ5.0A,SMA,Diode_SMD:D_SMA,1,BUY,,DigiKey,SMAJ5.0ALFCT-ND,https://www.digikey.com/en/products/detail/littelfuse-inc/SMAJ5.0A/762250
-Carrier,C_COM1,10 uF / 16 V,GRM21BR71C106KE51L,0805,Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder,1,BUY,,LCSC,C408142,https://www.lcsc.com/product-detail/C408142.html
-Carrier,C_COM2,100 nF / 50 V,GRM21BR71H104KA01L,0805,Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder,1,BUY,,DigiKey,490-1666-1-ND,https://www.digikey.com/en/products/detail/murata-electronics/GRM21BR71H104KA01L/586718
-Carrier,J2,RUN contact,B2B-PH-K-S(LF)(SN),JST PH 1x2,Connector_JST:JST_PH_B2B-PH-K_1x02_P2.00mm_Vertical,1,BUY,,DigiKey,455-1704-ND,https://www.digikey.com/en/products/detail/jst-sales-america-inc/B2B-PH-K-S/926611
-Carrier,R1,1K5,RC0805FR-071K5L,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,DigiKey,311-1.50KCRCT-ND,https://www.digikey.com/en/products/detail/yageo/RC0805FR-071K5L/727496
-Carrier,R2,2K2,RC0805FR-072K2L,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,DigiKey,311-2.20KCRCT-ND,https://www.digikey.com/en/products/detail/yageo/RC0805FR-072K2L/727676
-Carrier,D7,BZT52C4V7-7-F,BZT52C4V7-7-F,SOD-123,Diode_SMD:D_SOD-123,1,BUY,,DigiKey,BZT52C4V7-FDICT-ND,https://www.digikey.com/en/products/detail/diodes-incorporated/BZT52C4V7-7-F/774198
-Carrier,U1,SN74LVC10A,SN74LVC10ADR,SOIC-14,Package_SO:SOIC-14_3.9x8.7mm_P1.27mm,1,BUY,,DigiKey,296-38252-1-ND,https://www.digikey.com/en/products/detail/texas-instruments/SN74LVC10ADR/1591757
-Carrier,C1,100 nF / 50 V,GRM21BR71H104KA01L,0805,Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder,1,BUY,,DigiKey,490-1666-1-ND,https://www.digikey.com/en/products/detail/murata-electronics/GRM21BR71H104KA01L/586718
-Carrier,R3,10K,RC0805FR-0710KL,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,DigiKey,311-10.0KCRCT-ND,https://www.digikey.com/en/products/detail/yageo/RC0805FR-0710KL/727535
-Carrier,R4,10K,RC0805FR-0710KL,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,DigiKey,311-10.0KCRCT-ND,https://www.digikey.com/en/products/detail/yageo/RC0805FR-0710KL/727535
-Carrier,R34,470K,RC0805FR-07470KL,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,R7 NRST fail-low bias; Nucleo provides its reset pull-up.,DigiKey,311-470KCRCT-ND,https://www.digikey.com/en/products/detail/yageo/RC0805FR-07470KL/727977
-Carrier,U2,SN74LVC244A,SN74LVC244ADWR,SOIC-20W,Package_SO:SOIC-20W_7.5x12.8mm_P1.27mm,1,BUY,,DigiKey,296-1229-1-ND,https://www.digikey.com/en/products/detail/texas-instruments/SN74LVC244ADWR/276872
-Carrier,C2,100 nF / 50 V,GRM21BR71H104KA01L,0805,Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder,1,BUY,,DigiKey,490-1666-1-ND,https://www.digikey.com/en/products/detail/murata-electronics/GRM21BR71H104KA01L/586718
-Carrier,U3,SN74LVC125A,SN74LVC125ADR,SOIC-14,Package_SO:SOIC-14_3.9x8.7mm_P1.27mm,1,BUY,,DigiKey,296-8453-1-ND,https://www.digikey.com/en/products/detail/texas-instruments/SN74LVC125ADR/377412
-Carrier,C3,100 nF / 50 V,GRM21BR71H104KA01L,0805,Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder,1,BUY,,DigiKey,490-1666-1-ND,https://www.digikey.com/en/products/detail/murata-electronics/GRM21BR71H104KA01L/586718
-Carrier,D13,MBR0520LT1G,MBR0520LT1G,SOD-123,Diode_SMD:D_SOD-123,1,BUY,,DigiKey,MBR0520LT1GOSCT-ND,https://www.digikey.com/en/products/detail/onsemi/MBR0520LT1G/918574
-Carrier,R5,330R,RC0805FR-07330RL,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,DigiKey,311-330CRCT-ND,https://www.digikey.com/en/products/detail/yageo/RC0805FR-07330RL/730813
-Carrier,R9,330R,RC0805FR-07330RL,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,DigiKey,311-330CRCT-ND,https://www.digikey.com/en/products/detail/yageo/RC0805FR-07330RL/730813
-Carrier,R13,10K,RC0805FR-0710KL,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,DigiKey,311-10.0KCRCT-ND,https://www.digikey.com/en/products/detail/yageo/RC0805FR-0710KL/727535
-Carrier,R17,10K,RC0805FR-0710KL,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,DigiKey,311-10.0KCRCT-ND,https://www.digikey.com/en/products/detail/yageo/RC0805FR-0710KL/727535
-Carrier,R21,10K,RC0805FR-0710KL,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,DigiKey,311-10.0KCRCT-ND,https://www.digikey.com/en/products/detail/yageo/RC0805FR-0710KL/727535
-Carrier,R25,10K,RC0805FR-0710KL,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,DigiKey,311-10.0KCRCT-ND,https://www.digikey.com/en/products/detail/yageo/RC0805FR-0710KL/727535
+Carrier,F1,2 A hold / 30 V,ASMD1812-200-30V,1812,Fuse:Fuse_1812_4532Metric,1,BUY,,JLCPCB,C2982282,https://jlcpcb.com/partdetail/C2982282
+Carrier,D1,SMBJ15CA,SMBJ15CA,SMB,Diode_SMD:D_SMB,1,BUY,,JLCPCB,C113989,https://jlcpcb.com/partdetail/C113989
+Carrier,D_REV1,SS34 (SMA),SS34,SMA,Diode_SMD:D_SMA,1,BUY,"SS34 (SMA), C8678",JLCPCB,C8678,https://jlcpcb.com/partdetail/C8678
+Carrier,C_IN1,22 uF / 25 V,CL31A226KAHNNNE,1206,Capacitor_SMD:C_1206_3216Metric,1,BUY,,JLCPCB,C12891,https://jlcpcb.com/partdetail/C12891
+Carrier,C_IN2,100 nF / 50 V,CC0805KRX7R9BB104,0805,Capacitor_SMD:C_0805_2012Metric,1,BUY,,JLCPCB,C49678,https://jlcpcb.com/partdetail/C49678
+Carrier,C_IN3,22 uF / 25 V,CL31A226KAHNNNE,1206,Capacitor_SMD:C_1206_3216Metric,1,BUY,,JLCPCB,C12891,https://jlcpcb.com/partdetail/C12891
+Carrier,PS1,5 V / I50115,801-43-003-10-012000,SIP3 socket,CarrierLite:MillMax_801-43-003-10-012000,1,BUY,,DigiKey,ED6536-03-ND,https://www.digikey.com/en/products/detail/digikey/801-43-003-10-012000/1212352
+Carrier,C_RAW5,22 uF / 25 V,CL21A226MAQNNNE,0805,Capacitor_SMD:C_0805_2012Metric,1,BUY,,JLCPCB,C45783,https://jlcpcb.com/partdetail/C45783
+Carrier,F2,1.5 A hold / 12 V,JK-nSMD150L-12,1206,Fuse:Fuse_1206_3216Metric,1,BUY,"C692149 (JK-NSMD150L-12V), R1 max 65 mΩ",JLCPCB,C692149,https://jlcpcb.com/partdetail/C692149
+Carrier,D2,SMAJ6.0A,SMAJ6.0A,SMA,Diode_SMD:D_SMA,1,BUY,,JLCPCB,C353434,https://jlcpcb.com/partdetail/C353434
+Carrier,C_E5V1,22 uF / 25 V,CL21A226MAQNNNE,0805,Capacitor_SMD:C_0805_2012Metric,1,BUY,,JLCPCB,C45783,https://jlcpcb.com/partdetail/C45783
+Carrier,C_E5V2,100 nF / 50 V,CC0805KRX7R9BB104,0805,Capacitor_SMD:C_0805_2012Metric,1,BUY,,JLCPCB,C49678,https://jlcpcb.com/partdetail/C49678
+Carrier,PS2,3V3 / I33115,801-43-003-10-012000,SIP3 socket,CarrierLite:MillMax_801-43-003-10-012000,1,BUY,,DigiKey,ED6536-03-ND,https://www.digikey.com/en/products/detail/digikey/801-43-003-10-012000/1212352
+Carrier,C_RAW3,22 uF / 25 V,CL21A226MAQNNNE,0805,Capacitor_SMD:C_0805_2012Metric,1,BUY,,JLCPCB,C45783,https://jlcpcb.com/partdetail/C45783
+Carrier,F3,1.5 A hold / 12 V,JK-nSMD150L-12,1206,Fuse:Fuse_1206_3216Metric,1,BUY,"C692149 (JK-NSMD150L-12V), R1 max 65 mΩ",JLCPCB,C692149,https://jlcpcb.com/partdetail/C692149
+Carrier,D3,SMAJ5.0A,SMAJ5.0A,SMA,Diode_SMD:D_SMA,1,BUY,,JLCPCB,C113952,https://jlcpcb.com/partdetail/C113952
+Carrier,C_COM1,22 uF / 25 V,CL21A226MAQNNNE,0805,Capacitor_SMD:C_0805_2012Metric,1,BUY,,JLCPCB,C45783,https://jlcpcb.com/partdetail/C45783
+Carrier,C_COM2,100 nF / 50 V,CC0805KRX7R9BB104,0805,Capacitor_SMD:C_0805_2012Metric,1,BUY,,JLCPCB,C49678,https://jlcpcb.com/partdetail/C49678
+Carrier,J2,RUN contact,B2B-XH-A(LF)(SN),JST XH 1x2,Connector_JST:JST_XH_B2B-XH-A_1x02_P2.50mm_Vertical,1,BUY,,DigiKey,455-B2B-XH-A-ND,https://www.digikey.com/en/products/detail/jst-sales-america-inc/B2B-XH-A/1651045
+Carrier,R1,470R,0805W8F4700T5E,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,JLCPCB,C17710,https://jlcpcb.com/partdetail/C17710
+Carrier,R2,2K2,0805W8F2201T5E,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,JLCPCB,C17520,https://jlcpcb.com/partdetail/C17520
+Carrier,R68,1K,0805W8F1001T5E,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,JLCPCB,C17513,https://jlcpcb.com/partdetail/C17513
+Carrier,D7,BZT52C4V7,BZT52C4V7,SOD-123,Diode_SMD:D_SOD-123,1,BUY,,JLCPCB,C2116,https://jlcpcb.com/partdetail/C2116
+Carrier,U1,SN74LVC10A,SN74LVC10ADR,SOIC-14,Package_SO:SOIC-14_3.9x8.7mm_P1.27mm,1,BUY,,JLCPCB,C2878730,https://jlcpcb.com/partdetail/C2878730
+Carrier,C1,100 nF / 50 V,CC0805KRX7R9BB104,0805,Capacitor_SMD:C_0805_2012Metric,1,BUY,,JLCPCB,C49678,https://jlcpcb.com/partdetail/C49678
+Carrier,R3,10K,0805W8F1002T5E,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,JLCPCB,C17414,https://jlcpcb.com/partdetail/C17414
+Carrier,R4,10K,0805W8F1002T5E,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,JLCPCB,C17414,https://jlcpcb.com/partdetail/C17414
+Carrier,R34,470K,0805W8F4703T5E,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,R7 NRST fail-low bias; Nucleo provides its reset pull-up.,JLCPCB,C17709,https://jlcpcb.com/partdetail/C17709
+Carrier,U2,SN74LVC244A,SN74LVC244ADWR,SOIC-20W,Package_SO:SOIC-20W_7.5x12.8mm_P1.27mm,1,BUY,,JLCPCB,C507250,https://jlcpcb.com/partdetail/C507250
+Carrier,C2,100 nF / 50 V,CC0805KRX7R9BB104,0805,Capacitor_SMD:C_0805_2012Metric,1,BUY,,JLCPCB,C49678,https://jlcpcb.com/partdetail/C49678
+Carrier,U3,SN74LVC125A,SN74LVC125ADR,SOIC-14,Package_SO:SOIC-14_3.9x8.7mm_P1.27mm,1,BUY,,JLCPCB,C7661,https://jlcpcb.com/partdetail/C7661
+Carrier,C3,100 nF / 50 V,CC0805KRX7R9BB104,0805,Capacitor_SMD:C_0805_2012Metric,1,BUY,,JLCPCB,C49678,https://jlcpcb.com/partdetail/C49678
+Carrier,D13,B5819W SL,B5819W SL,SOD-123,Diode_SMD:D_SOD-123,1,BUY,"C8598, 40 V 1 A. Cathode feeds only this leg.",JLCPCB,C8598,https://jlcpcb.com/partdetail/C8598
+Carrier,R5,330R,0805W8F3300T5E,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,JLCPCB,C17630,https://jlcpcb.com/partdetail/C17630
+Carrier,R9,330R,0805W8F3300T5E,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,JLCPCB,C17630,https://jlcpcb.com/partdetail/C17630
+Carrier,R64,2K2,0805W8F2201T5E,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,JLCPCB,C17520,https://jlcpcb.com/partdetail/C17520
+Carrier,R13,2K2,0805W8F2201T5E,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,JLCPCB,C17520,https://jlcpcb.com/partdetail/C17520
+Carrier,R17,10K,0805W8F1002T5E,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,JLCPCB,C17414,https://jlcpcb.com/partdetail/C17414
+Carrier,R21,10K,0805W8F1002T5E,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,JLCPCB,C17414,https://jlcpcb.com/partdetail/C17414
+Carrier,R25,10K,0805W8F1002T5E,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,JLCPCB,C17414,https://jlcpcb.com/partdetail/C17414
 Carrier,J3,BOB socket 1,SSW-105-01-G-S,2.54 mm 1x05 + 1x03,CarrierNext:SparkFun_BOB10124_DualSocket,1,BUY,External BOB: remove R4 and install 10 k from RTS to ground.,DigiKey,612-SSW-105-01-G-S-ND,https://www.digikey.com/en/products/detail/samtec-inc/SSW-105-01-G-S/1112102
 Carrier,J3,BOB socket 1,SSW-103-01-G-S,2.54 mm 1x05 + 1x03,CarrierNext:SparkFun_BOB10124_DualSocket,1,BUY,External BOB: remove R4 and install 10 k from RTS to ground.,DigiKey,612-SSW-103-01-G-S-ND,https://www.digikey.com/en/products/detail/samtec-inc/SSW-103-01-G-S/1112104
 Carrier,J7,Leg 1 bus,B3B-XH-A(LF)(SN),JST XH 1x3,Connector_JST:JST_XH_B3B-XH-A_1x03_P2.50mm_Vertical,1,BUY,,DigiKey,455-2248-ND,https://www.digikey.com/en/products/detail/jst-sales-america-inc/B3B-XH-A-LF-SN/1651046
-Carrier,R35,120 R / 0.25 W,Unmarked owned stock (MPN unknown),Axial DIN0207 1% 0.25 W,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal,1,OWNED,,,,
-Carrier,C4,100 nF / 50 V,GRM21BR71H104KA01L,0805,Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder,1,BUY,,DigiKey,490-1666-1-ND,https://www.digikey.com/en/products/detail/murata-electronics/GRM21BR71H104KA01L/586718
-Carrier,R6,330R,RC0805FR-07330RL,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,DigiKey,311-330CRCT-ND,https://www.digikey.com/en/products/detail/yageo/RC0805FR-07330RL/730813
-Carrier,R10,330R,RC0805FR-07330RL,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,DigiKey,311-330CRCT-ND,https://www.digikey.com/en/products/detail/yageo/RC0805FR-07330RL/730813
-Carrier,R14,10K,RC0805FR-0710KL,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,DigiKey,311-10.0KCRCT-ND,https://www.digikey.com/en/products/detail/yageo/RC0805FR-0710KL/727535
-Carrier,R18,10K,RC0805FR-0710KL,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,DigiKey,311-10.0KCRCT-ND,https://www.digikey.com/en/products/detail/yageo/RC0805FR-0710KL/727535
-Carrier,R22,10K,RC0805FR-0710KL,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,DigiKey,311-10.0KCRCT-ND,https://www.digikey.com/en/products/detail/yageo/RC0805FR-0710KL/727535
-Carrier,R26,10K,RC0805FR-0710KL,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,DigiKey,311-10.0KCRCT-ND,https://www.digikey.com/en/products/detail/yageo/RC0805FR-0710KL/727535
+Carrier,R35,120 R / 0.25 W,Unmarked owned stock (MPN unknown),Axial DIN0207 1% 0.25 W,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P2.54mm_Vertical,1,OWNED,Fit upright on 2.54 mm pitch.,,,
+Carrier,C4,100 nF / 50 V,CC0805KRX7R9BB104,0805,Capacitor_SMD:C_0805_2012Metric,1,BUY,,JLCPCB,C49678,https://jlcpcb.com/partdetail/C49678
+Carrier,D14,B5819W SL,B5819W SL,SOD-123,Diode_SMD:D_SOD-123,1,BUY,"C8598, 40 V 1 A. Cathode feeds only this leg.",JLCPCB,C8598,https://jlcpcb.com/partdetail/C8598
+Carrier,R6,330R,0805W8F3300T5E,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,JLCPCB,C17630,https://jlcpcb.com/partdetail/C17630
+Carrier,R10,330R,0805W8F3300T5E,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,JLCPCB,C17630,https://jlcpcb.com/partdetail/C17630
+Carrier,R65,2K2,0805W8F2201T5E,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,JLCPCB,C17520,https://jlcpcb.com/partdetail/C17520
+Carrier,R14,10K,0805W8F1002T5E,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,JLCPCB,C17414,https://jlcpcb.com/partdetail/C17414
+Carrier,R18,10K,0805W8F1002T5E,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,JLCPCB,C17414,https://jlcpcb.com/partdetail/C17414
+Carrier,R22,10K,0805W8F1002T5E,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,JLCPCB,C17414,https://jlcpcb.com/partdetail/C17414
+Carrier,R26,10K,0805W8F1002T5E,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,JLCPCB,C17414,https://jlcpcb.com/partdetail/C17414
 Carrier,J4,BOB socket 2,SSW-105-01-G-S,2.54 mm 1x05 + 1x03,CarrierNext:SparkFun_BOB10124_DualSocket,1,BUY,External BOB: remove R4 and install 10 k from RTS to ground.,DigiKey,612-SSW-105-01-G-S-ND,https://www.digikey.com/en/products/detail/samtec-inc/SSW-105-01-G-S/1112102
 Carrier,J4,BOB socket 2,SSW-103-01-G-S,2.54 mm 1x05 + 1x03,CarrierNext:SparkFun_BOB10124_DualSocket,1,BUY,External BOB: remove R4 and install 10 k from RTS to ground.,DigiKey,612-SSW-103-01-G-S-ND,https://www.digikey.com/en/products/detail/samtec-inc/SSW-103-01-G-S/1112104
 Carrier,J8,Leg 2 bus,B3B-XH-A(LF)(SN),JST XH 1x3,Connector_JST:JST_XH_B3B-XH-A_1x03_P2.50mm_Vertical,1,BUY,,DigiKey,455-2248-ND,https://www.digikey.com/en/products/detail/jst-sales-america-inc/B3B-XH-A-LF-SN/1651046
-Carrier,R36,120 R / 0.25 W,Unmarked owned stock (MPN unknown),Axial DIN0207 1% 0.25 W,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal,1,OWNED,,,,
-Carrier,C5,100 nF / 50 V,GRM21BR71H104KA01L,0805,Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder,1,BUY,,DigiKey,490-1666-1-ND,https://www.digikey.com/en/products/detail/murata-electronics/GRM21BR71H104KA01L/586718
-Carrier,R7,330R,RC0805FR-07330RL,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,DigiKey,311-330CRCT-ND,https://www.digikey.com/en/products/detail/yageo/RC0805FR-07330RL/730813
-Carrier,R11,330R,RC0805FR-07330RL,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,DigiKey,311-330CRCT-ND,https://www.digikey.com/en/products/detail/yageo/RC0805FR-07330RL/730813
-Carrier,R15,10K,RC0805FR-0710KL,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,DigiKey,311-10.0KCRCT-ND,https://www.digikey.com/en/products/detail/yageo/RC0805FR-0710KL/727535
-Carrier,R19,10K,RC0805FR-0710KL,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,DigiKey,311-10.0KCRCT-ND,https://www.digikey.com/en/products/detail/yageo/RC0805FR-0710KL/727535
-Carrier,R23,10K,RC0805FR-0710KL,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,DigiKey,311-10.0KCRCT-ND,https://www.digikey.com/en/products/detail/yageo/RC0805FR-0710KL/727535
-Carrier,R27,10K,RC0805FR-0710KL,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,DigiKey,311-10.0KCRCT-ND,https://www.digikey.com/en/products/detail/yageo/RC0805FR-0710KL/727535
+Carrier,R36,120 R / 0.25 W,Unmarked owned stock (MPN unknown),Axial DIN0207 1% 0.25 W,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P2.54mm_Vertical,1,OWNED,Fit upright on 2.54 mm pitch.,,,
+Carrier,C5,100 nF / 50 V,CC0805KRX7R9BB104,0805,Capacitor_SMD:C_0805_2012Metric,1,BUY,,JLCPCB,C49678,https://jlcpcb.com/partdetail/C49678
+Carrier,D15,B5819W SL,B5819W SL,SOD-123,Diode_SMD:D_SOD-123,1,BUY,"C8598, 40 V 1 A. Cathode feeds only this leg.",JLCPCB,C8598,https://jlcpcb.com/partdetail/C8598
+Carrier,R7,330R,0805W8F3300T5E,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,JLCPCB,C17630,https://jlcpcb.com/partdetail/C17630
+Carrier,R11,330R,0805W8F3300T5E,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,JLCPCB,C17630,https://jlcpcb.com/partdetail/C17630
+Carrier,R66,2K2,0805W8F2201T5E,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,JLCPCB,C17520,https://jlcpcb.com/partdetail/C17520
+Carrier,R15,10K,0805W8F1002T5E,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,JLCPCB,C17414,https://jlcpcb.com/partdetail/C17414
+Carrier,R19,10K,0805W8F1002T5E,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,JLCPCB,C17414,https://jlcpcb.com/partdetail/C17414
+Carrier,R23,10K,0805W8F1002T5E,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,JLCPCB,C17414,https://jlcpcb.com/partdetail/C17414
+Carrier,R27,10K,0805W8F1002T5E,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,JLCPCB,C17414,https://jlcpcb.com/partdetail/C17414
 Carrier,J5,BOB socket 3,SSW-105-01-G-S,2.54 mm 1x05 + 1x03,CarrierNext:SparkFun_BOB10124_DualSocket,1,BUY,External BOB: remove R4 and install 10 k from RTS to ground.,DigiKey,612-SSW-105-01-G-S-ND,https://www.digikey.com/en/products/detail/samtec-inc/SSW-105-01-G-S/1112102
 Carrier,J5,BOB socket 3,SSW-103-01-G-S,2.54 mm 1x05 + 1x03,CarrierNext:SparkFun_BOB10124_DualSocket,1,BUY,External BOB: remove R4 and install 10 k from RTS to ground.,DigiKey,612-SSW-103-01-G-S-ND,https://www.digikey.com/en/products/detail/samtec-inc/SSW-103-01-G-S/1112104
 Carrier,J9,Leg 3 bus,B3B-XH-A(LF)(SN),JST XH 1x3,Connector_JST:JST_XH_B3B-XH-A_1x03_P2.50mm_Vertical,1,BUY,,DigiKey,455-2248-ND,https://www.digikey.com/en/products/detail/jst-sales-america-inc/B3B-XH-A-LF-SN/1651046
-Carrier,R37,120 R / 0.25 W,Unmarked owned stock (MPN unknown),Axial DIN0207 1% 0.25 W,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal,1,OWNED,,,,
-Carrier,C6,100 nF / 50 V,GRM21BR71H104KA01L,0805,Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder,1,BUY,,DigiKey,490-1666-1-ND,https://www.digikey.com/en/products/detail/murata-electronics/GRM21BR71H104KA01L/586718
-Carrier,R8,330R,RC0805FR-07330RL,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,DigiKey,311-330CRCT-ND,https://www.digikey.com/en/products/detail/yageo/RC0805FR-07330RL/730813
-Carrier,R12,330R,RC0805FR-07330RL,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,DigiKey,311-330CRCT-ND,https://www.digikey.com/en/products/detail/yageo/RC0805FR-07330RL/730813
-Carrier,R16,10K,RC0805FR-0710KL,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,DigiKey,311-10.0KCRCT-ND,https://www.digikey.com/en/products/detail/yageo/RC0805FR-0710KL/727535
-Carrier,R20,10K,RC0805FR-0710KL,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,DigiKey,311-10.0KCRCT-ND,https://www.digikey.com/en/products/detail/yageo/RC0805FR-0710KL/727535
-Carrier,R24,10K,RC0805FR-0710KL,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,DigiKey,311-10.0KCRCT-ND,https://www.digikey.com/en/products/detail/yageo/RC0805FR-0710KL/727535
-Carrier,R28,10K,RC0805FR-0710KL,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,DigiKey,311-10.0KCRCT-ND,https://www.digikey.com/en/products/detail/yageo/RC0805FR-0710KL/727535
+Carrier,R37,120 R / 0.25 W,Unmarked owned stock (MPN unknown),Axial DIN0207 1% 0.25 W,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P2.54mm_Vertical,1,OWNED,Fit upright on 2.54 mm pitch.,,,
+Carrier,C6,100 nF / 50 V,CC0805KRX7R9BB104,0805,Capacitor_SMD:C_0805_2012Metric,1,BUY,,JLCPCB,C49678,https://jlcpcb.com/partdetail/C49678
+Carrier,D16,B5819W SL,B5819W SL,SOD-123,Diode_SMD:D_SOD-123,1,BUY,"C8598, 40 V 1 A. Cathode feeds only this leg.",JLCPCB,C8598,https://jlcpcb.com/partdetail/C8598
+Carrier,R8,330R,0805W8F3300T5E,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,JLCPCB,C17630,https://jlcpcb.com/partdetail/C17630
+Carrier,R12,330R,0805W8F3300T5E,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,JLCPCB,C17630,https://jlcpcb.com/partdetail/C17630
+Carrier,R67,2K2,0805W8F2201T5E,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,JLCPCB,C17520,https://jlcpcb.com/partdetail/C17520
+Carrier,R16,2K2,0805W8F2201T5E,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,JLCPCB,C17520,https://jlcpcb.com/partdetail/C17520
+Carrier,R20,10K,0805W8F1002T5E,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,JLCPCB,C17414,https://jlcpcb.com/partdetail/C17414
+Carrier,R24,10K,0805W8F1002T5E,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,JLCPCB,C17414,https://jlcpcb.com/partdetail/C17414
+Carrier,R28,10K,0805W8F1002T5E,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,JLCPCB,C17414,https://jlcpcb.com/partdetail/C17414
 Carrier,J6,BOB socket 4,SSW-105-01-G-S,2.54 mm 1x05 + 1x03,CarrierNext:SparkFun_BOB10124_DualSocket,1,BUY,External BOB: remove R4 and install 10 k from RTS to ground.,DigiKey,612-SSW-105-01-G-S-ND,https://www.digikey.com/en/products/detail/samtec-inc/SSW-105-01-G-S/1112102
 Carrier,J6,BOB socket 4,SSW-103-01-G-S,2.54 mm 1x05 + 1x03,CarrierNext:SparkFun_BOB10124_DualSocket,1,BUY,External BOB: remove R4 and install 10 k from RTS to ground.,DigiKey,612-SSW-103-01-G-S-ND,https://www.digikey.com/en/products/detail/samtec-inc/SSW-103-01-G-S/1112104
 Carrier,J10,Leg 4 bus,B3B-XH-A(LF)(SN),JST XH 1x3,Connector_JST:JST_XH_B3B-XH-A_1x03_P2.50mm_Vertical,1,BUY,,DigiKey,455-2248-ND,https://www.digikey.com/en/products/detail/jst-sales-america-inc/B3B-XH-A-LF-SN/1651046
-Carrier,R38,120 R / 0.25 W,Unmarked owned stock (MPN unknown),Axial DIN0207 1% 0.25 W,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal,1,OWNED,,,,
-Carrier,C7,100 nF / 50 V,GRM21BR71H104KA01L,0805,Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder,1,BUY,,DigiKey,490-1666-1-ND,https://www.digikey.com/en/products/detail/murata-electronics/GRM21BR71H104KA01L/586718
+Carrier,R38,120 R / 0.25 W,Unmarked owned stock (MPN unknown),Axial DIN0207 1% 0.25 W,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P2.54mm_Vertical,1,OWNED,Fit upright on 2.54 mm pitch.,,,
+Carrier,C7,100 nF / 50 V,CC0805KRX7R9BB104,0805,Capacitor_SMD:C_0805_2012Metric,1,BUY,,JLCPCB,C49678,https://jlcpcb.com/partdetail/C49678
 Carrier,J11,Nucleo CN7,SSW-119-03-G-D,2.54 mm 2x19,CarrierNext:Morpho_Socket_2x19_P2.54mm_Top_Mating,1,BUY,,Samtec,SSW-119-03-G-D,https://www.samtec.com/products/ssw-119-03-g-d
 Carrier,J12,Nucleo CN10,SSW-119-03-G-D,2.54 mm 2x19,CarrierNext:Morpho_Socket_2x19_P2.54mm_Top_Mating,1,BUY,,Samtec,SSW-119-03-G-D,https://www.samtec.com/products/ssw-119-03-g-d
 Carrier,J13,FA249 / 1-4,SSW-104-01-G-S,2.54 mm 1x04,Connector_PinSocket_2.54mm:PinSocket_1x04_P2.54mm_Vertical,1,BUY,Rotate second row 180 deg: J14.1 at DIP pin 5. Row pitch 20.32 mm.,DigiKey,612-SSW-104-01-G-S-ND,https://www.digikey.com/en/products/detail/samtec-inc/SSW-104-01-G-S/1112103
-Carrier,C8,100 nF / 50 V,GRM21BR71H104KA01L,0805,Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder,1,BUY,,DigiKey,490-1666-1-ND,https://www.digikey.com/en/products/detail/murata-electronics/GRM21BR71H104KA01L/586718
+Carrier,C8,100 nF / 50 V,CC0805KRX7R9BB104,0805,Capacitor_SMD:C_0805_2012Metric,1,BUY,,JLCPCB,C49678,https://jlcpcb.com/partdetail/C49678
 Carrier,J14,FA249 / 5-8,SSW-104-01-G-S,2.54 mm 1x04,Connector_PinSocket_2.54mm:PinSocket_1x04_P2.54mm_Vertical,1,BUY,Rotate second row 180 deg: J14.1 at DIP pin 5. Row pitch 20.32 mm.,DigiKey,612-SSW-104-01-G-S-ND,https://www.digikey.com/en/products/detail/samtec-inc/SSW-104-01-G-S/1112103
-Carrier,C9,100 nF / 50 V,GRM21BR71H104KA01L,0805,Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder,1,BUY,,DigiKey,490-1666-1-ND,https://www.digikey.com/en/products/detail/murata-electronics/GRM21BR71H104KA01L/586718
+Carrier,C9,100 nF / 50 V,CC0805KRX7R9BB104,0805,Capacitor_SMD:C_0805_2012Metric,1,BUY,,JLCPCB,C49678,https://jlcpcb.com/partdetail/C49678
 Carrier,J15,CAN-FD bus,B3B-XH-A(LF)(SN),JST XH 1x3,Connector_JST:JST_XH_B3B-XH-A_1x03_P2.50mm_Vertical,1,BUY,,DigiKey,455-2248-ND,https://www.digikey.com/en/products/detail/jst-sales-america-inc/B3B-XH-A-LF-SN/1651046
 Carrier,R39,120 R / 0.25 W,Unmarked owned stock (MPN unknown),Axial DIN0207 1% 0.25 W,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal,1,OWNED,,,,
 Carrier,J16,BMI088 shuttle,LPPB071NFFN-RC,1.27 mm 1x07 + 1x09,CarrierNext:Bosch_BST00767_Socket_1p27mm,1,BUY,P1.1-7 = pads 1-7; P2.1-9 = pads 8-16. PS low selects gyro SPI.,DigiKey,S9008E-07-ND,https://www.digikey.com/en/products/detail/sullins-connector-solutions/LPPB071NFFN-RC/1786365
 Carrier,J16,BMI088 shuttle,LPPB091NFFN-RC,1.27 mm 1x07 + 1x09,CarrierNext:Bosch_BST00767_Socket_1p27mm,1,BUY,P1.1-7 = pads 1-7; P2.1-9 = pads 8-16. PS low selects gyro SPI.,DigiKey,S9008E-09-ND,https://www.digikey.com/en/products/detail/sullins-connector-solutions/LPPB091NFFN-RC/1786367
-Carrier,C10,100 nF / 50 V,GRM21BR71H104KA01L,0805,Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder,1,BUY,,DigiKey,490-1666-1-ND,https://www.digikey.com/en/products/detail/murata-electronics/GRM21BR71H104KA01L/586718
+Carrier,C10,100 nF / 50 V,CC0805KRX7R9BB104,0805,Capacitor_SMD:C_0805_2012Metric,1,BUY,,JLCPCB,C49678,https://jlcpcb.com/partdetail/C49678
 Carrier,J17,ToF 1,B5B-PH-K-S(LF)(SN),JST PH 1x5,Connector_JST:JST_PH_B5B-PH-K_1x05_P2.00mm_Vertical,1,BUY,,DigiKey,455-1707-ND,https://www.digikey.com/en/products/detail/jst-sales-america-inc/B5B-PH-K-S/926614
 Carrier,J18,ToF 2,B5B-PH-K-S(LF)(SN),JST PH 1x5,Connector_JST:JST_PH_B5B-PH-K_1x05_P2.00mm_Vertical,1,BUY,,DigiKey,455-1707-ND,https://www.digikey.com/en/products/detail/jst-sales-america-inc/B5B-PH-K-S/926614
 Carrier,J19,ToF 3,B5B-PH-K-S(LF)(SN),JST PH 1x5,Connector_JST:JST_PH_B5B-PH-K_1x05_P2.00mm_Vertical,1,BUY,,DigiKey,455-1707-ND,https://www.digikey.com/en/products/detail/jst-sales-america-inc/B5B-PH-K-S/926614
 Carrier,J20,ToF 4,B5B-PH-K-S(LF)(SN),JST PH 1x5,Connector_JST:JST_PH_B5B-PH-K_1x05_P2.00mm_Vertical,1,BUY,,DigiKey,455-1707-ND,https://www.digikey.com/en/products/detail/jst-sales-america-inc/B5B-PH-K-S/926614
-Carrier,J22,LiDAR SYNC,SM04B-GHS-TB(LF)(SN),JST GH 1x04 side entry,Connector_JST:JST_GH_SM04B-GHS-TB_1x04-1MP_P1.25mm_Horizontal,1,BUY,,DigiKey,455-1566-1-ND,https://www.digikey.com/en/products/detail/jst-sales-america-inc/SM04B-GHS-TB/807788
-Carrier,R42,1K5,RC0805FR-071K5L,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,DigiKey,311-1.50KCRCT-ND,https://www.digikey.com/en/products/detail/yageo/RC0805FR-071K5L/727496
-Carrier,R43,1K5,RC0805FR-071K5L,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,"ML-X120 open-collector optocoupler pull-up (2.07 mA @ 3.3 V; OEM 1-10 mA spec, TIM2_CH1 falling edge).",DigiKey,311-1.50KCRCT-ND,https://www.digikey.com/en/products/detail/yageo/RC0805FR-071K5L/727496
-Carrier,D8,BAT54S,"BAT54S,215",SOT-23,Package_TO_SOT_SMD:SOT-23,1,BUY,,DigiKey,1727-2904-1-ND,https://www.digikey.com/en/products/detail/nexperia-usa-inc/BAT54S-215/763218
-Carrier,R44,1K,RC0805FR-071KL,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,DigiKey,311-1.00KCRCT-ND,https://www.digikey.com/en/products/detail/yageo/RC0805FR-071KL/730391
+Carrier,J22,LiDAR SYNC,SM04B-GHS-TB(LF)(SN),JST GH 1x04 side entry,Connector_JST:JST_GH_SM04B-GHS-TB_1x04-1MP_P1.25mm_Horizontal,1,BUY,,JLCPCB,C189895,https://jlcpcb.com/partdetail/C189895
+Carrier,R42,1K5,0805W8F1501T5E,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,JLCPCB,C4310,https://jlcpcb.com/partdetail/C4310
+Carrier,R43,1K5,0805W8F1501T5E,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,"ML-X120 open-collector optocoupler pull-up (2.07 mA @ 3.3 V; OEM 1-10 mA spec, TIM2_CH1 falling edge).",JLCPCB,C4310,https://jlcpcb.com/partdetail/C4310
+Carrier,D8,BAT54S,"BAT54S,215",SOT-23,Package_TO_SOT_SMD:SOT-23,1,BUY,,JLCPCB,C47546,https://jlcpcb.com/partdetail/C47546
+Carrier,R44,1K,0805W8F1001T5E,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,JLCPCB,C17513,https://jlcpcb.com/partdetail/C17513
 Carrier,D4,Green,WP710A10GD,3 mm radial,LED_THT:LED_D3.0mm,1,BUY,,DigiKey,754-1603-ND,https://www.digikey.com/en/products/detail/kingbright/WP710A10GD/2769808
-Carrier,R45,1K,RC0805FR-071KL,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,DigiKey,311-1.00KCRCT-ND,https://www.digikey.com/en/products/detail/yageo/RC0805FR-071KL/730391
+Carrier,R45,1K,0805W8F1001T5E,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,JLCPCB,C17513,https://jlcpcb.com/partdetail/C17513
 Carrier,D5,Green,WP710A10GD,3 mm radial,LED_THT:LED_D3.0mm,1,BUY,,DigiKey,754-1603-ND,https://www.digikey.com/en/products/detail/kingbright/WP710A10GD/2769808
-Carrier,R46,1K,RC0805FR-071KL,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,DigiKey,311-1.00KCRCT-ND,https://www.digikey.com/en/products/detail/yageo/RC0805FR-071KL/730391
+Carrier,R46,1K,0805W8F1001T5E,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,JLCPCB,C17513,https://jlcpcb.com/partdetail/C17513
 Carrier,D6,Red,WP710A10ID,3 mm radial,LED_THT:LED_D3.0mm,1,BUY,,DigiKey,754-1606-ND,https://www.digikey.com/en/products/detail/kingbright/WP710A10ID/2769809
-Carrier,J23,Piezo,B2B-PH-K-S(LF)(SN),JST PH 1x2,Connector_JST:JST_PH_B2B-PH-K_1x02_P2.00mm_Vertical,1,BUY,,DigiKey,455-1704-ND,https://www.digikey.com/en/products/detail/jst-sales-america-inc/B2B-PH-K-S/926611
-Carrier,Q1,BSS138,BSS138-7-F,SOT-23,Package_TO_SOT_SMD:SOT-23,1,BUY,,DigiKey,BSS138-FDICT-ND,https://www.digikey.com/en/products/detail/diodes-incorporated/BSS138-7-F/717723
-Carrier,R47,100R,RC0805FR-07100RL,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,DigiKey,311-100CRCT-ND,https://www.digikey.com/en/products/detail/yageo/RC0805FR-07100RL/730490
-Carrier,R48,1K,RC0805FR-071KL,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,DigiKey,311-1.00KCRCT-ND,https://www.digikey.com/en/products/detail/yageo/RC0805FR-071KL/730391
-Carrier,R49,10K,RC0805FR-0710KL,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,DigiKey,311-10.0KCRCT-ND,https://www.digikey.com/en/products/detail/yageo/RC0805FR-0710KL/727535
-Carrier,R50,10K,RC0805FR-0710KL,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,DigiKey,311-10.0KCRCT-ND,https://www.digikey.com/en/products/detail/yageo/RC0805FR-0710KL/727535
-Carrier,R51,10K,RC0805FR-0710KL,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,DigiKey,311-10.0KCRCT-ND,https://www.digikey.com/en/products/detail/yageo/RC0805FR-0710KL/727535
-Carrier,R52,10K,RC0805FR-0710KL,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,DigiKey,311-10.0KCRCT-ND,https://www.digikey.com/en/products/detail/yageo/RC0805FR-0710KL/727535
-Carrier,R53,10K,RC0805FR-0710KL,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,DigiKey,311-10.0KCRCT-ND,https://www.digikey.com/en/products/detail/yageo/RC0805FR-0710KL/727535
-Carrier,R54,10K,RC0805FR-0710KL,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,DigiKey,311-10.0KCRCT-ND,https://www.digikey.com/en/products/detail/yageo/RC0805FR-0710KL/727535
+Carrier,J23,Piezo,B3B-PH-K-S(LF)(SN),JST PH 1x3,Connector_JST:JST_PH_B3B-PH-K_1x03_P2.00mm_Vertical,1,BUY,,DigiKey,455-1705-ND,https://www.digikey.com/en/products/detail/jst-sales-america-inc/B3B-PH-K-S/926612
+Carrier,Q1,AO3400A,AO3400A,SOT-23,Package_TO_SOT_SMD:SOT-23,1,BUY,"AO3400A, C20917",JLCPCB,C20917,https://jlcpcb.com/partdetail/C20917
+Carrier,R47,330R,0805W8F3300T5E,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,JLCPCB,C17630,https://jlcpcb.com/partdetail/C17630
+Carrier,R48,1K,0805W8F1001T5E,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,JLCPCB,C17513,https://jlcpcb.com/partdetail/C17513
+Carrier,R49,10K,0805W8F1002T5E,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,JLCPCB,C17414,https://jlcpcb.com/partdetail/C17414
+Carrier,R50,10K,0805W8F1002T5E,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,JLCPCB,C17414,https://jlcpcb.com/partdetail/C17414
+Carrier,R51,10K,0805W8F1002T5E,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,JLCPCB,C17414,https://jlcpcb.com/partdetail/C17414
+Carrier,R52,10K,0805W8F1002T5E,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,JLCPCB,C17414,https://jlcpcb.com/partdetail/C17414
+Carrier,R53,10K,0805W8F1002T5E,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,JLCPCB,C17414,https://jlcpcb.com/partdetail/C17414
+Carrier,R54,10K,0805W8F1002T5E,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,JLCPCB,C17414,https://jlcpcb.com/partdetail/C17414
 Carrier,J24,Dock reserve,B5B-XH-A(LF)(SN),JST XH 1x5,Connector_JST:JST_XH_B5B-XH-A_1x05_P2.50mm_Vertical,1,BUY,,DigiKey,455-B5B-XH-A-ND,https://www.digikey.com/en/products/detail/jst-sales-america-inc/B5B-XH-A-LF-SN/1530483
-Carrier,R55,470R,RC0805FR-07470RL,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,470 ohm common feed. Configure the STM32 UCPD dead-battery pull-downs per the board bring-up procedure.,DigiKey,311-470CRCT-ND,https://www.digikey.com/en/products/detail/yageo/RC0805FR-07470RL/727976
+Carrier,R55,470R,0805W8F4700T5E,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,470 ohm common feed. Configure the STM32 UCPD dead-battery pull-downs per the board bring-up procedure.,JLCPCB,C17710,https://jlcpcb.com/partdetail/C17710
 Carrier,J25,E-stop aux,B2B-PH-K-S(LF)(SN),JST PH 1x2,Connector_JST:JST_PH_B2B-PH-K_1x02_P2.00mm_Vertical,1,BUY,,DigiKey,455-1704-ND,https://www.digikey.com/en/products/detail/jst-sales-america-inc/B2B-PH-K-S/926611
-Carrier,R56,1K,RC0805FR-071KL,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,DigiKey,311-1.00KCRCT-ND,https://www.digikey.com/en/products/detail/yageo/RC0805FR-071KL/730391
-Carrier,D9,BAT54S,"BAT54S,215",SOT-23,Package_TO_SOT_SMD:SOT-23,1,BUY,,DigiKey,1727-2904-1-ND,https://www.digikey.com/en/products/detail/nexperia-usa-inc/BAT54S-215/763218
-Carrier,R57,10K,RC0805FR-0710KL,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,DigiKey,311-10.0KCRCT-ND,https://www.digikey.com/en/products/detail/yageo/RC0805FR-0710KL/727535
-Carrier,R58,1K,RC0805FR-071KL,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,DigiKey,311-1.00KCRCT-ND,https://www.digikey.com/en/products/detail/yageo/RC0805FR-071KL/730391
-Carrier,D10,BAT54S,"BAT54S,215",SOT-23,Package_TO_SOT_SMD:SOT-23,1,BUY,,DigiKey,1727-2904-1-ND,https://www.digikey.com/en/products/detail/nexperia-usa-inc/BAT54S-215/763218
-Carrier,R59,10K,RC0805FR-0710KL,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,DigiKey,311-10.0KCRCT-ND,https://www.digikey.com/en/products/detail/yageo/RC0805FR-0710KL/727535
-Carrier,R60,1K,RC0805FR-071KL,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,DigiKey,311-1.00KCRCT-ND,https://www.digikey.com/en/products/detail/yageo/RC0805FR-071KL/730391
-Carrier,D11,BAT54S,"BAT54S,215",SOT-23,Package_TO_SOT_SMD:SOT-23,1,BUY,,DigiKey,1727-2904-1-ND,https://www.digikey.com/en/products/detail/nexperia-usa-inc/BAT54S-215/763218
-Carrier,R61,10K,RC0805FR-0710KL,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,DigiKey,311-10.0KCRCT-ND,https://www.digikey.com/en/products/detail/yageo/RC0805FR-0710KL/727535
-Carrier,R62,1K,RC0805FR-071KL,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,DigiKey,311-1.00KCRCT-ND,https://www.digikey.com/en/products/detail/yageo/RC0805FR-071KL/730391
-Carrier,D12,BAT54S,"BAT54S,215",SOT-23,Package_TO_SOT_SMD:SOT-23,1,BUY,,DigiKey,1727-2904-1-ND,https://www.digikey.com/en/products/detail/nexperia-usa-inc/BAT54S-215/763218
-Carrier,R63,10K,RC0805FR-0710KL,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,DigiKey,311-10.0KCRCT-ND,https://www.digikey.com/en/products/detail/yageo/RC0805FR-0710KL/727535
+Carrier,R56,1K,0805W8F1001T5E,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,JLCPCB,C17513,https://jlcpcb.com/partdetail/C17513
+Carrier,D9,BAT54S,"BAT54S,215",SOT-23,Package_TO_SOT_SMD:SOT-23,1,BUY,,JLCPCB,C47546,https://jlcpcb.com/partdetail/C47546
+Carrier,R57,10K,0805W8F1002T5E,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,JLCPCB,C17414,https://jlcpcb.com/partdetail/C17414
+Carrier,R58,1K,0805W8F1001T5E,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,JLCPCB,C17513,https://jlcpcb.com/partdetail/C17513
+Carrier,D10,BAT54S,"BAT54S,215",SOT-23,Package_TO_SOT_SMD:SOT-23,1,BUY,,JLCPCB,C47546,https://jlcpcb.com/partdetail/C47546
+Carrier,R59,10K,0805W8F1002T5E,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,JLCPCB,C17414,https://jlcpcb.com/partdetail/C17414
+Carrier,R60,1K,0805W8F1001T5E,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,JLCPCB,C17513,https://jlcpcb.com/partdetail/C17513
+Carrier,D11,BAT54S,"BAT54S,215",SOT-23,Package_TO_SOT_SMD:SOT-23,1,BUY,,JLCPCB,C47546,https://jlcpcb.com/partdetail/C47546
+Carrier,R61,10K,0805W8F1002T5E,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,JLCPCB,C17414,https://jlcpcb.com/partdetail/C17414
+Carrier,R62,1K,0805W8F1001T5E,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,JLCPCB,C17513,https://jlcpcb.com/partdetail/C17513
+Carrier,D12,BAT54S,"BAT54S,215",SOT-23,Package_TO_SOT_SMD:SOT-23,1,BUY,,JLCPCB,C47546,https://jlcpcb.com/partdetail/C47546
+Carrier,R63,10K,0805W8F1002T5E,0805 1%,Resistor_SMD:R_0805_2012Metric,1,BUY,,JLCPCB,C17414,https://jlcpcb.com/partdetail/C17414
 External,J3,RS-485 module,BOB-10124,SparkFun breakout,,1,OWNED,Remove R4. Install 10 k RTS-GND at the module.,DigiKey,1568-10124-ND,https://www.digikey.com/en/products/detail/sparkfun-electronics/10124/6006043
 External,J3,RTS pulldown,RC0805FR-0710KL,0805,,1,BUY,Use insulated connections at module pins.,DigiKey,311-10.0KCRCT-ND,https://www.digikey.com/en/products/detail/yageo/RC0805FR-0710KL/727535
 External,J4,RS-485 module,BOB-10124,SparkFun breakout,,1,OWNED,Remove R4. Install 10 k RTS-GND at the module.,DigiKey,1568-10124-ND,https://www.digikey.com/en/products/detail/sparkfun-electronics/10124/6006043
