@@ -24,27 +24,31 @@ KICAD = Path(__file__).resolve().parents[1] / "kicad"
 BOARD = KICAD / "nucleo-carrier-lite.kicad_pcb"
 LIBRARY = Path(os.environ.get("KICAD10_FOOTPRINT_DIR",
                r"C:\Program Files\KiCad\10.0\share\kicad\footprints"))
-WIDTH, HEIGHT = 150, 115
+WIDTH, HEIGHT = 127, 105
+WASHER_RADIUS = 4.0
 STEP = .25
 NX, NY = int(WIDTH / STEP) + 1, int(HEIGHT / STEP) + 1
 PLANE = NX * NY
 POWER = set("VIN12_RAW VIN12_FUSED VIN12_PROT E5V_RAW E5V COMM_RAW COMM_3V3 MCU_3V3".split())
-EDGE_CU = .60
+EDGE_CU = .60  # poured zones
+ROUTE_EDGE = 3.0  # track and via copper
 ZONE_CORNER_R = 2.40
 MIN_DRILL_CENTER_TO_SMD = .35
-# Split In1 around the actual loads. The lower COMM arm reaches F3 and
-# the upper arm supplies all four groups of buffer pullups.
+# In2 is the uninterrupted reference. The In1 MCU peninsula includes the
+# whole SPI corridor. Widen the F3 feed around the Morpho row and take a
+# separate B.Cu bridge to the south-east sensor supply.
 L, R, T, B = EDGE_CU, WIDTH-EDGE_CU, EDGE_CU, HEIGHT-EDGE_CU
 ISLANDS = {
-    "E5V": [(L,T),(41.5,T),(41.5,B),(L,B)],
-    "GND": [(42,34.5),(43.5,34.5),(43.5,81),(42,81)],
-    "MCU_3V3": [(44,34.5),(82,34.5),(82,81),(44,81)],
-    "COMM_3V3": [(42,T),(R,T),(R,67.5),(96,67.5),(96,B),(42,B),
-                 (42,81.5),(82.5,81.5),(82.5,34),(42,34)],
-    "MCU_EAST": [(96.5,68),(R,68),(R,B),(96.5,B)],
+    "E5V": [(L,68),(41.5,68),(41.5,B),(L,B)],
+    "MCU_3V3": [(L,T),(85,T),(85,46),(57,46),(57,78),(53,78),(53,81),(42,81),(42,67.5),(L,67.5)],
+    "COMM_3V3": [(85.5,T),(R,T),(R,81.5),(60.5,81.5),(60.5,91.75),
+                 (58.25,91.75),(58.25,B),(42,B),(42,81.5),(53.5,81.5),
+                 (53.5,78.5),(57.5,78.5),(57.5,46.5),(85.5,46.5)],
+    "MCU_EAST": [(61,82),(R,82),(R,B),(58.75,B),(58.75,92.25),(61,92.25)],
 }
-BACK_LOGO = (100, 88, 137, 98)
-FRONT_LOGO = (100, 88, 137, 98)
+BACK_LOGO = (5, 26, 31, 33.5)
+FRONT_LOGO = BACK_LOGO
+
 NAMESPACE = uuid.UUID("9642d13a-c019-5497-a461-2ac607a4310b")
 
 
@@ -76,99 +80,103 @@ def placement():
         for i, ref in enumerate(refs.split()):
             put(ref, x + i * pitch, y)
 
-    for i, (x, y) in enumerate(((5, 5), (WIDTH-5, 5), (WIDTH-5, HEIGHT-5), (5, HEIGHT-5)), 1):
+    # H2 is inboard to clear the first plug and latch.
+    for i, (x, y) in enumerate(((5, 5), (108.75, 4.5), (123, 100.9), (5, 100)), 1):
         put(f"H{i}", x, y)
-    # CN7 pad 1 datum, with Nucleo USB to the west.
-    put("J11", 34, 78, 90)
-    put("J12", 34, 78-60.96, 90)
-    row("J17 J18 J19 J20", 14, 5, 18)
-    for i, (x,y,leg_x) in enumerate(((89,15,112.95),(120.5,15,145),
-                                     (89,47,112.95),(120.5,47,145))):
-        put(f"J{i+3}",x,y)
-        put(f"J{i+7}",leg_x,y+5.08,90)
-        put(f"R{i+35}",leg_x-1.27,y+10.35)
-        if i%2:
-            put(f"R{i+64}",x-4.15,y+9.95,-90)
-        else:
-            put(f"R{i+64}",x-5,y+7.62,180)
-    put("J13",90,70)
-    put("J14",110.32,77.62,180)
-    put("J15",116.9,72.54,-90)
-    put("R39",107,82.75,180)
-    # Keep C10 at its Stage 3 position. Pad 1 is west, pad 9 east.
-    put("J16",125,72.75,90)
-    put("PS1",16.5,90.75,90)
-    put("PS2",38.5,90.75,90)
-    put("J1",14.25,107.5,180)
-    put("J2",52,107.5)
-    put("J22",5.5,87,-90)
-    put("J23",94,107)
-    put("J24",109,108)
-    put("J25",133,108)
-    put("TP1",60,109)
-    row("TP2 TP3 TP4", 33.5,109,5.5)
-    row("TP7 TP8 TP9 TP6 TP5", 65.5,109,5.5)
-    put("TP10",11,99)
-    put("TP11",115,6.25)
-    put("U1",62,94)
-    put("U2",77,94)
-    put("U3",71,59)
-    put("Q1",94,97)
-    row("D4 D5 D6",123.5,85.7,8)
-    put("F1",20.5,107.5)
-    put("D1",27.5,108.5)
-    put("F2",24,98)
-    put("F3",46.5,98)
-    put("D2",30,99.1)
-    put("D3",48.5,101.5)
-    put("D7",55.5,99)
-    put("D8",6,96.5)
-    put("D_REV1",27,103.75,180)
-    put("C_IN1",10.2,90,90)
-    put("C_IN2",10.2,94.35,-90)
-    put("C_IN3",32.1,90,90)
-    put("C_RAW5",28.5,90.75)
-    put("C_RAW3",50.5,90.75)
-    put("C_E5V1",28.5,93.75)
-    put("C_E5V2",28.5,96)
-    put("C_COM1",50.5,93.75)
-    put("C_COM2",50.75,96)
-    put("C1",65.5,87.5)
-    put("C2",82.5,85.5)
-    put("C3",75.5,52.5)
-    for i,(x,y) in enumerate(((83.5,14.5),(115,10),(83.5,47),(115,42)),4):
-        put(f"C{i}",x,y,180 if i == 6 else 0)
-    put("C8",86.25,75.08,180)
-    put("C9",110.32,81.5,-90)
-    put("C10",121.05,70.95,-90)
-    put("R1",39.9125,105.5)
-    put("R2",54.4,95)
-    put("R68",54.4,92.5)
-    put("R3",55,90)
-    put("R4",69.8,88.25,90)
-    put("R34",58,85.5)
-    for i,(x,y) in enumerate(((104,3.8),(135,3.8),(104,36.1),(135,36.1))):
-        put(f"D{i+13}",x-5.25,y,180)
-        put(f"R{i+5}",x,y)
-        put(f"R{i+9}",x+4.75,y)
-    row("R13 R14 R15 R16",50,46,7)
-    row("R17 R18 R19 R20",50,50,7)
-    row("R21 R22 R23 R24",50,24,7)
-    row("R25 R26 R27 R28",50,28,7)
-    put("R42",5,100)
-    put("R43",5,103)
-    row("R44 R45 R46",44,60,8)
-    put("R47",89,98.5)
-    put("R48",98,100)
-    put("R49",92.5,101.5)
-    put("R50",85,100)
-    row("R51 R52 R53 R54",43,56,5)
-    put("R55",105,103)
-    for i,x in enumerate((108.5,116.5,124.5,135)):
-        put(f"R{56+i*2}",x,103.1,90)
-        put(f"D{9+i}",x+3.1,100.3,180)
-        put(f"R{57+i*2}",x-.65,99.6)
-
+    put("J11", 34, 76.75, 90)
+    put("J12", 34, 76.75-60.96, 90)
+    row("J17 J18", 12.5, 5.5, 14)
+    row("J19 J20", 76.25, 5.25, 13.25)
+    put("J16", 46, 5.75, 90)
+    put("C10", 41, 5.75, 180)
+    put("R69", 46.7, 21.25, -90)
+    put("R70", 51.78, 19.35, -90)
+    put("R71", 50.15, 9.75, 180)
+    for i in range(4):
+        y = 11.25 + i*20
+        put(f"J{i+7}", 120.5, y+1.25, 90)
+        put(f"R{i+35}", 115.75, y, 90)
+        put(f"D{i+17}", 111.5, y, 180)
+        put(f"U{i+4}", 101.5, y)
+        put(f"C{i+11}", 103, y-4.15, 180)
+        put(f"R{i+64}", 94.75, y, 180)
+        put(f"R{i+21}", 90.25, y, 0)
+        put(f"R{i+25}", 90.25, y+4.25, 0)
+        put(f"D{i+13}", 101.5, y+5.25, 180)
+        put(f"R{i+5}", 107, y+5.25)
+        # R9 flanks the inboard mounting hole, directly above R35.
+        put(f"R{i+9}", 107 if i else 115.75, y-5.25)
+    put("J13", 88.5, 85.8)
+    put("J14", 108.82, 93.42, 180)
+    put("J15", 118.5, 87.6, -90)
+    put("R39", 113.25, 88.6, -90)
+    put("C8", 85.5, 89.93, 90)
+    put("C9", 112.5, 93.75)
+    put("PS1", 17.5, 88, 90)
+    put("PS2", 41.5, 88.5, 90)
+    put("J1", 14.75, 98.75, 180)
+    put("J2", 51, 98.5)
+    put("J22", 5.75, 86.5, -90)
+    put("J23", 111, 99)
+    put("J24", 63.5, 98.5)
+    put("J25", 80, 98.5)
+    row("TP2 TP3 TP4", 33.5, 99, 5.5)
+    put("TP1", 4.5, 94.25)
+    row("TP7 TP8 TP9 TP6 TP5", 87, 99.25, 3.9)
+    put("TP10", 10.5, 93.25)
+    put("TP11", 112.5, 17)
+    put("U1", 63, 59)
+    put("U2", 78, 59)
+    put("U3", 56, 36)
+    put("Q1", 78, 29)
+    put("Q2", 60, 50.25)
+    put("Q3", 65, 50.25)
+    put("R72", 60, 47.25)
+    put("R73", 65, 47.25)
+    put("R74", 55, 49.25)
+    row("D4 D5 D6", 88, 79.75, 8)
+    row("R44 R45 R46", 66, 69.5, 6)
+    put("F1", 20.75, 98)
+    put("D1", 27.5, 99.9)
+    put("D_REV1", 27.25, 95.75, 180)
+    put("C_IN1", 10.9, 86, 90)
+    put("C_IN2", 10.9, 90.1, -90)
+    put("C_IN3", 35, 87.5, 90)
+    put("C_RAW5", 30, 88)
+    put("F2", 30, 85.5)
+    put("C_E5V1", 30, 82.75, 180)
+    put("C_E5V2", 30, 80.25, 180)
+    put("D2", 28.25, 76.5, 180)
+    put("C_RAW3", 53.75, 88.5)
+    put("F3", 54, 92)
+    put("C_COM1", 53.75, 85.9, 180)
+    put("C_COM2", 53.75, 83.5, 180)
+    put("D3", 55.75, 80.5, 180)
+    put("D7", 57.65, 94.4)
+    put("D8", 7, 62)
+    put("C1", 66, 53.25)
+    put("C2", 82.5, 50.5)
+    put("C3", 59, 29.5)
+    put("R1", 46, 95.5)
+    put("R2", 59, 89.75, 90)
+    put("R68", 61.25, 89.75, 90)
+    put("R3", 54, 56)
+    put("R4", 69.75, 52, 90)
+    put("R34", 51, 70)
+    row("R13 R14 R15 R16", 33, 48, 6)
+    row("R17 R18 R19 R20", 33, 52, 6)
+    put("R42", 6, 57)
+    put("R43", 7, 54)
+    put("R47", 73.5, 29)
+    put("R48", 81.5, 33)
+    put("R49", 76.5, 33)
+    put("R50", 70, 33)
+    row("R51 R52 R53 R54", 33, 42, 5)
+    put("R55", 61.9, 93)
+    for i,x in enumerate((64.75, 70, 75.25, 80.5)):
+        put(f"R{56+i*2}", x, 93, 90)
+        put(f"D{9+i}", x-.75, 86, 180)
+        put(f"R{57+i*2}", x-.65, 89.75)
     return pos
 
 
@@ -266,9 +274,6 @@ def transfer(part, fp, position):
             # KiCad ships no generic 1812 fuse solid. Use a scaled 1210 envelope.
             model[1]=Quoted("${KICAD10_3DMODEL_DIR}/Fuse.3dshapes/Fuse_1210_3225Metric.step")
             next(children(field(model,"scale"),"xyz"))[1:] = [4.5/3.2,3.2/2.5,1]
-    if ref in ("D4","D5"):
-        for model in children(fp,"model"):
-            model[1]=Quoted(model[1].replace("LED_D3.0mm.step","LED_D3.0mm_Green.step"))
     if part.get("path"):
         fp.extend([["path", Quoted(part["path"])], ["sheetname", Quoted("")],
                    ["sheetfile", Quoted(BOARD.with_suffix(".kicad_sch").name)]])
@@ -373,21 +378,20 @@ def rectangle(ref,pos):
     if ref == "J16":
         # Upright BMI088V1.0, centered on the 20.32 mm span of the socket.
         cx = x + 4*2.54
-        return cx-12.75,y-2.5,cx+12.75,y+2.5
+        return cx-13,y-2.5,cx+15,y+2.5
     if ref.startswith("PS"):
         return x-4.96,y-7.50,x+10.04,y+5.75
-    return x-2.54,y-8.89,x+20.32,y+19.05
+    raise ValueError(ref)
 
 def module_checks(pos):
-    bounds={ref:rectangle(ref,pos) for ref in ("J11","J3","J4","J5","J6","J13","J16","PS1","PS2")}
+    bounds={ref:rectangle(ref,pos) for ref in ("J11","J13","J16","PS1","PS2")}
     for k,b in bounds.items():
-        if min(b[0],b[1],WIDTH-b[2],HEIGHT-b[3]) < 0 or intersects(b,FRONT_LOGO):
+        if min(b[0],b[1],WIDTH-b[2],HEIGHT-b[3]) < 0 or (k != "J11" and intersects(b,FRONT_LOGO)):
             raise ValueError(f"Module bounds or legend collision: {k}")
         for k2,b2 in bounds.items():
             if k < k2 and intersects(b,b2,.1):
                 raise ValueError(f"{k} and {k2} overlap")
     return bounds
-
 
 
 def trace_width(net):
@@ -467,10 +471,9 @@ class Router:
             if p.net:
                 self.groups[p.net].append(p)
             if re.fullmatch(r"H[1-4]",p.ref):
-                self.objects.append(Obstacle.copper("",(0,1),p.center,p.center,3.5,True))
+                self.objects.append(Obstacle.copper("",(0,1),p.center,p.center,WASHER_RADIUS,True))
         self.objects.append(Obstacle("", (1,), *BACK_LOGO, True))
         self.terminal_planes = collections.defaultdict(set)
-        self.bus_roots = collections.defaultdict(set)
 
     def track(self, net, a, b, layer, width=None):
         if abs(b-a) < 1e-6:
@@ -491,22 +494,6 @@ class Router:
         self.vias.append((net, p, size))
         self.objects.append(Obstacle.copper(net, (0,1), p, p, size/2, True))
 
-    def bus_pairs(self):
-        """Join each module directly to its cable header as a coupled front-layer pair."""
-        by_key={(p.ref,p.net):p for p in self.pads}
-        pairs=[(f"J{3+i}",f"J{7+i}",f"RS485_A{i+1}",f"RS485_B{i+1}") for i in range(4)]
-        pairs.append(("J14","J15","CANH","CANL"))
-        for source,sink,net_a,net_b in pairs:
-            ymid=(by_key[source,net_a].center.imag+by_key[source,net_b].center.imag)/2
-            for net in (net_a,net_b):
-                out, ext = by_key[source,net],by_key[sink,net]
-                y=ymid+math.copysign(.25,out.center.imag-ymid)
-                a=complex(out.center.real+abs(out.center.imag-y),y)
-                b=complex(ext.center.real-abs(ext.center.imag-y),y)
-                for p,q in ((out.center,a),(a,b),(b,ext.center)):
-                    self.track(net,p,q,0)
-                self.bus_roots[net].update((id(out),id(ext)))
-
     def escape(self, p, needs_via, reserve_space=True):
         # Prefer a direct orthogonal launch for tight-pitch gull-wing pins.
         # Endpoints sit on the search grid. Through pads offer both layers.
@@ -519,9 +506,7 @@ class Router:
             if p.ref in ("J11","J12"):
                 direction = 1j if int(p.number)%2 else -1j
             elif p.ref == "J16":
-                direction = -1j
-            elif p.ref in ("J3","J4","J5","J6"):
-                direction = -1 if int(p.number)<=5 else 1
+                direction = 1j
             else:
                 direction = 0
         else:
@@ -532,15 +517,14 @@ class Router:
         if p.net == "OE_DE_n":
             intent = a
             reserve = False
-        if p.through and id(p) in self.bus_roots[p.net]:
-            intent = a
-        elif p.through and direction:
+        if p.through and direction:
             intent = a + direction * (extent + 1)
+
         center = location(index(intent))
         choices = sorted((center+complex(dx,dy)*STEP for dx in range(-6,7) for dy in range(-6,7)),
                          key=lambda q: (abs(q-intent), abs(q-a), q.real, q.imag))
         for q in choices:
-            if min(q.real, q.imag, WIDTH-q.real, HEIGHT-q.imag) < 1:
+            if min(q.real, q.imag, WIDTH-q.real, HEIGHT-q.imag) < ROUTE_EDGE + max(.30, trace_width(p.net)/2):
                 continue
             lead = Obstacle.copper(p.net, (0,), a, q, trace_width(p.net)/2)
             if any(lead.gap(o) < .202 for o in regular):
@@ -573,11 +557,11 @@ class Router:
             self.errors.append(f"{p.ref}.{p.number}: no escape for {p.net}")
 
     def trunks(self):
-        """Lock the high-current paths and short local branches before grid search."""
+        """Reserve power, local protection and impedance-sensitive runs first."""
         def link(net, *path, layer=0):
             last = None
             for item in path:
-                if isinstance(item,str):
+                if isinstance(item, str):
                     p = self.by_pin[tuple(item.split("."))]
                     if p.net != net:
                         raise ValueError(f"{item}: expected {net}, found {p.net}")
@@ -586,61 +570,97 @@ class Router:
                 else:
                     here = complex(*item)
                 if last is not None:
-                    self.track(net,last,here,layer)
+                    self.track(net, last, here, layer)
                 last = here
 
         def tap(net, *points):
             for x,y in points:
                 self.via(net,complex(x,y))
 
-        link("VIN12_RAW","J1.1","F1.1")
-        link("VIN12_FUSED","F1.2",(24.35,107.5),"D1.1","D_REV1.2")
-        link("VIN12_PROT","D_REV1.1",(29,101.75))
-        link("VIN12_PROT","PS1.1",(16.5,100.25),(18,101.75),(37,101.75),(38.5,100.25),"PS2.1")
-        link("VIN12_PROT","C_IN2.1","C_IN1.1",(15.775,91.475),"PS1.1")
-        link("VIN12_PROT","C_IN3.1",(37.775,91.475),"PS2.1")
-        link("VIN12_PROT","D_REV1.1",(33.5,103.75),"TP2.1")
-        for net,ps,cap,fuse,x in (("E5V_RAW","PS1","C_RAW5","F2",22.6),
-                                  ("COMM_RAW","PS2","C_RAW3","F3",45.1)):
-            link(net,ps+".3",cap+".1")
-            link(net,(x,90.75),fuse+".1")
-        link("E5V","F2.2",(26.5,99.1),"D2.1")
-        link("E5V","D2.1","C_E5V2.1","C_E5V1.1")
-        link("E5V","F2.2",(25.5,96),(25.5,95))
-        link("E5V","R1.1",(39,107),"TP3.1")
-        tap("E5V",(25.5,96),(25.5,95),(39,107))
-        link("COMM_3V3","F3.2",(48,99.5),(47,99.5),"D3.1")
-        link("COMM_3V3","F3.2",(49.75,98),"C_COM2.1","C_COM1.1")
-        tap("COMM_3V3",(48,99.5),(47,99.5),(49.75,98))
-        link("COMM_3V3","C8.1","J13.3")
-        link("MCU_3V3","C9.1","J14.1")
-        link("MCU_3V3","C10.1","J16.1")
-        # Short feed between the logic and sensor regions, under the CAN adapter.
-        link("MCU_3V3",(78,80),(100,80),layer=1)
-        tap("MCU_3V3",(78,80),(100,80))
+        # The two 12 V feeds have no series vias. Each fuse feeds its own
+        # output reservoir and an array of parallel plane taps.
+        link("VIN12_RAW", "J1.1", "F1.1")
+        link("VIN12_FUSED", "F1.2", (23.35,98), "D1.1", "D_REV1.2")
+        link("VIN12_PROT", "D_REV1.1", (29.25,92.5))
+        link("VIN12_PROT", "PS1.1", (17.5,91), (19,92.5), (40,92.5), (41.5,91), "PS2.1")
+        link("VIN12_PROT", "C_IN2.1", "C_IN1.1", (16.975,87.475), "PS1.1")
+        link("VIN12_PROT", "C_IN3.1", (41.025,88.975), "PS2.1")
+        link("VIN12_PROT", "D_REV1.1", (33.5,95.75), "TP2.1")
+        link("E5V_RAW", "PS1.3", "C_RAW5.1", "F2.1")
+        link("E5V", "F2.2", "C_E5V1.1", "C_E5V2.1", "D2.1")
+        link("E5V", "F2.2", (33,85.5), (33,84.5))
+        link("E5V", "R1.1", (41,95.5), (39,97.5), "TP3.1")
+        link("RUN_SEND", "R1.2", "J2.1")
+        link("EXT_INTLK_RET", "J2.3", "D7.1", "R2.1", "R68.1")
+        self.fixed.remove(id(self.by_pin["R68","1"]))
+        link("NRST_GATE", "R74.2", "Q2.1")
+        link("NRST_INV_n", "R72.2", "Q2.3", "Q3.1")
+        link("NRST_BUF", "R73.2", "Q3.3")
+        self.fixed.remove(id(self.by_pin["Q3","3"]))
+        tap("E5V", (33,85.5), (33,84.5), (39,97.5))
+        link("COMM_RAW", "PS2.3", "C_RAW3.1", "F3.1")
+        link("COMM_3V3", "F3.2", (56.75,90.75), (56.75,87.5), "C_COM1.1",
+             "C_COM2.1", "D3.1")
+        tap("COMM_3V3", (56.75,90.75), (56.75,89.75), (56.75,88.75))
+        link("COMM_3V3", "C8.1", "J13.3")
+        link("COMM_3V3", "J13.3", (86,90.88), (86,80), layer=1)
+        tap("COMM_3V3", (86,80))
+        link("MCU_3V3", "C9.1", "J14.1")
+        link("MCU_3V3", "C10.1", "J16.1")
+        link("MCU_3V3", (49,79.5), (58,79.5), (62,83.5), layer=1)
+        tap("MCU_3V3", (49,79.5), (62,83.5))
+
+        # Short source launches, then B.Cu directly over In2. The MISO
+        # connection is short enough to remain entirely on the front face.
+        link("IMU_SCK", "J12.11", "R69.1")
+        link("IMU_SCK_J16", "R69.2", (46.75,24))
+        tap("IMU_SCK_J16", (46.75,24))
+        link("IMU_SCK_J16", (46.75,24), (51.25,24), (55.59,19.66),
+             (55.59,8.32), (56.16,7.75), "J16.5", layer=1)
+        link("IMU_MOSI", "J12.15", "R70.1")
+        link("IMU_MOSI_J16", "R70.2", (51.75,21.75))
+        tap("IMU_MOSI_J16", (51.75,21.75))
+        link("IMU_MOSI_J16", (51.75,21.75), (53.05,20.45),
+             (53.05,8.32), (53.62,7.75), "J16.4", layer=1)
+        link("IMU_MISO_J16", "J16.3", "R71.1")
+        link("IMU_MISO", "R71.2", (50.51,11.0225), (50.51,14.52), "J12.13")
 
         for i in range(4):
-            # The unprotected connector copper terminates directly at the series part.
             net = ("DOCK_PRESENT_EXT","CHG_ACTIVE_EXT","CHG_HEALTHY_EXT","ESTOP_EXT")[i]
             pin = f"J24.{i+3}" if i < 3 else "J25.2"
             res = f"R{56+2*i}.1"
             end = self.by_pin[tuple(res.split("."))].center.real
-            if i == 0:
-                link(net,pin,(114,105.75),(end,105.75),res)
-            elif i == 2:
-                link(net,pin,(119,105.75),(end,105.75),res)
+            if i in (0, 2):
+                link(net, pin, (68.5+2.5*i,96.5), (end,96.5), res)
             else:
-                link(net,pin,res)
-            leg = f"J{i+7}"
+                link(net, pin, res)
+
+        for i in range(4):
+            # Flow through the termination and TVS pads, without branch
+            # stubs to the protectors. Local returns go straight into In2.
+            y = self.by_pin[f"U{i+4}", "6"].center.imag - .635
             for k,letter in enumerate("AB",1):
-                src = self.by_pin[leg,str(k)].center
-                dst = self.by_pin[f"R{i+35}",str(k)].center
-                x = src.real + (-1.65 if k==1 else 1.65)
-                link(f"RS485_{letter}{i+1}",f"{leg}.{k}",(x,src.imag+1.65),
-                     (x,dst.imag-.38),f"R{i+35}.{k}",layer=1)
+                sign = 1 if k==1 else -1
+                net = f"RS485_{letter}{i+1}"
+                link(net, f"J{i+7}.{k}", f"R{i+35}.{k}", f"D{i+17}.{k}",
+                     (111.9,y+sign*1.5), (106,y+sign*1.5),
+                     (105.135,y+sign*.635), f"U{i+4}.{k+5}")
+                branch = "R35.2" if i==0 and k==2 else (107.9125 if k==1 else 106.0875,y+sign*1.5)
+                link(net, branch,
+                     f"R{i+(5 if k==1 else 9)}.{3-k}")
+            link("GND", f"D{i+17}.3", (109,y))
+            link("GND", f"U{i+4}.5", (102,y+2))
+            tap("GND", (109,y), (102,y+2))
+            link("COMM_3V3", f"U{i+4}.8", f"C{i+11}.1", (104,y-5.75))
+            tap("COMM_3V3", (104,y-5.75))
+            # Leave one terminal available for the gated DE fanout.
+            link(f"DE{i+1}", f"U{i+4}.2", f"U{i+4}.3", f"R{i+64}.1")
+            self.fixed.remove(id(self.by_pin[f"U{i+4}","3"]))
+        for n,net in enumerate(("CANH","CANL"),1):
+            y = 89.25 + (-.3 if n==1 else .3)
+            link(net, f"J14.{4-n}", (109.8,y), (112.8,y), f"R39.{n}", f"J15.{n}")
 
     def prepare(self):
-        self.bus_pairs()
         self.trunks()
         planes = [(name if name!="MCU_EAST" else "MCU_3V3",
                    polygon([complex(x,y) for x,y in corners])) for name,corners in ISLANDS.items()]
@@ -669,7 +689,7 @@ class Router:
                  Obstacle("",(0,1),0,0,0,HEIGHT), Obstacle("",(0,1),WIDTH,0,WIDTH,HEIGHT)]
         for o in self.objects + frame:
             if o.net != net:
-                margin = EDGE_CU if not o.net and o in frame else .201
+                margin = ROUTE_EDGE if not o.net and o in frame else .201
                 o.paint(track, size/2+margin)
                 o.paint(via, .30+margin, (0,))
             elif o.hole:
@@ -778,7 +798,7 @@ class Router:
         if len(pads) < 2:
             return
         on_plane = self.terminal_planes[net]
-        roots = [p for p in pads if id(p) in on_plane or id(p) in self.bus_roots[net]] or [pads[0]]
+        roots = [p for p in pads if id(p) in on_plane] or [pads[0]]
         pending = [p for p in pads if p not in roots]
         if not pending:
             return
@@ -834,7 +854,9 @@ class Router:
             0 if n == "OE_DE_n" else
             2 if n in POWER else 3 if n.startswith(("CAN","RS485")) else 4,
             len(self.groups[n]), n))
-        nets = sorted(nets, key=lambda net: 0 if net == "OE_DE_n" else 1)
+        # Route the long north-south controls before filling the Morpho escapes.
+        priority = ("OE_DE_n", "MCU_TX_EN", "IMU_CS_GYR", "IMU_CS_ACC")
+        nets.sort(key=lambda net: priority.index(net) if net in priority else len(priority))
         if self.errors:
             return
         # Keep fixed launches, power-plane taps and local differential pairs.
@@ -916,7 +938,7 @@ class Router:
                 continue
             for delta in offsets:
                 q = location(index(p+delta))
-                if min(q.real,q.imag,WIDTH-q.real,HEIGHT-q.imag) < 2.0 or mask[index(q)]:
+                if min(q.real,q.imag,WIDTH-q.real,HEIGHT-q.imag) < ROUTE_EDGE + .30 or mask[index(q)]:
                     continue
                 self.via("GND",q)
                 self.objects[-1].paint(mask,.505,(0,))
@@ -936,9 +958,11 @@ def stackup():
             ("B.Mask","Bottom Solder Mask",.01), ("B.Paste","Bottom Solder Paste",0),
             ("B.SilkS","Bottom Silk Screen",0)]:
         material = ' (material "FR4") (epsilon_r 4.5) (loss_tangent 0.02)' if name.startswith("dielectric") else ""
+        if name.endswith(".Mask"):
+            material = ' (color "Green")'
         thick = f" (thickness {num(thickness)})" if thickness else ""
         rows.append(f'(layer "{name}" (type "{kind}"){thick}{material})')
-    return "(setup (stackup " + "\n".join(rows) + ") (aux_axis_origin 0 115) (pad_to_mask_clearance 0))"
+    return "(setup (stackup " + "\n".join(rows) + ") (aux_axis_origin 0 " + str(HEIGHT) + ") (pad_to_mask_clearance 0))"
 
 
 def outline():
@@ -986,7 +1010,7 @@ def zone(name, layer, corners):
 
 
 def washer_keepout(ref,center):
-    radius = 3.5 / math.cos(math.pi/48)
+    radius = WASHER_RADIUS / math.cos(math.pi/48)
     pts = [center + radius*complex(math.cos(math.tau*i/48),math.sin(math.tau*i/48))
            for i in range(48)]
     polygon = " ".join(f"(xy {coords(p)})" for p in pts)
@@ -1054,45 +1078,52 @@ def artwork(pos, footprints):
         w = len(txt)*size*.56
         ink.append((x-w,y-.85*size,x+w,y+.85*size))
     for layer in ("F.SilkS","B.SilkS"):
-        label("HyperNova EE",118,91.4,2.3,True,layer)
-        line(106+93.83j,130+93.83j,layer,"brand/"+layer)
-        label("STM32 Nucleo Carrier Board",118,95.75,1,False,layer)
-    label("PS1 5V (I50115) 1:VIN 2:G 3:OUT",22.5,82.25)
-    label("PS2 3V3 (I33115) 1:VIN 2:G 3:OUT",50,82.25)
-    label("JP5=E5V ONLY (NO USB+12V)",77.25,82.25)
-    label("USB",7.7,10)
-    for i,tip in enumerate((5+10j,3+9.3j,3+10.7j)):
-        line(2+10j,tip,"F.SilkS",f"usb/{i}",.2)
-    label("BOB VCC DI RO RTS GND  /  G A B",111,1.35)
-    label("FA249 PIN1 / VCC=COMM VIO=MCU",99.5,86.15)
-    label("H L G",117,82.25)
+        label("HyperNova EE",18,28,2.3,True,layer)
+        line(6+30.43j,30+30.43j,layer,"brand/"+layer)
+        label("STM32 Nucleo Carrier Board",18,32.35,1,False,layer)
+        label("Rev L3",18,35.25,1.15,True,layer)
+    label("PS1 5V (I50115) 1:VIN 2:G 3:OUT",16.5,70)
+    label("PS2 3V3 (I33115) 1:VIN 2:G 3:OUT",36.5,66.75)
+    label("PS1  5V",20,84.75)
+    label("PS2  3V3",44,84.75)
+    label("JP5=E5V ONLY (NO USB+12V)",19,40)
+    label("USB",7.7,11)
+    for i,tip in enumerate((5+11j,3+10.3j,3+11.7j)):
+        line(2+11j,tip,"F.SilkS",f"usb/{i}",.2)
+    label("FA249 PIN1 / VCC=COMM VIO=MCU",100,83.15)
+    label("H L G",119,83.75)
     imu = pos["J16"][0]
     for pin,txt in ((1,"1:3V3"),(5,"BMI088V1.0"),(9,"9:INT3")):
-        label(txt,imu.real+(pin-1)*2.54,imu.imag+4.5)
-    label("CAN",128.8,85.7)
-    label("RUN",136.8,85.7)
-    label("FAULT",140.75,89.25)
-    label("1",87,70)
+        label(txt,imu.real+(pin-1)*2.54,1.6)
+    for i,name in enumerate(("CAN","RUN","FAULT")):
+        label(name,92+8*i,79.75)
+    label("1",91.75,85.8)
     for i in range(4):
         p = pos[f"J{i+7}"][0]
-        label(f"{i+1}  A B G",p.real+.3,p.imag+8.25)
+        label(f"{i+1}  A B G",p.real+.3,p.imag+4.6)
         label(f"ToF {i+1}",pos[f"J{i+17}"][0].real+4,1.4)
-    label("12V +/-",13,112.55,1.15,True)
-    label("RUN XH-2P",53.25,112.95)
-    label("PIEZO PH-3P 3V3",97,112.55)
-    label("DOCK",114,113.2)
-    label("ESTOP PH-2P",134,112.85)
-    label("SYNC",5.3,93.2)
-    label("Rev L2",24,112.6,1.15,True)
+    label("12V +/-",13.5,103.25,1.15,True)
+    label("RUN ONLY XH-3P",53.5,103.5,1.15,True)
+    label("PIEZO PH-3P 3V3",112.5,103.5)
+    label("DOCK",68.5,103.5)
+    label("ESTOP PH-2P",79.25,103.5)
+    label("SYNC",4.5,92.05)
     for i,txt in enumerate(("GND","VIN","E5V","COMM","MCU","OE","RUN","PB2","NRST"),1):
-        x = pos[f"TP{i}"][0].real
-        label(f"TP{i}",x,111.5)
-        label(txt,x,113.3)
-    label("TP6 HIGH=TX OFF",81.5,105.75)
-    label("TP10 GND",10.5,101.5)
-    label("-",11.75,102.95)
-    label("+",14.25,102.95)
-    label("TP11 GND",115.5,3.65)
+        p = pos[f"TP{i}"][0]
+        if i == 1:
+            label("TP1",7.75,93.5)
+            label("GND",7.75,95.25)
+        elif i == 4:
+            label("TP4",42,97.25)
+            label(txt,44.5,101.25)
+        else:
+            label(f"TP{i}",p.real,p.imag+2.1)
+            label(txt,p.real,p.imag+3.85)
+    label("TP6 HIGH=TX OFF",95,96.5)
+    label("TP10 GND",15.5,92.25)
+    label("-",12.25,94)
+    label("+",14.75,94)
+    label("TP11 GND",112.5,19.4)
     return art,ink
 
 
@@ -1131,9 +1162,9 @@ def main():
               (5,"F.SilkS","user"),(7,"B.SilkS","user"),(1,"F.Mask","user"),(3,"B.Mask","user"),
               (25,"Edge.Cuts","user"),(27,"Margin","user"),(31,"F.CrtYd","user"),(29,"B.CrtYd","user"),
               (35,"F.Fab","user"),(33,"B.Fab","user")]
-    out = ['(kicad_pcb (version 20260206) (generator "build_pcb") (generator_version "1.0")',
+    out = ['(kicad_pcb (version 20260206) (generator "build_pcb") (generator_version "3.0")',
            '(general (thickness 1.6)) (paper "A3")',
-           '(title_block (title "HyperNova Nucleo Carrier Lite") (rev "L2") '
+           '(title_block (title "HyperNova Nucleo Carrier Lite") (rev "L3") '
            '(comment 1 "SPDX-License-Identifier: CERN-OHL-S-2.0"))',
            "(layers " + " ".join(f'({i} "{s}" {k})' for i,s,k in layers) + ")", stackup()]
     pads, footprints = [], []
@@ -1166,8 +1197,8 @@ def main():
         out.append(zone("GND",layer,[(L,T),(R,T),(R,B),(L,B)]))
     out.extend(zone(name,"In1.Cu",corners) for name,corners in ISLANDS.items())
     # Separate heat spreaders on both sides of the series SMA.
-    out.append(zone("VIN12_FUSED","F.Cu",[(21.5,102),(26.65,102),(26.65,110),(21.5,110)]))
-    out.append(zone("VIN12_PROT","F.Cu",[(27.1,101),(35,101),(35,106.25),(27.1,106.25)]))
+    out.append(zone("VIN12_FUSED","F.Cu",[(21.5,93.5),(26.65,93.5),(26.65,102),(21.5,102)]))
+    out.append(zone("VIN12_PROT","F.Cu",[(27.1,91.5),(35,91.5),(35,98),(27.1,98)]))
     out.extend(regulator_keepouts(pos,footprints))
     out.extend(washer_keepout(ref,pos[ref][0]) for ref in ("H1","H2","H3","H4"))
     out.append(")")

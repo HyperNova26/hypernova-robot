@@ -1,18 +1,43 @@
 {
-  "smd_count": 97,
-  "smd_body_edge_mm": 2.85,
-  "closest_smd": "D13",
-  "via_count": 545,
+  "smd_count": 121,
+  "smd_body_edge_mm": 3.05,
+  "closest_smd": "D1",
+  "via_count": 482,
   "f3_taps": 3,
-  "minimum_f3_plane_depth_mm": 5.0,
+  "minimum_f3_plane_depth_mm": 1.802776,
   "via_in_pad": 0,
   "tangencies": 0,
-  "minimum_drill_smd_mm": 0.225,
+  "minimum_drill_smd_mm": 0.3,
   "copper_edge_mm": 0.6,
   "zone_inset_mm": 0.6,
-  "silk_texts": 89,
+  "track_edge_mm": 3.15,
+  "via_edge_mm": 3.2,
+  "connector_edge_mm": 3.05,
+  "connector_edges_mm": {
+    "J25": 3.65,
+    "J17": 3.34,
+    "J13": 10.26,
+    "J8": 3.05,
+    "J2": 3.05,
+    "J16": 4.43,
+    "J18": 3.34,
+    "J20": 3.09,
+    "J14": 10.26,
+    "J10": 3.05,
+    "J12": 11.93,
+    "J22": 3.25,
+    "J11": 26.93,
+    "J24": 3.05,
+    "J23": 3.15,
+    "J15": 6.1,
+    "J7": 3.05,
+    "J19": 3.09,
+    "J1": 3.85,
+    "J9": 3.05
+  },
+  "silk_texts": 98,
   "minimum_font_mm": 1.0,
-  "minimum_stroke_mm": 0.15,
+  "minimum_stroke_mm": 0.16,
   "power_widths_mm": {
     "COMM_3V3": [
       1.2
@@ -36,48 +61,232 @@
       1.6
     ]
   },
+  "morpho_l2_pins": 76,
+  "morpho_sha256": "00aba29c31cbd6279fb5e0b383c0ef14411750ccdbefea02d68f2afdd1b761fa",
+  "nrst": {
+    "pads": {
+      "NRST": [
+        "J11.14",
+        "R34.1",
+        "R74.1",
+        "TP9.1"
+      ],
+      "NRST_GATE": [
+        "Q2.1",
+        "R74.2"
+      ],
+      "NRST_INV_n": [
+        "Q2.3",
+        "Q3.1",
+        "R72.2"
+      ],
+      "NRST_BUF": [
+        "Q3.3",
+        "R73.2",
+        "U1.13"
+      ]
+    },
+    "ideal_dc": {
+      "run": {
+        "q2_gate_v": 2.954286,
+        "nrst_inv_n_v": 0,
+        "nrst_buf_v": 3.3,
+        "u2_if_pb2_run_high": "enabled"
+      },
+      "reset": {
+        "q2_gate_v": 0,
+        "nrst_inv_n_v": 3.3,
+        "nrst_buf_v": 0,
+        "u2_if_pb2_run_high": "Hi-Z"
+      },
+      "open": {
+        "q2_gate_v": 0.048,
+        "nrst_inv_n_v": 3.3,
+        "nrst_buf_v": 0,
+        "u2_if_pb2_run_high": "Hi-Z"
+      }
+    },
+    "open_tp9_v": 0.047,
+    "run_gate_max_v": 3.133333
+  },
+  "j2_d7_mm": 4.1,
+  "j2_d7_vias": 0,
+  "spi": {
+    "IMU_SCK": {
+      "length_mm": 31.169469,
+      "driver_to_resistor_mm": 4.5475,
+      "vias": 1,
+      "back_mm": 24.783789
+    },
+    "IMU_MOSI": {
+      "length_mm": 20.909882,
+      "driver_to_resistor_mm": 2.6475,
+      "vias": 1,
+      "back_mm": 16.774579
+    },
+    "IMU_MISO": {
+      "length_mm": 11.093176,
+      "driver_to_resistor_mm": 4.000038,
+      "vias": 0,
+      "back_mm": 0
+    }
+  },
+  "c10_j16_mm": 4.05,
+  "rs485_can_housing_gap_mm": 10.1,
+  "can_term_max_mm": 5.2703,
+  "rs485": {
+    "U4": {
+      "vcc_bypass_mm": 2.2451,
+      "de_pull_mm": 3.4219,
+      "gnd_via_mm": 1.9773,
+      "tvs_gnd_via_mm": 1.5625,
+      "connector_tvs_max_mm": 8.0681,
+      "connector_term_max_mm": 4.7548
+    },
+    "U5": {
+      "vcc_bypass_mm": 2.2451,
+      "de_pull_mm": 3.4219,
+      "gnd_via_mm": 1.9773,
+      "tvs_gnd_via_mm": 1.5625,
+      "connector_tvs_max_mm": 8.0681,
+      "connector_term_max_mm": 4.7548
+    },
+    "U6": {
+      "vcc_bypass_mm": 2.2451,
+      "de_pull_mm": 3.4219,
+      "gnd_via_mm": 1.9773,
+      "tvs_gnd_via_mm": 1.5625,
+      "connector_tvs_max_mm": 8.0681,
+      "connector_term_max_mm": 4.7548
+    },
+    "U7": {
+      "vcc_bypass_mm": 2.2451,
+      "de_pull_mm": 3.4219,
+      "gnd_via_mm": 1.9773,
+      "tvs_gnd_via_mm": 1.5625,
+      "connector_tvs_max_mm": 8.0681,
+      "connector_term_max_mm": 4.7548
+    }
+  },
+  "rs485_housing_gap_mm": 10.0,
+  "rs485_housing_edge_mm": 3.05,
+  "ps1_nucleo_mm": 2.666,
+  "bmi088_switch_j19_mm": 3.09,
   "bmi088_bounds_mm": [
-    122.41,
-    70.25,
-    147.91,
-    75.25
+    43.16,
+    3.25,
+    71.16,
+    8.25
   ],
   "bmi088_clearances_mm": {
-    "C10": 0.355,
-    "J15": 2.635,
-    "D4": 8.215,
-    "D5": 8.215,
-    "D6": 8.215,
-    "J6": 3.65,
-    "front_logo": 14.711,
-    "edge": 2.09
+    "C10": 0.435,
+    "J15": 87.861,
+    "J7": 46.465,
+    "J8": 49.24,
+    "J9": 58.958,
+    "J10": 72.989,
+    "D4": 72.135,
+    "D5": 74.229,
+    "D6": 77.1,
+    "Nucleo": 1.75,
+    "FA249": 78.018,
+    "front_logo": 22.503,
+    "edge": 3.25,
+    "east": 55.84
+  },
+  "washer_housing_mm": {
+    "H2_J7": {
+      "fab": 5.366077,
+      "courtyard": 4.87514,
+      "plug": 2.25
+    },
+    "H3_J15": {
+      "fab": 2.182576,
+      "courtyard": 1.573661
+    },
+    "H3_J23": {
+      "fab": 2.0,
+      "courtyard": 1.525
+    }
   },
   "ink_collisions": 0,
   "outline_mm": [
-    150.0,
-    115.0
+    127.0,
+    105.0
   ],
-  "minimum_module_gap_mm": 1.19,
+  "minimum_module_gap_mm": 1.75,
   "closest_pair": [
     "Nucleo",
-    "J3"
+    "BMI088"
   ],
-  "module_count": 9,
+  "module_count": 5,
   "logo_bounds_mm": {
     "F.SilkS": [
-      105.92,
-      89.9609,
-      130.08,
-      96.2843
+      5.92,
+      26.5609,
+      30.08,
+      32.8843
     ],
     "B.SilkS": [
-      105.92,
-      89.9609,
-      130.08,
-      96.2843
+      5.92,
+      26.5609,
+      30.08,
+      32.8843
     ]
   },
   "0402_footprints": 0,
   "back_footprints": 0,
-  "washer_keepouts": 4
+  "washer_keepouts": 4,
+  "washer_exclusion_mm": 8.0,
+  "drills_mm": {
+    "PTH": {
+      "0.300": 482,
+      "0.700": 2,
+      "0.750": 25,
+      "0.900": 6,
+      "1.000": 17,
+      "1.050": 101
+    },
+    "NPTH": {
+      "3.200": 4
+    }
+  },
+  "washer_copper_free_mm": {
+    "H1": 7.999999,
+    "H2": 7.999999,
+    "H3": 8.0,
+    "H4": 7.999998
+  },
+  "stage3": {
+    "top_smd": 121,
+    "bottom_smd": 0,
+    "paste_lands": 324,
+    "unique_lcsc": 30,
+    "ao3400a_cpl_deg": {
+      "Q1": 180.0,
+      "Q2": 180.0,
+      "Q3": 180.0
+    },
+    "catalog": {
+      "basic": "unverified",
+      "preferred": "unverified",
+      "paid": "unverified",
+      "catalog_status": "HOLD - EasyEDA footprint evidence missing",
+      "as_of": null,
+      "top": 121,
+      "bottom": 0,
+      "listed": {
+        "basic": 18,
+        "extended": 6,
+        "preferred": 4,
+        "unknown": 2
+      },
+      "net_checks": 32,
+      "axis_checks": 32,
+      "verified_polarized": 0,
+      "verified_placements": 0,
+      "largest_pad_delta_mm": null,
+      "catalog_sha256": null
+    }
+  }
 }

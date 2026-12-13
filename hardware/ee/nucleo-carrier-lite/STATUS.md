@@ -1,61 +1,64 @@
 <!-- SPDX-License-Identifier: CC-BY-4.0 -->
 
-# HyperNova Nucleo Carrier Lite · Rev L2
+# HyperNova Nucleo Carrier Lite · Rev L3
 
-2026-12-13 · KiCad 10.0.6 · 150 × 115 × 1.60 mm · JLC04161H-7628 · four layers · Top SMD only · zero 0402
+2026-12-13 · Windows · KiCad 10.0.6 · 127 × 105 × 1.60 mm · 4층 · JLC04161H-7628
 
-**CAD verification passed. Physical bring-up is pending.** The four-channel [Stage 3 package](kicad/fab/pcba-stage3/pcba_stage3_audit.md) uses a lower-left origin. Use its ZIP, BOM and CPL together. The [bare-board package](kicad/fab/README.md) includes separate previews and a 1:1 print. Verify availability and feeder fees at order time. The old price estimates under `docs/` describe L1.
+**CAD 및 제작 파일 검사를 통과했습니다.** [Stage 3 검사서](kicad/fab/pcba-stage3/pcba_stage3_audit.md)의 ZIP, BOM, CPL은 좌하단 원점을 쓰는 한 세트입니다. [기판 제조 자료](kicad/fab/README.md)에 별도 ZIP, [1:1 인쇄물](kicad/fab/check-1to1-print.pdf)과 [상면](kicad/fab/render-top.png)·[하면](kicad/fab/render-bottom.png)·[사시도](kicad/fab/render-iso.png)가 있습니다. 발주 전 EasyEDA 부품 방향 대조가 남았습니다. 실물 조립과 전원·차단 시간 시험은 진행하지 않았습니다.
 
-## Verified changes
+## 설계 및 실장
 
-2026-12-13 · YEONHO SMW250용 J1, J2, J7–J10, J15, J24의 PTH 24개를 Ø1.05 mm로, PS1·PS2 소켓의 PTH 6개를 Ø0.90 mm로 확대했습니다. 최소 환형 링 폭은 각각 0.325/0.375 mm, 인접 패드 간격은 0.800/0.890 mm입니다. `build_pcb.py`는 KiCad 10.0.6의 Connector_JST에서 이 기판에 쓰는 풋프린트만 프로젝트에 복사하고 XH 드릴만 변경합니다.
+- U4–U7에 SP3485EN을 내장한 RS-485 4채널입니다. 각 채널에 SM712 ESD 보호와 120 Ω 0.25 W SMD 종단을 배치했습니다. R39는 CAN 종단입니다. SPI에는 33 Ω 직렬 댐핑 저항을, D4–D6에는 0805 SMD LED를 사용합니다.
+- J1은 12 V용 XH-2P입니다. **RUN ONLY XH-3P**로 표시한 J2는 SMW250-03입니다. 무전압 접점은 1번 RUN_SEND와 3번 EXT_INTLK_RET 사이에만 연결하고 2번 NC는 비웁니다. R1(470 Ω), R2(2.2 kΩ), R68(1 kΩ)과 D7(BZT52C4V7, C2116)을 J2 옆에 모았습니다. 접점을 닫으면 5 V에서 공칭 2.970 V입니다.
+- SMW250용 PTH 25개와 Morpho용 76개는 Ø1.05 mm입니다. PS1·PS2 소켓용 PTH 6개는 Ø0.90 mm입니다. H1–H4는 Ø3.20 mm NPTH이며 4층 모두 공칭 Ø8.0 mm 영역에서 동박을 제외합니다.
+- [4채널 BOM](kicad/bom-4ch.csv)은 기판 실장 부품 142개와 납땜점 473개입니다. Top SMD 121개, Bottom SMD 0개, 상면 페이스트 개구 324개입니다. LCSC 코드는 **30종**입니다. Q2·Q3는 Q1과 같은 C20917이고 R72–R74는 기존 C17414입니다. R34만 C17556에서 [C17709](https://jlcpcb.com/partdetail/18397-0805W8F4703T5E/C17709)로 교체했습니다.
+- 비용 산정 기준은 Basic 18종, Preferred Extended 4종(추가 피더비 $0), Paid Extended 8종입니다. [공개 목록](scripts/catalog_classes.json)에서 Basic 18종과 Preferred 4종을 확인했습니다. 나머지는 Extended 6종과 등급 미확인 2종입니다. 실시간 유료 등급과 재고는 발주 견적으로 확인합니다. 남은구매BOM 원본은 보존했으며 L3 조립 시 최신 4채널 BOM을 대조합니다.
 
-| Metric | L1 | L2 |
-| --- | ---: | ---: |
-| 1ch pieces / solder joints | 100 / 363 | 104 / 367 |
-| 4ch pieces / solder joints | 124 / 426 | 134 / 442 |
-| 4ch populated references / total footprints | 119 / 129 | 130 / 145 |
-| Top SMD placements / paste lands / SKUs | 86 / 224 / 26 | 97 / 246 / 24 |
-| Via drills intersecting / tangent to SMT copper | 18 / 22 | 0 / 0 |
-| All vias / drills below 0.15 mm SMT clearance | 1,031 / 48 | 545 / 0 |
-| Minimum copper / SMD body edge gap, mm | 0.400 / 1.625 | 0.600 / 2.850 |
-| 12 V / regulated power traces, mm | 0.60 / 0.60 | 1.60 / 1.20 |
-| J1 → PS1 / PS2 series vias | 20 / 12 | 0 / 0 |
-| C10.1 → J16.1, mm / vias | 41.4627 / 4 | 4.8130 / 0 |
-| J25.2 → R62.1, mm / vias | 178.5875 / 18 | 3.9875 / 0 |
+## 기구 및 배선 검증
 
-Lengths follow track centers and exclude barrel depth. Body gaps include F.Fab stroke width. Each BOB socket counts as two pieces and J16 counts as one. Holes, probes, plug-ins and harnesses are excluded. All **76/76** Morpho pin names and nets match R7. CN10.1/2 retain INA_SDA/SCL as unloaded contacts without J21. J2 and J23 change keying. J16 changes both socket and pin order.
+[검사 결과](kicad/fab/verification.json)의 단위는 mm입니다. 배선 길이는 비아 배럴과 부품 내부를 제외한 동박 중심선 길이입니다.
 
-- R64–R67 hold module DE low at 2.2 kΩ. R13/R16 use 2.2 kΩ on PA15/PB4. A 25 kΩ pull-up gives 0.267 V at 3.3 V or 0.294 V at 3.6 V with the pulldown at +1%. Each B5819W SL (D13–D16) feeds its own 330 Ω A bias. Fit R35–R38 upright and R39 flat.
-- J2 closes E5V through R1 (470 Ω) into R2 ∥ R68 (687.5 Ω). HIGH is 2.970 V nominal and 2.798 V at 4.75 V with adverse 1% resistors. The calculated 500 pF discharge to 0.8 V falls from 1.444 to 0.451 µs. Measure full bus release separately. R47 limits initial AO3400A gate drive to about 10 mA at 3.3 V. R48 remains 1 kΩ.
-- Both bucks have 22 µF / 25 V on VIN, raw output and fused output. F2/F3 use [C692149](https://www.lcsc.com/product-detail/C692149.html). At 65 mΩ and 300/460 mA, the drops are 19.5/29.9 mV. With −4% outputs this leaves 4.7805/3.1381 V **before** copper and contact losses. COMM has just 3.1 mV left above 3.135 V. Confirm loaded margins and effective MLCC capacitance.
-- The SS34 has separate heat spreaders. F3 uses three parallel In1 taps at least 5 mm inside COMM. In2 is GND. The outer GND fills use thermal relief on front SMT lands. C8–C10 sit beside their modules and J24/J25 have local input protection. F1 uses the existing Stage 3 ASMD1812-200-30V selection. Its 3D body is an approximate envelope.
+| 항목 | 결과 | 측정 기준 |
+| --- | ---: | --- |
+| 외곽 | 127.0 × 105.0 | Edge.Cuts, 모서리 R3 |
+| J2.3 → D7.1 캐소드 | 4.100 | F.Cu 직선, 비아 0개 |
+| H2 ↔ J7 | 2.250 | Ø8 와셔와 2번 핀 중심의 11 × 11 결합 외형 가정 |
+| H3 ↔ J15 / J23 | 2.183 / 2.000 | Ø8 와셔에서 F.Fab 본체까지, courtyard까지 1.574 / 1.525 |
+| J16 ↔ J19 | 3.090 | 수직 BMI088 26 × 5 및 동쪽 스위치 2 포함, J19 F.Fab 기준 |
+| PS1 ↔ Nucleo | 2.666 | Murata OKI-78SR 수직형 깊이 8.636, PS1 위치 유지 |
+| H1 / H2 / H3 / H4 동박 제외 지름 | 7.999999 / 7.999999 / 8.000000 / 7.999998 | 두 ZIP의 4층 Gerber 채움 경계와 PCB 배선·패드 검사 |
+| IMU_SCK / MOSI / MISO | 31.169469 / 20.909882 / 11.093176 | R69 / R70 / R71 양측 합계, 비아 1 / 1 / 0개 |
 
-## J16 · BMI088V1.0 SPI
+RS-485·CAN과 J23, J19·J20을 동쪽으로 2 mm 옮겼습니다. H2를 안쪽에 두고 R9를 R35 위로 옮겼습니다. J7–J10은 20 mm 피치로 조정하고 J15를 북쪽으로 1 mm 옮겨 RS-485 하우징 사이와 CAN까지 각각 10 mm 이상을 확보했습니다. 결합 플러그, 래치, 나사 머리, 스위치의 실제 치수와 제조 공차는 조립 전에 확인합니다.
 
-J16에는 2.54 mm 1×40 암헤더에서 잘라낸 **1×9 수직 소켓 한 개**를 실장합니다. 전원을 끈 상태에서 모듈의 IIC/SPI 스위치를 **SPI**로 설정합니다. 부품면에서 왼쪽 사각 패드 1에 VCC를 맞추고 오른쪽 끝이 INT3인지 확인합니다.
+## NRST 및 송신 허가
 
-| Pin | BMI088V1.0 | Carrier net | MCU |
-| ---: | --- | --- | --- |
-| 1 | VCC | MCU_3V3 | 3.3 V |
-| 2 | GND | GND | GND |
-| 3 | MISO | IMU_MISO | PA6 |
-| 4 | MOSI | IMU_MOSI | PA7 |
-| 5 | SCLK | IMU_SCK | PA5 |
-| 6 | CSB1 | IMU_CS_ACC | PA4 |
-| 7 | CSB2 | IMU_CS_GYR | PB0 |
-| 8 | INT1 | IMU_INT1_ACC | PC2 |
-| 9 | INT3 | IMU_INT3_GYR | PC3 |
+J11.14와 TP9의 NRST는 R34(470 kΩ)로 풀다운하고 R74(10 kΩ)를 거쳐 Q2 게이트로 전달합니다. Q2 드레인 NRST_INV_n은 Q3 게이트로, Q3 드레인 NRST_BUF는 U1.13으로 연결합니다. 두 AO3400A의 소스는 GND이며 R72·R73은 각각 COMM_3V3에 연결한 10 kΩ 풀업입니다. Q1–Q3의 PCB 패드 순서는 G/S/D이며 CPL은 모두 Top 180°입니다.
 
-KiCad 좌표에서 1번 패드는 (125.00, 72.75) mm, 9번 패드는 (145.32, 72.75) mm입니다. 세워 꽂은 모듈의 예상 점유 면적은 25.5 × 5.0 mm입니다. [기구 검사 결과](kicad/fab/verification.json)에서 C10의 courtyard까지 여유는 0.355 mm, 기판 동쪽 끝까지는 2.090 mm입니다. 조립 전 [1:1 출력물](kicad/fab/check-1to1-print.pdf)과 실물의 핀 방향 및 간섭 여부를 확인합니다.
+| 3.3 V 정상상태 가정 | Q2 게이트 | NRST_INV_n | U1.13 | PB2와 RUN이 HIGH일 때 U2 |
+| --- | ---: | ---: | ---: | --- |
+| 정상, 풀업 25–55 kΩ | 2.954–3.133 V | 0 V | 3.3 V | 활성 |
+| 리셋 유지 | 0 V | 3.3 V | 0 V | Hi-Z |
+| J11.14 단선 후 방전, 누설 +100 nA | 0.048 V | 3.3 V | 0 V | Hi-Z |
 
-## Bring-up checklist
+표는 공칭 부품과 이상적인 스위치로 계산했습니다. ±100 nA에서 TP9는 ±47 mV이고 R74까지 포함한 게이트는 ±48 mV입니다. [AO3400A 데이터시트](https://www.aosmd.com/sites/default/files/res/datasheets/AO3400A.pdf#page=2)의 최소 문턱 0.65 V는 드레인 전류 250 µA 기준입니다. 누설 시험 조건과 실제 바이어스·온도는 다를 수 있습니다. 느린 NRST 신호와 U1.13을 분리했지만 잔류 전하와 R73 및 부하 용량이 전환 시간에 영향을 줍니다. 단선 직후의 차단 지연과 [U1](https://www.ti.com/lit/ds/symlink/sn74lvc10a.pdf#page=4)의 입력 파형은 실측해야 합니다.
 
-1. Isolate motor power and keep the independent cutoff active. Check shorts, PS1 5 V / PS2 3.3 V orientation (VIN, GND, OUT), and [JP5 pins 5–6 for E5V](https://www.st.com/resource/en/user_manual/um2505-stm32g4-nucleo64-boards-mb1367-stmicroelectronics.pdf#page=19). Disconnect USB before applying 12 V. **J1 and J2 both accept XH-2.** Mark harnesses. J1.1 is +12 V, J1.2 GND. J2 takes only a dry contact. J23 PH-3 uses 3V3 / NC / SW. J25 PH-2 is auxiliary sensing.
-2. Current-limit the supply. Use TP1/10/11 for ground. Check TP2 protected VIN, TP3 E5V, TP4 COMM and TP5 MCU. Verify ≥4.75 V at CN7.6 and ≥3.135 V at the farthest BOB under load, including start-up, brownout and rail loss.
-3. Open [SB6](https://www.st.com/resource/en/user_manual/um2505-stm32g4-nucleo64-boards-mb1367-stmicroelectronics.pdf#page=23) for PA5 IMU SCK. Select **SWD-only before PB2**. Preload PB2 and all DE outputs LOW before enabling GPIO drive. Enable the PWR clock and set `PWR_CR3.UCPD1_DBDIS = 1` before sampling dock inputs. The [STM32G474 CMSIS header](https://github.com/STMicroelectronics/cmsis-device-g4/blob/master/Include/stm32g474xx.h) names the mask `PWR_CR3_UCPD_DBDIS`.
-4. Remove each BOB’s R4 and fit its external 10 kΩ RTS pulldown. Verify TP7 LOW with RUN open and HIGH closed. Scope TP8 (PB2), TP9 (NRST), TP6 (HIGH disables TX), RTS and bus release on each leg. Check reset, harness disconnect, idle bias, **Unitree A/B polarity**, and both bus terminators before enabling transmission. Verify CAN, IMU, piezo, dock and auxiliary inputs.
+## 조립 및 통전 전 확인
 
-## Reproduce
+1. 모터 전원을 격리하고 독립 차단을 유지합니다. 단락, PS1 5 V와 PS2 3.3 V 방향(VIN, GND, OUT), [JP5의 E5V 설정](https://www.st.com/resource/en/user_manual/um2505-stm32g4-nucleo64-boards-mb1367-stmicroelectronics.pdf#page=19)을 확인합니다. USB를 분리한 뒤 전류를 제한하여 12 V를 인가합니다. 기동·저전압·전원 상실 시의 동작과 부하 시 CN7.6의 4.75 V 및 가장 먼 채널의 3.135 V 하한을 확인합니다.
+2. 전원을 끈 상태에서 J16의 2.54 mm 1×9 소켓에 BMI088V1.0을 SPI로 설정해 장착합니다. 서쪽 사각 패드부터 VCC, GND, MISO(PA6), MOSI(PA7), SCLK(PA5), CSB1(PA4), CSB2(PB0), INT1(PC2), INT3(PC3) 순입니다. PA5 사용 전 [SB6](https://www.st.com/resource/en/user_manual/um2505-stm32g4-nucleo64-boards-mb1367-stmicroelectronics.pdf#page=23)을 개방합니다.
+3. PB2 사용 전에 SWD 전용으로 설정하고 PB2 및 DE 출력을 LOW로 초기화합니다. 도크 입력을 읽기 전 PWR 클록과 `PWR_CR3.UCPD1_DBDIS`를 설정합니다. TP7(RUN), TP8(PB2), TP9(NRST), U1.13, TP6(HIGH에서 송신 차단)와 각 DE를 함께 측정합니다. 리셋, J11.14 단선, RUN 개방, 전원 순서에 따른 오송신 여부와 버스 해제 시간을 확인합니다. 이상 시 독립 차단을 유지하고 전원을 분리합니다. 변경 전 설계로 복귀할 때는 해당 리비전의 기판과 하네스를 한 세트로 사용합니다.
 
-From this directory run KiCad 10.0.6’s bundled Python with `-B` on `scripts/build_schematic.py`, `scripts/build_pcb.py`, `scripts/compare_r7.py ../nucleo-carrier-next/kicad`, `scripts/build_fab.py` and `scripts/check_a02_clearance.py kicad/nucleo-carrier-lite.kicad_pcb --all-0402` in order. All five exited 0. A02 found no 0402 targets. ERC errors/warnings were 0/0. DRC violations/unconnected/parity were 0/0/0. [Geometry checks](kicad/fab/verification.json) measured a 0.225 mm minimum drill-to-SMT gap, 1.00/0.15 mm minimum lettering height/stroke and zero ink collisions. Both logos, nine module envelopes (1.19 mm minimum gap), four washer exclusions and both SHA-256 manifests passed.
+## 재생성 및 검사
+
+이 디렉터리에서 KiCad 10.0.6 내장 Python으로 다음 순서대로 실행합니다.
+
+```powershell
+$py = 'C:\Program Files\KiCad\10.0\bin\python.exe'
+& $py -B scripts/build_schematic.py
+& $py -B scripts/build_pcb.py
+& $py -B scripts/build_fab.py
+& $py -B scripts/check_a02_clearance.py kicad/nucleo-carrier-lite.kicad_pcb --all-0402
+```
+
+[ERC](kicad/erc.json)의 오류·경고와 [DRC](kicad/drc.json)의 오류·경고·미연결·회로도 불일치는 모두 0건입니다. 157개 풋프린트에서 0402는 0개입니다. [제조 파일 해시](kicad/fab/SHA256SUMS.txt) 11/11개와 [Stage 3 해시](kicad/fab/pcba-stage3/SHA256SUMS.txt) 5/5개가 일치합니다. PCB와 CPL 내부의 극성·방향 검사는 32/32개입니다. 외부 대조 자료가 없어 EasyEDA 검사는 0/32개입니다. 네트워크가 가능한 환경에서 같은 Python으로 `scripts/verify_catalog.py --refresh`를 실행하고 제작 파일을 다시 생성하면 공급사 대조 결과가 반영됩니다.

@@ -2,13 +2,14 @@
   "schema": 1,
   "project": "nucleo-carrier-lite",
   "sheet_uuid": "194d872a-d99a-5922-a4c3-9b525cc0d86f",
-  "bob_mode": "socket",
+  "rs485_mode": "onboard",
   "license": "CERN-OHL-S-2.0",
   "pin_convention": "KiCad XML exported net names including explicit unconnected nets. MP occurs twice on J22. H1-H4 are isolated NPTH.",
   "pcb_transfer": "Copy path, footprint, value, fields, population flags and numbered pad nets exactly. J14.1 corresponds to FA249 pin 5.",
-  "revision": "L2",
+  "revision": "L3",
   "engineering_review": [
-    "Verify loaded rails and release timing per STATUS.md."
+    "Verify loaded rails and release timing per STATUS.md.",
+    "Check TP6 and NRST_BUF at reset and on J11.14 disconnect."
   ],
   "components": [
     {
@@ -35,8 +36,8 @@
         "1": "passive"
       },
       "fields": {
-        "MPN": "B2B-XH-A(LF)(SN)",
-        "Package": "JST XH 1x2",
+        "MPN": "SMW250-02",
+        "Package": "YEONHO SMW250 1x2",
         "Footprint": "Connector_JST:JST_XH_B2B-XH-A_1x02_P2.50mm_Vertical",
         "Datasheet": "",
         "Description": ""
@@ -110,7 +111,7 @@
       "fields": {
         "MPN": "SMBJ15CA",
         "Package": "SMB",
-        "LCSC": "C113989",
+        "LCSC": "C19077570",
         "Footprint": "Diode_SMD:D_SMB",
         "Datasheet": "",
         "Description": ""
@@ -409,7 +410,7 @@
       "fields": {
         "MPN": "SMAJ6.0A",
         "Package": "SMA",
-        "LCSC": "C353434",
+        "LCSC": "C19077525",
         "Footprint": "Diode_SMD:D_SMA",
         "Datasheet": "",
         "Description": ""
@@ -634,7 +635,7 @@
       "fields": {
         "MPN": "SMAJ5.0A",
         "Package": "SMA",
-        "LCSC": "C113952",
+        "LCSC": "C19077523",
         "Footprint": "Diode_SMD:D_SMA",
         "Datasheet": "",
         "Description": ""
@@ -721,36 +722,42 @@
     },
     {
       "ref": "J2",
-      "value": "RUN contact",
+      "value": "RUN XH-3P",
       "symbol": "CarrierLite:J2_XH",
-      "footprint": "Connector_JST:JST_XH_B2B-XH-A_1x02_P2.50mm_Vertical",
+      "footprint": "Connector_JST:JST_XH_B3B-XH-A_1x03_P2.50mm_Vertical",
       "uuid": "21d91812-aaba-55ab-abf7-bbfb608b872d",
       "path": "/21d91812-aaba-55ab-abf7-bbfb608b872d",
       "pins": {
-        "2": "EXT_INTLK_RET",
-        "1": "RUN_SEND"
+        "3": "EXT_INTLK_RET",
+        "1": "RUN_SEND",
+        "2": "unconnected-(J2-NC-Pad2)"
       },
       "pin_names": {
         "1": "SEND",
-        "2": "RETURN"
+        "2": "NC",
+        "3": "RETURN"
       },
       "pin_functions": {
-        "2": "RETURN_2",
-        "1": "SEND_1"
+        "3": "RETURN_3",
+        "1": "SEND_1",
+        "2": "NC_2"
       },
       "pin_types": {
-        "2": "passive",
-        "1": "passive"
+        "3": "passive",
+        "1": "passive",
+        "2": "passive+no_connect"
       },
       "fields": {
-        "MPN": "B2B-XH-A(LF)(SN)",
-        "Package": "JST XH 1x2",
-        "Footprint": "Connector_JST:JST_XH_B2B-XH-A_1x02_P2.50mm_Vertical",
+        "MPN": "SMW250-03",
+        "Package": "YEONHO SMW250 1x3",
+        "Footprint": "Connector_JST:JST_XH_B3B-XH-A_1x03_P2.50mm_Vertical",
         "Datasheet": "",
-        "Description": ""
+        "Description": "Dry contact across 1 and 3 only. Leave harness cavity 2 empty."
       },
-      "no_connect": [],
-      "physical_copper_pads": 2,
+      "no_connect": [
+        "2"
+      ],
+      "physical_copper_pads": 3,
       "exclude_from_bom": false,
       "dnp": false,
       "channel": 0
@@ -921,7 +928,7 @@
         "7": "GND",
         "9": "GND",
         "1": "MCU_TX_EN",
-        "13": "NRST",
+        "13": "NRST_BUF",
         "12": "OE_DE_n",
         "6": "unconnected-(U1-2Y-Pad6)",
         "8": "unconnected-(U1-3Y-Pad8)"
@@ -1131,7 +1138,200 @@
         "LCSC": "C17709",
         "Footprint": "Resistor_SMD:R_0805_2012Metric",
         "Datasheet": "",
-        "Description": "R7 NRST fail-low bias; Nucleo provides its reset pull-up."
+        "Description": "Pull NRST down if J11.14 opens."
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "R74",
+      "value": "10K",
+      "symbol": "CarrierLite:R",
+      "footprint": "Resistor_SMD:R_0805_2012Metric",
+      "uuid": "2c45b139-3316-5e9f-9801-56960c0c5122",
+      "path": "/2c45b139-3316-5e9f-9801-56960c0c5122",
+      "pins": {
+        "1": "NRST",
+        "2": "NRST_GATE"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "1": "1_1",
+        "2": "2_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "0805W8F1002T5E",
+        "Package": "0805 1%",
+        "LCSC": "C17414",
+        "Footprint": "Resistor_SMD:R_0805_2012Metric",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "Q2",
+      "value": "AO3400A",
+      "symbol": "CarrierLite:AO3400A",
+      "footprint": "Package_TO_SOT_SMD:SOT-23",
+      "uuid": "4b82e7a7-fe7b-57ba-891b-3c718359e5b0",
+      "path": "/4b82e7a7-fe7b-57ba-891b-3c718359e5b0",
+      "pins": {
+        "2": "GND",
+        "1": "NRST_GATE",
+        "3": "NRST_INV_n"
+      },
+      "pin_names": {
+        "1": "G",
+        "2": "S",
+        "3": "D"
+      },
+      "pin_functions": {
+        "2": "S_2",
+        "1": "G_1",
+        "3": "D_3"
+      },
+      "pin_types": {
+        "2": "passive",
+        "1": "input",
+        "3": "passive"
+      },
+      "fields": {
+        "MPN": "AO3400A",
+        "Package": "SOT-23",
+        "LCSC": "C20917",
+        "Footprint": "Package_TO_SOT_SMD:SOT-23",
+        "Datasheet": "",
+        "Description": "AO3400A, C20917"
+      },
+      "no_connect": [],
+      "physical_copper_pads": 3,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "R72",
+      "value": "10K",
+      "symbol": "CarrierLite:R",
+      "footprint": "Resistor_SMD:R_0805_2012Metric",
+      "uuid": "21ea98d7-14ef-57c9-8fe8-0d63dcb0d3ba",
+      "path": "/21ea98d7-14ef-57c9-8fe8-0d63dcb0d3ba",
+      "pins": {
+        "1": "COMM_3V3",
+        "2": "NRST_INV_n"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "1": "1_1",
+        "2": "2_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "0805W8F1002T5E",
+        "Package": "0805 1%",
+        "LCSC": "C17414",
+        "Footprint": "Resistor_SMD:R_0805_2012Metric",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "Q3",
+      "value": "AO3400A",
+      "symbol": "CarrierLite:AO3400A",
+      "footprint": "Package_TO_SOT_SMD:SOT-23",
+      "uuid": "3bb610cc-4aa5-55ad-a5ca-4c01b0145b0c",
+      "path": "/3bb610cc-4aa5-55ad-a5ca-4c01b0145b0c",
+      "pins": {
+        "2": "GND",
+        "3": "NRST_BUF",
+        "1": "NRST_INV_n"
+      },
+      "pin_names": {
+        "1": "G",
+        "2": "S",
+        "3": "D"
+      },
+      "pin_functions": {
+        "2": "S_2",
+        "3": "D_3",
+        "1": "G_1"
+      },
+      "pin_types": {
+        "2": "passive",
+        "3": "passive",
+        "1": "input"
+      },
+      "fields": {
+        "MPN": "AO3400A",
+        "Package": "SOT-23",
+        "LCSC": "C20917",
+        "Footprint": "Package_TO_SOT_SMD:SOT-23",
+        "Datasheet": "",
+        "Description": "AO3400A, C20917"
+      },
+      "no_connect": [],
+      "physical_copper_pads": 3,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "R73",
+      "value": "10K",
+      "symbol": "CarrierLite:R",
+      "footprint": "Resistor_SMD:R_0805_2012Metric",
+      "uuid": "d27bec95-4540-50f8-b9d1-b71dd8167b0f",
+      "path": "/d27bec95-4540-50f8-b9d1-b71dd8167b0f",
+      "pins": {
+        "1": "COMM_3V3",
+        "2": "NRST_BUF"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "1": "1_1",
+        "2": "2_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "0805W8F1002T5E",
+        "Package": "0805 1%",
+        "LCSC": "C17414",
+        "Footprint": "Resistor_SMD:R_0805_2012Metric",
+        "Datasheet": "",
+        "Description": ""
       },
       "no_connect": [],
       "physical_copper_pads": 2,
@@ -1704,61 +1904,140 @@
       "channel": 1
     },
     {
-      "ref": "J3",
-      "value": "BOB socket 1",
-      "symbol": "CarrierLite:BOB10124",
-      "footprint": "CarrierNext:SparkFun_BOB10124_DualSocket",
-      "uuid": "3f04ccfa-d20e-525b-9d54-ce56537d5046",
-      "path": "/3f04ccfa-d20e-525b-9d54-ce56537d5046",
+      "ref": "U4",
+      "value": "SP3485EN-L/TR",
+      "symbol": "CarrierLite:SP3485EN",
+      "footprint": "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm",
+      "uuid": "9b56ebea-b05d-5d90-89b8-46fd5afbfa78",
+      "path": "/9b56ebea-b05d-5d90-89b8-46fd5afbfa78",
       "pins": {
-        "1": "COMM_3V3",
-        "4": "DE1",
-        "2": "DI1",
+        "8": "COMM_3V3",
+        "2": "DE1",
+        "3": "DE1",
+        "4": "DI1",
         "5": "GND",
-        "6": "GND",
-        "3": "RO1",
-        "7": "RS485_A1",
-        "8": "RS485_B1"
+        "1": "RO1",
+        "6": "RS485_A1",
+        "7": "RS485_B1"
       },
       "pin_names": {
-        "1": "VCC",
-        "2": "DI",
-        "3": "RO",
-        "4": "RTS",
+        "1": "RO",
+        "2": "/RE",
+        "3": "DE",
+        "4": "DI",
         "5": "GND",
-        "6": "GND",
-        "7": "A",
-        "8": "B"
+        "6": "A",
+        "7": "B",
+        "8": "VCC"
       },
       "pin_functions": {
-        "1": "VCC_1",
-        "4": "RTS_4",
-        "2": "DI_2",
+        "8": "VCC_8",
+        "2": "/RE_2",
+        "3": "DE_3",
+        "4": "DI_4",
         "5": "GND_5",
-        "6": "GND_6",
-        "3": "RO_3",
-        "7": "A_7",
-        "8": "B_8"
+        "1": "RO_1",
+        "6": "A_6",
+        "7": "B_7"
       },
       "pin_types": {
-        "1": "passive",
-        "4": "passive",
-        "2": "passive",
-        "5": "passive",
-        "6": "passive",
-        "3": "passive",
-        "7": "passive",
-        "8": "passive"
+        "8": "power_in",
+        "2": "input",
+        "3": "input",
+        "4": "input",
+        "5": "power_in",
+        "1": "tri_state",
+        "6": "bidirectional",
+        "7": "bidirectional"
       },
       "fields": {
-        "MPN": "SSW-105-01-G-S + SSW-103-01-G-S",
-        "Package": "2.54 mm 1x05 + 1x03",
-        "Footprint": "CarrierNext:SparkFun_BOB10124_DualSocket",
+        "MPN": "SP3485EN-L/TR",
+        "Package": "SOIC-8",
+        "LCSC": "C8963",
+        "Footprint": "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm",
         "Datasheet": "",
-        "Description": "External BOB: remove R4 and install 10 k from RTS to ground."
+        "Description": "DE and /RE share the gated enable. LOW selects receive."
       },
       "no_connect": [],
       "physical_copper_pads": 8,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 1
+    },
+    {
+      "ref": "C11",
+      "value": "100 nF / 50 V",
+      "symbol": "CarrierLite:C",
+      "footprint": "Capacitor_SMD:C_0805_2012Metric",
+      "uuid": "701d37f5-239f-5e4d-9a4c-67a538d3313d",
+      "path": "/701d37f5-239f-5e4d-9a4c-67a538d3313d",
+      "pins": {
+        "1": "COMM_3V3",
+        "2": "GND"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "1": "1_1",
+        "2": "2_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "CC0805KRX7R9BB104",
+        "Package": "0805",
+        "LCSC": "C49678",
+        "Footprint": "Capacitor_SMD:C_0805_2012Metric",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 1
+    },
+    {
+      "ref": "D17",
+      "value": "SM712",
+      "symbol": "CarrierLite:SM712",
+      "footprint": "Package_TO_SOT_SMD:SOT-23",
+      "uuid": "bc898b55-a2db-5279-b20a-6e39a5df36f1",
+      "path": "/bc898b55-a2db-5279-b20a-6e39a5df36f1",
+      "pins": {
+        "3": "GND",
+        "1": "RS485_A1",
+        "2": "RS485_B1"
+      },
+      "pin_names": {
+        "1": "IO1",
+        "2": "IO2",
+        "3": "GND"
+      },
+      "pin_functions": {
+        "3": "GND_3",
+        "1": "IO1_1",
+        "2": "IO2_2"
+      },
+      "pin_types": {
+        "3": "passive",
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "SM712",
+        "Package": "SOT-23",
+        "LCSC": "C7420375",
+        "Footprint": "Package_TO_SOT_SMD:SOT-23",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 3,
       "exclude_from_bom": false,
       "dnp": false,
       "channel": 1
@@ -1791,8 +2070,8 @@
         "2": "passive"
       },
       "fields": {
-        "MPN": "B3B-XH-A(LF)(SN)",
-        "Package": "JST XH 1x3",
+        "MPN": "SMW250-03",
+        "Package": "YEONHO SMW250 1x3",
         "Footprint": "Connector_JST:JST_XH_B3B-XH-A_1x03_P2.50mm_Vertical",
         "Datasheet": "",
         "Description": ""
@@ -1807,7 +2086,7 @@
       "ref": "R35",
       "value": "120 R / 0.25 W",
       "symbol": "CarrierLite:R",
-      "footprint": "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P2.54mm_Vertical",
+      "footprint": "Resistor_SMD:R_1206_3216Metric",
       "uuid": "96473fcf-d736-5113-a5e3-0417bc628c28",
       "path": "/96473fcf-d736-5113-a5e3-0417bc628c28",
       "pins": {
@@ -1827,46 +2106,10 @@
         "2": "passive"
       },
       "fields": {
-        "MPN": "Unmarked owned stock (MPN unknown)",
-        "Package": "Axial DIN0207 1% 0.25 W",
-        "Footprint": "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P2.54mm_Vertical",
-        "Datasheet": "",
-        "Description": "Fit upright on 2.54 mm pitch."
-      },
-      "no_connect": [],
-      "physical_copper_pads": 2,
-      "exclude_from_bom": false,
-      "dnp": false,
-      "channel": 1
-    },
-    {
-      "ref": "C4",
-      "value": "100 nF / 50 V",
-      "symbol": "CarrierLite:C",
-      "footprint": "Capacitor_SMD:C_0805_2012Metric",
-      "uuid": "afa30c67-4cf0-5c96-940a-b86c846f0f15",
-      "path": "/afa30c67-4cf0-5c96-940a-b86c846f0f15",
-      "pins": {
-        "1": "COMM_3V3",
-        "2": "GND"
-      },
-      "pin_names": {
-        "1": "1",
-        "2": "2"
-      },
-      "pin_functions": {
-        "1": "1_1",
-        "2": "2_2"
-      },
-      "pin_types": {
-        "1": "passive",
-        "2": "passive"
-      },
-      "fields": {
-        "MPN": "CC0805KRX7R9BB104",
-        "Package": "0805",
-        "LCSC": "C49678",
-        "Footprint": "Capacitor_SMD:C_0805_2012Metric",
+        "MPN": "1206W4F1200T5E",
+        "Package": "1206 1% 0.25 W",
+        "LCSC": "C17909",
+        "Footprint": "Resistor_SMD:R_1206_3216Metric",
         "Datasheet": "",
         "Description": ""
       },
@@ -2173,61 +2416,140 @@
       "channel": 2
     },
     {
-      "ref": "J4",
-      "value": "BOB socket 2",
-      "symbol": "CarrierLite:BOB10124",
-      "footprint": "CarrierNext:SparkFun_BOB10124_DualSocket",
-      "uuid": "d2b58f4f-b03a-51fa-8b31-b2d4d136e12c",
-      "path": "/d2b58f4f-b03a-51fa-8b31-b2d4d136e12c",
+      "ref": "U5",
+      "value": "SP3485EN-L/TR",
+      "symbol": "CarrierLite:SP3485EN",
+      "footprint": "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm",
+      "uuid": "a2e0d583-3f81-581c-805a-a3dfa735f14a",
+      "path": "/a2e0d583-3f81-581c-805a-a3dfa735f14a",
       "pins": {
-        "1": "COMM_3V3",
-        "4": "DE2",
-        "2": "DI2",
+        "8": "COMM_3V3",
+        "2": "DE2",
+        "3": "DE2",
+        "4": "DI2",
         "5": "GND",
-        "6": "GND",
-        "3": "RO2",
-        "7": "RS485_A2",
-        "8": "RS485_B2"
+        "1": "RO2",
+        "6": "RS485_A2",
+        "7": "RS485_B2"
       },
       "pin_names": {
-        "1": "VCC",
-        "2": "DI",
-        "3": "RO",
-        "4": "RTS",
+        "1": "RO",
+        "2": "/RE",
+        "3": "DE",
+        "4": "DI",
         "5": "GND",
-        "6": "GND",
-        "7": "A",
-        "8": "B"
+        "6": "A",
+        "7": "B",
+        "8": "VCC"
       },
       "pin_functions": {
-        "1": "VCC_1",
-        "4": "RTS_4",
-        "2": "DI_2",
+        "8": "VCC_8",
+        "2": "/RE_2",
+        "3": "DE_3",
+        "4": "DI_4",
         "5": "GND_5",
-        "6": "GND_6",
-        "3": "RO_3",
-        "7": "A_7",
-        "8": "B_8"
+        "1": "RO_1",
+        "6": "A_6",
+        "7": "B_7"
       },
       "pin_types": {
-        "1": "passive",
-        "4": "passive",
-        "2": "passive",
-        "5": "passive",
-        "6": "passive",
-        "3": "passive",
-        "7": "passive",
-        "8": "passive"
+        "8": "power_in",
+        "2": "input",
+        "3": "input",
+        "4": "input",
+        "5": "power_in",
+        "1": "tri_state",
+        "6": "bidirectional",
+        "7": "bidirectional"
       },
       "fields": {
-        "MPN": "SSW-105-01-G-S + SSW-103-01-G-S",
-        "Package": "2.54 mm 1x05 + 1x03",
-        "Footprint": "CarrierNext:SparkFun_BOB10124_DualSocket",
+        "MPN": "SP3485EN-L/TR",
+        "Package": "SOIC-8",
+        "LCSC": "C8963",
+        "Footprint": "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm",
         "Datasheet": "",
-        "Description": "External BOB: remove R4 and install 10 k from RTS to ground."
+        "Description": "DE and /RE share the gated enable. LOW selects receive."
       },
       "no_connect": [],
       "physical_copper_pads": 8,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 2
+    },
+    {
+      "ref": "C12",
+      "value": "100 nF / 50 V",
+      "symbol": "CarrierLite:C",
+      "footprint": "Capacitor_SMD:C_0805_2012Metric",
+      "uuid": "8b6c090f-83c0-5fa2-a3ba-19b38f615c02",
+      "path": "/8b6c090f-83c0-5fa2-a3ba-19b38f615c02",
+      "pins": {
+        "1": "COMM_3V3",
+        "2": "GND"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "1": "1_1",
+        "2": "2_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "CC0805KRX7R9BB104",
+        "Package": "0805",
+        "LCSC": "C49678",
+        "Footprint": "Capacitor_SMD:C_0805_2012Metric",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 2
+    },
+    {
+      "ref": "D18",
+      "value": "SM712",
+      "symbol": "CarrierLite:SM712",
+      "footprint": "Package_TO_SOT_SMD:SOT-23",
+      "uuid": "bb760fbc-8087-5fe2-b9d4-00da7ff4168e",
+      "path": "/bb760fbc-8087-5fe2-b9d4-00da7ff4168e",
+      "pins": {
+        "3": "GND",
+        "1": "RS485_A2",
+        "2": "RS485_B2"
+      },
+      "pin_names": {
+        "1": "IO1",
+        "2": "IO2",
+        "3": "GND"
+      },
+      "pin_functions": {
+        "3": "GND_3",
+        "1": "IO1_1",
+        "2": "IO2_2"
+      },
+      "pin_types": {
+        "3": "passive",
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "SM712",
+        "Package": "SOT-23",
+        "LCSC": "C7420375",
+        "Footprint": "Package_TO_SOT_SMD:SOT-23",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 3,
       "exclude_from_bom": false,
       "dnp": false,
       "channel": 2
@@ -2260,8 +2582,8 @@
         "2": "passive"
       },
       "fields": {
-        "MPN": "B3B-XH-A(LF)(SN)",
-        "Package": "JST XH 1x3",
+        "MPN": "SMW250-03",
+        "Package": "YEONHO SMW250 1x3",
         "Footprint": "Connector_JST:JST_XH_B3B-XH-A_1x03_P2.50mm_Vertical",
         "Datasheet": "",
         "Description": ""
@@ -2276,7 +2598,7 @@
       "ref": "R36",
       "value": "120 R / 0.25 W",
       "symbol": "CarrierLite:R",
-      "footprint": "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P2.54mm_Vertical",
+      "footprint": "Resistor_SMD:R_1206_3216Metric",
       "uuid": "10d8f7a3-94bc-52dc-949a-5d86a32fb03a",
       "path": "/10d8f7a3-94bc-52dc-949a-5d86a32fb03a",
       "pins": {
@@ -2296,46 +2618,10 @@
         "2": "passive"
       },
       "fields": {
-        "MPN": "Unmarked owned stock (MPN unknown)",
-        "Package": "Axial DIN0207 1% 0.25 W",
-        "Footprint": "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P2.54mm_Vertical",
-        "Datasheet": "",
-        "Description": "Fit upright on 2.54 mm pitch."
-      },
-      "no_connect": [],
-      "physical_copper_pads": 2,
-      "exclude_from_bom": false,
-      "dnp": false,
-      "channel": 2
-    },
-    {
-      "ref": "C5",
-      "value": "100 nF / 50 V",
-      "symbol": "CarrierLite:C",
-      "footprint": "Capacitor_SMD:C_0805_2012Metric",
-      "uuid": "d138a2ae-670c-5bb2-98f8-53d0177a48f3",
-      "path": "/d138a2ae-670c-5bb2-98f8-53d0177a48f3",
-      "pins": {
-        "1": "COMM_3V3",
-        "2": "GND"
-      },
-      "pin_names": {
-        "1": "1",
-        "2": "2"
-      },
-      "pin_functions": {
-        "1": "1_1",
-        "2": "2_2"
-      },
-      "pin_types": {
-        "1": "passive",
-        "2": "passive"
-      },
-      "fields": {
-        "MPN": "CC0805KRX7R9BB104",
-        "Package": "0805",
-        "LCSC": "C49678",
-        "Footprint": "Capacitor_SMD:C_0805_2012Metric",
+        "MPN": "1206W4F1200T5E",
+        "Package": "1206 1% 0.25 W",
+        "LCSC": "C17909",
+        "Footprint": "Resistor_SMD:R_1206_3216Metric",
         "Datasheet": "",
         "Description": ""
       },
@@ -2642,61 +2928,140 @@
       "channel": 3
     },
     {
-      "ref": "J5",
-      "value": "BOB socket 3",
-      "symbol": "CarrierLite:BOB10124",
-      "footprint": "CarrierNext:SparkFun_BOB10124_DualSocket",
-      "uuid": "1755853e-62f4-57e2-b190-a0dcd3c5d24e",
-      "path": "/1755853e-62f4-57e2-b190-a0dcd3c5d24e",
+      "ref": "U6",
+      "value": "SP3485EN-L/TR",
+      "symbol": "CarrierLite:SP3485EN",
+      "footprint": "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm",
+      "uuid": "66d86f9b-f62d-5c12-b0f3-80bd275d7d12",
+      "path": "/66d86f9b-f62d-5c12-b0f3-80bd275d7d12",
       "pins": {
-        "1": "COMM_3V3",
-        "4": "DE3",
-        "2": "DI3",
+        "8": "COMM_3V3",
+        "2": "DE3",
+        "3": "DE3",
+        "4": "DI3",
         "5": "GND",
-        "6": "GND",
-        "3": "RO3",
-        "7": "RS485_A3",
-        "8": "RS485_B3"
+        "1": "RO3",
+        "6": "RS485_A3",
+        "7": "RS485_B3"
       },
       "pin_names": {
-        "1": "VCC",
-        "2": "DI",
-        "3": "RO",
-        "4": "RTS",
+        "1": "RO",
+        "2": "/RE",
+        "3": "DE",
+        "4": "DI",
         "5": "GND",
-        "6": "GND",
-        "7": "A",
-        "8": "B"
+        "6": "A",
+        "7": "B",
+        "8": "VCC"
       },
       "pin_functions": {
-        "1": "VCC_1",
-        "4": "RTS_4",
-        "2": "DI_2",
+        "8": "VCC_8",
+        "2": "/RE_2",
+        "3": "DE_3",
+        "4": "DI_4",
         "5": "GND_5",
-        "6": "GND_6",
-        "3": "RO_3",
-        "7": "A_7",
-        "8": "B_8"
+        "1": "RO_1",
+        "6": "A_6",
+        "7": "B_7"
       },
       "pin_types": {
-        "1": "passive",
-        "4": "passive",
-        "2": "passive",
-        "5": "passive",
-        "6": "passive",
-        "3": "passive",
-        "7": "passive",
-        "8": "passive"
+        "8": "power_in",
+        "2": "input",
+        "3": "input",
+        "4": "input",
+        "5": "power_in",
+        "1": "tri_state",
+        "6": "bidirectional",
+        "7": "bidirectional"
       },
       "fields": {
-        "MPN": "SSW-105-01-G-S + SSW-103-01-G-S",
-        "Package": "2.54 mm 1x05 + 1x03",
-        "Footprint": "CarrierNext:SparkFun_BOB10124_DualSocket",
+        "MPN": "SP3485EN-L/TR",
+        "Package": "SOIC-8",
+        "LCSC": "C8963",
+        "Footprint": "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm",
         "Datasheet": "",
-        "Description": "External BOB: remove R4 and install 10 k from RTS to ground."
+        "Description": "DE and /RE share the gated enable. LOW selects receive."
       },
       "no_connect": [],
       "physical_copper_pads": 8,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 3
+    },
+    {
+      "ref": "C13",
+      "value": "100 nF / 50 V",
+      "symbol": "CarrierLite:C",
+      "footprint": "Capacitor_SMD:C_0805_2012Metric",
+      "uuid": "8ff869b7-13a6-51a3-8871-85eab49a5fa0",
+      "path": "/8ff869b7-13a6-51a3-8871-85eab49a5fa0",
+      "pins": {
+        "1": "COMM_3V3",
+        "2": "GND"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "1": "1_1",
+        "2": "2_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "CC0805KRX7R9BB104",
+        "Package": "0805",
+        "LCSC": "C49678",
+        "Footprint": "Capacitor_SMD:C_0805_2012Metric",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 3
+    },
+    {
+      "ref": "D19",
+      "value": "SM712",
+      "symbol": "CarrierLite:SM712",
+      "footprint": "Package_TO_SOT_SMD:SOT-23",
+      "uuid": "685cfa9b-c1bf-5591-8ea8-eab64386accf",
+      "path": "/685cfa9b-c1bf-5591-8ea8-eab64386accf",
+      "pins": {
+        "3": "GND",
+        "1": "RS485_A3",
+        "2": "RS485_B3"
+      },
+      "pin_names": {
+        "1": "IO1",
+        "2": "IO2",
+        "3": "GND"
+      },
+      "pin_functions": {
+        "3": "GND_3",
+        "1": "IO1_1",
+        "2": "IO2_2"
+      },
+      "pin_types": {
+        "3": "passive",
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "SM712",
+        "Package": "SOT-23",
+        "LCSC": "C7420375",
+        "Footprint": "Package_TO_SOT_SMD:SOT-23",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 3,
       "exclude_from_bom": false,
       "dnp": false,
       "channel": 3
@@ -2729,8 +3094,8 @@
         "2": "passive"
       },
       "fields": {
-        "MPN": "B3B-XH-A(LF)(SN)",
-        "Package": "JST XH 1x3",
+        "MPN": "SMW250-03",
+        "Package": "YEONHO SMW250 1x3",
         "Footprint": "Connector_JST:JST_XH_B3B-XH-A_1x03_P2.50mm_Vertical",
         "Datasheet": "",
         "Description": ""
@@ -2745,7 +3110,7 @@
       "ref": "R37",
       "value": "120 R / 0.25 W",
       "symbol": "CarrierLite:R",
-      "footprint": "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P2.54mm_Vertical",
+      "footprint": "Resistor_SMD:R_1206_3216Metric",
       "uuid": "a42bbfd8-a310-50b9-ad10-dd7c2b4cb88f",
       "path": "/a42bbfd8-a310-50b9-ad10-dd7c2b4cb88f",
       "pins": {
@@ -2765,46 +3130,10 @@
         "2": "passive"
       },
       "fields": {
-        "MPN": "Unmarked owned stock (MPN unknown)",
-        "Package": "Axial DIN0207 1% 0.25 W",
-        "Footprint": "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P2.54mm_Vertical",
-        "Datasheet": "",
-        "Description": "Fit upright on 2.54 mm pitch."
-      },
-      "no_connect": [],
-      "physical_copper_pads": 2,
-      "exclude_from_bom": false,
-      "dnp": false,
-      "channel": 3
-    },
-    {
-      "ref": "C6",
-      "value": "100 nF / 50 V",
-      "symbol": "CarrierLite:C",
-      "footprint": "Capacitor_SMD:C_0805_2012Metric",
-      "uuid": "02fece17-2ef7-5492-ba84-961e761004d5",
-      "path": "/02fece17-2ef7-5492-ba84-961e761004d5",
-      "pins": {
-        "1": "COMM_3V3",
-        "2": "GND"
-      },
-      "pin_names": {
-        "1": "1",
-        "2": "2"
-      },
-      "pin_functions": {
-        "1": "1_1",
-        "2": "2_2"
-      },
-      "pin_types": {
-        "1": "passive",
-        "2": "passive"
-      },
-      "fields": {
-        "MPN": "CC0805KRX7R9BB104",
-        "Package": "0805",
-        "LCSC": "C49678",
-        "Footprint": "Capacitor_SMD:C_0805_2012Metric",
+        "MPN": "1206W4F1200T5E",
+        "Package": "1206 1% 0.25 W",
+        "LCSC": "C17909",
+        "Footprint": "Resistor_SMD:R_1206_3216Metric",
         "Datasheet": "",
         "Description": ""
       },
@@ -3111,61 +3440,140 @@
       "channel": 4
     },
     {
-      "ref": "J6",
-      "value": "BOB socket 4",
-      "symbol": "CarrierLite:BOB10124",
-      "footprint": "CarrierNext:SparkFun_BOB10124_DualSocket",
-      "uuid": "61ba5bb9-0c6c-5ed3-9f1a-9b0fe00b2edf",
-      "path": "/61ba5bb9-0c6c-5ed3-9f1a-9b0fe00b2edf",
+      "ref": "U7",
+      "value": "SP3485EN-L/TR",
+      "symbol": "CarrierLite:SP3485EN",
+      "footprint": "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm",
+      "uuid": "2f47cdbb-70ca-534c-b5ff-e7fbd98a7744",
+      "path": "/2f47cdbb-70ca-534c-b5ff-e7fbd98a7744",
       "pins": {
-        "1": "COMM_3V3",
-        "4": "DE4",
-        "2": "DI4",
+        "8": "COMM_3V3",
+        "2": "DE4",
+        "3": "DE4",
+        "4": "DI4",
         "5": "GND",
-        "6": "GND",
-        "3": "RO4",
-        "7": "RS485_A4",
-        "8": "RS485_B4"
+        "1": "RO4",
+        "6": "RS485_A4",
+        "7": "RS485_B4"
       },
       "pin_names": {
-        "1": "VCC",
-        "2": "DI",
-        "3": "RO",
-        "4": "RTS",
+        "1": "RO",
+        "2": "/RE",
+        "3": "DE",
+        "4": "DI",
         "5": "GND",
-        "6": "GND",
-        "7": "A",
-        "8": "B"
+        "6": "A",
+        "7": "B",
+        "8": "VCC"
       },
       "pin_functions": {
-        "1": "VCC_1",
-        "4": "RTS_4",
-        "2": "DI_2",
+        "8": "VCC_8",
+        "2": "/RE_2",
+        "3": "DE_3",
+        "4": "DI_4",
         "5": "GND_5",
-        "6": "GND_6",
-        "3": "RO_3",
-        "7": "A_7",
-        "8": "B_8"
+        "1": "RO_1",
+        "6": "A_6",
+        "7": "B_7"
       },
       "pin_types": {
-        "1": "passive",
-        "4": "passive",
-        "2": "passive",
-        "5": "passive",
-        "6": "passive",
-        "3": "passive",
-        "7": "passive",
-        "8": "passive"
+        "8": "power_in",
+        "2": "input",
+        "3": "input",
+        "4": "input",
+        "5": "power_in",
+        "1": "tri_state",
+        "6": "bidirectional",
+        "7": "bidirectional"
       },
       "fields": {
-        "MPN": "SSW-105-01-G-S + SSW-103-01-G-S",
-        "Package": "2.54 mm 1x05 + 1x03",
-        "Footprint": "CarrierNext:SparkFun_BOB10124_DualSocket",
+        "MPN": "SP3485EN-L/TR",
+        "Package": "SOIC-8",
+        "LCSC": "C8963",
+        "Footprint": "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm",
         "Datasheet": "",
-        "Description": "External BOB: remove R4 and install 10 k from RTS to ground."
+        "Description": "DE and /RE share the gated enable. LOW selects receive."
       },
       "no_connect": [],
       "physical_copper_pads": 8,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 4
+    },
+    {
+      "ref": "C14",
+      "value": "100 nF / 50 V",
+      "symbol": "CarrierLite:C",
+      "footprint": "Capacitor_SMD:C_0805_2012Metric",
+      "uuid": "e79fb289-b9e0-59f9-b6d8-2821ee2baec0",
+      "path": "/e79fb289-b9e0-59f9-b6d8-2821ee2baec0",
+      "pins": {
+        "1": "COMM_3V3",
+        "2": "GND"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "1": "1_1",
+        "2": "2_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "CC0805KRX7R9BB104",
+        "Package": "0805",
+        "LCSC": "C49678",
+        "Footprint": "Capacitor_SMD:C_0805_2012Metric",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 4
+    },
+    {
+      "ref": "D20",
+      "value": "SM712",
+      "symbol": "CarrierLite:SM712",
+      "footprint": "Package_TO_SOT_SMD:SOT-23",
+      "uuid": "e12bdd2e-e27e-5568-adf5-c36eb3c56883",
+      "path": "/e12bdd2e-e27e-5568-adf5-c36eb3c56883",
+      "pins": {
+        "3": "GND",
+        "1": "RS485_A4",
+        "2": "RS485_B4"
+      },
+      "pin_names": {
+        "1": "IO1",
+        "2": "IO2",
+        "3": "GND"
+      },
+      "pin_functions": {
+        "3": "GND_3",
+        "1": "IO1_1",
+        "2": "IO2_2"
+      },
+      "pin_types": {
+        "3": "passive",
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "SM712",
+        "Package": "SOT-23",
+        "LCSC": "C7420375",
+        "Footprint": "Package_TO_SOT_SMD:SOT-23",
+        "Datasheet": "",
+        "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 3,
       "exclude_from_bom": false,
       "dnp": false,
       "channel": 4
@@ -3198,8 +3606,8 @@
         "2": "passive"
       },
       "fields": {
-        "MPN": "B3B-XH-A(LF)(SN)",
-        "Package": "JST XH 1x3",
+        "MPN": "SMW250-03",
+        "Package": "YEONHO SMW250 1x3",
         "Footprint": "Connector_JST:JST_XH_B3B-XH-A_1x03_P2.50mm_Vertical",
         "Datasheet": "",
         "Description": ""
@@ -3214,7 +3622,7 @@
       "ref": "R38",
       "value": "120 R / 0.25 W",
       "symbol": "CarrierLite:R",
-      "footprint": "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P2.54mm_Vertical",
+      "footprint": "Resistor_SMD:R_1206_3216Metric",
       "uuid": "e67bcf60-2352-5c0b-9396-2ffaed47a3a9",
       "path": "/e67bcf60-2352-5c0b-9396-2ffaed47a3a9",
       "pins": {
@@ -3234,46 +3642,10 @@
         "2": "passive"
       },
       "fields": {
-        "MPN": "Unmarked owned stock (MPN unknown)",
-        "Package": "Axial DIN0207 1% 0.25 W",
-        "Footprint": "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P2.54mm_Vertical",
-        "Datasheet": "",
-        "Description": "Fit upright on 2.54 mm pitch."
-      },
-      "no_connect": [],
-      "physical_copper_pads": 2,
-      "exclude_from_bom": false,
-      "dnp": false,
-      "channel": 4
-    },
-    {
-      "ref": "C7",
-      "value": "100 nF / 50 V",
-      "symbol": "CarrierLite:C",
-      "footprint": "Capacitor_SMD:C_0805_2012Metric",
-      "uuid": "1e5f0d1a-f5af-5e92-928f-2d51aa3b9ef0",
-      "path": "/1e5f0d1a-f5af-5e92-928f-2d51aa3b9ef0",
-      "pins": {
-        "1": "COMM_3V3",
-        "2": "GND"
-      },
-      "pin_names": {
-        "1": "1",
-        "2": "2"
-      },
-      "pin_functions": {
-        "1": "1_1",
-        "2": "2_2"
-      },
-      "pin_types": {
-        "1": "passive",
-        "2": "passive"
-      },
-      "fields": {
-        "MPN": "CC0805KRX7R9BB104",
-        "Package": "0805",
-        "LCSC": "C49678",
-        "Footprint": "Capacitor_SMD:C_0805_2012Metric",
+        "MPN": "1206W4F1200T5E",
+        "Package": "1206 1% 0.25 W",
+        "LCSC": "C17909",
+        "Footprint": "Resistor_SMD:R_1206_3216Metric",
         "Datasheet": "",
         "Description": ""
       },
@@ -3861,8 +4233,8 @@
         "3": "passive"
       },
       "fields": {
-        "MPN": "B3B-XH-A(LF)(SN)",
-        "Package": "JST XH 1x3",
+        "MPN": "SMW250-03",
+        "Package": "YEONHO SMW250 1x3",
         "Footprint": "Connector_JST:JST_XH_B3B-XH-A_1x03_P2.50mm_Vertical",
         "Datasheet": "",
         "Description": ""
@@ -3877,7 +4249,7 @@
       "ref": "R39",
       "value": "120 R / 0.25 W",
       "symbol": "CarrierLite:R",
-      "footprint": "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal",
+      "footprint": "Resistor_SMD:R_1206_3216Metric",
       "uuid": "277cafaf-4701-56ca-b391-9840a12f8608",
       "path": "/277cafaf-4701-56ca-b391-9840a12f8608",
       "pins": {
@@ -3897,9 +4269,10 @@
         "2": "passive"
       },
       "fields": {
-        "MPN": "Unmarked owned stock (MPN unknown)",
-        "Package": "Axial DIN0207 1% 0.25 W",
-        "Footprint": "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal",
+        "MPN": "1206W4F1200T5E",
+        "Package": "1206 1% 0.25 W",
+        "LCSC": "C17909",
+        "Footprint": "Resistor_SMD:R_1206_3216Metric",
         "Datasheet": "",
         "Description": ""
       },
@@ -3922,9 +4295,9 @@
         "7": "IMU_CS_GYR",
         "8": "IMU_INT1_ACC",
         "9": "IMU_INT3_GYR",
-        "3": "IMU_MISO",
-        "4": "IMU_MOSI",
-        "5": "IMU_SCK",
+        "3": "IMU_MISO_J16",
+        "4": "IMU_MOSI_J16",
+        "5": "IMU_SCK_J16",
         "1": "MCU_3V3"
       },
       "pin_names": {
@@ -4003,6 +4376,117 @@
         "Footprint": "Capacitor_SMD:C_0805_2012Metric",
         "Datasheet": "",
         "Description": ""
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "R69",
+      "value": "33R",
+      "symbol": "CarrierLite:R",
+      "footprint": "Resistor_SMD:R_0805_2012Metric",
+      "uuid": "1ab7ed1f-0f84-5e3f-b93c-e932a3f46334",
+      "path": "/1ab7ed1f-0f84-5e3f-b93c-e932a3f46334",
+      "pins": {
+        "1": "IMU_SCK",
+        "2": "IMU_SCK_J16"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "1": "1_1",
+        "2": "2_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "0805W8F330JT5E",
+        "Package": "0805 1%",
+        "LCSC": "C17634",
+        "Footprint": "Resistor_SMD:R_0805_2012Metric",
+        "Datasheet": "",
+        "Description": "Source termination. Pad 1 faces the driver."
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "R70",
+      "value": "33R",
+      "symbol": "CarrierLite:R",
+      "footprint": "Resistor_SMD:R_0805_2012Metric",
+      "uuid": "91be90e8-6c62-5168-9a15-9531081b21e3",
+      "path": "/91be90e8-6c62-5168-9a15-9531081b21e3",
+      "pins": {
+        "1": "IMU_MOSI",
+        "2": "IMU_MOSI_J16"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "1": "1_1",
+        "2": "2_2"
+      },
+      "pin_types": {
+        "1": "passive",
+        "2": "passive"
+      },
+      "fields": {
+        "MPN": "0805W8F330JT5E",
+        "Package": "0805 1%",
+        "LCSC": "C17634",
+        "Footprint": "Resistor_SMD:R_0805_2012Metric",
+        "Datasheet": "",
+        "Description": "Source termination. Pad 1 faces the driver."
+      },
+      "no_connect": [],
+      "physical_copper_pads": 2,
+      "exclude_from_bom": false,
+      "dnp": false,
+      "channel": 0
+    },
+    {
+      "ref": "R71",
+      "value": "33R",
+      "symbol": "CarrierLite:R",
+      "footprint": "Resistor_SMD:R_0805_2012Metric",
+      "uuid": "ff73dbf7-7b79-5bc5-9389-2f9fcb75f8ec",
+      "path": "/ff73dbf7-7b79-5bc5-9389-2f9fcb75f8ec",
+      "pins": {
+        "2": "IMU_MISO",
+        "1": "IMU_MISO_J16"
+      },
+      "pin_names": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_functions": {
+        "2": "2_2",
+        "1": "1_1"
+      },
+      "pin_types": {
+        "2": "passive",
+        "1": "passive"
+      },
+      "fields": {
+        "MPN": "0805W8F330JT5E",
+        "Package": "0805 1%",
+        "LCSC": "C17634",
+        "Footprint": "Resistor_SMD:R_0805_2012Metric",
+        "Datasheet": "",
+        "Description": "Source termination. Pad 1 faces the driver."
       },
       "no_connect": [],
       "physical_copper_pads": 2,
@@ -4371,7 +4855,7 @@
     },
     {
       "ref": "R44",
-      "value": "1K",
+      "value": "330R",
       "symbol": "CarrierLite:R",
       "footprint": "Resistor_SMD:R_0805_2012Metric",
       "uuid": "96fc0508-401b-52dd-a6b5-ca181dc2dc4b",
@@ -4393,9 +4877,9 @@
         "2": "passive"
       },
       "fields": {
-        "MPN": "0805W8F1001T5E",
+        "MPN": "0805W8F3300T5E",
         "Package": "0805 1%",
-        "LCSC": "C17513",
+        "LCSC": "C17630",
         "Footprint": "Resistor_SMD:R_0805_2012Metric",
         "Datasheet": "",
         "Description": ""
@@ -4410,7 +4894,7 @@
       "ref": "D4",
       "value": "Green",
       "symbol": "CarrierLite:LED",
-      "footprint": "LED_THT:LED_D3.0mm",
+      "footprint": "LED_SMD:LED_0805_2012Metric",
       "uuid": "89d08892-886c-5ab4-b128-ae28364d81d0",
       "path": "/89d08892-886c-5ab4-b128-ae28364d81d0",
       "pins": {
@@ -4430,9 +4914,10 @@
         "2": "passive"
       },
       "fields": {
-        "MPN": "WP710A10GD",
-        "Package": "3 mm radial",
-        "Footprint": "LED_THT:LED_D3.0mm",
+        "MPN": "KT-0805G",
+        "Package": "0805",
+        "LCSC": "C2297",
+        "Footprint": "LED_SMD:LED_0805_2012Metric",
         "Datasheet": "",
         "Description": ""
       },
@@ -4444,7 +4929,7 @@
     },
     {
       "ref": "R45",
-      "value": "1K",
+      "value": "330R",
       "symbol": "CarrierLite:R",
       "footprint": "Resistor_SMD:R_0805_2012Metric",
       "uuid": "7e038c52-8273-58d4-91df-a5e022599763",
@@ -4466,9 +4951,9 @@
         "2": "passive"
       },
       "fields": {
-        "MPN": "0805W8F1001T5E",
+        "MPN": "0805W8F3300T5E",
         "Package": "0805 1%",
-        "LCSC": "C17513",
+        "LCSC": "C17630",
         "Footprint": "Resistor_SMD:R_0805_2012Metric",
         "Datasheet": "",
         "Description": ""
@@ -4483,7 +4968,7 @@
       "ref": "D5",
       "value": "Green",
       "symbol": "CarrierLite:LED",
-      "footprint": "LED_THT:LED_D3.0mm",
+      "footprint": "LED_SMD:LED_0805_2012Metric",
       "uuid": "6c9cc7df-b22b-5f68-9714-dc60330dd20a",
       "path": "/6c9cc7df-b22b-5f68-9714-dc60330dd20a",
       "pins": {
@@ -4503,9 +4988,10 @@
         "2": "passive"
       },
       "fields": {
-        "MPN": "WP710A10GD",
-        "Package": "3 mm radial",
-        "Footprint": "LED_THT:LED_D3.0mm",
+        "MPN": "KT-0805G",
+        "Package": "0805",
+        "LCSC": "C2297",
+        "Footprint": "LED_SMD:LED_0805_2012Metric",
         "Datasheet": "",
         "Description": ""
       },
@@ -4556,7 +5042,7 @@
       "ref": "D6",
       "value": "Red",
       "symbol": "CarrierLite:LED",
-      "footprint": "LED_THT:LED_D3.0mm",
+      "footprint": "LED_SMD:LED_0805_2012Metric",
       "uuid": "f1ccfca4-acb2-551e-84f9-94f69fad8393",
       "path": "/f1ccfca4-acb2-551e-84f9-94f69fad8393",
       "pins": {
@@ -4576,9 +5062,10 @@
         "2": "passive"
       },
       "fields": {
-        "MPN": "WP710A10ID",
-        "Package": "3 mm radial",
-        "Footprint": "LED_THT:LED_D3.0mm",
+        "MPN": "NCD0805R1",
+        "Package": "0805",
+        "LCSC": "C84256",
+        "Footprint": "LED_SMD:LED_0805_2012Metric",
         "Datasheet": "",
         "Description": ""
       },
@@ -5003,8 +5490,8 @@
         "1": "passive"
       },
       "fields": {
-        "MPN": "B5B-XH-A(LF)(SN)",
-        "Package": "JST XH 1x5",
+        "MPN": "SMW250-05",
+        "Package": "YEONHO SMW250 1x5",
         "Footprint": "Connector_JST:JST_XH_B5B-XH-A_1x05_P2.50mm_Vertical",
         "Datasheet": "",
         "Description": ""
