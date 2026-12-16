@@ -18,8 +18,8 @@
 #   - observations에 base_lin_vel(맨 앞, 3) 추가 → actor 입력 235
 #   - height_scan.method 추가. 이 정책은 lidar_memory(아래 height_scan.lidar_memory)
 #   - height_scan.grid.center_offset_m 추가(grid 중심이 base보다 앞으로 0.45 m)
-# 로더 메모(2026-11-24): policies/route_walk/policy_io.py는 schema 1만 읽습니다. isaaclab_policy_io.apply_policy_io는
-#   height scanner offset을 (0, 0, start_height)로 덮어써서 center_offset_m(0.45 m)이 사라집니다. 로더는 따로 맞춥니다.
+# 로더 메모(2026-11-30): policies/route_walk/policy_io.py가 schema 1과 2를 읽고, apply_policy_io가 center_offset_m을 반영합니다.
+#   lidar_memory는 policies/route_walk/lidar_memory.py(numpy, 학습 구현과 같은 규칙)로 MuJoCo·Isaac Sim·Isaac Lab 재생기가 만듭니다.
 
 schema_version: 2
 
