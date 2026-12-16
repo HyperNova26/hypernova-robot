@@ -7,6 +7,7 @@ find_package(ament_cmake REQUIRED)
 find_package(rosidl_default_generators REQUIRED)
 find_package(std_msgs REQUIRED)
 find_package(geometry_msgs REQUIRED)
+find_package(hn_interfaces REQUIRED)
 
 rosidl_generate_interfaces(${PROJECT_NAME}
   # 공통 값
@@ -46,7 +47,7 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "srv/QueryRecord.srv"
   "srv/RegisterMap.srv"
   "action/ExecuteMission.action"
-  DEPENDENCIES std_msgs geometry_msgs
+  DEPENDENCIES std_msgs geometry_msgs hn_interfaces
 )
 
 ament_export_dependencies(rosidl_default_runtime)

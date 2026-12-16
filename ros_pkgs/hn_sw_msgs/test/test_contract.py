@@ -1,13 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-"""hn_sw_msgs 계약 시험. 빌드된 hn_sw_msgs가 있는 환경에서만 돕니다(rclpy 통신은 쓰지 않음).
+"""hn_sw_msgs 계약 시험. 빌드된 hn_sw_msgs와 hn_interfaces가 있는 환경에서만 돕니다(rclpy 통신은 쓰지 않음).
 
 채우지 않은 메시지(기본값 0·false)가 '정상·허용·실물·움직여라'로 읽히지 않는지 확인합니다.
+AICV 상태(hn_interfaces)와 대응하는 이름이 그쪽 상수 이름과 어긋나지 않는지도 확인합니다.
 번호를 바꾸거나 더할 때는 이 표와 README를 같이 고칩니다.
 """
 import pytest
 
 msgs = pytest.importorskip("hn_sw_msgs.msg")
 srvs = pytest.importorskip("hn_sw_msgs.srv")
+aicv = pytest.importorskip("hn_interfaces.msg")
+
+HAZARD_TYPES = {
+    "TYPE_NONE": 0, "TYPE_ESTOP": 1, "TYPE_DEVICE_FAULT": 2, "TYPE_MCU_LINK_LOSS": 3,
+    "TYPE_TILTING": 4, "TYPE_FALLEN": 5, "TYPE_LOCALIZATION_LOST": 6, "TYPE_STALE_INPUT": 7,
+    "TYPE_JOINT_LIMIT": 8, "TYPE_STALLED": 9, "TYPE_LOW_BATTERY": 10, "TYPE_APP_LINK_LOSS": 11,
+}
 
 
 def constants(cls):
@@ -29,6 +37,7 @@ def test_unfilled_messages_default_to_safe_side():
     assert msgs.SafetyVerdict().resumable is False
     assert msgs.SafetyVerdict().stop_confirmed is False
     assert msgs.SafetyVerdict().hazard_type == msgs.Hazard.TYPE_NONE == 0
+    assert msgs.RobotState().localization_status == aicv.LocalizationStatus.STATUS_ACQUIRING
 
 
 def test_request_mode_zero_is_not_a_request():
@@ -41,3 +50,24 @@ def test_enum_numbers_are_fixed():
     assert constants(msgs.RunTarget) == {"MOCK": 0, "SIM": 1, "REAL": 2}
     assert constants(msgs.JointCommand) == {"MODE_DAMP": 0, "MODE_HOLD": 1, "MODE_CUT": 2, "MODE_ACTIVE": 3}
     assert constants(msgs.InspectionDetection) == {"UNKNOWN": 0, "NORMAL": 1, "ANOMALY": 2}
+    hazard_types = {k: v for k, v in constants(msgs.Hazard).items() if k.startswith("TYPE_")}
+    assert hazard_types == HAZARD_TYPES
+
+
+def test_robot_state_localization_status_holds_aicv_value():
+    """RobotState.localization_status는 hn_interfaces/LocalizationStatus.status를 그대로 옮긴 uint8입니다."""
+    assert msgs.RobotState.get_fields_and_field_types()["localization_status"] == "uint8"
+    assert aicv.LocalizationStatus.get_fields_and_field_types()["status"] == "uint8"
+
+
+@pytest.mark.parametrize("hazard, aicv_cls, aicv_const", [
+    ("TYPE_TILTING", "LocomotionStatus", "CODE_TILTING"),
+    ("TYPE_FALLEN", "LocomotionStatus", "CODE_FALLEN"),
+    ("TYPE_STALE_INPUT", "LocomotionStatus", "CODE_STALE_INPUT"),
+    ("TYPE_LOCALIZATION_LOST", "LocalizationStatus", "STATUS_LOST"),
+])
+def test_hazard_names_follow_aicv_constants(hazard, aicv_cls, aicv_const):
+    """AICV 상태와 대응하는 위험은 이름 끝을 그쪽 상수와 맞춥니다. 번호는 서로 다르며 맞추지 않습니다."""
+    assert hasattr(msgs.Hazard, hazard)
+    assert hasattr(getattr(aicv, aicv_cls), aicv_const)
+    assert hazard.endswith(aicv_const.split("_", 1)[1])
