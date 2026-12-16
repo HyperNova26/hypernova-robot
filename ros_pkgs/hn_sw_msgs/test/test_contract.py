@@ -32,7 +32,6 @@ def test_unfilled_messages_default_to_safe_side():
     assert msgs.SafetyVerdict().allowed is False
     assert msgs.TeleopCmd().deadman is False
     assert msgs.DeviceFault().mcu_link == msgs.DeviceFault.LINK_UNKNOWN
-    assert msgs.InspectionDetection().result == msgs.InspectionDetection.UNKNOWN
     assert msgs.HazardState().resumable is False
     assert msgs.SafetyVerdict().resumable is False
     assert msgs.SafetyVerdict().stop_confirmed is False
@@ -49,9 +48,17 @@ def test_enum_numbers_are_fixed():
     assert constants(msgs.ControlMode) == {"IDLE": 0, "AUTO": 1, "TELEOP": 2, "PAUSED": 3, "ESTOP": 4, "ERROR": 5}
     assert constants(msgs.RunTarget) == {"MOCK": 0, "SIM": 1, "REAL": 2}
     assert constants(msgs.JointCommand) == {"MODE_DAMP": 0, "MODE_HOLD": 1, "MODE_CUT": 2, "MODE_ACTIVE": 3}
-    assert constants(msgs.InspectionDetection) == {"UNKNOWN": 0, "NORMAL": 1, "ANOMALY": 2}
     hazard_types = {k: v for k, v in constants(msgs.Hazard).items() if k.startswith("TYPE_")}
     assert hazard_types == HAZARD_TYPES
+
+
+def test_joint_command_carries_hn_interfaces_joint_targets():
+    """JointCommand는 관절 목표를 hn_interfaces/JointTargets로 싣고, mode·reason만 따로 둡니다."""
+    fields = msgs.JointCommand.get_fields_and_field_types()
+    assert fields == {"header": "std_msgs/Header", "mode": "uint8", "targets": "hn_interfaces/JointTargets",
+                      "reason": "hn_sw_msgs/Reason"}
+    assert msgs.JointCommand().mode == msgs.JointCommand.MODE_DAMP
+    assert list(msgs.JointCommand().targets.name) == []
 
 
 def test_robot_state_localization_status_holds_aicv_value():

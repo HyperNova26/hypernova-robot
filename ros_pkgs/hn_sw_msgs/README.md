@@ -15,7 +15,6 @@
 | 공통 값 | `Validity`, `ControlMode`, `CommandStatus`, `RunTarget`, `Reason` | 다른 메시지의 필드 | 명세 3.1, 3.3 |
 | 임무·경로 | `Waypoint`, `Route`, `MissionStatus` | `/hn/mission/status` | 01 |
 | | `WaypointEvent`, `TargetResult` | `/hn/mission/waypoint_event`, `/hn/inspection/target_result` | 16 |
-| | `InspectionDetection` | `/hn/inspection/detection` | 17 |
 | | srv `SubmitRoute`, `ApproveRoute` | `/hn/mission/submit_route`, `/hn/mission/approve_route` | 01 |
 | | action `ExecuteMission` | `/hn/control/execute_mission` | 03 |
 | 제어권 | `TeleopCmd`, `ControlState` | `/hn/control/teleop`, `/hn/control/state` | 02 |
@@ -24,20 +23,21 @@
 | | `SelectedSafeCmd` (명세의 `SelectedCmd`) | `/hn/control/cmd_vel_selected` | 04 |
 | 안전 | `Hazard`, `HazardState` | `/hn/safety/hazard` | 05, 06 |
 | | `SafetyVerdict` | `/hn/safety/verdict` | 04 |
-| | `JointTargets` | `/hn/policy/joint_targets` | 20 |
-| | `JointCommand` | `/hn/safety/joint_cmd` | 21 |
+| | `JointCommand` (관절 목표는 `hn_interfaces/JointTargets` 칸) | `/hn/safety/joint_cmd` | 21 |
 | 상태·장치 | `RobotState` | `/hn/state/robot` | 10, 11, 22 |
 | | `DeviceFault` | `/hn/device/fault` | 07 |
-| 지도 | `MapInfo`, srv `RegisterMap` | `/hn/map/info`, `/hn/map/register` | 13, 14, 24 |
+| 지도 | `MapInfo` | `/hn/map/info` | 13, 14 |
 | 이벤트·기록 | `Event`, srv `AckEvent` | `/hn/event/stream`, `/hn/event/ack` | 18 |
 | | srv `QueryRecord` | `/hn/record/query` | 19 |
+
+AICV가 내거나 받는 [`hn_interfaces/JointTargets`](../hn_interfaces/msg/JointTargets.msg)(`/hn/policy/joint_targets`, IF-20), [`hn_interfaces/InspectionDetection`](../hn_interfaces/msg/InspectionDetection.msg)(`/hn/inspection/detection`, IF-17), srv [`hn_interfaces/RegisterMap`](../hn_interfaces/srv/RegisterMap.srv)(`/hn/map/register`, IF-24)은 SW가 먼저 정의했지만 2026-12-16에 `hn_interfaces`로 옮겼습니다(AICV 확인 전). `RegisterMap` 응답의 사유는 `Reason` 대신 `reason_code`, `reason_message`입니다.
 
 관절·IMU·배터리는 표준 `sensor_msgs/JointState`, `Imu`, `BatteryState`를 씁니다(명세 3.5). 안전 위협 관리가 보행 정책에 넘기는 속도 명령은 AICV 인터페이스대로 표준 `/cmd_vel`(`geometry_msgs/Twist`)이라 이 패키지에 정의하지 않습니다(IF-20). 장치 진단(`/hn/device/health`, IF-08)은 표준 `diagnostic_msgs/DiagnosticArray`를 씁니다.
 
 ## 규칙
 
-- **기본값은 안전한 쪽입니다.** ROS 메시지는 채우지 않은 숫자 필드가 0, bool이 false입니다. 그래서 0을 `Validity.UNAVAILABLE`, `RunTarget.MOCK`, `CommandStatus.NONE`, `JointCommand.MODE_DAMP`, `TargetResult.UNVISITED`, `InspectionDetection.UNKNOWN`으로 두었습니다. 명세의 enum 순서와 다르고, `CommandStatus.NONE`은 명세에 없던 값입니다. `RobotState.localization_status`의 0은 AICV 번호 그대로 `LocalizationStatus.STATUS_ACQUIRING`(아직 위치 못 잡음)입니다. `test/test_contract.py`가 이 기본값을 확인합니다.
-- **관절은 이름으로 짝을 맞춥니다.** `JointTargets`, `JointCommand`는 `name` 배열을 함께 싣습니다. 정책(`policies/urdf_v1/policy_io.yaml`)은 hip×4 → thigh×4 → calf×4 순서이고 명세는 다리별 순서라서, 숫자 순서를 가정하지 않습니다.
+- **기본값은 안전한 쪽입니다.** ROS 메시지는 채우지 않은 숫자 필드가 0, bool이 false입니다. 그래서 0을 `Validity.UNAVAILABLE`, `RunTarget.MOCK`, `CommandStatus.NONE`, `JointCommand.MODE_DAMP`, `TargetResult.UNVISITED`로 두었습니다(옮긴 `hn_interfaces/InspectionDetection`도 0 = `UNKNOWN`). 명세의 enum 순서와 다르고, `CommandStatus.NONE`은 명세에 없던 값입니다. `RobotState.localization_status`의 0은 AICV 번호 그대로 `LocalizationStatus.STATUS_ACQUIRING`(아직 위치 못 잡음)입니다. `test/test_contract.py`가 이 기본값을 확인합니다(`InspectionDetection`은 `hn_interfaces/test/test_contract.py`).
+- **관절은 이름으로 짝을 맞춥니다.** `hn_interfaces/JointTargets`는 `name` 배열을 함께 싣고, `JointCommand`는 이것을 `targets` 칸에 그대로 싣습니다. 정책(`policies/urdf_v1/policy_io.yaml`)은 hip×4 → thigh×4 → calf×4 순서이고 명세는 다리별 순서라서, 숫자 순서를 가정하지 않습니다.
 - 모르는 실수 값은 `NaN`, 사유는 `Reason`(코드 + 화면 문장)으로 보냅니다(명세 3.1). 코드 목록은 [사유 코드](../../docs/interfaces/sw-contract.md#사유-코드)에 있습니다.
 - 번호(상수)는 정하고 나면 바꾸거나 다른 뜻으로 재사용하지 않습니다. 필드를 바꾸면 보내는 쪽과 받는 쪽이 같은 정의로 다시 빌드해야 합니다.
 
@@ -60,7 +60,7 @@ python3 -m pytest --import-mode=importlib ros_pkgs/hn_interfaces/test ros_pkgs/h
 
 | 항목 | 정한 것 |
 | --- | --- |
-| 토픽 이름 | `/hn/`은 SW 토픽에만 붙입니다. AICV·Nav2 토픽(`/localization/*`, `/locomotion/status`, `/cmd_vel`, `/map` 등)은 원래 이름 그대로 씁니다. 예외는 Nav2 속도 출력 하나로, `/cmd_vel`을 안전 위협 관리만 내도록 `/cmd_vel_nav`로 remap합니다(아래 속도 명령, AICV 합의 필요) |
+| 토픽 이름 | `/hn/`은 SW 토픽에만 붙입니다. 예외로 SW가 제안해 `hn_interfaces`로 옮긴 `/hn/policy/joint_targets`, `/hn/inspection/detection`, `/hn/map/register`는 지금 이름을 유지하고 최종 이름은 AICV가 정합니다. AICV·Nav2 토픽(`/localization/*`, `/locomotion/status`, `/cmd_vel`, `/map` 등)은 원래 이름 그대로 씁니다. 예외는 Nav2 속도 출력 하나로, `/cmd_vel`을 안전 위협 관리만 내도록 `/cmd_vel_nav`로 remap합니다(아래 속도 명령, AICV 합의 필요) |
 | 좌표 이름 | 지도 프레임은 `pair360_map`([ADR-0006](../../docs/decisions/0006-pair360-map-frame.md) Proposed), 몸체 프레임은 `trunk`. 명세의 `map`, `base_link`에 해당합니다 |
 | 위치추정 신뢰도 (IF-09) | 숫자 점수 대신 AICV `LocalizationStatus.status`를 `RobotState.localization_status`(`uint8`)로 그대로 옮기고, 값은 `LocalizationStatus.STATUS_*` 상수로 읽습니다. `STATUS_TRACKING`이 아니면 `pose_validity`를 VALID가 아니게 둡니다. 타입을 통째로 넣지 않은 것은 `feat/localization-status-fields`가 필드를 더해도 `RobotState` 형식이 바뀌지 않게 하려는 것입니다. `fitness` 기준값은 AICV 실험값이라 SW에서 정하지 않습니다([계약 문서](../../docs/interfaces/sw-contract.md)와 같음) |
 | 위험 종류 이름 | AICV 상태와 대응하는 `Hazard.TYPE_*`는 이름을 그쪽 상수에 맞췄습니다: `TYPE_TILTING`(`LocomotionStatus.CODE_TILTING`), `TYPE_FALLEN`(`CODE_FALLEN`), `TYPE_STALE_INPUT`(`CODE_STALE_INPUT` 외), `TYPE_LOCALIZATION_LOST`(`LocalizationStatus.STATUS_LOST`, `STATUS_DEGRADED`). 번호는 SW 번호 그대로이고 AICV 번호와 같지 않습니다. 1:1이 아닌 대응은 [`Hazard.msg`](msg/Hazard.msg) 주석에 적었습니다 |
@@ -76,5 +76,5 @@ python3 -m pytest --import-mode=importlib ros_pkgs/hn_interfaces/test ros_pkgs/h
 - `LocalizationStatus`의 `STATUS_ACQUIRING`, `STATUS_STALE_INPUT`, `STATUS_INPUT_TIMEOUT`을 어느 `Hazard.TYPE_*`로 옮길지는 정하지 않았습니다. 지금은 `pose_validity`가 VALID가 아니게 되어 Auto를 보류하는 것까지만 정했습니다.
 - 위치추정 결과에 지도 버전이 없습니다(IF-09).
 - 경로 보정(통행 불가 구간만 고치기, IF-15)의 양식은 AICV팀과 정할 항목이라 넣지 않았습니다.
-- `InspectionDetection`은 틀만 정했습니다. 이상 유형 목록과 낮은 신뢰도 결과를 어떻게 처리할지는 AICV팀과 정해야 합니다(IF-17).
-- 보행 정책을 ROS로 연결하는 쪽, 모터 제어 경로(MCU 경유 여부)에 따라 `JointCommand` 필드가 바뀔 수 있습니다.
+- `hn_interfaces/InspectionDetection`은 틀만 정했습니다. 이상 유형 목록과 낮은 신뢰도 결과를 어떻게 처리할지는 AICV팀과 정해야 합니다(IF-17).
+- 보행 정책을 ROS로 연결하는 쪽, 모터 제어 경로(MCU 경유 여부)에 따라 `JointCommand`와 `hn_interfaces/JointTargets` 필드가 바뀔 수 있습니다.
