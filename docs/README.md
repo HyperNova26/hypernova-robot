@@ -16,6 +16,7 @@
 - [공용 Python 환경](./development/python-env.md)
 - [시뮬레이터 사이 보행 차이](./development/sim-parity.md)
 - [로봇 상태 토픽 인터페이스](./interfaces/locomotion-status.md) — `/locomotion/status`(정지·보행·낙상), 상태 코드, 시험 방법, 알려진 한계
+- [SW 인터페이스 계약](./interfaces/sw-contract.md) — SW 모듈·관제 앱 토픽(`/sw/`, `/ai/`), QoS, 끊김 판단 시간, 모드 전환, 사유 코드(`hn_interfaces`의 SW 정의)
 - [시뮬레이터 장면 변환 안내](../sim_scenes/README.md) — `.sh` 실행기·`.py` 구현, 기본 0.5 m 전체 점군 voxel 변환과 빈 분해 출력 폴더 준비
 - [기존 PAIR360 주차장 장면 보관 안내](../sim_scenes/pair360_parking/README.md)
 - [저장소 및 데이터 정책](./development/repository-policy.md)

@@ -259,7 +259,7 @@ HEADLESS=1 STAND_S=20 UNTIL=20 STATE_ARGS="--expect stand" ./tools/demo/run_rout
 - 요약의 PASS는 "고장 전 오탐이 없고, 넣은 고장마다 기대 상태가 정해진 시간 안에 나왔다"는 뜻이지 "도착했다"는 뜻이 아닙니다.
 - 2026-11-18까지 쓰던 시나리오 스크립트 9개(`tools/demo/state_<walk|collapse|flip>_<시뮬레이터>.sh`)와 내부 실행기(`_state_run.sh`)는 이 방식으로 합치고 지웠습니다(2026-11-19). 그 스크립트들은 v0 로봇과 예전 데모 지형에 고정돼 있었습니다.
 
-단위 시험은 `hn:sim` 컨테이너에서 이렇게 돌립니다(`hn_robot_state` 86개, `hn_interfaces` 7개).
+단위 시험은 `hn:sim` 컨테이너에서 이렇게 돌립니다(`hn_robot_state` 86개, `hn_interfaces` 16개).
 
 ```bash
 ./docker/hn sim bash -c 'cd /workspace/hypernova && PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 /opt/hn-venv/bin/python -m pytest -p no:cacheprovider ros_pkgs/hn_robot_state/test ros_pkgs/hn_interfaces/test -q'

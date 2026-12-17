@@ -2,7 +2,7 @@
 
 - 상태: **Proposed**
 - 제안: 2026-12-17 (SW 쪽에서 제안. AICV팀과는 아직 합의하지 않았습니다)
-- 관련: [ADR-0004](./0004-locomotion-status-topic.md)(다시 볼 조건 "한 패키지로 둘지 나눌지"), [`hn_interfaces`](../../ros_pkgs/hn_interfaces/README.md), [SW 인터페이스 계약](../interfaces/sw-contract.md), PR #28
+- 관련: [ADR-0004](./0004-locomotion-status-topic.md)(다시 볼 조건에 `LocalizationStatus`를 한 패키지에 둘지 나눌지가 있음. 같은 질문을 SW 정의에 적용), [`hn_interfaces`](../../ros_pkgs/hn_interfaces/README.md), [SW 인터페이스 계약](../interfaces/sw-contract.md), PR #28
 
 ## 배경
 
@@ -10,7 +10,7 @@
 
 그 뒤 두 패키지의 경계가 계약 한가운데를 지나게 되었습니다.
 
-- `hn_sw_msgs`는 `hn_interfaces`에 의존합니다(`JointCommand.targets`가 `hn_interfaces/JointTargets`, 시험이 `LocalizationStatus` 상수를 읽음).
+- `hn_sw_msgs`는 `hn_interfaces`에 의존했습니다(`JointCommand.targets`가 `hn_interfaces/JointTargets`, 시험이 `LocalizationStatus` 상수를 읽음).
 - AICV가 내거나 받는 SW 제안 3개(`JointTargets`, `InspectionDetection`, `RegisterMap`)를 2026-12-16에 `hn_interfaces`로 옮기면서, `RegisterMap`은 순환 의존을 피하려고 `Reason` 대신 문자열 두 칸으로 풀어야 했습니다.
 - 두 패키지의 시험 파일 이름이 같아 한 번에 돌리려면 pytest 옵션이 필요했습니다.
 
@@ -20,7 +20,7 @@
 
 **A. 두 패키지를 유지한다.** 팀별 소유가 패키지로 드러납니다. 대신 의존이 한 방향으로 묶여 있어 경계를 넘는 정의마다 어디에 둘지, 순환을 어떻게 피할지를 다시 정해야 합니다.
 
-**B. `hn_interfaces` 하나로 합친다.** 의존과 순환 문제가 사라지고, 빌드와 시험이 하나가 됩니다. 대신 AICV 패키지 규칙(번호·필드 변경은 ADR)이 SW 정의에도 걸리고, SW 정의를 바꿔도 `hn_interfaces`를 쓰는 모든 쪽(`hn_robot_state`, 시뮬레이터 하네스, S-005 대시보드)이 다시 빌드해야 합니다.
+**B. `hn_interfaces` 하나로 합친다.** 의존과 순환 문제가 사라지고, 빌드와 시험이 하나가 됩니다. 대신 AICV 패키지 규칙(번호·필드 변경은 ADR)이 SW 정의에도 걸리고, SW 정의를 바꿔도 `hn_interfaces`를 쓰는 모든 쪽(`hn_robot_state`, 시뮬레이터 하네스, S-005 대시보드를 띄우는 `foxglove_bridge` 환경)이 다시 빌드해야 합니다.
 
 **C. 새 이름의 공통 패키지를 만들고 둘 다 옮긴다.** B와 같은 효과지만, 이미 `hn_interfaces/msg/LocomotionStatus`를 쓰는 코드와 대시보드 설정을 모두 바꿔야 합니다.
 

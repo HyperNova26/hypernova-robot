@@ -6,7 +6,7 @@
 
 ## 들어 있는 것
 
-AICV가 정의했거나 AICV가 내고 받는 정의입니다. SW 모듈·관제 앱 사이의 정의는 아래 [SW 정의](#sw-정의)에 있습니다.
+AICV가 정의했거나 AICV가 내거나 받는 정의입니다. SW 모듈·관제 앱 사이의 정의는 아래 [SW 정의](#sw-정의)에 있습니다.
 
 | 종류 | 이름 | 토픽 | 상태 | 기준 문서 |
 | --- | --- | --- | --- | --- |
@@ -19,7 +19,7 @@ AICV가 정의했거나 AICV가 내고 받는 정의입니다. SW 모듈·관제
 
 ## 고정 토픽 목록
 
-로봇과 SW팀 앱·대시보드가 주고받는 토픽을 한곳에 모은 표입니다. 표준 인터페이스가 있는 것(`cmd_vel`, `odom`, `map`, Nav2의 action 등)은 새로 정의하지 않고 표준 타입을 씁니다. S-005 행은 S-005 인터페이스 그림(`localization-dashboard-interface`)과 PR #24 대시보드 README의 표를 옮긴 것입니다.
+로봇(AICV)과 SW 모듈·앱·대시보드 사이를 오가는 토픽을 모은 표입니다. SW 모듈·관제 앱 사이의 `/sw/` 토픽은 [SW 정의](#sw-정의) 표에 있습니다. 표준 인터페이스가 있는 것(`cmd_vel`, `odom`, `map`, Nav2의 action 등)은 새로 정의하지 않고 표준 타입을 씁니다. S-005 행은 S-005 인터페이스 그림(`localization-dashboard-interface`)과 PR #24 대시보드 README의 표를 옮긴 것입니다.
 
 | 토픽 | 타입 | 좌표·비고 | 출처 | 정의 |
 | --- | --- | --- | --- | --- |
@@ -41,7 +41,7 @@ AICV가 정의했거나 AICV가 내고 받는 정의입니다. SW 모듈·관제
 | `/navigate_to_pose` 또는 `/follow_waypoints` (action) | `nav2_msgs/action/NavigateToPose`, `FollowWaypoints` | SW 임무경로관리 → Nav2(SW 제안, AICV 계획은 앱 → Nav2라 합의 필요) | SW 계약 IF-15 | 표준 |
 | `/clock` | `rosgraph_msgs/msg/Clock` | 시뮬레이터만 냅니다(시뮬레이션 시간, 50 Hz) | 시뮬레이터 | 표준 |
 
-- "SW 계약" 행은 [SW 인터페이스 계약](../../docs/interfaces/sw-contract.md)의 토픽·서비스 표(2026-12-16)에서 AICV가 내거나 받는 것을 옮긴 것입니다. QoS 프로필(CONTROL, EVENT 등), 주기, 끊김 판단 시간은 그 문서가 정하고 여기에는 옮기지 않습니다.
+- "SW 계약" 행은 [SW 인터페이스 계약](../../docs/interfaces/sw-contract.md)의 토픽·서비스 표(2026-12-17)에서 AICV가 내거나 받는 것을 옮긴 것입니다. QoS 프로필(CONTROL, EVENT 등), 주기, 끊김 판단 시간은 그 문서가 정하고 여기에는 옮기지 않습니다.
 - 새로 정의한 토픽·서비스·action 이름의 앞머리는 내는 팀(서비스·action은 부르는 쪽)을 나타냅니다. `/sw/`는 SW 모듈·관제 앱, `/ai/`는 AICV입니다([ADR-0007](../../docs/decisions/0007-merge-sw-interfaces.md) Proposed, 2026-12-17에 `/hn/`에서 바꿈). 이미 쓰는 AICV 토픽(`/localization/*`, `/locomotion/status`, `/sim/*`)과 표준 이름은 그대로입니다. `/ai/` 3개(`/ai/policy/joint_targets`, `/ai/inspection/detection`, `/ai/map/register`)는 SW 제안이라 AICV가 정하면 바뀔 수 있습니다.
 - S-005의 LIO 어댑터(FAST-LIO2 또는 LiDAR-only)는 교체할 수 있고, 위 고정 토픽만 구독하는 것이 약속입니다. 시뮬레이터도 같은 토픽을 내면 같은 대시보드와 Nav2를 실기와 시뮬레이터에서 그대로 쓸 수 있습니다(계획 중, 아직 구현하지 않았습니다).
 - 세 시뮬레이터가 지금 내는 것은 `/locomotion/status`와 `/clock`(시뮬레이션 시간, 정책 주기 50 Hz)이고, 고장 주입 서비스 `/sim/inject_fault`를 엽니다(`tools/demo/run_route.sh`로 띄우면 기본으로 켜짐). S-005 토픽을 내는 쪽은 S-006의 MuJoCo kinematic SIM(PR #24)입니다.
@@ -81,7 +81,7 @@ SW 모듈(임무경로관리, 제어권명령관리, 안전 위협 관리, 로�
 
 ### AICV·Nav2와 맞춘 것
 
-2026-12-16 기준입니다. AICV 정의(`main`, PR #32), [ADR-0004](../../docs/decisions/0004-locomotion-status-topic.md), [ADR-0006](../../docs/decisions/0006-pair360-map-frame.md)과 `feat/localization-status-fields` README의 "Nav2 연결(계획)"을 기준으로 맞췄습니다. AICV가 정한 토픽 이름, 타입, 번호는 SW가 다시 정의하거나 이름을 바꾸지 않고 그대로 받습니다. Nav2 쪽은 모두 표준 타입이라 새 정의를 두지 않습니다.
+2026-12-17 기준입니다(토픽 앞머리는 2026-12-17에 바꿈). AICV 정의(`main`, PR #32), [ADR-0004](../../docs/decisions/0004-locomotion-status-topic.md), [ADR-0006](../../docs/decisions/0006-pair360-map-frame.md)과 `feat/localization-status-fields` README의 "Nav2 연결(계획)"을 기준으로 맞췄습니다. AICV가 정한 토픽 이름, 타입, 번호는 SW가 다시 정의하거나 이름을 바꾸지 않고 그대로 받습니다. Nav2 쪽은 모두 표준 타입이라 새 정의를 두지 않습니다.
 
 | 항목 | 정한 것 |
 | --- | --- |
@@ -112,12 +112,14 @@ SW 모듈(임무경로관리, 제어권명령관리, 안전 위협 관리, 로�
 ./docker/hn sim bash -c 'cd /workspace/hypernova && PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 /opt/hn-venv/bin/python -m pytest -p no:cacheprovider ros_pkgs/hn_interfaces/test -q'
 ```
 
+2026-12-17 전에 빌드한 workspace(컨테이너 named volume 포함)에는 지운 `hn_sw_msgs`의 `build/`, `install/` 결과가 남습니다. colcon은 지운 패키지의 결과를 지우지 않으므로 `rm -rf build/hn_sw_msgs install/hn_sw_msgs`로 한 번 지우고 다시 빌드합니다.
+
 호스트에 ROS 2 Jazzy를 설치해 빌드할 때는 Isaac venv나 저장소 `.venv`가 켜져 있으면 `empy`를 찾지 못하므로 끄고 빌드합니다.
 
 ## 알려진 미결정
 
 - `LocalizationStatus`는 S-005 담당자가 정하기 전에 먼저 만든 제안입니다. 정의가 없던 `hn_interfaces/LocalizationStatus`를 S-006 대시보드가 가정으로 쓰고 있어서, 그 가정에 맞췄습니다. S-005 담당자가 판정 조건과 추가 필드를 정하면 바꿀 수 있고, 필드를 더하는 것은 LIO 어댑터가 발행하기 전에 정하는 편이 쌉니다. 대시보드의 상태 코드 필드 경로 기본값이 `status`라서 이 메시지는 설정을 바꾸지 않고 읽혀야 하지만, 대시보드로 직접 확인하지는 않았습니다.
-- SW팀에 넘길 인터페이스의 전체 목록(토픽, 서비스, action)은 정해지지 않았습니다. 지금은 위 표처럼 실제로 쓰는 것과 SW 계약에서 계획한 것("SW 계약" 행, 아직 아무도 발행하지 않음)만 둡니다.
+- SW팀에 넘길 인터페이스의 전체 목록(토픽, 서비스, action)은 정해지지 않았습니다. 지금은 실제로 쓰는 것과 SW 계약에서 계획한 것만 둡니다. "SW 계약" 행과 [SW 정의](#sw-정의)는 모두 제안이고, 아직 아무도 발행하지 않습니다.
 - `JointTargets`, `InspectionDetection`, `RegisterMap`은 SW팀이 먼저 정의해 옮긴 제안이고 AICV가 확인하지 않았습니다. 필드, 토픽 이름(`/ai/` 접두어 포함), 책임 범위를 AICV가 정합니다.
 
 아래는 [SW 인터페이스 계약의 정하지 않은 것](../../docs/interfaces/sw-contract.md#정하지-않은-것) 중 AICV 담당이거나 AICV와 합의할 항목입니다(2026-12-16).
@@ -136,5 +138,4 @@ SW 모듈(임무경로관리, 제어권명령관리, 안전 위협 관리, 로�
 - `LocalizationStatus`의 `STATUS_ACQUIRING`, `STATUS_STALE_INPUT`, `STATUS_INPUT_TIMEOUT`을 어느 `Hazard.TYPE_*`로 옮길지는 정하지 않았습니다. 지금은 `pose_validity`가 VALID가 아니게 되어 Auto를 보류하는 것까지만 정했습니다.
 - 위치추정 결과에 지도 버전이 없습니다(IF-09).
 - 경로 보정(통행 불가 구간만 고치기, IF-15)의 양식은 AICV팀과 정할 항목이라 넣지 않았습니다.
-- `InspectionDetection`은 틀만 정했습니다. 이상 유형 목록과 낮은 신뢰도 결과를 어떻게 처리할지는 AICV팀과 정해야 합니다(IF-17).
-- 보행 정책을 ROS로 연결하는 쪽, 모터 제어 경로(MCU 경유 여부)에 따라 `JointCommand`와 `JointTargets` 필드가 바뀔 수 있습니다.
+- 모터 제어 경로(MCU 경유 여부)에 따라 `JointCommand` 필드가 바뀔 수 있습니다. `JointTargets`는 위 AICV 항목과 같습니다.
