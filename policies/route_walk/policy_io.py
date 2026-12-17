@@ -3,6 +3,11 @@
 
 Isaac Lab 학습·평가 설정(isaaclab_policy_io.py)과 배포 러너(runner.py)가 같은 이 모듈로 같은 yaml을 읽습니다.
 의존성은 numpy와 pyyaml뿐입니다(robot venv에서 그대로 돌아야 하므로 torch·Isaac Lab을 import하지 않습니다).
+
+schema 1(policies/urdf_v0/policy_io.yaml)과 schema 2(policies/urdf_v1/policy_io.yaml, docs/decisions/0005-policy-io-schema-2.md)를 읽습니다.
+schema 2는 height map 만드는 방법(height_scan.method), grid 중심 위치(grid.center_offset_m), LiDAR 기억 설정(height_scan.lidar_memory)을 더합니다.
+height map 상태 값은 칸마다의 지면 높이 z입니다. gt_raycast는 시뮬레이터가 grid 칸에서 지면을 바로 조회한 값(source height_hits_z),
+lidar_memory는 LiDAR 기억으로 만든 값(source height_scan, lidar_memory.py)을 상태 dict에 넣습니다.
 """
 from __future__ import annotations
 
@@ -14,7 +19,8 @@ from typing import Mapping
 import numpy as np
 import yaml
 
-SUPPORTED_SCHEMA = 1
+SUPPORTED_SCHEMAS = (1, 2)
+HEIGHT_METHODS = ("gt_raycast", "lidar_memory")
 HEIGHT_VALUE = "base_z_minus_hit_z_minus_offset"
 
 
@@ -43,8 +49,9 @@ class PolicyIO:
     def __init__(self, raw: Mapping, path: Path | None = None):
         self.raw = raw
         self.path = path
-        if raw.get("schema_version") != SUPPORTED_SCHEMA:
-            raise PolicyIOError(f"schema_version {raw.get('schema_version')!r} 미지원(지원: {SUPPORTED_SCHEMA})")
+        self.schema = raw.get("schema_version")
+        if self.schema not in SUPPORTED_SCHEMAS:
+            raise PolicyIOError(f"schema_version {self.schema!r} 미지원(지원: {SUPPORTED_SCHEMAS})")
 
         # --- 조인트 ---
         self.joints: tuple[str, ...] = tuple(raw["joints"]["order"])
@@ -69,6 +76,8 @@ class PolicyIO:
         links = raw["robot"]["links"]
         self.root_link = str(links["root"])
         self.foot_links = tuple(links["feet"])
+        self.lidar_link = links.get("lidar")             # schema 2: LiDAR 센서 frame(URDF link)
+        self.urdf = raw["robot"].get("urdf")             # 저장소 루트 기준 경로
         legs = ("FL", "FR", "RL", "RR")
         want_joints = {f"{leg}_{p}_joint" for leg in legs for p in ("hip", "thigh", "calf")}
         if set(self.joints) != want_joints:
@@ -118,7 +127,20 @@ class PolicyIO:
         if nx != round(sx / res) + 1 or ny != round(sy / res) + 1:
             raise PolicyIOError(f"height_scan.grid.shape {[nx, ny]}가 size/resolution과 맞지 않습니다")
         self.hs_size, self.hs_res, self.hs_shape = (sx, sy), res, (nx, ny)
-        self.hs_start_height = float(hs["start_height_above_base_m"])
+        self.hs_method = str(hs.get("method", "gt_raycast")) if self.schema >= 2 else "gt_raycast"
+        if self.schema >= 2 and "method" not in hs:
+            raise PolicyIOError("schema 2에는 height_scan.method가 있어야 합니다")
+        if self.hs_method not in HEIGHT_METHODS:
+            raise PolicyIOError(f"height_scan.method {self.hs_method!r}는 {HEIGHT_METHODS} 중 하나여야 합니다")
+        self.hs_center = tuple(float(v) for v in hs["grid"].get("center_offset_m", (0.0, 0.0))) if self.schema >= 2 else (0.0, 0.0)
+        if len(self.hs_center) != 2:
+            raise PolicyIOError("height_scan.grid.center_offset_m은 [x, y]여야 합니다")
+        # GT ray 시작 높이. schema 1은 필수, schema 2(lidar_memory)는 없으면 Isaac Lab 기본(20 m)을 씁니다(시뮬레이터 GT 조회용).
+        if "start_height_above_base_m" in hs or self.hs_method == "gt_raycast" and self.schema < 2:
+            self.hs_start_height = float(hs["start_height_above_base_m"])
+        else:
+            self.hs_start_height = 20.0
+        self.lidar = self._parse_lidar(hs) if self.hs_method == "lidar_memory" else None
         hs_terms = [t for t in self.obs_terms if t.name == "height_scan"]
         if hs_terms and hs_terms[0].dim != nx * ny:
             raise PolicyIOError(f"height_scan 항목 dim {hs_terms[0].dim} != 격자 {nx}x{ny}")
@@ -129,25 +151,71 @@ class PolicyIO:
             raise PolicyIOError("network input/output 차원이 관측·행동 정의와 다릅니다")
         self.hidden_dims = tuple(int(v) for v in net["hidden_dims"])
 
+    def _parse_lidar(self, hs: Mapping) -> dict:
+        """height_scan.lidar_memory를 검사해 dict로 돌려줍니다. 각도는 deg, 길이 m, 시간 s."""
+        lm = hs.get("lidar_memory")
+        if not isinstance(lm, Mapping):
+            raise PolicyIOError("method lidar_memory에는 height_scan.lidar_memory가 있어야 합니다")
+        s = lm["sensor"]
+        if s.get("ray_alignment") != "base":
+            raise PolicyIOError(f"lidar_memory.sensor.ray_alignment {s.get('ray_alignment')!r}는 base만 지원합니다")
+        if s.get("frame") != self.lidar_link:
+            raise PolicyIOError(f"lidar_memory.sensor.frame {s.get('frame')!r}가 robot.links.lidar {self.lidar_link!r}와 다릅니다")
+        if lm.get("cell_value") != "max_z" or lm["unseen_fill"]["type"] != "foot_plane" or lm.get("base_z_source") != self.root_link:
+            raise PolicyIOError("lidar_memory의 cell_value/unseen_fill/base_z_source가 이 로더가 아는 정의(max_z, foot_plane, root link)와 다릅니다")
+        if abs(self.hs_center[1]) > 1e-12:
+            raise PolicyIOError("lidar_memory grid는 앞뒤 offset만 지원합니다(center_offset_m[1] = 0)")
+        out = {
+            "frame": str(s["frame"]),
+            "h_fov_deg": tuple(float(v) for v in s["horizontal_fov_deg"]),
+            "v_fov_deg": tuple(float(v) for v in s["vertical_fov_deg"]),
+            "h_res_deg": float(s["horizontal_res_deg"]),
+            "channels": int(s["channels"]),
+            "max_distance_m": float(s["max_distance_m"]),
+            "scan_period_s": float(lm["scan_period_s"]),
+            "memory_s": float(lm["memory_s"]),
+            "foot_radius_m": float(lm["unseen_fill"]["foot_radius_m"]),
+            "foot_window_s": float(lm["unseen_fill"]["window_s"]),
+        }
+        if out["scan_period_s"] <= 0 or out["memory_s"] < out["scan_period_s"] or out["channels"] < 1:
+            raise PolicyIOError("lidar_memory의 scan_period_s/memory_s/channels 값이 올바르지 않습니다")
+        return out
+
     # ---------------------------------------------------------------- 조회
+    def lidar_ray_directions(self) -> np.ndarray:
+        """LiDAR 광선 방향(센서 frame 단위벡터, (R, 3)). Isaac Lab LidarPatternCfg(lidar_pattern)와 같은 순서·값입니다:
+        세로 channels개 × 가로 ceil(시야/간격)+1개, 세로가 바깥 반복. 시야가 360°면 가로 마지막 점을 뺍니다."""
+        if self.lidar is None:
+            raise PolicyIOError("이 yaml은 LiDAR 기억 height map을 쓰지 않습니다")
+        lo, hi = self.lidar["h_fov_deg"]
+        v = np.deg2rad(np.linspace(*self.lidar["v_fov_deg"], self.lidar["channels"]))
+        h = np.linspace(lo, hi, int(np.ceil((hi - lo) / self.lidar["h_res_deg"])) + 1)
+        if abs(abs(lo - hi) - 360.0) < 1e-6:
+            h = h[:-1]
+        vv, hh = np.meshgrid(v, np.deg2rad(h), indexing="ij")
+        return np.stack([np.cos(vv) * np.cos(hh), np.cos(vv) * np.sin(hh), np.sin(vv)], -1).reshape(-1, 3)
+
     def _group_of(self, joint: str) -> PdGroup:
         hits = [g for g in self.pd_groups if re.fullmatch(g.match, joint)]
         if len(hits) != 1:
             raise PolicyIOError(f"조인트 {joint}에 맞는 pd.groups가 {len(hits)}개입니다(정확히 1개여야 함)")
         return hits[0]
 
-    def height_scan_offsets(self) -> np.ndarray:
-        """base 프레임(yaw 정렬)에서 ray 시작점의 (x, y) 오프셋. (nx*ny, 2), x가 가장 빠르게 변하는 순서."""
+    def height_scan_offsets(self, center=None) -> np.ndarray:
+        """base 프레임(yaw 정렬)에서 칸 중심의 (x, y). (nx*ny, 2), x가 가장 빠르게 변하는 순서.
+        center를 주지 않으면 yaml의 grid.center_offset_m(schema 1은 (0, 0))만큼 옮긴 격자입니다."""
         nx, ny = self.hs_shape
-        xs = np.linspace(-self.hs_size[0] / 2, self.hs_size[0] / 2, nx)
-        ys = np.linspace(-self.hs_size[1] / 2, self.hs_size[1] / 2, ny)
+        cx, cy = self.hs_center if center is None else center
+        xs = np.linspace(-self.hs_size[0] / 2, self.hs_size[0] / 2, nx) + cx
+        ys = np.linspace(-self.hs_size[1] / 2, self.hs_size[1] / 2, ny) + cy
         gx, gy = np.meshgrid(xs, ys)  # indexing="xy": shape (ny, nx), flatten하면 x가 가장 빠름
         return np.stack([gx.ravel(), gy.ravel()], 1).astype(np.float32)
 
-    def height_scan_world_xy(self, base_xy, yaw: float) -> np.ndarray:
-        """지면 높이를 조회할 세계 좌표 (x, y) 187개. 배포 쪽 지도에서 이 점들의 z를 읽어 height_hits_z로 넘깁니다."""
+    def height_scan_world_xy(self, base_xy, yaw: float, center=None) -> np.ndarray:
+        """지면 높이를 조회할 세계 좌표 (x, y) 187개. 배포 쪽 지도에서 이 점들의 z를 읽어 height_hits_z로 넘깁니다.
+        center=(0, 0)이면 몸통 중심 격자입니다(상태 판정기용 GT 조회. schema 2에서도 판정기는 몸통 아래 지면을 봅니다)."""
         c, s = np.cos(yaw), np.sin(yaw)
-        off = self.height_scan_offsets()
+        off = self.height_scan_offsets(center)
         rot = np.array([[c, -s], [s, c]], np.float32)
         return off @ rot.T + np.asarray(base_xy, np.float32)
 
