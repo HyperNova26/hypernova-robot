@@ -8,6 +8,10 @@
 #                        ../registration/1115_superlio.env (from superlio_registration.py). Default: identity.
 #   env BRIDGE_ADDRESS   foxglove_bridge bind address (127.0.0.1; use 0.0.0.0 inside Docker with -p 127.0.0.1:8765:8765)
 #   env OUT_BAG          if set, record /lio/odom and the dashboard-facing outputs there
+#   env HN_IF_SRC        ros_pkgs/hn_interfaces source (run-demo.sh mounts it at /hn_interfaces, read-only).
+#                        The image does not contain it; it is built into HN_IF_WS (a Docker volume) when the
+#                        definitions change, then sourced, so the status node and foxglove_bridge know
+#                        hn_interfaces/msg/LocalizationStatus.
 #   env SUPER_LIO_CONFIG alternative params file (default: super_lio_mlx.yaml next to this script)
 set -euo pipefail
 BAG=${1:?usage: run_bag_superlio.sh BAG_DIR [RATE]}
@@ -23,6 +27,21 @@ set +u
 source /opt/ros/jazzy/setup.bash
 source /opt/hn_ws/install/setup.bash
 source /opt/superlio_ws/install/setup.bash
+set -u
+HN_IF_SRC=${HN_IF_SRC:-/hn_interfaces} HN_IF_WS=${HN_IF_WS:-/hn_if_ws}
+[ -f "$HN_IF_SRC/package.xml" ] || { echo "hn_interfaces 소스가 없습니다: $HN_IF_SRC (run-demo.sh가 mount합니다)" >&2; exit 1; }
+sum=$(cd "$HN_IF_SRC" && find . -type f -not -path './test/*' -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -c1-16)
+if [ "$(cat "$HN_IF_WS/.source-sha" 2> /dev/null)" != "$sum" ] || [ ! -f "$HN_IF_WS/install/setup.bash" ]; then
+  echo "hn_interfaces 빌드(정의가 바뀌었을 때만, 1~2분)"
+  rm -rf "$HN_IF_WS/build" "$HN_IF_WS/install" "$HN_IF_WS/log" "$HN_IF_WS/.source-sha"
+  # rosidl needs the system Python (empy); a venv would hide it.
+  (unset VIRTUAL_ENV; colcon --log-base "$HN_IF_WS/log" build --base-paths "$HN_IF_SRC" \
+    --build-base "$HN_IF_WS/build" --install-base "$HN_IF_WS/install") > "$LOG/hn_interfaces_build.log" 2>&1 \
+    || { echo "hn_interfaces 빌드 실패: $LOG/hn_interfaces_build.log" >&2; exit 1; }
+  echo "$sum" > "$HN_IF_WS/.source-sha"
+fi
+set +u
+source "$HN_IF_WS/install/setup.bash"
 set -u
 PY=/opt/hn-venv/bin/python
 export PYTHONDONTWRITEBYTECODE=1
@@ -43,7 +62,8 @@ ros2 run super_lio super_lio_node --ros-args --params-file "${SUPER_LIO_CONFIG:-
 # Super-LIO leaves child_frame_id empty; its pose is the imu frame (TF world -> imu).
 $PY -u "$ADAPTERS/lio_adapter.py" --input /lio/odom --output /localization/odometry --frame pair360_map \
   --base mlx_lidar --child-default imu "${SIM[@]}" > "$LOG/adapter.log" 2>&1 & pids+=($!)
-# Provisional /localization/status (pipeline health, not map-matching accuracy).
+# /localization/status (hn_interfaces/LocalizationStatus) + details on /diagnostics
+# (pipeline health, not map-matching accuracy).
 $PY -u "$ADAPTERS/localization_status.py" --odom /localization/odometry --scan /lidar/points \
   > "$LOG/status.log" 2>&1 & pids+=($!)
 $PY -u "$ADAPTERS/reference_map_ros.py" "$MAP_PCD" --frame pair360_map > "$LOG/map.log" 2>&1 & pids+=($!)

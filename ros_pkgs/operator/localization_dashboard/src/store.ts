@@ -11,11 +11,13 @@ import {
   localizationStatus,
   locomotionStatus,
   locomotionFromDiagnostics,
-  localizationFromDiagnostics,
+  localizationDetail,
+  withDetail,
   type Config,
   type Pose,
   type Cloud,
   type LocalizationStatus,
+  type LocalizationDetail,
   type LocomotionStatus,
   type Sample,
 } from "./model";
@@ -27,6 +29,8 @@ export class Telemetry {
   gt: Pose[] = [];
   clouds: Cloud[] = [];
   statuses: LocalizationStatus[] = [];
+  // Latest "localization/state" entry of /diagnostics (reason, rate); optional.
+  detail?: LocalizationDetail;
   gait: LocomotionStatus[] = [];
   frames = new FrameTransforms();
   rows: Sample[] = [];
@@ -72,6 +76,7 @@ export class Telemetry {
     this.gt = [];
     this.clouds = [];
     this.statuses = [];
+    this.detail = undefined;
     this.gait = [];
     this.plan = undefined;
     this.frames.clear(preserveStatic);
@@ -108,10 +113,26 @@ export class Telemetry {
     try {
       if (role === "tf" || role === "tf_static")
         this.frames.ingest(m, role === "tf_static");
+      if (role === "diagnostics") {
+        const detail = localizationDetail(m, Date.now());
+        if (detail) {
+          this.detail = detail;
+          // The adapter publishes the details right after their status, so they belong to the
+          // latest status. A copy replaces it; Logger rows keep the object they already hold.
+          const last = this.statuses.at(-1);
+          if (last) {
+            const filled = withDetail(last, detail, this.config.tolerance);
+            if (filled !== last)
+              this.statuses[this.statuses.length - 1] = filled;
+          }
+        }
+      }
       if (role === "status") {
-        const status = Array.isArray(m.status)
-          ? localizationFromDiagnostics(m, Date.now())
-          : localizationStatus(m, this.config.statusField, Date.now());
+        const status = withDetail(
+          localizationStatus(m, this.config.statusField, Date.now()),
+          this.detail,
+          this.config.tolerance,
+        );
         const previous = this.statuses.at(-1);
         this.statuses.push(status);
         if (this.statuses.length > 1000) this.statuses.shift();

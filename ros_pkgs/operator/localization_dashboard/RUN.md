@@ -26,7 +26,8 @@ foxglove_bridge  ── WebSocket :8765 ──▶  브라우저 대시보드 (�
 | 현재 LiDAR | `/lidar/points` | `sensor_msgs/PointCloud2` | LiDAR 패널·누적 지도가 빔 |
 | 시간 | `/clock` | `rosgraph_msgs/Clock` | 경과 시간을 메시지 시간으로만 셈 |
 | 좌표 변환 | `/tf`, `/tf_static` | `tf2_msgs/TFMessage` | LiDAR frame이 `pair360_map`이 아니면 점을 못 그림 |
-| 위치추정 상태 | `/localization/status` | `DiagnosticArray` ([임시 초안](../../../docs/interfaces/localization-status.md)) | '상태 메시지 없음' |
+| 위치추정 상태 | `/localization/status` | `hn_interfaces/LocalizationStatus` ([localization-status.md](../../../docs/interfaces/localization-status.md)) | '상태 메시지 없음' |
+| 위치추정 진단 (선택) | `/diagnostics` | `DiagnosticArray`의 `localization/state` 항목 | 상태 옆 사유·주기가 안 나옴 |
 | 보행 상태 (G-006) | `/locomotion/status` | `DiagnosticArray` ([locomotion-status.md](../../../docs/interfaces/locomotion-status.md)) | '상태 메시지 없음' |
 | 글로벌 경로 (S-012) | `/plan` | `nav_msgs/Path` | 경로 레이어가 안 나옴 |
 | 기준 지도 | `/localization/reference_map` | `PointCloud2`, transient_local | 지형 메시·프리뷰만 보임 |
@@ -55,7 +56,7 @@ replay/run-demo.sh stop
 
 ## B. 시뮬레이터 (Isaac Sim·Isaac Lab·MuJoCo)
 
-**보행 시뮬은 보행팀 스크립트(`tools/demo/state_*`)가 돌립니다.** 대시보드는 그 시뮬이 내는 토픽을 받아서 볼 뿐입니다.
+**보행 시뮬은 보행팀 스크립트(`./tools/demo/run_route.sh mujoco` 등)가 돌립니다.** 대시보드는 그 시뮬이 내는 토픽을 받아서 볼 뿐입니다.
 
 2026-11-27 기준 보행팀 시뮬은 `/locomotion/status`만 냅니다. 그래서 붙이면 보행 상태 패널만 바뀌고, 지도 위 로봇은 움직이지 않습니다. 로봇까지 보려면 시뮬 쪽에 아래를 더해야 합니다.
 
@@ -64,10 +65,10 @@ replay/run-demo.sh stop
 | 위치 `/localization/odometry` | `mj_step` 뒤 LiDAR body 자세 발행. 예시 `adapters/mujoco_ros.py`의 `MujocoTelemetry` | ROS 2 Bridge 확장의 odometry 그래프, 또는 Kit 안 rclpy(G-006 `StatusPublisher`와 같은 방식) |
 | LiDAR `/lidar/points` | `mj_multiRay` 레이캐스트(같은 예시) | RTX LiDAR + ROS 2 Bridge의 PointCloud2 발행 |
 | 시간 `/clock` | 시뮬 시간 발행 | ROS 2 Bridge의 clock 노드 |
-| 위치추정 상태 | `adapters/localization_status.py`를 옆에서 실행 | 같음 |
+| 위치추정 상태 | `hn_interfaces`를 source한 셸에서 `adapters/localization_status.py`를 옆에서 실행 | 같음 |
 
 - 시뮬의 위치는 **정답값**이라 위치추정 성능을 보여 주지 않습니다. 위치추정까지 시험하려면 시뮬 LiDAR·IMU를 Super-LIO에 넣고, 그 결과를 `/localization/odometry`로, 시뮬 자세를 `/ground_truth/odom`으로 냅니다. 그러면 대시보드가 둘의 오차를 보여 줍니다.
-- 같은 `ROS_DOMAIN_ID`에서 `ros2 launch foxglove_bridge foxglove_bridge_launch.xml port:=8765`를 띄우고, 데이터 소스 **'시뮬레이터'**를 고릅니다.
+- 같은 `ROS_DOMAIN_ID`에서 `hn_interfaces`를 source한 셸에서 `ros2 launch foxglove_bridge foxglove_bridge_launch.xml port:=8765`를 띄우고, 데이터 소스 **'시뮬레이터'**를 고릅니다. source하지 않으면 bridge가 `/localization/status`를 광고하지 않습니다.
 - Isaac Sim·Isaac Lab과의 연결은 아직 시험하지 않았습니다.
 
 ## C. 실물 로봇
@@ -76,7 +77,7 @@ replay/run-demo.sh stop
 
 ```text
 로봇 PC: LiDAR·IMU 드라이버 → Super-LIO → lio_adapter.py → /localization/odometry
-         localization_status.py → /localization/status
+         localization_status.py → /localization/status (+ /diagnostics)
          hn_robot_state(G-006) → /locomotion/status
          foxglove_bridge address:=0.0.0.0 port:=8765
 노트북:  브라우저 → 데이터 소스 '실물 로봇' → ⚙에서 ws://<로봇 IP>:8765 → 수신 시작
@@ -114,4 +115,4 @@ replay/run-demo.sh stop
 - **지도 정합(relocalization)**: 기준 지도와 현재 스캔을 맞춰 누적 오차를 고치고, 실기의 첫 위치를 자동으로 잡는 모듈. 위치추정 담당 범위이며, 생기면 대시보드는 그 결과를 그대로 받습니다.
 - 보행팀 시뮬에 위치·LiDAR·`/clock` 발행 추가.
 - 로봇 PC용 launch 파일.
-- `hn_interfaces` 확정 시 상태 메시지 타입 교체.
+- `LocalizationStatus` 필드가 정해지면(`feat/localization-status-fields`) 대시보드 표시 갱신.

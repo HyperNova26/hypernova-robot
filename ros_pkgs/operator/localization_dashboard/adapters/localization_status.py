@@ -1,12 +1,13 @@
 # SPDX-FileCopyrightText: 2026 HYPERNOVA contributors
 # SPDX-License-Identifier: Apache-2.0
-"""Provisional /localization/status: health of the localization output, as a DiagnosticArray.
+"""/localization/status: health of the localization output, as hn_interfaces/LocalizationStatus.
 
 Works on any nav_msgs/Odometry source (Super-LIO on a bag, a simulator, the robot), so it does not
 depend on the estimator. It judges whether poses keep arriving at a sane rate and without jumps;
-it does NOT measure accuracy against the map (there is no map matching yet). Layout follows G-006
-(docs/interfaces/locomotion-status.md); this node's contract is in
-docs/interfaces/localization-status.md (draft, 2026-11-28).
+it does NOT measure accuracy against the map (there is no map matching yet). The state goes to
+/localization/status; the details (reason, rate, ...) go to the shared /diagnostics as one
+DiagnosticStatus named "localization/state". Contract: docs/interfaces/localization-status.md.
+Needs hn_interfaces built and sourced (ros_pkgs/hn_interfaces/README.md).
 
 Example: /opt/hn-venv/bin/python localization_status.py --odom /localization/odometry --scan /lidar/points
 """
@@ -17,17 +18,32 @@ from collections import deque
 
 import rclpy
 from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus, KeyValue
+from hn_interfaces.msg import LocalizationStatus
 from nav_msgs.msg import Odometry
 from rclpy.node import Node
 from rclpy.parameter import Parameter
 from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPolicy, qos_profile_sensor_data
 from sensor_msgs.msg import PointCloud2
 
+# Judge codes, indexed by number. They must equal LocalizationStatus.STATUS_<name> (checked below and in
+# tests/check_localization_status.py), so the Judge stays importable without ROS.
 STATES = ['ACQUIRING', 'TRACKING', 'DEGRADED', 'LOST', 'STALE_INPUT', 'INPUT_TIMEOUT']
-LEVEL = {0: DiagnosticStatus.WARN, 1: DiagnosticStatus.OK, 2: DiagnosticStatus.WARN,
-         3: DiagnosticStatus.ERROR, 4: DiagnosticStatus.STALE, 5: DiagnosticStatus.ERROR}
+L = LocalizationStatus
+LEVEL = {L.STATUS_ACQUIRING: DiagnosticStatus.WARN, L.STATUS_TRACKING: DiagnosticStatus.OK,
+         L.STATUS_DEGRADED: DiagnosticStatus.WARN, L.STATUS_LOST: DiagnosticStatus.ERROR,
+         L.STATUS_STALE_INPUT: DiagnosticStatus.STALE, L.STATUS_INPUT_TIMEOUT: DiagnosticStatus.ERROR}
+# Latched state for late joiners (same as /locomotion/status, ADR-0004).
 QOS = QoSProfile(reliability=ReliabilityPolicy.RELIABLE, durability=DurabilityPolicy.TRANSIENT_LOCAL,
                  history=HistoryPolicy.KEEP_LAST, depth=1)
+# /diagnostics is shared with other nodes: default QoS (reliable, volatile, depth 10), not latched.
+DIAG_QOS = 10
+
+
+def check_codes():
+    """Fail fast if the Judge numbering drifts from hn_interfaces/LocalizationStatus."""
+    wrong = [n for i, n in enumerate(STATES) if getattr(LocalizationStatus, 'STATUS_' + n, None) != i]
+    if wrong:
+        raise RuntimeError(f'Judge codes differ from LocalizationStatus.STATUS_*: {wrong}')
 
 
 def stamp_s(msg):
@@ -100,7 +116,10 @@ class StatusNode(Node):
         # Wall-clock node: timers must run even when /clock stops (same rule as G-006).
         super().__init__('localization_status', parameter_overrides=[Parameter('use_sim_time', value=False)])
         self.a, self.judge = a, Judge(a)
-        self.pub = self.create_publisher(DiagnosticArray, a.topic, QOS)
+        check_codes()
+        self.pub = self.create_publisher(LocalizationStatus, a.topic, QOS)
+        self.diag = self.create_publisher(DiagnosticArray, a.diagnostics, DIAG_QOS) if a.diagnostics else None
+        self.odom_stamp = self.odom_frame = None
         self.create_subscription(Odometry, a.odom, self.on_odom, qos_profile_sensor_data)
         if a.scan:
             self.create_subscription(PointCloud2, a.scan, lambda _: self.judge.scan(time.monotonic()),
@@ -110,6 +129,7 @@ class StatusNode(Node):
 
     def on_odom(self, m):
         p = m.pose.pose.position
+        self.odom_stamp, self.odom_frame = m.header.stamp, m.header.frame_id
         self.judge.odom(stamp_s(m), (p.x, p.y, p.z), time.monotonic())
         self.tick()
 
@@ -124,6 +144,15 @@ class StatusNode(Node):
         elif self.judge.last_odom_wall is not None and wall - getattr(self, 'sent', 0) < 1.0 / self.a.heartbeat:
             return                       # odometry arrives at 10 Hz+; publish at most at the heartbeat rate
         self.sent = wall
+        out = LocalizationStatus(status=code)
+        # Odometry time (sim, bag or robot), so the dashboard can pair it with Logger rows.
+        if self.odom_stamp is not None:
+            out.header.stamp, out.header.frame_id = self.odom_stamp, self.odom_frame
+        else:
+            out.header.stamp.sec, out.header.stamp.nanosec = divmod(time.time_ns(), 10**9)
+        self.pub.publish(out)
+        if self.diag is None:
+            return
         st = DiagnosticStatus(level=LEVEL[code], name='localization/state', message=STATES[code],
                               hardware_id=self.a.robot_id)
         values = {'code': str(code), 'state': STATES[code], 'reason': reason,
@@ -139,7 +168,7 @@ class StatusNode(Node):
         st.values = [KeyValue(key=k, value=v) for k, v in values.items()]
         msg = DiagnosticArray(status=[st])
         msg.header.stamp.sec, msg.header.stamp.nanosec = divmod(time.time_ns(), 10**9)
-        self.pub.publish(msg)
+        self.diag.publish(msg)
 
 
 def parser():
@@ -147,6 +176,7 @@ def parser():
     p.add_argument('--odom', default='/localization/odometry')
     p.add_argument('--scan', default='', help='LiDAR topic; if it stops while odometry continues -> STALE_INPUT')
     p.add_argument('--topic', default='/localization/status')
+    p.add_argument('--diagnostics', default='/diagnostics', help="details topic; '' to turn off")
     p.add_argument('--robot-id', default='hn_v1_hyper')
     p.add_argument('--min-rate', type=float, default=5.0, help='Hz, in message time; below -> DEGRADED')
     p.add_argument('--window', type=float, default=2.0, help='s, rate window in message time')

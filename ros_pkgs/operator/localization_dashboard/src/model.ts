@@ -60,6 +60,8 @@ export type LocalizationStatus = {
   issue?: string;
   raw: unknown;
 };
+// hn_interfaces/msg/LocalizationStatus (main, PR #32): header + uint8 status. header.stamp is the
+// last odometry time (publish time before any odometry), so t pairs the status with Logger rows.
 export function localizationStatus(
   message: any,
   field: string,
@@ -89,43 +91,59 @@ export function localizationStatus(
     raw: message,
   };
 }
-// Provisional /localization/status (2026-11-28, docs/interfaces/localization-status.md): the same
-// DiagnosticArray layout as G-006, one status "localization/state". t is sim_t (odometry stamp),
-// because header.stamp is wall time there.
-export function localizationFromDiagnostics(
+// Details of the localization state from the shared /diagnostics (adapters/localization_status.py,
+// docs/interfaces/localization-status.md): one DiagnosticStatus named "localization/state" with string
+// values. Other nodes publish on /diagnostics too, so an array without that entry gives undefined.
+export type LocalizationDetail = {
+  code?: number;
+  reason?: string;
+  rate?: number;
+  t?: number;
+  received: number;
+};
+export function localizationDetail(
   m: any,
   received: number,
-): LocalizationStatus {
-  const list: any[] = Array.isArray(m.status) ? m.status : [];
-  const entry =
-    list.find((s) => s?.name === "localization/state") ?? list[0] ?? {};
+): LocalizationDetail | undefined {
+  const list: any[] = Array.isArray(m?.status) ? m.status : [];
+  const entry = list.find((s) => s?.name === "localization/state");
+  if (!entry) return undefined;
   const values: Record<string, string> = {};
   for (const kv of entry.values ?? [])
     if (typeof kv?.key === "string") values[kv.key] = String(kv.value);
-  const num = (key: string) =>
-    values[key] === undefined || values[key].trim() === ""
-      ? undefined
-      : Number(values[key]);
+  const num = (key: string) => {
+    const v =
+      values[key] === undefined || values[key].trim() === ""
+        ? undefined
+        : Number(values[key]);
+    return v !== undefined && Number.isFinite(v) ? v : undefined;
+  };
   const code = num("code");
-  const known = code !== undefined && Number.isInteger(code);
-  const t = num("sim_t");
   return {
-    code: known ? code : undefined,
-    label: !known
-      ? "필드 확인 필요"
-      : (localizationStates[code] ?? `UNKNOWN(${code})`),
-    t: t !== undefined && Number.isFinite(t) ? t : undefined,
-    received,
-    field: "values.code",
+    code: code !== undefined && Number.isInteger(code) ? code : undefined,
     reason: values.reason,
     rate: num("rate_hz"),
-    issue: !known
-      ? "localization/state 항목에 정수 code 값이 없습니다."
-      : localizationStates[code] === undefined
-        ? "명세에 없는 상태 코드입니다."
-        : undefined,
-    raw: m,
+    t: num("sim_t"),
+    received,
   };
+}
+// The detail belongs to a status when the codes agree and, if both carry the odometry time,
+// the times are within `tolerance` s. Without the detail the status is shown on its own.
+export function withDetail(
+  status: LocalizationStatus,
+  detail: LocalizationDetail | undefined,
+  tolerance: number,
+): LocalizationStatus {
+  if (
+    !detail ||
+    detail.code === undefined ||
+    detail.code !== status.code ||
+    (detail.t !== undefined &&
+      status.t !== undefined &&
+      Math.abs(detail.t - status.t) > tolerance)
+  )
+    return status;
+  return { ...status, reason: detail.reason, rate: detail.rate };
 }
 // G-006 hn_interfaces/msg/LocomotionStatus (feat/sim-fault-injection, 2026-11-20, ADR-0004 Proposed).
 // header.stamp is wall time by default; sim_time_s carries SIM time (NaN on the real robot).
@@ -276,6 +294,7 @@ export type Config = {
   scan: string;
   status: string;
   statusField: string;
+  diagnostics: string;
   locomotion: string;
   prior: string;
   path: string;
@@ -293,6 +312,8 @@ export const defaults: Config = {
   scan: "/lidar/points",
   status: "/localization/status",
   statusField: "status",
+  // Shared ROS diagnostics; only the "localization/state" entry is read (reason, rate).
+  diagnostics: "/diagnostics",
   locomotion: "/locomotion/status",
   prior: "/localization/reference_map",
   // S-012 global path. Nav2 planner_server publishes nav_msgs/Path on /plan by default.

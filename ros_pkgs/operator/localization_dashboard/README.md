@@ -38,9 +38,9 @@ Ubuntu 24.04와 Windows의 WSL2(Ubuntu 24.04)에서 같은 명령입니다. Node
 
 | 항목 | 결과 |
 | --- | --- |
-| 단위·인터페이스 시험 | `npm test` 77개 통과, `tsc`·`vite build` 통과 (Windows, Node.js 24.19.0). `public/robot/`이 없으면 URDF 사본 시험 1개는 건너뜁니다 |
+| 단위·인터페이스 시험 | 2026-12-17: `npm test` 81개 통과(1개 건너뜀), `tsc -b` 통과 (WSL2 Ubuntu 24.04, Node.js 24.24.0). `public/robot/`이 없으면 URDF 사본 시험 1개는 건너뜁니다. 판정기는 `python3 tests/check_localization_status.py`(ROS 없음) |
 | 핸드헬드 bag → Super-LIO → 대시보드 | WSL2에서 11-15 기록 1배속 전체 재생. 위치·궤적·로그·LiDAR 누적 실시간 갱신, 경사로 구간(z 약 6 m)에서도 로봇이 지형 위에 섬 |
-| 위치추정 상태 | 같은 재생에서 `localization_status.py`가 `ACQUIRING` → `TRACKING`(10 Hz), 재생이 끝나면 `INPUT_TIMEOUT`. 대시보드에 `TRACKING · CODE 1` 표시 |
+| 위치추정 상태 | 2026-11-28 같은 재생에서 `localization_status.py`가 `ACQUIRING` → `TRACKING`(10 Hz), 재생이 끝나면 `INPUT_TIMEOUT`. 대시보드에 `TRACKING · CODE 1` 표시(당시 형식 `DiagnosticArray`). 2026-12-17 `hn_interfaces/LocalizationStatus` + `/diagnostics`로 바꾼 뒤에는 합성 Odometry로 ROS 출력만 확인했고, bag 재생·대시보드 화면은 다시 확인하지 않았습니다 |
 | 지도 정합 | `replay/registration/1115_superlio.env`. FAST-LIO2 정합 경로 대비 수평 차이 중앙값 0.46 m, p95 0.69 m. 같은 기록 안에서만 유효합니다 |
 | WSL2 실행 | Windows 10 + Docker Desktop 29.9 + WSL2 Ubuntu 24.04, Node.js 없음: `setup` 6 s, `bag`(Docker 안 웹 빌드 70 s 포함) → 위치·LiDAR 수신 |
 | 보행 상태 (G-006) | main(#22)의 `/locomotion/status`(`DiagnosticArray`) 해석을 `tests/locomotion.test.ts`로 확인. 11-27 연결 시험용 SIM에서 WALKING → `FALLEN · tilt` 표시 확인 |
@@ -50,7 +50,7 @@ Ubuntu 24.04와 Windows의 WSL2(Ubuntu 24.04)에서 같은 명령입니다. Node
 
 - 보행팀 시뮬레이터(MuJoCo·Isaac)와 실물 로봇 연결. 로봇에 LiDAR·IMU가 들어가고 위치·LiDAR 토픽을 낸 뒤 합니다.
 - 지도 정합(relocalization). 첫 위치를 한 번 맞춘 뒤 LIO가 이동량을 쌓는 방식이라 누적 오차가 보정되지 않습니다. 화면의 로봇이 지형 메시의 차량·나무와 겹쳐 보이는 곳은 이 오차, 지도와 기록의 촬영 날짜 차이, 표시용 메시 단순화(0.4 m) 때문입니다.
-- LiDAR–IMU 외부 보정(추정값 사용), 실제 `hn_interfaces` 메시지, Nav2 실제 `/plan` 출력.
+- LiDAR–IMU 외부 보정(추정값 사용), `foxglove_bridge`를 거친 `hn_interfaces/LocalizationStatus` 수신(브리지 시험은 합성 스키마), Nav2 실제 `/plan` 출력.
 
 ## 토픽
 
@@ -60,15 +60,17 @@ Ubuntu 24.04와 Windows의 WSL2(Ubuntu 24.04)에서 같은 명령입니다. Node
 | 현재 LiDAR | `/lidar/points` | `sensor_msgs/msg/PointCloud2` | Super-LIO의 정합 스캔(`/lio/cloud_world`, `world` frame) |
 | 좌표 변환 | `/tf`, `/tf_static` | `tf2_msgs/msg/TFMessage` | `static_transform_publisher`: `pair360_map → world`(정합값), `imu → mlx_lidar` |
 | 시각 | `/clock` | `rosgraph_msgs/msg/Clock` | `ros2 bag play --clock` |
-| 위치추정 상태 | `/localization/status` | 임시 `diagnostic_msgs/msg/DiagnosticArray`([localization-status.md](../../../docs/interfaces/localization-status.md)) 또는 `hn_interfaces/msg/LocalizationStatus` 초안, 코드 0~5 | `adapters/localization_status.py` |
+| 위치추정 상태 | `/localization/status` | `hn_interfaces/msg/LocalizationStatus`([localization-status.md](../../../docs/interfaces/localization-status.md)), 코드 0~5, `header.stamp` = Odometry 시각 | `adapters/localization_status.py` |
+| 위치추정 진단 (선택) | `/diagnostics` | `diagnostic_msgs/msg/DiagnosticArray`의 `localization/state` 항목(사유, 주기). 없어도 상태는 표시 | `adapters/localization_status.py` |
 | 기준 지도 | `/localization/reference_map` | `sensor_msgs/msg/PointCloud2`, 시작 시 1회, transient-local | `adapters/reference_map_ros.py`(`public/map-*.pcd`) |
-| 보행 상태 (G-006) | `/locomotion/status` | `diagnostic_msgs/msg/DiagnosticArray`([locomotion-status.md](../../../docs/interfaces/locomotion-status.md)) 또는 `hn_interfaces/LocomotionStatus` 초안 | 없음. 보행팀 시뮬(`tools/demo/state_walk_mujoco.sh --ros-topic /locomotion/status`)이 냄 |
+| 보행 상태 (G-006) | `/locomotion/status` | `diagnostic_msgs/msg/DiagnosticArray`([locomotion-status.md](../../../docs/interfaces/locomotion-status.md)) 또는 `hn_interfaces/LocomotionStatus` 초안 | 없음. 보행팀 시뮬(`./tools/demo/run_route.sh mujoco`)이 냄 |
 | 글로벌 경로 (S-012) | `/plan` | `nav_msgs/msg/Path` | 없음. Nav2 planner_server가 낼 예정 |
 | GT (선택) | 기본값 없음, '시뮬레이터' 소스는 `/ground_truth/odom` | `nav_msgs/msg/Odometry` | 없음. 시뮬에서만 지정, 실기는 비웁니다 |
 
 - 모든 토픽은 같은 `ROS_DOMAIN_ID`의 `foxglove_bridge`를 거쳐 브라우저로 옵니다. 구독 목록은 `src/bridge.ts`, 기본 토픽 이름은 `src/model.ts`의 기본 설정에 있고, 화면 톱니(연결 설정)에서 바꿀 수 있습니다.
 - 지형 메시·지도 프리뷰·로봇 모델은 ROS를 거치지 않습니다. `setup`이 Drive `dashboard_public`을 `public/`에 복사하고 웹 서버가 파일로 읽습니다.
-- 위치추정 상태 코드: 0 `ACQUIRING`, 1 `TRACKING`, 2 `DEGRADED`, 3 `LOST`, 4 `STALE_INPUT`, 5 `INPUT_TIMEOUT`. `localization_status.py`는 Odometry의 주기·끊김·튐으로 판정합니다(지도 기준 정확도 판정은 아님). `hn_interfaces` 형식의 코드 필드 경로 기본값 `status`는 가정이며 설정에서 바꿀 수 있습니다.
+- 위치추정 상태 코드: 0 `ACQUIRING`, 1 `TRACKING`, 2 `DEGRADED`, 3 `LOST`, 4 `STALE_INPUT`, 5 `INPUT_TIMEOUT`. `localization_status.py`는 Odometry의 주기·끊김·튐으로 판정합니다(지도 기준 정확도 판정은 아님). 코드 필드 경로 기본값 `status`는 `LocalizationStatus.status`이고 설정에서 바꿀 수 있습니다. 대시보드는 `/localization/status`를 `LocalizationStatus`로만 받습니다(예전 임시 형식 `DiagnosticArray`는 형식 오류로 표시).
+- 핸드헬드 재생(`run-demo.sh bag`)은 저장소의 `ros_pkgs/hn_interfaces`를 컨테이너에 붙여 처음 한 번 빌드하고(Docker volume `hn-dashboard-interfaces`, 정의가 바뀌면 다시) source한 뒤 상태 노드와 `foxglove_bridge`를 띄웁니다. 다른 곳에서 `foxglove_bridge`를 띄울 때도 `hn_interfaces`를 source해야 이 토픽이 광고됩니다.
 - 상태 메시지를 한 번도 받지 못하면 '상태 메시지 없음'으로 표시합니다. 알고리즘 상태와 통신 상태(Odometry 수신 여부)는 따로 표시합니다.
 - 글로벌 경로는 frame이 `pair360_map`이 아니면 TF로 바꿔 그립니다. Nav2 `map` frame을 쓰면 `pair360_map ↔ map` TF가 bridge에 함께 나와야 합니다.
 - 보행팀 시뮬은 현재(2026-11-27 main 확인) 보행 상태만 냅니다. 지도 위 로봇·궤적·LiDAR까지 보려면 시뮬에서 `/localization/odometry`, `/lidar/points`, `/clock`을 내야 합니다. 예시 훅이 `adapters/mujoco_ros.py`입니다.
@@ -157,7 +159,7 @@ HN_MAP_RELEASE=/data/map-release npm run map:sync              # 바뀐 경우�
 
 ## 남은 일
 
-- 위치추정 상태: 임시 DiagnosticArray 판정을 지도 정합 점수 기반으로 바꾸고 `hn_interfaces` 형식 확정
+- 위치추정 상태: 판정을 지도 정합 점수 기반으로 바꾸고 `LocalizationStatus` 필드 확정(`feat/localization-status-fields`, S-005 담당)
 - 지도 정합(relocalization): 누적 오차 보정과 실기 첫 위치 정합
 - S-012: Nav2 실제 `/plan` 연결, waypoint 순서·keepout 구역 표시, 대시보드에서 waypoint 찍기(발행이 생기므로 읽기 전용 원칙과 안전 조건을 함께 정함)
 - 보행팀 시뮬·실물 로봇 연결 (로봇에 LiDAR·IMU가 들어간 뒤)
@@ -170,4 +172,5 @@ HN_MAP_RELEASE=/data/map-release npm run map:sync              # 바뀐 경우�
 - **2026-11-16**: 첫 판. 합성 CDR 시험 서버와 MuJoCo 운동학 SIM으로 웹 연결·브라우저 bag 기록 확인.
 - **2026-11-26**: 11-15 핸드헬드 기록을 Super-LIO로 재생해 `pair360_map` 위에 표시. mesh_v3 지형, LiDAR 누적, 팀 URDF 로봇 표시.
 - **2026-11-27**: 화면 재배치, 데이터 소스 선택, G-006 보행 상태(`DiagnosticArray`) 연결, 글로벌 경로 표시, `run-demo.sh`(Ubuntu·WSL2 공통)로 PowerShell판 대체, S-015 녹화 도구.
+- **2026-12-17**: main(#32, #28) 병합. `/localization/status`를 `hn_interfaces/LocalizationStatus`로 바꾸고 진단 값은 `/diagnostics`로 옮김. 핸드헬드 재생에서 `hn_interfaces` 빌드.
 - **2026-11-28**: 임시 위치추정 상태 발행(`localization_status.py`), [RUN.md](RUN.md) 추가, main(#22·#25) 병합. 11-16~11-27에 화면 연결 시험용으로 쓰던 MuJoCo 운동학 SIM(`mujoco_route_sim.py`, `run-demo.sh sim`)은 보행 시뮬로 오해될 수 있어 뺐습니다.

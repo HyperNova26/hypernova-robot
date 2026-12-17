@@ -443,6 +443,7 @@ function Settings({
     ["scan", "현재 PointCloud2 토픽"],
     ["status", "LocalizationStatus 토픽"],
     ["statusField", "상태 코드 필드 경로 (기본 status · 미확정)"],
+    ["diagnostics", "진단 토픽 (위치추정 사유·주기, 선택)"],
     ["locomotion", "보행 상태 토픽 (G-006 LocomotionStatus)"],
     ["prior", "Reference Map PointCloud2 토픽"],
     ["path", "글로벌 경로 Path 토픽 (S-012, Nav2 기본 /plan)"],

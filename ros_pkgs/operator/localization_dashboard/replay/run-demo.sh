@@ -124,6 +124,7 @@ case "$CMD" in
     map="$(sed -n 's/.*"file": *"\([^"]*\)".*/\1/p' "$PKG/public/reference-map.json")"
     docker run -d --rm --name "$name" -p "$(publish)" -e ROS_DOMAIN_ID=42 \
       --env-file "$PKG/replay/registration/$env" -v "$PKG:/pkg:ro" -v "$BAG:/bag:ro" \
+      -v "$REPO/ros_pkgs/hn_interfaces:/hn_interfaces:ro" -v hn-dashboard-interfaces:/hn_if_ws \
       -e BRIDGE_ADDRESS=0.0.0.0 -e ADAPTERS=/pkg/adapters -e "MAP_PCD=/pkg/public/$map" \
       "$img" bash "/pkg/replay/$script" /bag "$RATE" > /dev/null
     web

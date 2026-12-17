@@ -25,6 +25,7 @@ export function connect(store: Telemetry) {
     gt: store.config.gt,
     scan: store.config.scan,
     status: store.config.status,
+    diagnostics: store.config.diagnostics,
     locomotion: store.config.locomotion,
     prior: store.config.prior,
     path: store.config.path,
@@ -87,16 +88,16 @@ export function connect(store: Telemetry) {
           prior: "sensor_msgs/PointCloud2",
           path: "nav_msgs/Path",
           status: "hn_interfaces/LocalizationStatus",
+          diagnostics: "diagnostic_msgs/DiagnosticArray",
           locomotion: "hn_interfaces/LocomotionStatus",
           tf: "tf2_msgs/TFMessage",
           tf_static: "tf2_msgs/TFMessage",
           clock: "rosgraph_msgs/Clock",
         };
         const type = channel.schemaName.replace("/msg/", "/");
-        // G-006 and the provisional localization status use DiagnosticArray; the hn_interfaces
-        // drafts are still accepted.
+        // G-006 uses DiagnosticArray; the hn_interfaces draft is still accepted.
         const accepted =
-          role === "locomotion" || role === "status"
+          role === "locomotion"
             ? [expected[role], "diagnostic_msgs/DiagnosticArray"]
             : [expected[role]];
         if (!accepted.includes(type))
