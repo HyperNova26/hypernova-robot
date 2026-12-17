@@ -10,7 +10,7 @@ AICV가 정의했거나 AICV가 내거나 받는 정의입니다. SW 모듈·관
 
 | 종류 | 이름 | 토픽 | 상태 | 기준 문서 |
 | --- | --- | --- | --- | --- |
-| message | [`LocalizationStatus`](msg/LocalizationStatus.msg) | `/localization/status` | 제안(2026-11-19). 번호는 S-005 표를 따랐고 필드는 대시보드가 가정한 `header` + `uint8 status`뿐입니다. 아직 아무도 발행하지 않습니다 | S-005 |
+| message | [`LocalizationStatus`](msg/LocalizationStatus.msg) | `/localization/status` | 제안(2026-11-19). 번호는 S-005 표를 따랐고 필드는 대시보드가 가정한 `header` + `uint8 status`뿐입니다. 대시보드의 판정 노드(`ros_pkgs/operator/localization_dashboard/adapters/localization_status.py`)가 발행합니다(2026-12-17, PR #31) | S-005, [인터페이스 문서](../../docs/interfaces/localization-status.md) |
 | message | [`LocomotionStatus`](msg/LocomotionStatus.msg) | `/locomotion/status` | 제안(ADR-0004 Proposed). 시뮬레이터에서 발행을 확인했습니다 | [인터페이스 문서](../../docs/interfaces/locomotion-status.md), [ADR-0004](../../docs/decisions/0004-locomotion-status-topic.md) |
 | service | [`InjectFault`](srv/InjectFault.srv) | `/sim/inject_fault` | 시험용(2026-11-19). 시뮬레이터 하네스만 제공하고 실기에는 없습니다. SW팀 앱이 쓰는 인터페이스가 아닙니다 | [인터페이스 문서의 직접 실행해 보기](../../docs/interfaces/locomotion-status.md#직접-실행해-보기) |
 | message | [`JointTargets`](msg/JointTargets.msg) | `/ai/policy/joint_targets` | 제안: SW가 먼저 정의해 옮김, AICV 확인 전(2026-12-16). 보행 정책(AICV) → 안전 위협 관리. 안전 검사를 거친 명령은 `JointCommand.targets`로 장치연동에 갑니다 | [SW 인터페이스 계약](../../docs/interfaces/sw-contract.md) (IF-20) |
