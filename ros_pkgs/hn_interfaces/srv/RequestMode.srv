@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 HYPERNOVA contributors
 #
-# 모드 전환·재개·정지 요청 (IF-02). 서비스 /hn/control/request_mode.
+# 모드 전환·재개·정지 요청 (IF-02). 서비스 /sw/control/request_mode.
 # STOP, PAUSE, CANCEL은 일반 이동보다 우선합니다 (R-11). 0은 잘못된 요청으로 거부합니다.
 
 uint8 REQUEST_AUTO = 1

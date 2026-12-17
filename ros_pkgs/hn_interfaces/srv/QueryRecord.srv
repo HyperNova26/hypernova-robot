@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 HYPERNOVA contributors
 #
-# 순찰 기록 조회 (IF-19). 서비스 /hn/record/query. 임무 ID 기준 (R-19).
+# 순찰 기록 조회 (IF-19). 서비스 /sw/record/query. 임무 ID 기준 (R-19).
 # 궤적처럼 큰 데이터는 record_url로 HTTP에서 받습니다.
 
 string mission_id

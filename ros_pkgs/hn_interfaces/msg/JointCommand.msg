@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 HYPERNOVA contributors
 #
-# 안전 검사를 통과한 관절 명령 (IF-21). 토픽 /hn/safety/joint_cmd, QoS CONTROL, 50 Hz.
+# 안전 검사를 통과한 관절 명령 (IF-21). 토픽 /sw/safety/joint_cmd, QoS CONTROL, 50 Hz.
 # 장치연동은 이 토픽으로만 MCU 명령을 만듭니다.
 # 기본값 0 = MODE_DAMP. ACTIVE를 명시해야만 관절 목표를 따릅니다(채우지 않은 명령으로 움직이지 않게).
 # 관절 목표는 targets(hn_interfaces/JointTargets)에 싣고, 배열 규칙·단위는 JointTargets와 같습니다.

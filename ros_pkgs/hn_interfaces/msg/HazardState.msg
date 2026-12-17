@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 HYPERNOVA contributors
 #
-# 현재 위험 목록 (IF-05, IF-06). 토픽 /hn/safety/hazard, QoS STATE, 변경 시 + 1 Hz.
+# 현재 위험 목록 (IF-05, IF-06). 토픽 /sw/safety/hazard, QoS STATE, 변경 시 + 1 Hz.
 # 위험이 사라져도 자동으로 재출발하지 않습니다 (R-12).
 
 std_msgs/Header header

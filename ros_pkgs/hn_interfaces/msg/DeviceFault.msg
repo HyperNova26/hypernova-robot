@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 HYPERNOVA contributors
 #
-# 장치 고장 상태 (IF-07). 토픽 /hn/device/fault, QoS STATE, 변경 시 + 10 Hz.
+# 장치 고장 상태 (IF-07). 토픽 /sw/device/fault, QoS STATE, 변경 시 + 10 Hz.
 # 통신 단절(mcu_link)과 모터 Fault를 따로 구분합니다 (R-12, R-16).
 
 uint8 LINK_UNKNOWN = 0

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 HYPERNOVA contributors
 #
-# 지도 패키지 등록 (IF-24). 서비스 /hn/map/register. AICV팀이 지도 폴더 하나를 넘깁니다.
+# 지도 패키지 등록 (IF-24). 서비스 /ai/map/register. AICV팀이 지도 폴더 하나를 넘깁니다.
 # 상태: 제안(SW가 먼저 정의해 옮김, AICV 확인 전). 사유는 hn_sw_msgs/Reason 대신 두 칸이며 sw-contract.md 사유 코드 규칙(MAP_*)을 따릅니다.
 
 string package_path   # manifest가 있는 지도 폴더 경로

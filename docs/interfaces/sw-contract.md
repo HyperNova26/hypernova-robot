@@ -12,65 +12,65 @@ AICV팀이 먼저 정한 인터페이스를 기준으로 SW를 연결합니다. 
 
 - 기준은 `main`의 [`hn_interfaces`](../../ros_pkgs/hn_interfaces/)(PR #32로 병합), [ADR-0004](../decisions/0004-locomotion-status-topic.md)(`/locomotion/status`), [ADR-0006](../decisions/0006-pair360-map-frame.md)(지도 프레임 `pair360_map`)입니다. `main`의 `hn_robot_state`는 `/locomotion/status`를 `hn_interfaces/LocomotionStatus`로 냅니다. SW 정의도 2026-12-17부터 `hn_interfaces`에 있습니다(처음에는 `hn_sw_msgs`, [ADR-0007](../decisions/0007-merge-sw-interfaces.md) Proposed). `feat/localization-status-fields`(아직 `main`에 없음)는 `LocalizationStatus` 필드와 Nav2 연결 계획을 더한 것이고, SW는 지금 `main`에도 있는 `LocalizationStatus.status`만 씁니다.
 - AICV 상태와 대응하는 SW 이름은 AICV 상수 이름에 맞춥니다. 번호는 SW 번호 그대로입니다. `Hazard.TYPE_TILTING` ↔ `LocomotionStatus.CODE_TILTING`, `TYPE_FALLEN` ↔ `CODE_FALLEN`, `TYPE_STALE_INPUT` ↔ `CODE_STALE_INPUT`(`/locomotion/status` 수신 끊김 등 다른 입력 끊김도 포함), `TYPE_LOCALIZATION_LOST` ↔ `LocalizationStatus.STATUS_LOST`, `STATUS_DEGRADED`입니다. `LocalizationStatus`의 `STATUS_ACQUIRING`, `STATUS_STALE_INPUT`, `STATUS_INPUT_TIMEOUT`은 아직 어느 `TYPE_*`에도 대응시키지 않았습니다(이름이 같은 `TYPE_STALE_INPUT` 포함). `RobotState.localization_status`는 `LocalizationStatus.status` 값을 그대로 옮긴 `uint8`이고 `STATUS_*` 상수로 읽습니다.
-- AICV가 정한 토픽의 이름, 타입, QoS, 번호는 그대로 받습니다. `/hn/`을 붙이거나 이름을 바꾸지 않습니다. 예외는 Nav2 속도 출력 하나입니다. 보행 정책이 받는 `/cmd_vel`을 안전 위협 관리만 내야 해서 Nav2 쪽 출력을 `/cmd_vel_nav`로 remap합니다(AICV 합의 필요). 그 밖에 바꿔야 하면 AICV팀에 요청하고 ADR로 정합니다.
+- AICV가 정한 토픽의 이름, 타입, QoS, 번호는 그대로 받습니다. `/sw/`·`/ai/`를 붙이거나 이름을 바꾸지 않습니다. 예외는 Nav2 속도 출력 하나입니다. 보행 정책이 받는 `/cmd_vel`을 안전 위협 관리만 내야 해서 Nav2 쪽 출력을 `/cmd_vel_nav`로 remap합니다(AICV 합의 필요). 그 밖에 바꿔야 하면 AICV팀에 요청하고 ADR로 정합니다.
 - 표준 인터페이스가 있는 것(`/cmd_vel`, `/odom`, `/map`, `/tf`, `/initialpose`, Nav2 action)은 표준 타입을 씁니다.
-- SW가 새로 정의하는 것은 SW 영역 사이와 관제 앱 쪽 인터페이스(`/hn/...`, `hn_interfaces`의 SW 정의)뿐입니다. 예외는 아래 SW가 먼저 정의한 AICV 쪽 3개입니다.
+- SW가 새로 정의하는 것은 SW 영역 사이와 관제 앱 쪽 인터페이스(`/sw/...`, `hn_interfaces`의 SW 정의)뿐입니다. 예외는 아래 SW가 먼저 정의한 AICV 쪽 3개입니다.
 - AICV가 아직 정하지 않았는데 SW가 받아야 하는 것(보행 정책의 관절 목표 `JointTargets`, 점검 모델의 결과 `InspectionDetection`, AICV가 부르는 지도 등록 `RegisterMap`)은 SW가 먼저 정의하고 AICV팀에 알립니다. AICV가 내거나 받는 정의라서 상태를 "제안, AICV 확인 전"으로 둡니다. AICV가 다른 정의를 내면 그쪽에 맞춥니다.
 
 ## 토픽·서비스 목록
 
-토픽 하나는 한 영역만 냅니다(단일 작성자). `/hn/`은 SW 토픽에만 붙이고, AICV·Nav2 토픽은 원래 이름을 씁니다. 예외로 SW가 제안해 `hn_interfaces`로 옮긴 `/hn/policy/joint_targets`, `/hn/inspection/detection`, `/hn/map/register`는 지금 이름을 유지하고, 최종 이름은 AICV가 정합니다.
+토픽 하나는 한 영역만 냅니다(단일 작성자). 새로 정의하는 이름의 앞머리는 내는 팀(서비스·action은 부르는 쪽)입니다. SW 모듈·관제 앱은 `/sw/`, AICV는 `/ai/`입니다([ADR-0007](../decisions/0007-merge-sw-interfaces.md) Proposed, 2026-12-17에 `/hn/`에서 바꿈). 이미 쓰는 AICV 토픽(`/localization/*`, `/locomotion/status`, `/sim/*`)과 Nav2·표준 토픽은 원래 이름을 씁니다. `/ai/`가 붙은 `/ai/policy/joint_targets`, `/ai/inspection/detection`, `/ai/map/register`는 SW 제안이라 최종 이름은 AICV가 정합니다.
 
 ### 토픽
 
 | 토픽 | 타입 | QoS | 주기 | 내는 쪽 | 받는 쪽 | IF |
 | --- | --- | --- | --- | --- | --- | --- |
-| `/hn/mission/status` | `MissionStatus` | STATE | 변경 시 + 2 Hz | 임무경로관리 | 관제 앱 | 01 |
-| `/hn/mission/waypoint_event` | `WaypointEvent` | EVENT | 발생 시 | 임무경로관리 | 이벤트점검관리 | 16 |
-| `/hn/inspection/target_result` | `TargetResult` | EVENT | 발생 시 | 이벤트점검관리 | 임무경로관리 | 16 |
-| `/hn/inspection/detection` | `hn_interfaces/InspectionDetection` | EVENT | 발생 시 | AICV 점검 | 이벤트점검관리 | 17 |
-| `/hn/event/stream` | `Event` | EVENT | 발생 시 | 이벤트점검관리 | 관제 앱 | 18 |
-| `/hn/control/teleop` | `TeleopCmd` | STREAM | 20 Hz | 관제 앱 | 제어권명령관리 | 02 |
-| `/hn/app/heartbeat` | `AppHeartbeat` | STREAM | 2 Hz | 관제 앱 | 제어권명령관리 | 02 |
-| `/hn/control/state` | `ControlState` | STATE | 변경 시 + 1 Hz | 제어권명령관리 | 관제 앱, 임무경로관리 | 02, 03 |
+| `/sw/mission/status` | `MissionStatus` | STATE | 변경 시 + 2 Hz | 임무경로관리 | 관제 앱 | 01 |
+| `/sw/mission/waypoint_event` | `WaypointEvent` | EVENT | 발생 시 | 임무경로관리 | 이벤트점검관리 | 16 |
+| `/sw/inspection/target_result` | `TargetResult` | EVENT | 발생 시 | 이벤트점검관리 | 임무경로관리 | 16 |
+| `/ai/inspection/detection` | `hn_interfaces/InspectionDetection` | EVENT | 발생 시 | AICV 점검 | 이벤트점검관리 | 17 |
+| `/sw/event/stream` | `Event` | EVENT | 발생 시 | 이벤트점검관리 | 관제 앱 | 18 |
+| `/sw/control/teleop` | `TeleopCmd` | STREAM | 20 Hz | 관제 앱 | 제어권명령관리 | 02 |
+| `/sw/app/heartbeat` | `AppHeartbeat` | STREAM | 2 Hz | 관제 앱 | 제어권명령관리 | 02 |
+| `/sw/control/state` | `ControlState` | STATE | 변경 시 + 1 Hz | 제어권명령관리 | 관제 앱, 임무경로관리 | 02, 03 |
 | `/cmd_vel_nav` | `geometry_msgs/Twist` | Nav2 기본값 | Nav2 controller 주기 | Nav2 (AICV) | 제어권명령관리 | 26 |
-| `/hn/control/cmd_vel_selected` | `SelectedSafeCmd` | CONTROL | 50 Hz | 제어권명령관리 | 안전 위협 관리 | 04 |
-| `/hn/safety/verdict` | `SafetyVerdict` | CONTROL | 50 Hz | 안전 위협 관리 | 제어권명령관리 | 04 |
+| `/sw/control/cmd_vel_selected` | `SelectedSafeCmd` | CONTROL | 50 Hz | 제어권명령관리 | 안전 위협 관리 | 04 |
+| `/sw/safety/verdict` | `SafetyVerdict` | CONTROL | 50 Hz | 안전 위협 관리 | 제어권명령관리 | 04 |
 | `/cmd_vel` | `geometry_msgs/Twist` | CONTROL | 50 Hz | 안전 위협 관리 | 보행 정책 (AICV) | 20 |
-| `/hn/policy/joint_targets` | `hn_interfaces/JointTargets` | CONTROL | 50 Hz | 보행 정책 (AICV) | 안전 위협 관리 | 20 |
-| `/hn/safety/joint_cmd` | `JointCommand` | CONTROL | 50 Hz | 안전 위협 관리 | 장치연동 | 21 |
-| `/hn/safety/hazard` | `HazardState` | STATE | 변경 시 + 1 Hz | 안전 위협 관리 | 관제 앱, 임무경로관리 | 05, 06 |
-| `/hn/device/fault` | `DeviceFault` | STATE | 변경 시 + 10 Hz | 장치연동 | 안전 위협 관리 | 07 |
-| `/hn/device/joint_states` | `sensor_msgs/JointState` | STREAM | 200 Hz | 장치연동 | 로봇상태관리, 보행 정책 | 08, 23 |
-| `/hn/device/imu` | `sensor_msgs/Imu` | STREAM | 200 Hz | 장치연동 | 로봇상태관리, 보행 정책 | 08, 23 |
-| `/hn/device/battery` | `sensor_msgs/BatteryState` | STATE | 1 Hz | 장치연동 | 로봇상태관리 | 08 |
-| `/hn/device/health` | `diagnostic_msgs/DiagnosticArray` | STATE | 2 Hz | 장치연동 | 로봇상태관리 | 08 |
+| `/ai/policy/joint_targets` | `hn_interfaces/JointTargets` | CONTROL | 50 Hz | 보행 정책 (AICV) | 안전 위협 관리 | 20 |
+| `/sw/safety/joint_cmd` | `JointCommand` | CONTROL | 50 Hz | 안전 위협 관리 | 장치연동 | 21 |
+| `/sw/safety/hazard` | `HazardState` | STATE | 변경 시 + 1 Hz | 안전 위협 관리 | 관제 앱, 임무경로관리 | 05, 06 |
+| `/sw/device/fault` | `DeviceFault` | STATE | 변경 시 + 10 Hz | 장치연동 | 안전 위협 관리 | 07 |
+| `/sw/device/joint_states` | `sensor_msgs/JointState` | STREAM | 200 Hz | 장치연동 | 로봇상태관리, 보행 정책 | 08, 23 |
+| `/sw/device/imu` | `sensor_msgs/Imu` | STREAM | 200 Hz | 장치연동 | 로봇상태관리, 보행 정책 | 08, 23 |
+| `/sw/device/battery` | `sensor_msgs/BatteryState` | STATE | 1 Hz | 장치연동 | 로봇상태관리 | 08 |
+| `/sw/device/health` | `diagnostic_msgs/DiagnosticArray` | STATE | 2 Hz | 장치연동 | 로봇상태관리 | 08 |
 | `/localization/status` | `hn_interfaces/LocalizationStatus` | reliable, depth 10 (AICV 제안, `feat/localization-status-fields`. `main`에는 없음) | 스캔마다 | 위치추정 (AICV) | 로봇상태관리 | 09 |
 | `/localization/odometry` | `nav_msgs/Odometry` | AICV 정의 | 스캔마다 | 위치추정 (AICV) | 로봇상태관리 | 09 |
 | `/locomotion/status` | `hn_interfaces/LocomotionStatus` | reliable, transient_local, keep last 1 (ADR-0004) | 변경 시 + 10 Hz | 보행 상태 판정 (AICV) | 안전 위협 관리 | 27 |
-| `/hn/state/robot` | `RobotState` | STATE | 20 Hz | 로봇상태관리 | 안전 위협 관리, 임무경로관리, 관제 앱 | 10, 11, 22 |
-| `/hn/map/info` | `MapInfo` | STATE | 변경 시 | 지도관리 | 관제 앱, 임무경로관리 | 13, 14 |
+| `/sw/state/robot` | `RobotState` | STATE | 20 Hz | 로봇상태관리 | 안전 위협 관리, 임무경로관리, 관제 앱 | 10, 11, 22 |
+| `/sw/map/info` | `MapInfo` | STATE | 변경 시 | 지도관리 | 관제 앱, 임무경로관리 | 13, 14 |
 | `/map` | `nav_msgs/OccupancyGrid` | Nav2 기본값 | 시작 시 | Nav2 map server (AICV 지도 파일) | Nav2, 임무경로관리, 지도관리 | 14 |
 | `/initialpose` | `geometry_msgs/PoseWithCovarianceStamped` | Nav2 기본값 | 요청 시 | 관제 앱 | 위치추정 (AICV) | 09 |
 | `/clock` | `rosgraph_msgs/Clock` | AICV 정의 | 50 Hz | 시뮬레이터 (SIM만) | 모든 노드 (`use_sim_time`) | - |
 
 - 관제 앱은 rosbridge로 붙습니다. 앱에는 위 표에서 받는 쪽이나 내는 쪽이 관제 앱인 것만 열어 둡니다. 관절·속도 명령 토픽은 열지 않습니다.
 - `/cmd_vel`은 AICV `feat/localization-status-fields`(아직 `main`에 없음)의 `hn_interfaces` README "Nav2 연결(계획)" 표(Nav2 → 보행 제어, `Twist`)를 따릅니다. 보행 정책이 받는 이름과 타입은 그대로 두고 그 앞에 제어권명령관리와 안전 위협 관리를 둡니다. Nav2가 `/cmd_vel`에 직접 내지 않도록 Nav2 속도 출력은 `/cmd_vel_nav`로 remap합니다. 정지는 0 속도 `Twist`로 보냅니다.
-- 앱은 `/hn/state/robot`을 20 Hz 그대로 받지 않고, rosbridge `subscribe`의 `throttle_rate: 200`(ms)으로 5 Hz만 받습니다. 토픽을 따로 만들지 않습니다.
+- 앱은 `/sw/state/robot`을 20 Hz 그대로 받지 않고, rosbridge `subscribe`의 `throttle_rate: 200`(ms)으로 5 Hz만 받습니다. 토픽을 따로 만들지 않습니다.
 - `/locomotion/status`를 SW 위험으로 옮기는 방법은 [SIM과 실기](#sim과-실기)에 있습니다.
 
 ### 서비스·액션
 
 | 이름 | 종류·타입 | 부르는 쪽 | 받는 쪽 | IF |
 | --- | --- | --- | --- | --- |
-| `/hn/mission/submit_route` | srv `SubmitRoute` | 관제 앱 | 임무경로관리 | 01 |
-| `/hn/mission/approve_route` | srv `ApproveRoute` | 관제 앱 | 임무경로관리 | 01 |
-| `/hn/control/request_mode` | srv `RequestMode` | 관제 앱 | 제어권명령관리 | 02 |
-| `/hn/control/execute_mission` | action `ExecuteMission` | 임무경로관리 | 제어권명령관리 | 03 |
+| `/sw/mission/submit_route` | srv `SubmitRoute` | 관제 앱 | 임무경로관리 | 01 |
+| `/sw/mission/approve_route` | srv `ApproveRoute` | 관제 앱 | 임무경로관리 | 01 |
+| `/sw/control/request_mode` | srv `RequestMode` | 관제 앱 | 제어권명령관리 | 02 |
+| `/sw/control/execute_mission` | action `ExecuteMission` | 임무경로관리 | 제어권명령관리 | 03 |
 | `/navigate_to_pose` 또는 `/follow_waypoints` | Nav2 표준 action | 임무경로관리 | Nav2 (AICV) | 15 |
-| `/hn/event/ack` | srv `AckEvent` | 관제 앱 | 이벤트점검관리 | 18 |
-| `/hn/record/query` | srv `QueryRecord` | 관제 앱 | 실행환경기록관리 | 19 |
-| `/hn/map/register` | srv `hn_interfaces/RegisterMap` | AICV | 지도관리 | 24 |
+| `/sw/event/ack` | srv `AckEvent` | 관제 앱 | 이벤트점검관리 | 18 |
+| `/sw/record/query` | srv `QueryRecord` | 관제 앱 | 실행환경기록관리 | 19 |
+| `/ai/map/register` | srv `hn_interfaces/RegisterMap` | AICV | 지도관리 | 24 |
 
 서비스는 바로 끝나는 요청에만 씁니다. 서비스 응답은 1 s 안에 오지 않으면 부르는 쪽이 실패로 처리하고, 같은 `request_id`로 다시 보냅니다(1 s는 임시값). 받는 쪽은 같은 `request_id`를 한 번만 처리합니다.
 
@@ -203,7 +203,7 @@ PAUSE와 STOP의 차이는 임무를 남기는지입니다. PAUSE는 임무를 `
 
 - Nav2 속도 출력을 `/cmd_vel_nav`로 remap하는 것(Nav2 설정은 AICV 담당). 앱 목표를 임무경로관리를 거쳐 Nav2로 보내는 것(위 "Nav2 연결(계획)" 표는 "앱 → Nav2"). 둘 다 AICV팀과 합의가 필요합니다. AICV 담당이라 [hn_interfaces의 알려진 미결정](../../ros_pkgs/hn_interfaces/README.md#알려진-미결정)에도 적었습니다.
 - 보행 정책 runner가 SIM에서도 `/cmd_vel`을 받게 하는 것. 지금 SIM의 경로 추종은 시뮬레이터 안에서 명령을 만들고 ROS로 받지 않습니다("Nav2 연결(계획)" 표에서도 받는 쪽 미정). AICV 담당이라 [hn_interfaces의 알려진 미결정](../../ros_pkgs/hn_interfaces/README.md#알려진-미결정)에도 적었습니다.
-- SIM에서 장치 토픽(`/hn/device/*`)을 낼 쪽. 실기와 같은 경로로 시험하려면 시뮬레이터 하네스나 SW Mock이 같은 토픽을 내야 합니다.
+- SIM에서 장치 토픽(`/sw/device/*`)을 낼 쪽. 실기와 같은 경로로 시험하려면 시뮬레이터 하네스나 SW Mock이 같은 토픽을 내야 합니다.
 - `/odom`과 `odom` → `trunk` TF를 누가 낼지(AICV 미정). 로봇상태관리는 위치를 `/localization/odometry`에서 받습니다. AICV 담당이라 [hn_interfaces의 알려진 미결정](../../ros_pkgs/hn_interfaces/README.md#알려진-미결정)에도 적었습니다.
 - `/locomotion/status`의 stamp를 SIM에서 시뮬레이션 시간으로 할지(AICV의 `--stamp sim`). AICV 담당이라 [hn_interfaces의 알려진 미결정](../../ros_pkgs/hn_interfaces/README.md#알려진-미결정)에도 적었습니다.
 - `LocalizationStatus`의 `STATUS_ACQUIRING`, `STATUS_STALE_INPUT`, `STATUS_INPUT_TIMEOUT`을 어느 `Hazard.TYPE_*`로 옮길지. 지금은 `pose_validity`를 VALID가 아니게 두고 Auto를 보류하는 것까지만 정했습니다.

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 HYPERNOVA contributors
 #
-# 임무 진행 상태 (IF-01). 토픽 /hn/mission/status, QoS STATE, 변경 시 + 2 Hz.
+# 임무 진행 상태 (IF-01). 토픽 /sw/mission/status, QoS STATE, 변경 시 + 2 Hz.
 
 std_msgs/Header header
 string mission_id

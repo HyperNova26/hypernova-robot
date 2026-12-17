@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 HYPERNOVA contributors
 #
-# 현재 모드와 조종권 (IF-02, IF-03). 토픽 /hn/control/state, QoS STATE, 변경 시 + 1 Hz.
+# 현재 모드와 조종권 (IF-02, IF-03). 토픽 /sw/control/state, QoS STATE, 변경 시 + 1 Hz.
 
 uint8 SOURCE_NONE = 0
 uint8 SOURCE_AUTO = 1

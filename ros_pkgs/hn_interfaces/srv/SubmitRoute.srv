@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 HYPERNOVA contributors
 #
-# 운영자가 그린 경로 제출 (IF-01). 서비스 /hn/mission/submit_route.
+# 운영자가 그린 경로 제출 (IF-01). 서비스 /sw/mission/submit_route.
 # 같은 request_id로 다시 오면 한 번만 처리합니다 (R-16).
 
 string request_id

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 HYPERNOVA contributors
 #
-# 통합 기체 상태 (IF-10, 11, 22). 토픽 /hn/state/robot, QoS STATE, 20 Hz (앱에는 5 Hz).
+# 통합 기체 상태 (IF-10, 11, 22). 토픽 /sw/state/robot, QoS STATE, 20 Hz (앱에는 5 Hz).
 # 항목마다 유효 여부가 붙습니다. 모르는 실수 값은 NaN입니다.
 
 std_msgs/Header header

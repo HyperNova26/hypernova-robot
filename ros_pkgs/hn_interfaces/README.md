@@ -13,9 +13,9 @@ AICV가 정의했거나 AICV가 내고 받는 정의입니다. SW 모듈·관제
 | message | [`LocalizationStatus`](msg/LocalizationStatus.msg) | `/localization/status` | 제안(2026-11-19). 번호는 S-005 표를 따랐고 필드는 대시보드가 가정한 `header` + `uint8 status`뿐입니다. 아직 아무도 발행하지 않습니다 | S-005 |
 | message | [`LocomotionStatus`](msg/LocomotionStatus.msg) | `/locomotion/status` | 제안(ADR-0004 Proposed). 시뮬레이터에서 발행을 확인했습니다 | [인터페이스 문서](../../docs/interfaces/locomotion-status.md), [ADR-0004](../../docs/decisions/0004-locomotion-status-topic.md) |
 | service | [`InjectFault`](srv/InjectFault.srv) | `/sim/inject_fault` | 시험용(2026-11-19). 시뮬레이터 하네스만 제공하고 실기에는 없습니다. SW팀 앱이 쓰는 인터페이스가 아닙니다 | [인터페이스 문서의 직접 실행해 보기](../../docs/interfaces/locomotion-status.md#직접-실행해-보기) |
-| message | [`JointTargets`](msg/JointTargets.msg) | `/hn/policy/joint_targets` | 제안: SW가 먼저 정의해 옮김, AICV 확인 전(2026-12-16). 보행 정책(AICV) → 안전 위협 관리. 안전 검사를 거친 명령은 `JointCommand.targets`로 장치연동에 갑니다 | [SW 인터페이스 계약](../../docs/interfaces/sw-contract.md) (IF-20) |
-| message | [`InspectionDetection`](msg/InspectionDetection.msg) | `/hn/inspection/detection` | 제안: SW가 먼저 정의해 옮김, AICV 확인 전(2026-12-16). AICV 점검 모델 → 이벤트점검관리 | [SW 인터페이스 계약](../../docs/interfaces/sw-contract.md) (IF-17) |
-| service | [`RegisterMap`](srv/RegisterMap.srv) | `/hn/map/register` | 제안: SW가 먼저 정의해 옮김, AICV 확인 전(2026-12-16). AICV → 지도관리. 응답의 사유는 `Reason` 대신 `reason_code`, `reason_message` 두 칸입니다(`hn_sw_msgs`와 패키지가 나뉘어 있던 때 순환 의존을 피하려고 정함) | [SW 인터페이스 계약](../../docs/interfaces/sw-contract.md) (IF-24) |
+| message | [`JointTargets`](msg/JointTargets.msg) | `/ai/policy/joint_targets` | 제안: SW가 먼저 정의해 옮김, AICV 확인 전(2026-12-16). 보행 정책(AICV) → 안전 위협 관리. 안전 검사를 거친 명령은 `JointCommand.targets`로 장치연동에 갑니다 | [SW 인터페이스 계약](../../docs/interfaces/sw-contract.md) (IF-20) |
+| message | [`InspectionDetection`](msg/InspectionDetection.msg) | `/ai/inspection/detection` | 제안: SW가 먼저 정의해 옮김, AICV 확인 전(2026-12-16). AICV 점검 모델 → 이벤트점검관리 | [SW 인터페이스 계약](../../docs/interfaces/sw-contract.md) (IF-17) |
+| service | [`RegisterMap`](srv/RegisterMap.srv) | `/ai/map/register` | 제안: SW가 먼저 정의해 옮김, AICV 확인 전(2026-12-16). AICV → 지도관리. 응답의 사유는 `Reason` 대신 `reason_code`, `reason_message` 두 칸입니다(`hn_sw_msgs`와 패키지가 나뉘어 있던 때 순환 의존을 피하려고 정함) | [SW 인터페이스 계약](../../docs/interfaces/sw-contract.md) (IF-24) |
 
 ## 고정 토픽 목록
 
@@ -31,18 +31,18 @@ AICV가 정의했거나 AICV가 내고 받는 정의입니다. SW 모듈·관제
 | `/locomotion/status` | `hn_interfaces/msg/LocomotionStatus` | 상태 번호 0–6, QoS reliable + transient_local | G-006 | **이 패키지** |
 | `/cmd_vel` | `geometry_msgs/msg/Twist` | 보행 정책 입력(m/s, rad/s). SW 안전 위협 관리만 냅니다(SW 제안, AICV 합의 필요) | SW 계약 IF-20 | 표준 |
 | `/cmd_vel_nav` | `geometry_msgs/msg/Twist` | Nav2 속도 출력을 remap한 이름. SW 제어권명령관리가 받습니다. **AICV 합의 필요** | SW 계약 IF-26 | 표준 |
-| `/hn/policy/joint_targets` | `hn_interfaces/msg/JointTargets` | 보행 정책 → SW 안전 위협 관리. 배열은 `name`과 같은 순서 | SW 계약 IF-20 | **이 패키지**(제안) |
-| `/hn/inspection/detection` | `hn_interfaces/msg/InspectionDetection` | AICV 점검 모델 → SW 이벤트점검관리. frame `pair360_map` | SW 계약 IF-17 | **이 패키지**(제안) |
-| `/hn/map/register` (service) | `hn_interfaces/srv/RegisterMap` | AICV → SW 지도관리 | SW 계약 IF-24 | **이 패키지**(제안) |
+| `/ai/policy/joint_targets` | `hn_interfaces/msg/JointTargets` | 보행 정책 → SW 안전 위협 관리. 배열은 `name`과 같은 순서 | SW 계약 IF-20 | **이 패키지**(제안) |
+| `/ai/inspection/detection` | `hn_interfaces/msg/InspectionDetection` | AICV 점검 모델 → SW 이벤트점검관리. frame `pair360_map` | SW 계약 IF-17 | **이 패키지**(제안) |
+| `/ai/map/register` (service) | `hn_interfaces/srv/RegisterMap` | AICV → SW 지도관리 | SW 계약 IF-24 | **이 패키지**(제안) |
 | `/initialpose` | `geometry_msgs/msg/PoseWithCovarianceStamped` | 관제 앱 → 위치추정. `STATUS_LOST` 뒤 새 초기 위치 | SW 계약 IF-09 | 표준 |
-| `/hn/device/joint_states` | `sensor_msgs/msg/JointState` | SW 장치연동 → 로봇상태관리, 보행 정책 | SW 계약 IF-08, 23 | 표준 |
-| `/hn/device/imu` | `sensor_msgs/msg/Imu` | SW 장치연동 → 로봇상태관리, 보행 정책 | SW 계약 IF-08, 23 | 표준 |
+| `/sw/device/joint_states` | `sensor_msgs/msg/JointState` | SW 장치연동 → 로봇상태관리, 보행 정책 | SW 계약 IF-08, 23 | 표준 |
+| `/sw/device/imu` | `sensor_msgs/msg/Imu` | SW 장치연동 → 로봇상태관리, 보행 정책 | SW 계약 IF-08, 23 | 표준 |
 | `/map` | `nav_msgs/msg/OccupancyGrid` | Nav2 map server가 AICV 지도 파일로 냅니다 | SW 계약 IF-14 | 표준 |
 | `/navigate_to_pose` 또는 `/follow_waypoints` (action) | `nav2_msgs/action/NavigateToPose`, `FollowWaypoints` | SW 임무경로관리 → Nav2(SW 제안, AICV 계획은 앱 → Nav2라 합의 필요) | SW 계약 IF-15 | 표준 |
 | `/clock` | `rosgraph_msgs/msg/Clock` | 시뮬레이터만 냅니다(시뮬레이션 시간, 50 Hz) | 시뮬레이터 | 표준 |
 
 - "SW 계약" 행은 [SW 인터페이스 계약](../../docs/interfaces/sw-contract.md)의 토픽·서비스 표(2026-12-16)에서 AICV가 내거나 받는 것을 옮긴 것입니다. QoS 프로필(CONTROL, EVENT 등), 주기, 끊김 판단 시간은 그 문서가 정하고 여기에는 옮기지 않습니다.
-- `/hn/`이 붙은 이름은 SW 토픽 규칙에서 온 것입니다. AICV가 내는 토픽(`/hn/policy/joint_targets`, `/hn/inspection/detection`)과 AICV가 부르는 서비스(`/hn/map/register`)의 이름은 AICV가 정하면 바뀔 수 있습니다.
+- 새로 정의한 토픽·서비스·action 이름의 앞머리는 내는 팀(서비스·action은 부르는 쪽)을 나타냅니다. `/sw/`는 SW 모듈·관제 앱, `/ai/`는 AICV입니다([ADR-0007](../../docs/decisions/0007-merge-sw-interfaces.md) Proposed, 2026-12-17에 `/hn/`에서 바꿈). 이미 쓰는 AICV 토픽(`/localization/*`, `/locomotion/status`, `/sim/*`)과 표준 이름은 그대로입니다. `/ai/` 3개(`/ai/policy/joint_targets`, `/ai/inspection/detection`, `/ai/map/register`)는 SW 제안이라 AICV가 정하면 바뀔 수 있습니다.
 - S-005의 LIO 어댑터(FAST-LIO2 또는 LiDAR-only)는 교체할 수 있고, 위 고정 토픽만 구독하는 것이 약속입니다. 시뮬레이터도 같은 토픽을 내면 같은 대시보드와 Nav2를 실기와 시뮬레이터에서 그대로 쓸 수 있습니다(계획 중, 아직 구현하지 않았습니다).
 - 세 시뮬레이터가 지금 내는 것은 `/locomotion/status`와 `/clock`(시뮬레이션 시간, 정책 주기 50 Hz)이고, 고장 주입 서비스 `/sim/inject_fault`를 엽니다(`tools/demo/run_route.sh`로 띄우면 기본으로 켜짐). S-005 토픽을 내는 쪽은 S-006의 MuJoCo kinematic SIM(PR #24)입니다.
 
@@ -53,24 +53,24 @@ SW 모듈(임무경로관리, 제어권명령관리, 안전 위협 관리, 로�
 | 구분 | 이름 | 토픽·서비스 | IF |
 | --- | --- | --- | --- |
 | 공통 값 | `Validity`, `ControlMode`, `CommandStatus`, `RunTarget`, `Reason` | 다른 메시지의 필드 | 명세 3.1, 3.3 |
-| 임무·경로 | `Waypoint`, `Route`, `MissionStatus` | `/hn/mission/status` | 01 |
-| | `WaypointEvent`, `TargetResult` | `/hn/mission/waypoint_event`, `/hn/inspection/target_result` | 16 |
-| | srv `SubmitRoute`, `ApproveRoute` | `/hn/mission/submit_route`, `/hn/mission/approve_route` | 01 |
-| | action `ExecuteMission` | `/hn/control/execute_mission` | 03 |
-| 제어권 | `TeleopCmd`, `ControlState` | `/hn/control/teleop`, `/hn/control/state` | 02 |
-| | `AppHeartbeat` | `/hn/app/heartbeat` | 02 (R-16) |
-| | srv `RequestMode` | `/hn/control/request_mode` | 02 |
-| | `SelectedSafeCmd` (명세의 `SelectedCmd`) | `/hn/control/cmd_vel_selected` | 04 |
-| 안전 | `Hazard`, `HazardState` | `/hn/safety/hazard` | 05, 06 |
-| | `SafetyVerdict` | `/hn/safety/verdict` | 04 |
-| | `JointCommand` (관절 목표는 `JointTargets` 칸) | `/hn/safety/joint_cmd` | 21 |
-| 상태·장치 | `RobotState` | `/hn/state/robot` | 10, 11, 22 |
-| | `DeviceFault` | `/hn/device/fault` | 07 |
-| 지도 | `MapInfo` | `/hn/map/info` | 13, 14 |
-| 이벤트·기록 | `Event`, srv `AckEvent` | `/hn/event/stream`, `/hn/event/ack` | 18 |
-| | srv `QueryRecord` | `/hn/record/query` | 19 |
+| 임무·경로 | `Waypoint`, `Route`, `MissionStatus` | `/sw/mission/status` | 01 |
+| | `WaypointEvent`, `TargetResult` | `/sw/mission/waypoint_event`, `/sw/inspection/target_result` | 16 |
+| | srv `SubmitRoute`, `ApproveRoute` | `/sw/mission/submit_route`, `/sw/mission/approve_route` | 01 |
+| | action `ExecuteMission` | `/sw/control/execute_mission` | 03 |
+| 제어권 | `TeleopCmd`, `ControlState` | `/sw/control/teleop`, `/sw/control/state` | 02 |
+| | `AppHeartbeat` | `/sw/app/heartbeat` | 02 (R-16) |
+| | srv `RequestMode` | `/sw/control/request_mode` | 02 |
+| | `SelectedSafeCmd` (명세의 `SelectedCmd`) | `/sw/control/cmd_vel_selected` | 04 |
+| 안전 | `Hazard`, `HazardState` | `/sw/safety/hazard` | 05, 06 |
+| | `SafetyVerdict` | `/sw/safety/verdict` | 04 |
+| | `JointCommand` (관절 목표는 `JointTargets` 칸) | `/sw/safety/joint_cmd` | 21 |
+| 상태·장치 | `RobotState` | `/sw/state/robot` | 10, 11, 22 |
+| | `DeviceFault` | `/sw/device/fault` | 07 |
+| 지도 | `MapInfo` | `/sw/map/info` | 13, 14 |
+| 이벤트·기록 | `Event`, srv `AckEvent` | `/sw/event/stream`, `/sw/event/ack` | 18 |
+| | srv `QueryRecord` | `/sw/record/query` | 19 |
 
-관절·IMU·배터리는 표준 `sensor_msgs/JointState`, `Imu`, `BatteryState`를 씁니다(명세 3.5). 안전 위협 관리가 보행 정책에 넘기는 속도 명령은 AICV 인터페이스대로 표준 `/cmd_vel`(`geometry_msgs/Twist`)이라 여기에 정의하지 않습니다(IF-20). 장치 진단(`/hn/device/health`, IF-08)은 표준 `diagnostic_msgs/DiagnosticArray`를 씁니다.
+관절·IMU·배터리는 표준 `sensor_msgs/JointState`, `Imu`, `BatteryState`를 씁니다(명세 3.5). 안전 위협 관리가 보행 정책에 넘기는 속도 명령은 AICV 인터페이스대로 표준 `/cmd_vel`(`geometry_msgs/Twist`)이라 여기에 정의하지 않습니다(IF-20). 장치 진단(`/sw/device/health`, IF-08)은 표준 `diagnostic_msgs/DiagnosticArray`를 씁니다.
 
 ### SW 정의 규칙
 
@@ -85,7 +85,7 @@ SW 모듈(임무경로관리, 제어권명령관리, 안전 위협 관리, 로�
 
 | 항목 | 정한 것 |
 | --- | --- |
-| 토픽 이름 | `/hn/`은 SW 토픽에만 붙입니다. 예외로 SW가 제안한 AICV 쪽 인터페이스 `/hn/policy/joint_targets`, `/hn/inspection/detection`, `/hn/map/register`는 지금 이름을 유지하고 최종 이름은 AICV가 정합니다. AICV·Nav2 토픽(`/localization/*`, `/locomotion/status`, `/cmd_vel`, `/map` 등)은 원래 이름 그대로 씁니다. 예외는 Nav2 속도 출력 하나로, `/cmd_vel`을 안전 위협 관리만 내도록 `/cmd_vel_nav`로 remap합니다(아래 속도 명령, AICV 합의 필요) |
+| 토픽 이름 | SW가 내는 새 토픽에는 `/sw/`, AICV가 내는 SW 제안 토픽에는 `/ai/`를 붙입니다(`/ai/policy/joint_targets`, `/ai/inspection/detection`, `/ai/map/register`, 최종 이름은 AICV가 정함, [ADR-0007](../../docs/decisions/0007-merge-sw-interfaces.md)). AICV·Nav2 토픽(`/localization/*`, `/locomotion/status`, `/cmd_vel`, `/map` 등)은 원래 이름 그대로 씁니다. 예외는 Nav2 속도 출력 하나로, `/cmd_vel`을 안전 위협 관리만 내도록 `/cmd_vel_nav`로 remap합니다(아래 속도 명령, AICV 합의 필요) |
 | 좌표 이름 | 지도 프레임은 `pair360_map`([ADR-0006](../../docs/decisions/0006-pair360-map-frame.md) Proposed), 몸체 프레임은 `trunk`. 명세의 `map`, `base_link`에 해당합니다 |
 | 위치추정 신뢰도 (IF-09) | 숫자 점수 대신 AICV `LocalizationStatus.status`를 `RobotState.localization_status`(`uint8`)로 그대로 옮기고, 값은 `LocalizationStatus.STATUS_*` 상수로 읽습니다. `STATUS_TRACKING`이 아니면 `pose_validity`를 VALID가 아니게 둡니다. 타입을 통째로 넣지 않은 것은 `feat/localization-status-fields`가 필드를 더해도 `RobotState` 형식이 바뀌지 않게 하려는 것입니다. `fitness` 기준값은 AICV 실험값이라 SW에서 정하지 않습니다([계약 문서](../../docs/interfaces/sw-contract.md)와 같음) |
 | 위험 종류 이름 | AICV 상태와 대응하는 `Hazard.TYPE_*`는 이름을 그쪽 상수에 맞췄습니다: `TYPE_TILTING`(`LocomotionStatus.CODE_TILTING`), `TYPE_FALLEN`(`CODE_FALLEN`), `TYPE_STALE_INPUT`(`CODE_STALE_INPUT` 외), `TYPE_LOCALIZATION_LOST`(`LocalizationStatus.STATUS_LOST`, `STATUS_DEGRADED`). 번호는 SW 번호 그대로이고 AICV 번호와 같지 않습니다. 1:1이 아닌 대응은 [`Hazard.msg`](msg/Hazard.msg) 주석에 적었습니다 |
@@ -118,7 +118,7 @@ SW 모듈(임무경로관리, 제어권명령관리, 안전 위협 관리, 로�
 
 - `LocalizationStatus`는 S-005 담당자가 정하기 전에 먼저 만든 제안입니다. 정의가 없던 `hn_interfaces/LocalizationStatus`를 S-006 대시보드가 가정으로 쓰고 있어서, 그 가정에 맞췄습니다. S-005 담당자가 판정 조건과 추가 필드를 정하면 바꿀 수 있고, 필드를 더하는 것은 LIO 어댑터가 발행하기 전에 정하는 편이 쌉니다. 대시보드의 상태 코드 필드 경로 기본값이 `status`라서 이 메시지는 설정을 바꾸지 않고 읽혀야 하지만, 대시보드로 직접 확인하지는 않았습니다.
 - SW팀에 넘길 인터페이스의 전체 목록(토픽, 서비스, action)은 정해지지 않았습니다. 지금은 위 표처럼 실제로 쓰는 것과 SW 계약에서 계획한 것("SW 계약" 행, 아직 아무도 발행하지 않음)만 둡니다.
-- `JointTargets`, `InspectionDetection`, `RegisterMap`은 SW팀이 먼저 정의해 옮긴 제안이고 AICV가 확인하지 않았습니다. 필드, 토픽 이름(`/hn/` 접두어 포함), 책임 범위를 AICV가 정합니다.
+- `JointTargets`, `InspectionDetection`, `RegisterMap`은 SW팀이 먼저 정의해 옮긴 제안이고 AICV가 확인하지 않았습니다. 필드, 토픽 이름(`/ai/` 접두어 포함), 책임 범위를 AICV가 정합니다.
 
 아래는 [SW 인터페이스 계약의 정하지 않은 것](../../docs/interfaces/sw-contract.md#정하지-않은-것) 중 AICV 담당이거나 AICV와 합의할 항목입니다(2026-12-16).
 

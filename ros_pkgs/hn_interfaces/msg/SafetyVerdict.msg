@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 HYPERNOVA contributors
 #
-# 이동 명령에 대한 안전 판정 (IF-04). 토픽 /hn/safety/verdict, QoS CONTROL, 50 Hz.
+# 이동 명령에 대한 안전 판정 (IF-04). 토픽 /sw/safety/verdict, QoS CONTROL, 50 Hz.
 
 std_msgs/Header header
 bool allowed     # 기본값 false = 불허
