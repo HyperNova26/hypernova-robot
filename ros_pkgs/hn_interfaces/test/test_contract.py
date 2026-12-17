@@ -17,6 +17,9 @@ INJECT_FAULT_KINDS = {           # 시뮬레이터 하네스(policies/route_walk
     "KIND_COLLAPSE": "collapse", "KIND_FLIP": "flip", "KIND_STALE": "stale", "KIND_TILT": "tilt", "KIND_PUSH": "push",
     "KIND_CLEAR": "clear", "KIND_RESET": "reset",
 }
+INSPECTION_DETECTION = {         # SW 제안(hn_sw_msgs에서 옮김, AICV 확인 전). 0 = UNKNOWN이 '이상 없음'으로 읽히지 않게
+    "UNKNOWN": 0, "NORMAL": 1, "ANOMALY": 2,
+}
 LOCOMOTION_STATUS = {            # ADR-0004
     "CODE_INITIALIZING": 0, "CODE_STANDING": 1, "CODE_WALKING": 2, "CODE_TILTING": 3,
     "CODE_SLIPPING": 4, "CODE_FALLEN": 5, "CODE_STALE_INPUT": 6,
@@ -50,3 +53,22 @@ def test_inject_fault_kinds_and_fields():
     assert req.get_fields_and_field_types() == {"kind": "string", "magnitude": "double", "duration_s": "double",
                                                 "direction_deg": "double"}
     assert res.get_fields_and_field_types() == {"accepted": "boolean", "message": "string", "sim_time_s": "double"}
+
+
+def test_inspection_detection_numbers_are_fixed_and_default_unknown():
+    assert constants(msgs.InspectionDetection) == INSPECTION_DETECTION
+    assert msgs.InspectionDetection().result == msgs.InspectionDetection.UNKNOWN
+
+
+def test_register_map_response_fields():
+    """RegisterMap 사유는 Reason 대신 두 문자열 칸입니다(hn_sw_msgs와 패키지가 나뉘어 있던 때 정함)."""
+    res = srvs.RegisterMap.Response
+    assert res.get_fields_and_field_types() == {"success": "boolean", "map_id": "string", "map_version": "string",
+                                                "reason_code": "string", "reason_message": "string"}
+
+
+def test_joint_targets_fields_are_fixed():
+    """JointCommand.targets가 이 메시지를 그대로 싣습니다. 필드가 바뀌면 JointCommand를 쓰는 쪽도 다시 빌드해야 합니다."""
+    assert msgs.JointTargets.get_fields_and_field_types() == {
+        "header": "std_msgs/Header", "name": "sequence<string>", "position": "sequence<float>",
+        "velocity": "sequence<float>", "kp": "sequence<float>", "kd": "sequence<float>", "effort": "sequence<float>"}
