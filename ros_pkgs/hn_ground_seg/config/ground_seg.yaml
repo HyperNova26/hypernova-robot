@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# hn_ground_seg 노드 파라미터. 2026-12-17 기준 초기값입니다.
+# 합성 scan(test/synthetic.py)과 S-017 오프라인 지면 규칙에서 정한 값이며, 실기 ML-X scan으로 맞춘 값이 아닙니다.
+# 하드웨어: v1 HYPER(description/hn_v1_hyper, trunk → front_lidar xyz 0.16 0 0.10 m, pitch 15° 아래), SOSLab ML-X(120° x 35°, 약 20 Hz).
+# 단위: 길이 m, 각도 deg, 시간 s. frame: gravity_frame은 z가 연직 위인 frame(odom), base_frame은 몸통(trunk).
+# core 값(cell_m 아래)을 바꾸면 hn_ground_seg/core.py의 Params 기본값도 같이 바꿉니다(test_params.py가 둘이 같은지 검사).
+hn_ground_seg:
+  ros__parameters:
+    input_topic: /lidar/points             # sensor_msgs/PointCloud2, frame mlx_lidar(header를 그대로 씀)
+    obstacle_topic: /lidar/obstacle_points # Nav2 local costmap obstacle_layer 입력(hn_nav2_sim/config/nav2_params.yaml)
+    ground_topic: /lidar/ground_points     # 디버그용, publish_ground_points: true일 때만
+    publish_ground_points: false
+    gravity_frame: odom                    # z가 연직 위여야 함(LIO가 중력 정렬된 odom을 낸다고 가정)
+    base_frame: trunk
+    tf_timeout_s: 0.05                     # scan stamp의 TF를 이만큼 기다림. 없으면 그 scan을 건너뜀
+    stats_period_s: 10.0                   # 처리 시간 로그 주기, 0이면 끔
+
+    # --- core(GroundSegmenter) ---
+    cell_m: 0.2                    # 지면 격자 칸
+    grid_radius_m: 8.0             # 로봇 중심 격자 반폭(Chebyshev). local costmap 8 x 8 m, obstacle_max_range 6 m보다 큼
+    min_range_m: 0.3               # 센서 거리
+    max_range_m: 12.0
+    voxel_m: 0.0                   # 0이면 끔
+    low_quantile: 0.08             # 칸 지면 높이 분위(S-017 v2)
+    base_height_m: 0.30            # trunk 원점의 지면 위 높이(v1 기본 자세)
+    seed_radius_m: 0.5             # 이 안의 칸은 지면 = trunk z - base_height_m
+    seed_tolerance_m: 0.15
+    max_step_m: 0.06               # 이웃 칸 지면 높이 차 허용(잡음·작은 턱)
+    max_slope_deg: 21.0            # 이웃 칸 허용 경사(S-017 v2)
+    max_gap_tolerance_m: 0.25      # 측정 없는 칸을 건널 때 허용 차 상한(0.3 m 연석보다 작게)
+    obstacle_min_height_m: 0.15    # 지면 위 이 높이부터 장애물(Notion S-017)
+    obstacle_max_height_m: 1.0     # 이 위는 overhang으로 버림(S-009 지도 장애물 0.25~1.0 m의 위 끝)
+    min_obstacle_points: 2         # 칸(cell_m)마다 장애물 점이 이보다 적으면 버림
+    self_box_min: [-0.50, -0.26, -0.45]  # trunk frame 상자 안의 점(로봇 몸·다리)은 버림
+    self_box_max: [0.36, 0.26, 0.20]
