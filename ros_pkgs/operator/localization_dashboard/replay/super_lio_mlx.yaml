@@ -29,7 +29,7 @@
     lio.sensor.imu_nba: 0.0001
     lio.sensor.imu_nbg: 0.0001
 
-    # [t_x t_y t_z, R row-major], p_imu = R * p_lidar + t. IMU z down, LiDAR z up: Rx(pi), translation unknown.
+    # [t_x t_y t_z, R read column-major by Super-LIO (Eigen); Rx(pi) is symmetric so same either way], p_imu = R * p_lidar + t. IMU z down, LiDAR z up: Rx(pi), translation unknown.
     lio.extrinsic.lidar_imu: [0.0, 0.0, 0.0,
                               1.0,  0.0,  0.0,
                               0.0, -1.0,  0.0,
