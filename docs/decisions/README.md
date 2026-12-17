@@ -18,3 +18,4 @@
 - [ADR-0004: 로봇 상태 토픽과 상태 코드](./0004-locomotion-status-topic.md) — Proposed
 - [ADR-0005: Policy IO schema 2 (LiDAR 기억 height map)](./0005-policy-io-schema-2.md) — Proposed
 - [ADR-0006: PAIR360 mesh_v3 지형은 pair360_map 좌표를 변환 없이 쓴다](./0006-pair360-map-frame.md) — Proposed
+- [ADR-0007: SW·AICV 인터페이스를 hn_interfaces 하나에 두고, 토픽 접두어로 팀을 나눈다](./0007-merge-sw-interfaces.md) — Proposed
