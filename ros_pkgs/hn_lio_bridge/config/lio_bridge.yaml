@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 HYPERNOVA contributors
+# hn_lio_bridge 기본 설정(2026-12-17). 단위: m, rad, s.
+# frame(Nav2 계약, ros_pkgs/hn_nav2_sim/config/nav2_params.yaml과 같은 이름)
+#   pair360_map → odom    초기 정합(정적). map_to_odom.* 또는 launch의 registration_env. 재위치추정 없음(TODO S-005)
+#   odom → trunk          이 노드가 /lio/odom마다 냄. odom ≡ Super-LIO world(시작 때 중력 정렬, 원점은 시작 IMU 위치)
+#   trunk → mlx_lidar     이 노드가 내지 않습니다. description/ URDF(robot_state_publisher, front_lidar) 또는 시뮬레이터
+#   trunk → lio_imu       이 노드가 냄 = (trunk → mlx_lidar) · (Super-LIO lio.extrinsic.lidar_imu)⁻¹
+# 하드웨어: hypernova-capture-v1 손 리그(SOSLAB ML-X 20 Hz + MPU-9250 200 Hz). 실기(v1) LiDAR-IMU 외부 파라미터는 아직 없습니다.
+# lio.extrinsic.lidar_imu는 여기 적지 않습니다. launch가 Super-LIO와 같은 설정 파일(lio_params)을 이 노드에도 줘서 같은 값을 읽습니다.
+hn_lio_bridge:
+  ros__parameters:
+    lio_odom_topic: /lio/odom
+    lio_imu_odom_topic: /lio/imu/odom   # 각속도(IMU frame) 출처. 비우면 자세 차분만 씀
+    lio_cloud_topic: /lio/cloud_world
+    lio_world_frame: world               # Super-LIO가 고정으로 쓰는 이름(ROSWrapper.cpp)
+    lio_child_names: [imu]               # Super-LIO child_frame_id는 비어 있음. 비었거나 이 이름이면 IMU 몸체로 받음
+    odom_frame: odom
+    base_frame: trunk
+    map_frame: pair360_map
+    lidar_frame: mlx_lidar
+    body_frame: lio_imu                  # trunk 아래에 내는 Super-LIO IMU 몸체 이름(실제 IMU 드라이버 frame과 겹치지 않게)
+    extrinsic_source: tf                 # tf: trunk → lidar_frame TF + lio.extrinsic.lidar_imu, param: trunk_to_body_*
+    trunk_to_body_xyz: [0.0, 0.0, 0.0]   # extrinsic_source=param일 때만
+    trunk_to_body_rpy: [0.0, 0.0, 0.0]
+    publish_map_to_odom: true
+    map_to_odom.x: 0.0                   # pair360_map ← odom. registration_env를 주면 그 값이 우선
+    map_to_odom.y: 0.0
+    map_to_odom.z: 0.0
+    map_to_odom.roll: 0.0
+    map_to_odom.pitch: 0.0
+    map_to_odom.yaw: 0.0
+    publish_world_alias: true            # odom → world 항등(/lio/path 등 원래 토픽 표시용)
+    publish_tf: true
+    odom_topic: /odom
+    imu_odom_max_age: 0.1                # s. /lio/imu/odom이 이보다 오래되면 자세 차분으로 각속도
+    cloud_out_topic: /lio/cloud_registered
+    map_enable: true
+    map_topic: /lio/map
+    map_cloud_frame: pair360_map         # pair360_map 또는 odom. pair360_map → odom이 바뀌는(재위치추정) 경우 odom으로
+    map_voxel: 0.5
+    map_max_points: 1000000
+    map_insert_stride: 2                 # scan 2개마다 1개를 지도에 넣음(20 Hz → 10 Hz)
+    map_publish_period: 2.0
