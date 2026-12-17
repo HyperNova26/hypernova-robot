@@ -1,15 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-"""hn_sw_msgs 계약 시험. 빌드된 hn_sw_msgs와 hn_interfaces가 있는 환경에서만 돕니다(rclpy 통신은 쓰지 않음).
+"""SW 정의 계약 시험(2026-12-17 hn_sw_msgs에서 합침). 빌드된 hn_interfaces가 있는 환경에서만 돕니다(rclpy 통신은 쓰지 않음).
 
 채우지 않은 메시지(기본값 0·false)가 '정상·허용·실물·움직여라'로 읽히지 않는지 확인합니다.
-AICV 상태(hn_interfaces)와 대응하는 이름이 그쪽 상수 이름과 어긋나지 않는지도 확인합니다.
+AICV 상태(LocomotionStatus, LocalizationStatus)와 대응하는 이름이 그쪽 상수 이름과 어긋나지 않는지도 확인합니다.
 번호를 바꾸거나 더할 때는 이 표와 README를 같이 고칩니다.
 """
 import pytest
 
-msgs = pytest.importorskip("hn_sw_msgs.msg")
-srvs = pytest.importorskip("hn_sw_msgs.srv")
-aicv = pytest.importorskip("hn_interfaces.msg")
+msgs = pytest.importorskip("hn_interfaces.msg")
+srvs = pytest.importorskip("hn_interfaces.srv")
+aicv = msgs   # AICV 정의도 같은 패키지에 있습니다
 
 HAZARD_TYPES = {
     "TYPE_NONE": 0, "TYPE_ESTOP": 1, "TYPE_DEVICE_FAULT": 2, "TYPE_MCU_LINK_LOSS": 3,
@@ -52,11 +52,11 @@ def test_enum_numbers_are_fixed():
     assert hazard_types == HAZARD_TYPES
 
 
-def test_joint_command_carries_hn_interfaces_joint_targets():
-    """JointCommand는 관절 목표를 hn_interfaces/JointTargets로 싣고, mode·reason만 따로 둡니다."""
+def test_joint_command_carries_joint_targets():
+    """JointCommand는 관절 목표를 JointTargets로 싣고, mode·reason만 따로 둡니다."""
     fields = msgs.JointCommand.get_fields_and_field_types()
     assert fields == {"header": "std_msgs/Header", "mode": "uint8", "targets": "hn_interfaces/JointTargets",
-                      "reason": "hn_sw_msgs/Reason"}
+                      "reason": "hn_interfaces/Reason"}
     assert msgs.JointCommand().mode == msgs.JointCommand.MODE_DAMP
     assert list(msgs.JointCommand().targets.name) == []
 

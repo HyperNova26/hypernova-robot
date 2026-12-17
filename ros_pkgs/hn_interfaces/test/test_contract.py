@@ -60,17 +60,15 @@ def test_inspection_detection_numbers_are_fixed_and_default_unknown():
     assert msgs.InspectionDetection().result == msgs.InspectionDetection.UNKNOWN
 
 
-def test_moved_sw_proposals_do_not_reference_hn_sw_msgs():
-    """SW가 먼저 정의해 옮긴 정의는 hn_sw_msgs를 참조하지 않습니다(순환 의존). RegisterMap 사유는 두 문자열 칸으로 풉니다."""
+def test_register_map_response_fields():
+    """RegisterMap 사유는 Reason 대신 두 문자열 칸입니다(hn_sw_msgs와 패키지가 나뉘어 있던 때 정함)."""
     res = srvs.RegisterMap.Response
     assert res.get_fields_and_field_types() == {"success": "boolean", "map_id": "string", "map_version": "string",
                                                 "reason_code": "string", "reason_message": "string"}
-    for cls in (msgs.JointTargets, msgs.InspectionDetection, srvs.RegisterMap.Request, res):
-        assert not any("hn_sw_msgs" in t for t in cls.get_fields_and_field_types().values())
 
 
 def test_joint_targets_fields_are_fixed():
-    """hn_sw_msgs/JointCommand.targets가 이 메시지를 그대로 싣습니다. 필드가 바뀌면 JointCommand를 쓰는 쪽도 다시 빌드해야 합니다."""
+    """JointCommand.targets가 이 메시지를 그대로 싣습니다. 필드가 바뀌면 JointCommand를 쓰는 쪽도 다시 빌드해야 합니다."""
     assert msgs.JointTargets.get_fields_and_field_types() == {
         "header": "std_msgs/Header", "name": "sequence<string>", "position": "sequence<float>",
         "velocity": "sequence<float>", "kp": "sequence<float>", "kd": "sequence<float>", "effort": "sequence<float>"}

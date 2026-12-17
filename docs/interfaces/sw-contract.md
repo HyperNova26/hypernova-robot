@@ -2,7 +2,7 @@
 
 # SW 인터페이스 계약
 
-2026-11-28 기준 초안이고, AICV `hn_interfaces`와 겹치는 이름은 2026-12-16에 그쪽에 맞췄습니다. 메시지 정의([`hn_sw_msgs`](../../ros_pkgs/hn_sw_msgs/)와 SW가 제안해 [`hn_interfaces`](../../ros_pkgs/hn_interfaces/)로 옮긴 정의)만으로는 알 수 없는 것, 곧 누가 내고 누가 받는지, QoS, 끊김·오래됨 판단 시간, 모드 전환, 사유 코드를 적습니다. 기준 문서는 SW팀 노션의 인터페이스 계약 명세(IF-01~IF-27)이고, 이 문서와 다르면 둘을 같이 고칩니다.
+2026-11-28 기준 초안이고, AICV `hn_interfaces`와 겹치는 이름은 2026-12-16에 그쪽에 맞췄습니다. 메시지 정의([`hn_interfaces`](../../ros_pkgs/hn_interfaces/)의 SW 정의와 SW가 제안한 AICV 쪽 정의)만으로는 알 수 없는 것, 곧 누가 내고 누가 받는지, QoS, 끊김·오래됨 판단 시간, 모드 전환, 사유 코드를 적습니다. 기준 문서는 SW팀 노션의 인터페이스 계약 명세(IF-01~IF-27)이고, 이 문서와 다르면 둘을 같이 고칩니다.
 
 여기 적은 숫자는 모두 **임시값**입니다. 시뮬레이터와 실기에서 시험하지 않았고 팀 합의도 받지 않았습니다. 실측하거나 담당 팀이 정하면 "임시" 표시를 지우고 근거를 남깁니다.
 
@@ -10,12 +10,12 @@
 
 AICV팀이 먼저 정한 인터페이스를 기준으로 SW를 연결합니다. EE·AICV 작업에 따라 요구사항이 바뀔 수 있어서, SW가 따로 정의해 두고 나중에 맞추는 것보다 이쪽이 덜 어긋납니다.
 
-- 기준은 `main`의 [`hn_interfaces`](../../ros_pkgs/hn_interfaces/)(PR #32로 병합), [ADR-0004](../decisions/0004-locomotion-status-topic.md)(`/locomotion/status`), [ADR-0006](../decisions/0006-pair360-map-frame.md)(지도 프레임 `pair360_map`)입니다. `main`의 `hn_robot_state`는 `/locomotion/status`를 `hn_interfaces/LocomotionStatus`로 냅니다. `hn_sw_msgs`는 `hn_interfaces`에 의존합니다. `feat/localization-status-fields`(아직 `main`에 없음)는 `LocalizationStatus` 필드와 Nav2 연결 계획을 더한 것이고, SW는 지금 `main`에도 있는 `LocalizationStatus.status`만 씁니다.
+- 기준은 `main`의 [`hn_interfaces`](../../ros_pkgs/hn_interfaces/)(PR #32로 병합), [ADR-0004](../decisions/0004-locomotion-status-topic.md)(`/locomotion/status`), [ADR-0006](../decisions/0006-pair360-map-frame.md)(지도 프레임 `pair360_map`)입니다. `main`의 `hn_robot_state`는 `/locomotion/status`를 `hn_interfaces/LocomotionStatus`로 냅니다. SW 정의도 2026-12-17부터 `hn_interfaces`에 있습니다(처음에는 `hn_sw_msgs`, [ADR-0007](../decisions/0007-merge-sw-interfaces.md) Proposed). `feat/localization-status-fields`(아직 `main`에 없음)는 `LocalizationStatus` 필드와 Nav2 연결 계획을 더한 것이고, SW는 지금 `main`에도 있는 `LocalizationStatus.status`만 씁니다.
 - AICV 상태와 대응하는 SW 이름은 AICV 상수 이름에 맞춥니다. 번호는 SW 번호 그대로입니다. `Hazard.TYPE_TILTING` ↔ `LocomotionStatus.CODE_TILTING`, `TYPE_FALLEN` ↔ `CODE_FALLEN`, `TYPE_STALE_INPUT` ↔ `CODE_STALE_INPUT`(`/locomotion/status` 수신 끊김 등 다른 입력 끊김도 포함), `TYPE_LOCALIZATION_LOST` ↔ `LocalizationStatus.STATUS_LOST`, `STATUS_DEGRADED`입니다. `LocalizationStatus`의 `STATUS_ACQUIRING`, `STATUS_STALE_INPUT`, `STATUS_INPUT_TIMEOUT`은 아직 어느 `TYPE_*`에도 대응시키지 않았습니다(이름이 같은 `TYPE_STALE_INPUT` 포함). `RobotState.localization_status`는 `LocalizationStatus.status` 값을 그대로 옮긴 `uint8`이고 `STATUS_*` 상수로 읽습니다.
 - AICV가 정한 토픽의 이름, 타입, QoS, 번호는 그대로 받습니다. `/hn/`을 붙이거나 이름을 바꾸지 않습니다. 예외는 Nav2 속도 출력 하나입니다. 보행 정책이 받는 `/cmd_vel`을 안전 위협 관리만 내야 해서 Nav2 쪽 출력을 `/cmd_vel_nav`로 remap합니다(AICV 합의 필요). 그 밖에 바꿔야 하면 AICV팀에 요청하고 ADR로 정합니다.
 - 표준 인터페이스가 있는 것(`/cmd_vel`, `/odom`, `/map`, `/tf`, `/initialpose`, Nav2 action)은 표준 타입을 씁니다.
-- SW가 새로 정의하는 것은 SW 영역 사이와 관제 앱 쪽 인터페이스(`/hn/...`, `hn_sw_msgs`)뿐입니다. 예외는 아래 SW가 먼저 정의해 `hn_interfaces`에 둔 3개입니다.
-- AICV가 아직 정하지 않았는데 SW가 받아야 하는 것(보행 정책의 관절 목표 `JointTargets`, 점검 모델의 결과 `InspectionDetection`, AICV가 부르는 지도 등록 `RegisterMap`)은 SW가 먼저 정의하고 AICV팀에 알립니다. AICV가 내거나 받는 정의이므로 `hn_interfaces`에 둡니다(2026-12-16에 `hn_sw_msgs`에서 옮김, AICV 확인 전). AICV가 다른 정의를 내면 그쪽에 맞춥니다.
+- SW가 새로 정의하는 것은 SW 영역 사이와 관제 앱 쪽 인터페이스(`/hn/...`, `hn_interfaces`의 SW 정의)뿐입니다. 예외는 아래 SW가 먼저 정의한 AICV 쪽 3개입니다.
+- AICV가 아직 정하지 않았는데 SW가 받아야 하는 것(보행 정책의 관절 목표 `JointTargets`, 점검 모델의 결과 `InspectionDetection`, AICV가 부르는 지도 등록 `RegisterMap`)은 SW가 먼저 정의하고 AICV팀에 알립니다. AICV가 내거나 받는 정의라서 상태를 "제안, AICV 확인 전"으로 둡니다. AICV가 다른 정의를 내면 그쪽에 맞춥니다.
 
 ## 토픽·서비스 목록
 

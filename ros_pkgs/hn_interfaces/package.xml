@@ -5,7 +5,7 @@
 <package format="3">
   <name>hn_interfaces</name>
   <version>0.1.0</version>
-  <description>HYPERNOVA 로봇과 SW팀 앱이 주고받는 ROS 2 message, service, action 정의(정의만 있고 코드는 없음)</description>
+  <description>HYPERNOVA 로봇(AICV)과 SW 모듈·관제 앱이 주고받는 ROS 2 message, service, action 정의(정의만 있고 코드는 없음)</description>
   <maintainer email="hyper.robotics.khu@gmail.com">HYPERNOVA</maintainer>
   <license>Apache-2.0</license>
 
@@ -14,6 +14,7 @@
 
   <depend>std_msgs</depend>
   <depend>geometry_msgs</depend>
+  <depend>action_msgs</depend>
 
   <exec_depend>rosidl_default_runtime</exec_depend>
   <member_of_group>rosidl_interface_packages</member_of_group>
