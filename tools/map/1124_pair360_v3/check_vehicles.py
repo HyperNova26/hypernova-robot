@@ -6,7 +6,7 @@ Out: results/map_v3/evidence/vehicles_<pc>_overview.png (whole cloud, numbered b
 """
 import numpy as np
 
-from config import MAP_DIR, PC, VEHICLE, work
+from config import MAP_DIR, PC, SOURCES, VEHICLE, work
 from pcio import load_json, read_xyzi, transform
 
 OUT = MAP_DIR/"evidence"
@@ -31,7 +31,7 @@ def main():
     import matplotlib.pyplot as plt
     OUT.mkdir(parents=True, exist_ok=True)
     reg = load_json(work("03_register.json"))
-    for key in PC:
+    for key in SOURCES:
         matrix = np.array(reg["pc_v2_to_map" if key == "pc_v2" else "pc_v1_to_map"])
         xyz = transform(np.asarray(read_xyzi(PC[key])[:, :3], float), matrix)
         labels = np.load(work(f"02_{key}_labels.npy"))

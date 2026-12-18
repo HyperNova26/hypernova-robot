@@ -13,6 +13,10 @@ pc_v2 coverage edge is smoothed. The report compares height mismatches across th
 smoothing. Reviewed curb lines then become vertical steps (edits.py): the grid alone would smooth a 0.15-0.3 m
 curb into a 0.3-0.4 m wide ramp.
 
+pc_v2-only maps (config.MERGED False): the scope counts pc_v2 returns only, there is no seam to blend, and with
+"limit_to_coverage": true in the scope the closing, hole filling and cut steps can only keep cells within one 0.5 m
+cell of returns (closed over close_m), so ground nobody measured never becomes walkable map.
+
 In : results/map_v3/map_v3_ground.pcd, frames.map_xyzi + work/02_<pc>_labels.npy (scope),
      work/06_coverage.npz, decisions/terrain_edits.json
 Out: results/mesh_v3/ground_surface.npz (x, y, height, known = scope, measured, near_measured, source, pc_v2_area),
@@ -22,7 +26,7 @@ import numpy as np
 from scipy import ndimage
 
 import edits
-from config import MAP_DIR, MAP_VERSION, MESH_DIR, NOISE, work
+from config import MAP_DIR, MAP_VERSION, MERGED, MESH_DIR, NOISE, SOURCES, work
 from frames import map_xyzi
 from pcio import read_labelled, save_json
 
@@ -40,7 +44,7 @@ def coarse_scope(cfg):
     """Scope on the step-6 0.5 m grid (bool, COARSE_SHAPE) and its statistics."""
     cell = cfg["cell_m"]
     count = np.zeros(COARSE_SHAPE, np.int64)
-    for key in ("pc_v1", "pc_v2"):
+    for key in SOURCES:
         xy = map_xyzi(key)[:, :2][np.load(work(f"02_{key}_labels.npy")) != NOISE]
         ij = np.floor((xy-COARSE_LO)/cell).astype(int)
         ok = np.all((ij >= 0) & (ij < np.array(COARSE_SHAPE[::-1])), axis=1)
@@ -59,8 +63,15 @@ def coarse_scope(cfg):
     hlab, hn = ndimage.label(holes)
     harea = ndimage.sum(holes, hlab, range(1, hn+1))*cell**2
     mask |= np.isin(hlab, 1+np.flatnonzero(harea < cfg["fill_holes_below_m2"]))
+    limited = 0
+    if cfg.get("limit_to_coverage"):
+        data = ndimage.binary_dilation(ndimage.binary_closing(covered, disk(cfg["close_m"]/cell)), disk(1))
+        limited = int((mask & ~data).sum())
+        mask &= data
     stats = {"covered_cells_m2": float(covered.sum()*cell**2), "pieces_dropped": int((area < cfg["min_area_m2"]).sum()),
              "pieces_dropped_m2": float(area[area < cfg["min_area_m2"]].sum()), "holes_filled": int((harea < cfg["fill_holes_below_m2"]).sum())}
+    if cfg.get("limit_to_coverage"):
+        stats["cells_without_returns_removed_m2"] = float(limited*cell**2)
     return mask, stats
 
 
@@ -168,11 +179,15 @@ def main():
     ij = np.clip(np.floor((np.stack([gx, gy], -1)-cov["origin_xy"])/cov["cell_m"]).astype(int), 0,
                  np.array(cov["pc_v2"].shape[::-1])-1)
     in_v2 = cov["pc_v2"][ij[..., 1], ij[..., 0]]
-    h, seam = blend_coverage_seam(h, in_v2, known)
+    if MERGED:
+        h, seam = blend_coverage_seam(h, in_v2, known)
+    else:
+        seam = {"note": "pc_v2 only: no pc_v1 / pc_v2 seam"}
     curbs = {}
     for curb in review["curbs"]:
         h, step = edits.curb_step(h, x, y, curb, review["curb_step_half_width_m"])
-        curbs[curb["id"]] = {"cells": int(len(step)), "step_m_p10_p50_p90": np.percentile(step, [10, 50, 90]).round(3).tolist()}
+        curbs[curb["id"]] = {"cells": int(len(step)), "step_m_p10_p50_p90":
+                             np.percentile(step, [10, 50, 90]).round(3).tolist() if len(step) else None}   # None: off this grid
     np.savez_compressed(MESH_DIR/"ground_surface.npz", x=x, y=y, height=h.astype("f4"), known=known,
                         measured=measured, near_measured=near, source=source, pc_v2_area=in_v2)
     inside = known.sum()

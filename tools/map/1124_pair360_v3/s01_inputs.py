@@ -1,4 +1,4 @@
-"""Step 1. Check both inputs: hash, point count, extent, density, intensity range (native frames, no change).
+"""Step 1. Check the inputs (both captures, or pc_v2 alone for a pc_v2-only map): hash, point count, extent, density, intensity range (native frames, no change).
 
 In : data/raw/pc_v1_*.ply, data/raw/pc_v2_*.pcd
 Out: results/map_v3/work/01_inputs.json
@@ -6,7 +6,7 @@ Out: results/map_v3/work/01_inputs.json
 import numpy as np
 from scipy.spatial import cKDTree
 
-from config import PC, work
+from config import PC, SOURCES, work
 from pcio import read_xyzi, save_json, sha256
 
 
@@ -24,7 +24,7 @@ def describe(path):
 
 
 def main():
-    report = {key: describe(path) for key, path in PC.items()}
+    report = {key: describe(PC[key]) for key in SOURCES}
     save_json(work("01_inputs.json"), report)
     for key, r in report.items():
         print(key, r["points"], "pts", r["points_per_m2"], "pts/m2", "spacing", r["median_spacing_m"], "m")

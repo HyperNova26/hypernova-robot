@@ -250,7 +250,7 @@ def main():
             nogo[r, c] = True
             top[r[free], c[free]] = curb_top[free]
             curb_cells[curb["id"]] = {"cells": int(len(r)), "height_above_road_m_p10_p50_p90":
-                                      np.percentile(curb_top-road, [10, 50, 90]).round(3).tolist()}
+                                      np.percentile(curb_top-road, [10, 50, 90]).round(3).tolist() if len(r) else None}
     path, psum = plan_path(h, nogo, x, y, trees["trees"], anchors)
 
     scene = ET.Element("mujoco", model=f"PAIR360 {MESH_VERSION} walking environment")

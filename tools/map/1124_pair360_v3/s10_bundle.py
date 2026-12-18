@@ -15,6 +15,7 @@ instead), so show_rgb() turns that one display flag off in the saved file; the s
 
 In : frames.map_xyzi, work/02_<pc>_labels.npy, results/map_v3/*.pcd, results/mesh_v3/*.ply
 Out: results/cc_view_map_v3/{map_v3_pointclouds.bin, mesh_v3_meshes.bin, contents.json}
+pc_v2-only maps (map_v4) have no pc_v1 children; the files are named after config.MAP_VERSION / MESH_VERSION.
 """
 import mmap
 import shutil
@@ -25,8 +26,8 @@ from pathlib import Path
 
 import numpy as np
 
-from config import (CLASS_RGB, CLOUDCOMPARE, MAP_DIR, MAP_VERSION, MESH_DIR, MESH_VERSION, RESULTS, SOURCE_ID,
-                    work)
+from config import (CLASS_RGB, CLOUDCOMPARE, MAP_DIR, MAP_VERSION, MERGED, MESH_DIR, MESH_VERSION, RESULTS, SOURCE_ID,
+                    SOURCES, work)
 from frames import map_xyzi
 from pcio import read_labelled, save_json, sha256, write_pcd
 
@@ -69,24 +70,24 @@ def main():
         tmp = Path(tmp)
         clouds = []
         g = read_labelled(MAP_DIR/f"{MAP_VERSION}_ground.pcd")
-        for key in ("pc_v1", "pc_v2"):
+        for key in SOURCES:
             part = g[np.asarray(g["source"]) == SOURCE_ID[key]]
             path = tmp/f"ground_{key}.pcd"
             write_pcd(path, part["xyzi"], part["label"], part["source"], np.tile(np.array(CLASS_RGB[f"ground_{key}"], np.uint8), (len(part["label"]), 1)))
             clouds.append((path, len(part["label"])))
         for src, name in ((MAP_DIR/f"{MAP_VERSION}_obstacle.pcd", "obstacle"),
                           (MAP_DIR/f"{MAP_VERSION}_removed_dynamic.pcd", "removed_movable"),
-                          (MAP_DIR/"pc_v1_not_in_pc_v2.pcd", "pc_v1_not_in_pc_v2")):
+                          (MAP_DIR/"pc_v1_not_in_pc_v2.pcd", "pc_v1_not_in_pc_v2"))[:3 if MERGED else 2]:
             shutil.copyfile(src, tmp/f"{name}.pcd")
             clouds.append((tmp/f"{name}.pcd", len(read_labelled(src)["label"])))
-        for key in ("pc_v1", "pc_v2"):
+        for key in SOURCES:
             p = map_xyzi(key)
             path = tmp/f"input_{key}.pcd"
             write_pcd(path, p, np.load(work(f"02_{key}_labels.npy")).astype(np.uint32), np.full(len(p), SOURCE_ID[key], np.uint32))
             clouds.append((path, len(p)))
         open_args = [a for path, _ in clouds for a in ("-O", path)]
-        cloudcompare(*open_args, "-C_EXPORT_FMT", "BIN", "-SAVE_CLOUDS", "ALL_AT_ONCE", "FILE", OUT/"map_v3_pointclouds.bin")
-        show_rgb(OUT/"map_v3_pointclouds.bin", [path.stem for path, _ in clouds])
+        cloudcompare(*open_args, "-C_EXPORT_FMT", "BIN", "-SAVE_CLOUDS", "ALL_AT_ONCE", "FILE", OUT/f"{MAP_VERSION}_pointclouds.bin")
+        show_rgb(OUT/f"{MAP_VERSION}_pointclouds.bin", [path.stem for path, _ in clouds])
         meshes = []
         for name, src in (("ground_mesh", f"{MESH_VERSION}_ground.ply"), ("obstacle_mesh", f"{MESH_VERSION}_obstacle.ply"),
                           ("trees_mesh", f"{MESH_VERSION}_trees.ply"),
@@ -94,11 +95,12 @@ def main():
             cloudcompare("-O", MESH_DIR/src, "-RENAME_ENTITIES", name, "-M_EXPORT_FMT", "BIN", "-SAVE_MESHES", "FILE", tmp/f"{name}.bin")
             meshes.append((tmp/f"{name}.bin", src))
         cloudcompare(*[a for path, _ in meshes for a in ("-O", path)], "-M_EXPORT_FMT", "BIN",
-                     "-SAVE_MESHES", "ALL_AT_ONCE", "FILE", OUT/"mesh_v3_meshes.bin")
-    contents = {"map_v3_pointclouds.bin": {"children": {path.stem: n for path, n in clouds},
-                                           "note": "ground_pc_v1 + ground_pc_v2 + obstacle + removed_movable = map_v3.pcd; "
-                                                   "pc_v1_not_in_pc_v2 is diagnostic; input_* are the captures in the map frame"},
-                "mesh_v3_meshes.bin": {"children": {path.stem: src for path, src in meshes}}}
+                     "-SAVE_MESHES", "ALL_AT_ONCE", "FILE", OUT/f"{MESH_VERSION}_meshes.bin")
+    note = ("ground_pc_v1 + ground_pc_v2 + obstacle + removed_movable = map_v3.pcd; "
+            "pc_v1_not_in_pc_v2 is diagnostic; input_* are the captures in the map frame") if MERGED else \
+        f"ground_pc_v2 + obstacle + removed_movable = {MAP_VERSION}.pcd; input_pc_v2 is the capture in the map frame"
+    contents = {f"{MAP_VERSION}_pointclouds.bin": {"children": {path.stem: n for path, n in clouds}, "note": note},
+                f"{MESH_VERSION}_meshes.bin": {"children": {path.stem: src for path, src in meshes}}}
     for name in contents:
         contents[name]["bytes"] = (OUT/name).stat().st_size
         contents[name]["sha256"] = sha256(OUT/name)

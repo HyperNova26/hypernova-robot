@@ -7,13 +7,15 @@ one pc_v2 return is enough to keep a pc_v1 object.
 
 In : work/02_<pc>_labels.npy, work/02_<pc>_hag.npy, frames.map_xyzi (steps 3-4)
 Out: work/05_<pc>_transient.npy (bool per source row), work/05_change.json
+pc_v2-only maps (config.MERGED False): one capture cannot confirm another, so no row is transient here; moving
+objects go out only through steps 2 and 6 (car detector, decisions/route_review.json).
 """
 import numpy as np
 from scipy import ndimage
 
-from config import GROUND, OBSTACLE, work
+from config import GROUND, MERGED, OBSTACLE, PC, work
 from frames import map_xyzi
-from pcio import save_json
+from pcio import read_xyzi, save_json
 
 LO, REACH = np.array([-130.0, 30.0]), 2
 CONFIRM = {"pc_v1": 3, "pc_v2": 1}
@@ -29,7 +31,18 @@ def counts(xy, cell, shape):
     return np.bincount(r*shape[1]+c, minlength=shape[0]*shape[1]).reshape(shape)
 
 
+def single():
+    rows = len(read_xyzi(PC["pc_v2"]))
+    np.save(work("05_pc_v2_transient.npy"), np.zeros(rows, bool))
+    report = {"pc_v2": {"raised_rows": None, "transient_rows": 0,
+                        "note": "pc_v2 only: no second capture to compare, change detection skipped"}}
+    save_json(work("05_change.json"), report)
+    print(report)
+
+
 def main():
+    if not MERGED:
+        return single()
     fine, coarse = (1200, 1200), (480, 480)          # 0.2 m and 0.5 m cells over 240 m
     data = {}
     for key in ("pc_v1", "pc_v2"):

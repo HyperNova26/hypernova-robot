@@ -4,6 +4,11 @@ Paths come from environment variables set by tools/map/1124_pair360_v3/build_pai
 HN_PAIR360_DATA (point clouds, reviewed S-004 ground, Go2 model; not in Git), HN_PAIR360_DECISIONS
 (hand-made decisions, sim_scenes/pair360_v3/decisions), HN_PAIR360_ROAD (S-009 road mask PNG) and
 HN_PAIR360_OUT (all results).
+
+Source profile (build_pair360_v3.py --map-version/--sources): HN_PAIR360_MAP_VERSION (default map_v3) and
+HN_PAIR360_SOURCES (comma separated, default "pc_v1,pc_v2"). map_v4 uses "pc_v2" alone: pc_v2 is placed in
+pair360_map with the fixed map_v3 rigid transform (decisions/pc_v2_to_map.json) and every pc_v1 step is skipped.
+The defaults reproduce map_v3 unchanged.
 """
 import os
 from pathlib import Path
@@ -22,6 +27,11 @@ PC = {
     "pc_v2": RAW/"pc_v2_20261115.pcd",                  # team FAST-LIO capture, 2026-11-15
 }
 SOURCE_ID = {"pc_v1": 1, "pc_v2": 2}
+SOURCES = tuple(k for k in os.environ.get("HN_PAIR360_SOURCES", "pc_v1,pc_v2").split(",") if k)
+if not SOURCES or set(SOURCES) - set(PC) or "pc_v2" not in SOURCES or len(set(SOURCES)) != len(SOURCES):
+    raise SystemExit(f"HN_PAIR360_SOURCES must be 'pc_v1,pc_v2' or 'pc_v2', not {SOURCES}")
+SOURCES = tuple(k for k in PC if k in SOURCES)                 # always in PC order (pc_v1 first)
+MERGED = "pc_v1" in SOURCES                                    # False: pc_v2 alone, fixed transform, no pc_v1 steps
 
 # pc_v1 ground versions. ground v0 = CloudCompare CSF only (legacy/PAIR360_demo/20261102_csf_relief_r03_t015).
 # ground v1 = v0 + human review polygons + continuous surface + local smoothing + under-canopy fill
@@ -33,9 +43,15 @@ GO2_XML = DATA/"models/unitree_go2/go2.xml"                      # MuJoCo Menage
 ROUTE = DECISIONS/"demo_route.json"                             # start, goal, via points
 ROUTE_REVIEW = DECISIONS/"route_review.json"                   # demo-corridor objects removed by hand review
 TERRAIN_EDITS = DECISIONS/"terrain_edits.json"                 # hand-reviewed curb lines and tree corrections
+PC_V2_TO_MAP = DECISIONS/"pc_v2_to_map.json"                   # fixed pc_v2 -> pair360_map transform (pc_v2-only maps)
 
-MAP_VERSION, MESH_VERSION = "map_v3", "mesh_v3"
+MAP_VERSION = os.environ.get("HN_PAIR360_MAP_VERSION", "map_v3")
+if not MAP_VERSION.startswith("map_v") or not MAP_VERSION[5:].isdigit():
+    raise SystemExit(f"HN_PAIR360_MAP_VERSION must look like map_v3, not {MAP_VERSION!r}")
+VERSION_TAG = MAP_VERSION[4:]                                   # "v3"
+MESH_VERSION = f"mesh_{VERSION_TAG}"
 MAP_DIR, MESH_DIR = RESULTS/MAP_VERSION, RESULTS/MESH_VERSION
+NAV2_DIR = RESULTS/f"nav2_{VERSION_TAG}"
 WORK = MAP_DIR/"work"                                            # step-to-step intermediates
 
 # Classes written to point clouds.

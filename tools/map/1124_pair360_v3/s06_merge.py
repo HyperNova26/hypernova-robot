@@ -28,6 +28,10 @@ Diagnostic: pc_v1_not_in_pc_v2.pcd = pc_v1 rows left out by the pc_v2-priority r
 Out: results/map_v3/map_v3.pcd (+ _ground, _obstacle, _removed_dynamic), work/06_coverage.npz,
      results/map_v3/pc_v1_not_in_pc_v2.pcd,
      results/map_v3/manifest.json
+
+pc_v2-only maps (map_v4, config.MERGED False): the map is pc_v2 alone, placed by the fixed step-3 transform. There is
+no pc_v1 fill, pc_v1 floor rule or pc_v1_not_in_pc_v2 diagnostic; areas pc_v2 did not see stay out of the map
+(step 7 leaves them out of the scope, so Nav2 marks them unknown and keep-out).
 """
 import numpy as np
 from scipy import ndimage
@@ -36,8 +40,8 @@ from matplotlib.path import Path as Polygon
 from scipy.spatial import cKDTree
 
 from features import floor_model, vehicle_instances
-from config import (CLASS_RGB, DECISIONS, GROUND, GROUND_V1_SURFACE, MAP_DIR, MAP_VERSION, NOISE, OBSTACLE, PC, ROUTE_REVIEW,
-                    SOURCE_ID, TRANSIENT, VEHICLE, work)
+from config import (CLASS_RGB, DECISIONS, GROUND, GROUND_V1_SURFACE, MAP_DIR, MAP_VERSION, MERGED, NOISE, OBSTACLE, PC,
+                    ROUTE_REVIEW, SOURCE_ID, SOURCES, TRANSIENT, VEHICLE, work)
 from frames import map_xyzi
 from pcio import load_json, read_xyzi, save_json, write_pcd
 
@@ -137,17 +141,18 @@ def main():
     MAP_DIR.mkdir(parents=True, exist_ok=True)
     parts, report = [], {}
     clouds = {key: (map_xyzi(key), np.load(work(f"02_{key}_labels.npy")), np.load(work(f"05_{key}_transient.npy")),
-                    np.load(work(f"02_{key}_hag.npy")).astype(float)) for key in ("pc_v2", "pc_v1")}
+                    np.load(work(f"02_{key}_hag.npy")).astype(float)) for key in ("pc_v2", "pc_v1") if key in SOURCES}
     p2, l2 = clouds["pc_v2"][:2]
     cover = coverage(p2[np.isin(l2, (GROUND, OBSTACLE)), :2])
     np.savez_compressed(work("06_coverage.npz"), origin_xy=LO, cell_m=CELL, pc_v2=cover)
-    p1, l1 = clouds["pc_v1"][:2]
-    left_out = np.flatnonzero(inside(cover, p1[:, :2]) & (l1 != NOISE))
-    far, _ = cKDTree(p2[l2 != NOISE, :3]).query(p1[left_out, :3], distance_upper_bound=.5, workers=-1)
-    only = left_out[np.isinf(far)]
-    rgb = np.tile(np.array(CLASS_RGB["pc_v1_not_in_pc_v2"], np.uint8), (len(only), 1))
-    only_sha = write_pcd(MAP_DIR/"pc_v1_not_in_pc_v2.pcd", p1[only], l1[only].astype(np.uint32),
-                         np.full(len(only), SOURCE_ID["pc_v1"], np.uint32), rgb)
+    if MERGED:
+        p1, l1 = clouds["pc_v1"][:2]
+        left_out = np.flatnonzero(inside(cover, p1[:, :2]) & (l1 != NOISE))
+        far, _ = cKDTree(p2[l2 != NOISE, :3]).query(p1[left_out, :3], distance_upper_bound=.5, workers=-1)
+        only = left_out[np.isinf(far)]
+        rgb = np.tile(np.array(CLASS_RGB["pc_v1_not_in_pc_v2"], np.uint8), (len(only), 1))
+        only_sha = write_pcd(MAP_DIR/"pc_v1_not_in_pc_v2.pcd", p1[only], l1[only].astype(np.uint32),
+                             np.full(len(only), SOURCE_ID["pc_v1"], np.uint32), rgb)
     for key, (p, labels, transient, hag) in clouds.items():
         use = np.ones(len(p), bool) if key == "pc_v2" else ~inside(cover, p[:, :2])
         floor = np.zeros(len(p), bool)
@@ -180,6 +185,21 @@ def main():
         m = np.isin(label, codes)
         files[f"{MAP_VERSION}_{name}.pcd"] = write(f"{MAP_VERSION}_{name}.pcd", xyzi[m], label[m], source[m])
     reg = load_json(work("03_register.json"))
+    if not MERGED:
+        save_json(MAP_DIR/"manifest.json", {
+            "map": MAP_VERSION, "frame": "pair360_map", "basis": reg["basis"],
+            "rule": "pc_v2 (team handheld LiDAR) only, placed by the fixed map_v3 rigid transform; no pc_v1",
+            "registration": reg["mode"], "registration_provenance": reg["provenance"],
+            "contents": f"{MAP_VERSION}.pcd = {MAP_VERSION}_ground + {MAP_VERSION}_obstacle + {MAP_VERSION}_removed_dynamic; "
+                        "static map = label 1 and 2",
+            "fields": {"label": {"1": "ground", "2": "obstacle", "5": "removed vehicle", "7": "removed transient"},
+                       "source": {"2": "pc_v2"},
+                       "rgb": {k: list(v) for k, v in CLASS_RGB.items() if k != "ground_pc_v1" and k != "pc_v1_not_in_pc_v2"}},
+            "pc_v2_to_map": reg["pc_v2_to_map"], "inputs_sha256": reg["sha256"], "sources": report, "second_pass": second,
+            "route_review": ROUTE_REVIEW.relative_to(DECISIONS).as_posix(),
+            "pc_v2_coverage_m2": float(cover.sum()*CELL**2), "files_sha256": files})
+        print(report, second, "pc_v2 coverage m2", cover.sum()*CELL**2)
+        return
     save_json(MAP_DIR/"manifest.json", {
         "map": MAP_VERSION, "frame": "pair360_map", "basis": reg["basis"],
         "rule": "pc_v2 wherever it has data (0.5 m cells, >=4 static returns); pc_v1 elsewhere, locally bent onto pc_v2 (step 4)",

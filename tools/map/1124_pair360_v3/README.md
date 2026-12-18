@@ -35,6 +35,10 @@ tools/map/1124_pair360_v3/check_nav2_keepout.sh --help
 - 10단계(CloudCompare 확인 묶음)는 CloudCompare가 필요해서 `--cloudcompare`를 줄 때만 돕니다. 실행 파일 위치는 환경 변수 `CLOUDCOMPARE`로 지정합니다.
 - 결과를 하나의 PLY로 합칠 때는 `merge_meshes.py`를 씁니다.
 
+## 지도 v4(핸드헬드 단독)
+
+2026-12-18부터 같은 단계로 지도 v4도 만듭니다. `--map-version map_v4 --sources pc_v2`를 주면 `pc_v2`만 쓰고, 3단계는 정합 대신 [`sim_scenes/map_v4/decisions/pc_v2_to_map.json`](../../../sim_scenes/map_v4/decisions/pc_v2_to_map.json)의 v3 변환을 그대로 쓰며, 4·5단계와 `pc_v1` 부분은 건너뜁니다. 필요한 입력은 `raw/pc_v2_20261115.pcd`와 Go2 모델뿐입니다. 결과 이름은 `map_v4`, `mesh_v4`, `nav2_v4`입니다. 옵션을 주지 않으면 v3와 같게 동작합니다. 결과를 표준 배치로 옮기는 실행기는 [`../1218_map_v4/build_map_v4.sh`](../1218_map_v4/build_map_v4.sh)이고 설명은 [`sim_scenes/map_v4/README.md`](../../../sim_scenes/map_v4/README.md)에 있습니다.
+
 ## 파일
 
 | 파일 | 하는 일 |

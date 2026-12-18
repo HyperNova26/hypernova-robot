@@ -8,12 +8,13 @@ held-out windows (20%) check the prediction, and the field fades to zero 30 m be
 In : data/raw/pc_v*.*, work/02_<pc>_labels.npy, work/03_register.json
 Out: work/04_local_fit.npz (grid offsets), work/04_local_fit.json (tiles before/after, holdout),
      work/04_local_fit.png (evidence: offsets after the rigid fit vs after this correction)
+pc_v2-only maps (config.MERGED False): nothing to bend; the step writes nothing.
 """
 import numpy as np
 from scipy import ndimage
 from scipy.spatial import cKDTree
 
-from config import GROUND, OBSTACLE, PC, work
+from config import GROUND, MERGED, OBSTACLE, PC, work
 from pcio import load_json, read_xyzi, save_json, transform
 
 WINDOW, STRIDE, FADE_M = 20.0, 10.0, 30.0
@@ -107,6 +108,9 @@ def stats(off, xy_ok):
 
 
 def main():
+    if not MERGED:
+        print("pc_v2 only: no pc_v1 to bend, step skipped (pc_v2 stays rigid)")
+        return
     v1, v2 = static_map("pc_v1"), static_map("pc_v2")
     (gx, gy), off, xy_ok, tiles = measure(v1, v2)
     lo = np.array([gx[0], gy[0]])

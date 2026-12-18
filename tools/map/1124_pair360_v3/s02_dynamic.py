@@ -11,7 +11,7 @@ Out: work/02_<pc>_labels.npy (uint8 per source row: 1 ground, 2 obstacle, 5 vehi
 """
 import numpy as np
 
-from config import GROUND, GROUND_V1_DECISIONS, GROUND_V1_PARTITION, NOISE, OBSTACLE, PC, VEHICLE, work
+from config import GROUND, GROUND_V1_DECISIONS, GROUND_V1_PARTITION, NOISE, OBSTACLE, PC, SOURCES, VEHICLE, work
 from features import BODY_RETURNS, floor_model, isolated, polygon_instances, vehicle_instances
 from pcio import load_json, read_xyzi, save_json
 
@@ -57,9 +57,9 @@ def review_sheet(xyz, hag, vehicles, path, window=4.5):
 
 
 def main():
-    decisions = load_json(GROUND_V1_DECISIONS)
-    for key, path in PC.items():
-        p = read_xyzi(path)
+    decisions = load_json(GROUND_V1_DECISIONS) if "pc_v1" in SOURCES else None
+    for key in SOURCES:
+        p = read_xyzi(PC[key])
         xyz = np.asarray(p[:, :3], float)
         hag, smooth = floor_model(xyz)
         labels = np.full(len(xyz), OBSTACLE, np.uint8)

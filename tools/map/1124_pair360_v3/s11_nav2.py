@@ -8,8 +8,11 @@ free_thresh 0.1: map_server reads 205 as (255-205)/255 = 0.196, which the usual 
 keepout_mask.png: occupied 0 = off the S-009 road (config.ROAD_MASK, made by road_from_figure.py) and everything
 outside the mesh scope, free 254 elsewhere.
 Pixel centres sit on the step-7 grid points, so the lower-left corner (yaml origin) is half a cell below/left of them.
+The road mask is either on this map's own grid (map_v3: same shape, no yaml) or georeferenced by a map_server-style
+yaml next to it (<mask>.yaml: resolution, origin). The second form lets another map version on another grid
+(map_v4, pc_v2 only) reuse the S-009 road: cells outside the road image are not road, so they become keep-out.
 In : results/mesh_v3/ground_surface.npz, results/map_v3/map_v3_obstacle.pcd, config.ROAD_MASK
-Out: results/nav2_v3/{map,keepout_mask}.{png,yaml}, manifest.json, preview.png.
+Out: results/nav2_v3/{map,keepout_mask}.{png,yaml}, manifest.json, preview.png (nav2_<version> for other maps).
 """
 import json
 
@@ -20,10 +23,10 @@ import numpy as np
 from PIL import Image
 from scipy import ndimage
 
-from config import MAP_DIR, MAP_VERSION, MESH_DIR, RESULTS, ROAD_MASK
+from config import MAP_DIR, MAP_VERSION, MESH_DIR, MESH_VERSION, NAV2_DIR, ROAD_MASK
 from pcio import read_labelled, save_json, sha256
 
-OUT = RESULTS/"nav2_v3"
+OUT = NAV2_DIR
 BAND, MIN_RETURNS = (0.25, 1.0), 1      # S-009: obstacle = 0.25-1.0 m above the ground
 FREE, OCCUPIED, UNKNOWN = 254, 0, 205
 YAML = """image: {image}
@@ -54,6 +57,28 @@ def obstacle_cells(x, y, h):
     return count >= MIN_RETURNS
 
 
+def road_on_grid(x, y, shape):
+    """S-009 road (bool, rows from min y) on the step-7 grid; see the module docstring for the two mask forms."""
+    road = np.flipud(np.asarray(Image.open(ROAD_MASK))) > 0
+    meta = ROAD_MASK.with_suffix(".yaml")
+    if not meta.exists():
+        if road.shape != shape:
+            raise SystemExit(f"{ROAD_MASK} is {road.shape}, the map grid is {shape}; rerun road_from_figure.py")
+        return road, None
+    import yaml
+    info = yaml.safe_load(meta.read_text(encoding="utf-8"))
+    res, (ox, oy) = float(info["resolution"]), info["origin"][:2]
+    col = np.round((x-(ox+res/2))/res).astype(int)
+    row = np.round((y-(oy+res/2))/res).astype(int)
+    if abs(res-(x[1]-x[0])) > 1e-6 or np.abs(x-(ox+res/2)-col*res).max() > 1e-3 or np.abs(y-(oy+res/2)-row*res).max() > 1e-3:
+        raise SystemExit(f"{meta}: road grid (res {res}, origin {ox}, {oy}) is not aligned with the map grid")
+    on = (row[:, None] >= 0) & (row[:, None] < road.shape[0]) & (col[None, :] >= 0) & (col[None, :] < road.shape[1])
+    out = np.zeros(shape, bool)
+    rr, cc = np.nonzero(on)
+    out[rr, cc] = road[row[rr], col[cc]]
+    return out, {"yaml": meta.name, "resolution_m": res, "origin_xy": [ox, oy], "road_px_outside_map": int(road.sum()-out.sum())}
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     surface = np.load(MESH_DIR/"ground_surface.npz")
@@ -67,9 +92,7 @@ def main():
     occupancy[nogo] = OCCUPIED
     write_map("map", occupancy, res, origin)
 
-    road = np.flipud(np.asarray(Image.open(ROAD_MASK))) > 0
-    if road.shape != scope.shape:
-        raise SystemExit(f"{ROAD_MASK} is {road.shape}, the map grid is {scope.shape}; rerun road_from_figure.py")
+    road, georef = road_on_grid(x, y, scope.shape)
     keepout = ~road
     # Outside the mesh scope is also keep-out: Nav2's static layer can leave unknown cells at cost 0
     # (seen 2026-11-24 when the map arrives after costmap activation), and planners allow unknown by default.
@@ -77,16 +100,19 @@ def main():
 
     walkable = scope & ~nogo & ~keepout
     cell_m2 = res*res
-    save_json(OUT/"manifest.json", {
+    manifest = {
         "frame": "pair360_map", "resolution_m": res, "origin_xy": [round(v, 3) for v in origin],
         "size_px": [int(scope.shape[1]), int(scope.shape[0])],
         "obstacle": {"band_above_ground_m": list(BAND), "min_returns_per_0.1m_cell": MIN_RETURNS},
-        "source": {"ground": "mesh_v3 step-7 ground grid", "obstacles": f"{MAP_VERSION}_obstacle.pcd",
+        "source": {"ground": f"{MESH_VERSION} step-7 ground grid", "obstacles": f"{MAP_VERSION}_obstacle.pcd",
                    "road": f"{ROAD_MASK.name} (S-009 figure, road_from_figure.py)", "road_sha256": sha256(ROAD_MASK)},
         "area_m2": {"in_scope": round(float(scope.sum())*cell_m2), "obstacle": round(float(nogo.sum())*cell_m2),
                     "road": round(float((road & scope).sum())*cell_m2), "walkable": round(float(walkable.sum())*cell_m2)},
         "sha256": {f: sha256(OUT/f) for f in ("map.png", "map.yaml", "keepout_mask.png", "keepout_mask.yaml")},
-    })
+    }
+    if georef is not None:
+        manifest["source"]["road_georeference"] = georef
+    save_json(OUT/"manifest.json", manifest)
 
     img = np.empty(scope.shape+(3,))
     img[:] = (.82, .87, .95)

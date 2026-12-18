@@ -6,14 +6,18 @@ z from the median of per-1 m-cell floor differences. Fine: multi-scale robust po
 
 In : data/raw/pc_v*.*, work/02_<pc>_labels.npy
 Out: work/03_register.json (4x4 pc_v2 -> pair360_map, candidates, holdout tiles), work/03_register_overview.png
+
+pc_v2-only maps (map_v4, config.MERGED False) have no pc_v1 to register to. They take the rigid transform map_v3
+found here from decisions/pc_v2_to_map.json, so pc_v2 lands on exactly the map_v3 coordinates (Nav2 road mask,
+routes, Super-LIO registration). The file pins the pc_v2 sha256; another capture needs a new registration.
 """
 import numpy as np
 from scipy import ndimage, signal
 from scipy.spatial import cKDTree
 from scipy.spatial.transform import Rotation
 
-from config import GROUND, OBSTACLE, PC, work
-from pcio import read_xyzi, save_json, sha256, transform
+from config import GROUND, MERGED, OBSTACLE, PC, PC_V2_TO_MAP, work
+from pcio import load_json, read_xyzi, save_json, sha256, transform
 
 
 def vox(points, size):
@@ -164,7 +168,29 @@ def static(key, stride):
     return np.ascontiguousarray(xyz[keep][::stride])
 
 
+def fixed():
+    """pc_v2 alone: write 03_register.json from the recorded map_v3 transform, after checking the input hash."""
+    rec = load_json(PC_V2_TO_MAP)
+    matrix = np.asarray(rec["pc_v2_to_map"], float)
+    if matrix.shape != (4, 4) or not np.allclose(matrix[3], [0, 0, 0, 1]) or \
+            not np.allclose(matrix[:3, :3] @ matrix[:3, :3].T, np.eye(3), atol=1e-6) or np.linalg.det(matrix[:3, :3]) <= 0:
+        raise SystemExit(f"{PC_V2_TO_MAP}: pc_v2_to_map is not a rigid 4x4 transform")
+    digest = sha256(PC["pc_v2"])
+    if digest != rec["pc_v2_sha256"]:
+        raise SystemExit(f"{PC['pc_v2']} sha256 {digest} differs from {rec['pc_v2_sha256']} recorded in {PC_V2_TO_MAP}; "
+                         "the fixed transform belongs to that capture only")
+    report = {"frame": "pair360_map", "basis": rec["basis"], "direction": rec["direction"], "pc_v2_to_map": matrix.tolist(),
+              "mode": "fixed: recorded transform, no registration (pc_v2-only map)", "from": PC_V2_TO_MAP.name,
+              "provenance": rec["provenance"],
+              "euler_zyx_deg": Rotation.from_matrix(matrix[:3, :3]).as_euler("zyx", degrees=True).round(3).tolist(),
+              "sha256": {"pc_v2": digest}}
+    save_json(work("03_register.json"), report)
+    print("fixed pc_v2_to_map from", PC_V2_TO_MAP, "yaw/pitch/roll", report["euler_zyx_deg"], "t", np.round(matrix[:3, 3], 2))
+
+
 def main():
+    if not MERGED:
+        return fixed()
     target, src = static("pc_v1", 4), static("pc_v2", 4)
     train = target[train_mask(target)]
     candidates = coarse(train[::3], src[::2])
