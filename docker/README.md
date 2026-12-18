@@ -23,7 +23,7 @@ HyperNova의 공통 개발 환경입니다. Ubuntu 24.04 + ROS 2 Jazzy를 기준
 빌드 명령이 Dockerfile 첫 줄(`FROM nvcr.io/nvidia/isaac-lab:3.0.0`)을 보고 **NVIDIA 공식 Isaac Lab 이미지를 자동으로 받아 온 뒤**, 그 위에 우리 레이어만 얹습니다. 따로 받을 필요도, NVIDIA 로그인도 없습니다. 2026-10-22 amd64 측정값은 압축 다운로드 16.7 GB(15.6 GiB), Docker 로컬 저장 51.4 GB이며, 우리 레이어와 shader cache까지 고려해 **여유 디스크 100 GB 이상**을 권장합니다.
 
 - Isaac Sim 6.2.0 + Isaac Lab 3.0.0 (학습은 PhysX), RSL-RL 5.5.1, torch 2.11.0+cu130, warp 1.17.0 — 이미지에서 확인한 값입니다
-- ROS 2 Jazzy + 공용 ROS 패키지 (rviz2, rqt, rosbag2/MCAP, rosbridge, foxglove bridge, joy/teleop). Isaac Sim의 ROS 2 bridge는 이 시스템 ROS를 그대로 씁니다
+- ROS 2 Jazzy + 공용 ROS 패키지 (rviz2, rqt, rosbag2/MCAP, rosbridge, foxglove bridge, joy/teleop, Nav2). Isaac Sim의 ROS 2 bridge는 이 시스템 ROS를 그대로 씁니다
 - sim2sim·배포용 venv(`/opt/hn-venv`): MuJoCo 3.12.0, onnxruntime 1.26.0, Open3D 0.19.0
 - LIO 패키지는 `hn:ros`에만 있습니다. 시뮬 센서 bag은 파일로 남겨서 `hn:ros`에서 확인합니다.
 
@@ -33,6 +33,7 @@ HyperNova의 공통 개발 환경입니다. Ubuntu 24.04 + ROS 2 Jazzy를 기준
 
 - ROS 2 Jazzy + 보행팀과 **같은** 공용 ROS 패키지. 같은 설치 스크립트를 쓰기 때문에 bag과 노드가 서로 호환됩니다.
 - LIO: RKO-LIO (`ros-jazzy-rko-lio`), FAST-LIO2 (`ROS2` 브랜치, commit 고정) + `livox_ros_driver2` 메시지
+- Nav2(`ros-jazzy-navigation2`, `ros-jazzy-nav2-bringup`, 2026-11-30 태그 2026.11.1부터): 두 이미지 모두 `docker/scripts/install_nav2.sh`로 맨 뒤 레이어에 설치합니다
 - 지형·sim2sim venv(`/opt/hn-venv`): Open3D 0.19.0, MuJoCo 3.12.0, onnxruntime 1.26.0
 
 ## 호스트 준비

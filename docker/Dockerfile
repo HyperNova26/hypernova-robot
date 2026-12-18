@@ -2,8 +2,8 @@
 #
 # HyperNova 개발 이미지 — Dockerfile 하나, build target 둘
 #
-#   ros : ros:jazzy-ros-base + 공용 ROS 레이어 + robot venv + LIO   (amd64, arm64. CI가 GHCR에 올림)
-#   sim : Isaac Lab 공식 이미지 + 공용 ROS 레이어 + robot venv       (각자 로컬 빌드. 배포하지 않음)
+#   ros : ros:jazzy-ros-base + 공용 ROS 레이어 + robot venv + LIO + Nav2   (amd64, arm64. CI가 GHCR에 올림)
+#   sim : Isaac Lab 공식 이미지 + 공용 ROS 레이어 + robot venv + Nav2       (각자 로컬 빌드. 배포하지 않음)
 #
 # 두 target은 docker/scripts의 같은 설치 스크립트를 씁니다. 스크립트나 버전을 고치면 두 target을 모두 빌드해 확인하세요.
 # 버전은 모두 docker/.env에 있고 이 파일에는 기본값을 두지 않습니다(값이 두 곳에 있으면 어긋납니다).
@@ -41,6 +41,10 @@ RUN --mount=type=cache,id=hn-uv,target=/tmp/uv-cache /opt/hn/scripts/install_rob
 COPY docker/ros/hypernova.repos /opt/hn/ros/hypernova.repos
 COPY --chmod=0755 docker/scripts/install_lio.sh /opt/hn/scripts/install_lio.sh
 RUN /opt/hn/scripts/install_lio.sh
+
+# 3-1) Nav2 (sim target과 같은 스크립트)
+COPY --chmod=0755 docker/scripts/install_nav2.sh /opt/hn/scripts/install_nav2.sh
+RUN /opt/hn/scripts/install_nav2.sh
 
 # 4) 실행 환경: 진입점, Fast DDS 프로필, 셸 설정. 자주 바뀌는 것이라 맨 뒤에 둡니다.
 #    어떤 UID로 실행해도 HOME과 colcon 출력 경로(named volume이 이 디렉터리의 권한을 물려받음)에 쓸 수 있게 1777로 만듭니다.
@@ -88,6 +92,10 @@ RUN /opt/hn/scripts/install_ros_deps.sh
 COPY pyproject.toml uv.lock /opt/hn/lock/
 COPY --chmod=0755 docker/scripts/install_robot_venv.sh /opt/hn/scripts/install_robot_venv.sh
 RUN --mount=type=cache,id=hn-uv,target=/tmp/uv-cache /opt/hn/scripts/install_robot_venv.sh
+
+# 2-1) Nav2 (ros target과 같은 스크립트)
+COPY --chmod=0755 docker/scripts/install_nav2.sh /opt/hn/scripts/install_nav2.sh
+RUN /opt/hn/scripts/install_nav2.sh
 
 # 3) 실행 환경
 COPY --chmod=0755 docker/entrypoint.sh /opt/hn/entrypoint.sh
