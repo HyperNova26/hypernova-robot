@@ -1,0 +1,53 @@
+{
+  "_comment": [
+    "Map registry (2026-12-18). Switch map versions with a flag, not code: MAP=<name> for tools/demo/run_route.sh, map:=<name> for hn_nav2_sim.",
+    "'latest' is the default everywhere. Add a version = add an entry here (and set latest). Format and keys: sim_scenes/README.md#지도-버전-선택.",
+    "Paths: 'repo:' = repository root (container /workspace/hypernova), 'data:' = data root (host ~/hypernova-data or DATA_HOST, container /data).",
+    "terrain*/ keys are relative to the terrain dir (derived, or derived_full when the whole map is needed, e.g. NAV=1)."
+  ],
+  "latest": "v4",
+  "maps": {
+    "v4": {
+      "description": "Handheld LiDAR only (pc_v2, 2026-11-15 capture), map_v4. Built by tools/map/1218_map_v4/build_map_v4.sh",
+      "frame": "pair360_map",
+      "nav2_dir": "repo:sim_scenes/map_v4/nav2",
+      "sim_nogo": "data:map_v4/derived/nav2_sim_nogo/sim_nogo.yaml",
+      "routes": "repo:sim_scenes/map_v4/routes.yaml",
+      "terrain_dir": "data:map_v4/derived",
+      "terrain_dir_full": "data:map_v4/derived_full",
+      "mujoco_scene": "data:map_v4/mujoco/scene.xml",
+      "ground_grid": "ground_grid.npz",
+      "isaac_terrain": "isaac/terrain_ground.usdc",
+      "isaac_obstacles": "isaac/terrain_obstacles.usdc",
+      "isaac_scene_fmt": "isaac/scene_%s.usda",
+      "build_hint": "tools/map/1218_map_v4/build_map_v4.sh (sim_scenes/map_v4/README.md)"
+    },
+    "v3": {
+      "description": "PAIR360 pc_v1 + handheld pc_v2 merge (pc_v2 priority), map_v3 / mesh_v3",
+      "frame": "pair360_map",
+      "nav2_dir": "repo:sim_scenes/pair360_v3/nav2",
+      "sim_nogo": "data:pair360_map_v3/derived/nav2_sim_nogo/sim_nogo.yaml",
+      "routes": "repo:sim_scenes/pair360_map_v3/routes.yaml",
+      "terrain_dir": "data:pair360_map_v3/derived",
+      "terrain_dir_full": "data:pair360_map_v3/derived_full",
+      "mujoco_scene": "data:pair360_map_v3/src/PAIR360-Go2-mesh_v3/scene/scene.xml",
+      "ground_grid": "ground_grid.npz",
+      "isaac_terrain": "isaac/terrain_ground.usdc",
+      "isaac_obstacles": "isaac/terrain_obstacles.usdc",
+      "isaac_scene_fmt": "isaac/scene_%s.usda",
+      "build_hint": "tools/map/hfield_scene_import.py (sim_scenes/pair360_map_v3/README.md)"
+    },
+    "demo": {
+      "description": "Old S-004 demo terrain in the demo frame (ADR-0003). Comparison/regression only; no Nav2 map",
+      "frame": "demo",
+      "routes": "repo:policies/urdf_v0/routes/pair360_demo.yaml",
+      "terrain_dir": "data:pair360_demo_frame",
+      "mujoco_scene": "data:pair360_demo_frame/mujoco/scene.xml",
+      "ground_grid": "ground_grid_demo.npz",
+      "isaac_terrain": "isaac/ground_collision_demo.usdc",
+      "isaac_obstacles": "",
+      "isaac_scene_fmt": "isaac/scene_demo_%s.usda",
+      "build_hint": "old demo data outside Git"
+    }
+  }
+}
