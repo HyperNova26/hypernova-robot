@@ -1,0 +1,41 @@
+{
+  "frame": "pair360_map",
+  "basis": "pc_v1 raw XYZ, metres, Z up",
+  "direction": "p_map = R @ p_pc_v2 + t",
+  "pc_v2_to_map": [
+    [
+      -0.20188032975018722,
+      -0.9793592145859863,
+      0.009993060866196697,
+      -48.30300028891055
+    ],
+    [
+      0.9787031648858924,
+      -0.20211171358860977,
+      -0.03593007476494594,
+      119.77931953594235
+    ],
+    [
+      0.03720816445747551,
+      0.0025266649551479036,
+      0.9993043422611103,
+      1.3054841237686463
+    ],
+    [
+      0,
+      0,
+      0,
+      1
+    ]
+  ],
+  "pc_v2_file": "raw/pc_v2_20261115.pcd (team FAST-LIO handheld capture, 2026-11-15, 2,119,206 points)",
+  "pc_v2_sha256": "9b289e14f1b604e10031233f318e4cfbb4b787457c21fdde81a693fe97fecf42",
+  "euler_zyx_deg": [
+    101.648,
+    0.573,
+    2.059
+  ],
+  "pc_v2_coverage_m2_in_map_v3": 11118,
+  "provenance": "map_v3 step 3 (tools/map/1124_pair360_v3/s03_register.py: FFT yaw search + robust point-to-plane ICP of pc_v2 onto pc_v1 static returns), written to work/03_register.json and copied into the map_v3 manifest.json (team Drive 14. AI Team/data/map_v3/manifest.json, key pc_v2_to_map) by the 2026-11-24 run; recorded here 2026-12-18.",
+  "use": "map_v4 (pc_v2 alone) places pc_v2 with this transform only, exactly as map_v3 placed its pc_v2 rows (map_v3 bent pc_v1 onto pc_v2, never pc_v2), so map_v4 coordinates match map_v3, the S-009 road mask, routes and the Super-LIO registration (ADR-0006). Step 3 refuses a pc_v2 file with another sha256."
+}

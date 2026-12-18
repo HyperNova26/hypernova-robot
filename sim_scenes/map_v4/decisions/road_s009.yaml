@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# Georeference of road_s009.png (copy of sim_scenes/pair360_v3/nav2/road_s009.png, sha256 a40f73d3159346272eecd79231d707d777fe1d0cff0b92c928a8e5c424d9888d).
+# The mask was drawn on the map_v3 Nav2 grid; step 11 resamples it onto the map_v4 grid by these values.
+# 255 = S-009 road, 0 = not road; rows from max y. frame pair360_map, m.
+image: road_s009.png
+resolution: 0.1
+origin: [-82.550, 63.450, 0.0]
