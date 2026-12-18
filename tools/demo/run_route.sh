@@ -7,7 +7,7 @@
 #   POLICY=v0 ./tools/demo/run_route.sh mujoco    # v0(Go2) 로봇으로 같은 경로를 재생(비교·회귀용)
 #   MJ_CALIB=0 ./tools/demo/run_route.sh mujoco   # MuJoCo 접촉 보정을 끔(기본은 켬. docs/development/sim-parity.md). 2026-11-15 이전 기록값 재현용
 #   MJ_DELAY=5 IS_DELAY=1 ./tools/demo/run_route.sh mujoco   # 토크 지연 보정(예전 v1 정책 model_2998에 맞춘 값, 기본은 끔)
-#   MAP=demo  ./tools/demo/run_route.sh mujoco    # 예전 데모 지형(데모 프레임)에서 재생(비교·회귀용). 기본 MAP=v3(PAIR360 mesh_v3)
+#   MAP=v3    ./tools/demo/run_route.sh mujoco    # 지도 버전 고르기(sim_scenes/maps.json). 기본 MAP=latest(v4, 핸드헬드 단독). MAP=demo는 예전 데모 지형
 #   ./tools/demo/run_route.sh check               # 필요한 파일이 있는지 점검
 #   ./tools/demo/run_route.sh export              # 저장소 체크포인트에서 actor 가중치(.npz)를 만듭니다(컨테이너 hn:sim, 처음 한 번)
 #   ./tools/demo/run_route.sh mujoco              # MuJoCo 창(컨테이너 hn:sim의 robot venv). 판정 상태 표시와 고장 주입 서비스가 함께 켜집니다(아래)
@@ -49,7 +49,7 @@
 #   - Isaac Sim 단독(isaacsim) 모드의 장면 USD: pair360_demo_frame/isaac/scene_demo_v0.usda (환경 변수 HN_ISAACSIM_SCENE로 바꿉니다).
 #     지형 + /World/Robot이 든 장면이고, 로봇은 Isaac Lab이 저장소 URDF를 변환해 /data/usd/hn_v0_go2/에 만든 USD를 참조합니다.
 #     그래서 isaaclab 모드를 한 번 실행해 그 USD가 만들어진 뒤에 씁니다.
-# 좌표는 지도를 따릅니다: MAP=v3은 pair360_map(docs/decisions/0006-pair360-map-frame.md), MAP=demo는 데모 프레임(0003). 단위 m.
+# 좌표는 지도를 따릅니다: v3·v4는 pair360_map(docs/decisions/0006-pair360-map-frame.md), MAP=demo는 데모 프레임(0003). 단위 m.
 set -euo pipefail
 
 MODE="${1:-}"
@@ -93,37 +93,35 @@ D_HOST="$DATA_HOST/pair360_demo_frame"       # 호스트에서 본 경로. 정�
 D_CTR=/data/pair360_demo_frame               # 컨테이너에서 본 경로(데이터 폴더는 /data로 마운트됨)
 
 # ---- 지도 선택 ---------------------------------------------------------------------------------------------------------
-# MAP=v3(기본): PAIR360 mesh_v3, pair360_map 좌표 그대로. tools/map/hfield_scene_import.py가 만든 파일을 씁니다.
-# MAP=demo: 예전 데모 지형(데모 프레임). 비교·회귀용. 경로 yaml은 지도에 속하므로 지도와 함께 바뀝니다.
-MAP="${MAP:-v3}"
-case "$MAP" in
-  v3)
-    # Isaac 지형 메시: 기본은 경로 A 둘레 30 m(derived). NAV=1은 도로 전체를 다니므로 지도 전체(derived_full, hfield_scene_import.py --margin 1000)
-    V3_DERIVED="${V3_DERIVED:-$([ "$NAV" = 1 ] && echo derived_full || echo derived)}"
-    M_HOST="$DATA_HOST/pair360_map_v3/$V3_DERIVED"; M_CTR="/data/pair360_map_v3/$V3_DERIVED"
-    GRID_NAME=ground_grid.npz
-    MJ_SCENE_REL=../src/PAIR360-Go2-mesh_v3/scene/scene.xml            # 지형 팀이 준 scene.xml을 그대로 씁니다
-    TERRAIN_REL=isaac/terrain_ground.usdc; OBST_REL=isaac/terrain_obstacles.usdc; SCENE_FMT="$M_HOST/isaac/scene_%s.usda"; SCENE_FMT_CTR="$M_CTR/isaac/scene_%s.usda"
-    ROUTES_HOST="$REPO/sim_scenes/pair360_map_v3/routes.yaml"; ROUTES_CTR=/workspace/hypernova/sim_scenes/pair360_map_v3/routes.yaml
-    MAP_HINT="컨테이너에서: /opt/hn-venv/bin/python tools/map/hfield_scene_import.py (사용법은 그 파일 머리말)" ;;
-  demo)
-    M_HOST="$D_HOST"; M_CTR="$D_CTR"
-    GRID_NAME=ground_grid_demo.npz
-    MJ_SCENE_REL=mujoco/scene.xml
-    TERRAIN_REL=isaac/ground_collision_demo.usdc; OBST_REL=""; SCENE_FMT="$D_HOST/isaac/scene_demo_%s.usda"; SCENE_FMT_CTR="$D_CTR/isaac/scene_demo_%s.usda"
-    ROUTES_HOST="$REPO/policies/urdf_v0/routes/pair360_demo.yaml"; ROUTES_CTR=/workspace/hypernova/policies/urdf_v0/routes/pair360_demo.yaml
-    MAP_HINT="예전 데모 자료(Git 밖)" ;;
-  *)
-    # 합성 지형(시뮬레이터 사이 비교 실험용): $DATA/sim_parity/<MAP>/{scene/scene.xml, derived/}. 만드는 법은 tools/map/hfield_scene_import.py의 입력과 같은 형식입니다.
-    P_HOST="$DATA_HOST/sim_parity/$MAP"
-    [ -d "$P_HOST" ] || { echo "MAP은 v3, demo, 또는 $DATA_HOST/sim_parity/ 아래 폴더 이름이어야 합니다(받은 값: $MAP)" >&2; exit 2; }
-    M_HOST="$P_HOST/derived"; M_CTR="/data/sim_parity/$MAP/derived"
-    GRID_NAME=ground_grid.npz
-    MJ_SCENE_REL=../scene/scene.xml
-    TERRAIN_REL=isaac/terrain_ground.usdc; OBST_REL=isaac/terrain_obstacles.usdc; SCENE_FMT="$M_HOST/isaac/scene_%s.usda"; SCENE_FMT_CTR="$M_CTR/isaac/scene_%s.usda"
-    ROUTES_HOST=""; ROUTES_CTR=""
-    MAP_HINT="합성 지형: sim_parity/$MAP" ;;
-esac
+# 지도 버전은 sim_scenes/maps.json(지도 목록)에서 이름으로 고릅니다. 코드를 고치지 않고 MAP=<이름>만 바꿉니다.
+# MAP=latest(기본): 목록의 latest(2026-12-18 기준 v4, 핸드헬드 단독). MAP=v3: PAIR360+핸드헬드 병합. MAP=demo: 예전 데모 지형(비교·회귀용).
+# 목록에 없는 이름은 합성 지형 $DATA_HOST/sim_parity/<MAP>/ 로 봅니다. 목록 보기: python3 tools/map/maps.py list
+# NAV=1은 도로 전체를 다니므로 지형 폴더를 지도 전체(terrain_dir_full, hfield_scene_import.py --margin 1000)로 바꿉니다.
+MAP="${MAP:-latest}"
+MAPS_PY="$REPO/tools/map/maps.py"
+if MAP_ENV="$(python3 "$MAPS_PY" shell "$MAP" --data-host "$DATA_HOST" --repo-host "$REPO" $([ "$NAV" = 1 ] && echo --full) 2>/dev/null)"; then
+  eval "$MAP_ENV"
+  MAP="$HN_MAP_NAME"
+  M_HOST="$HN_MAP_TERRAIN_HOST"; M_CTR="$HN_MAP_TERRAIN_CTR"
+  GRID_NAME="$(basename "$HN_MAP_GROUND_GRID_HOST")"
+  MJ_SCENE_REL="$(python3 -c 'import os,sys; print(os.path.relpath(sys.argv[1], sys.argv[2]))' "$HN_MAP_MUJOCO_SCENE_HOST" "$M_HOST")"
+  TERRAIN_REL="${HN_MAP_ISAAC_TERRAIN_HOST#"$M_HOST/"}"
+  OBST_REL="${HN_MAP_ISAAC_OBSTACLES_HOST#"$M_HOST/"}"
+  SCENE_FMT="$HN_MAP_ISAAC_SCENE_FMT_HOST"; SCENE_FMT_CTR="$HN_MAP_ISAAC_SCENE_FMT_CTR"
+  ROUTES_HOST="$HN_MAP_ROUTES_HOST"; ROUTES_CTR="$HN_MAP_ROUTES_CTR"
+  MAP_HINT="지도 $MAP 만드는 법: $HN_MAP_BUILD_HINT"
+else
+  # 합성 지형(시뮬레이터 사이 비교 실험용): $DATA/sim_parity/<MAP>/{scene/scene.xml, derived/}. 만드는 법은 tools/map/hfield_scene_import.py의 입력과 같은 형식입니다.
+  P_HOST="$DATA_HOST/sim_parity/$MAP"
+  [ -d "$P_HOST" ] || { echo "MAP은 sim_scenes/maps.json의 이름(latest 포함) 또는 $DATA_HOST/sim_parity/ 아래 폴더 이름이어야 합니다(받은 값: $MAP)" >&2
+                        python3 "$MAPS_PY" list >&2 || true; exit 2; }
+  M_HOST="$P_HOST/derived"; M_CTR="/data/sim_parity/$MAP/derived"
+  GRID_NAME=ground_grid.npz
+  MJ_SCENE_REL=../scene/scene.xml
+  TERRAIN_REL=isaac/terrain_ground.usdc; OBST_REL=isaac/terrain_obstacles.usdc; SCENE_FMT="$M_HOST/isaac/scene_%s.usda"; SCENE_FMT_CTR="$M_CTR/isaac/scene_%s.usda"
+  ROUTES_HOST=""; ROUTES_CTR=""
+  MAP_HINT="합성 지형: sim_parity/$MAP"
+fi
 GRID_HOST="$M_HOST/$GRID_NAME";           GRID_CTR="$M_CTR/$GRID_NAME"
 MJ_SCENE_HOST="$M_HOST/$MJ_SCENE_REL";    MJ_SCENE_CTR="$M_CTR/$MJ_SCENE_REL"
 TERRAIN_HOST="$M_HOST/$TERRAIN_REL";      TERRAIN_CTR="$M_CTR/$TERRAIN_REL"
@@ -132,7 +130,7 @@ if [ -n "$OBST_REL" ]; then OBST_HOST="$M_HOST/$OBST_REL"; OBST_ARGS=("--hn-obst
 
 # ---- 로봇·정책 버전 선택 ---------------------------------------------------------------------------------------------
 # POLICY=v1(기본): HYPER v1 + Rough-Lidar 정책 model_4999 / POLICY=v0: Go2 v0 + model_3849. 정책 yaml·체크포인트·URDF·task는 같은 버전끼리만 맞습니다.
-# v1의 height map은 LiDAR 기억(policies/route_walk/lidar_memory.py)이라 지면 격자가 hfield_scene_import.py 형식(꼭짓점 격자 + 대각선)이어야 합니다(MAP=v3, sim_parity).
+# v1의 height map은 LiDAR 기억(policies/route_walk/lidar_memory.py)이라 지면 격자가 hfield_scene_import.py 형식(꼭짓점 격자 + 대각선)이어야 합니다(v3·v4, sim_parity).
 POLICY="${POLICY:-v1}"
 case "$POLICY" in
   v0)
