@@ -494,12 +494,13 @@ def main(argv=None) -> int:
             if c["route"] not in ok_routes:
                 print(f"[IMPORT] 경로 {c['route']}는 이동 금지 또는 나무 줄기에 {MIN_CLEARANCE_M} m보다 가까워 경로 파일에 쓰지 않습니다", flush=True)
         if args.route_yaml:
+            mesh_name = manifest.get("mesh", "mesh_v3")      # 장면 manifest의 지형 이름(mesh_v3 장면은 그대로 mesh_v3)
             lines = ["# SPDX-License-Identifier: Apache-2.0", "#",
-                     "# PAIR360 mesh_v3 지형 위의 경로. Isaac Lab, MuJoCo, Isaac Sim 재생 스크립트가 같은 파일을 읽습니다.",
+                     f"# PAIR360 {mesh_name} 지형 위의 경로. Isaac Lab, MuJoCo, Isaac Sim 재생 스크립트가 같은 파일을 읽습니다.",
                      f"# 생성: tools/map/hfield_scene_import.py (v{TOOL_VERSION}, mujoco {mujoco.__version__}). 손으로 고치지 않고 다시 생성합니다.",
                      f"# 입력: manifest.json sha256 {sha256(manifest_path)} / scene.xml sha256 {sha256(scene)}",
                      "# 좌표는 입력 장면의 pair360_map 좌표 그대로입니다(변환 없음, x/y/z 단위 m, M-002 공통 원점 적용 전).",
-                     "# 목표는 지형 팀이 촬영 화면과 측정 흔적으로 추정한 값이라 +-3~5 m 오차가 있습니다(mesh_v3 README).",
+                     f"# 목표는 지형 팀이 촬영 화면과 측정 흔적으로 추정한 값이라 +-3~5 m 오차가 있습니다({mesh_name} README).",
                      "# 점검(아래 값은 지면 hfield와 이동 금지 hfield, 나무 줄기 기준): "]
             for c in route_checks:
                 if c["route"] not in ok_routes:
