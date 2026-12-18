@@ -1,5 +1,19 @@
 # 시뮬레이터 장면 변환 안내
 
+## 지도 버전 선택
+
+2026-12-18 기준입니다. 지도 버전은 [`maps.json`](maps.json)(지도 목록)에 모아 두고, 쓰는 쪽은 이름만 받습니다. `run_route.sh`는 `MAP=<이름>`, `hn_nav2_sim`은 `map:=<이름>`이고, 둘 다 기본값은 `latest`입니다. 해석은 [`tools/map/maps.py`](../tools/map/maps.py)(표준 라이브러리만 씀)가 합니다.
+
+| 이름 | 내용 | 좌표 |
+| --- | --- | --- |
+| `v4` (latest) | 핸드헬드 LiDAR 단독(2026-11-15 촬영 `pc_v2`), [`map_v4/`](map_v4/README.md) | `pair360_map` |
+| `v3` | PAIR360 `pc_v1` + 핸드헬드 `pc_v2` 병합, [`pair360_v3/`](pair360_v3/README.md), [`pair360_map_v3/`](pair360_map_v3/README.md) | `pair360_map` |
+| `demo` | 예전 S-004 데모 지형. 비교·회귀용, Nav2 지도 없음 | 데모 프레임 |
+
+- **경로 표기**: `repo:`는 저장소 최상위(컨테이너 `/workspace/hypernova`), `data:`는 데이터 폴더(호스트 `~/hypernova-data`, 컨테이너 `/data`)입니다.
+- **키**: `nav2_dir`(map.yaml·keepout_mask.yaml), `sim_nogo`, `routes`, `terrain_dir`, `terrain_dir_full`(NAV=1), `mujoco_scene`과, 지형 폴더 기준 상대 경로 `ground_grid`, `isaac_terrain`, `isaac_obstacles`, `isaac_scene_fmt`입니다.
+- **새 버전 추가**: 같은 폴더 구조로 데이터를 만들고(v4는 `tools/map/1218_map_v4/build_map_v4.sh`), `maps.json`에 항목을 넣고 `latest`를 바꿉니다. 코드는 고치지 않습니다. 시험은 `tests/map/test_maps_registry.py`입니다.
+
 ## PAIR360 mesh_v3 (보행 시험용 지형)
 
 2026-11-18에 지형 팀이 전달한 MuJoCo용 장면을 세 시뮬레이터가 같이 쓰도록 바꾼 안내는 [PAIR360 mesh_v3 안내](pair360_map_v3/README.md)에 있습니다. 좌표는 `pair360_map` 그대로이고([ADR-0006](../docs/decisions/0006-pair360-map-frame.md)), 변환 도구는 [`tools/map/hfield_scene_import.py`](../tools/map/hfield_scene_import.py)입니다.
