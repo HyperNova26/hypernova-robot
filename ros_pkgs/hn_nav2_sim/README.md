@@ -2,9 +2,21 @@
 
 2026-11-30 기준입니다. 시뮬레이터와 Nav2(ROS 2 Jazzy)를 이어 waypoint 주행을 시뮬레이터 안에서 돌리는 launch와 설정입니다(G-009). 시뮬레이터 쪽 연결(`/cmd_vel` → 정책 명령, odometry·TF·LiDAR 점군 발행)은 [`policies/route_walk/sim_nav.py`](../../policies/route_walk/sim_nav.py)가 하고, `tools/demo/run_route_nav2.sh`(= `run_route.sh`의 `NAV=1` + 기본 박스)로 켭니다.
 
+## 지도 버전 고르기 (2026-12-18)
+
+지도는 [`sim_scenes/maps.json`](../../sim_scenes/maps.json)(지도 목록)에서 이름으로 고릅니다. 버전을 바꿀 때 코드를 고치지 않습니다.
+
+- Nav2: `ros2 launch hn_nav2_sim sim_nav2.launch.py map:=v3` (기본 `map:=latest`). `map_dir:=`, `sim_nogo_yaml:=`을 주면 목록보다 우선합니다.
+- 시뮬레이터: `MAP=v3 ./tools/demo/run_route_nav2.sh isaaclab` (기본 `MAP=latest`). Nav2와 같은 이름을 줍니다.
+- `latest`는 2026-12-18 기준 **v4**(핸드헬드 단독, [`sim_scenes/map_v4/`](../../sim_scenes/map_v4/README.md))입니다. v4 데이터를 아직 만들지 않았으면 launch가 없는 파일과 만드는 방법을 알리고 멈춥니다. 그동안은 `map:=v3`, `MAP=v3`을 씁니다.
+- 새 버전은 `maps.json`에 항목을 하나 넣고 `latest`를 바꾸면 됩니다. 목록 보기: `python3 tools/map/maps.py list`.
+
 ## 준비 (처음 한 번)
 
-`hn:sim` 컨테이너(Nav2가 든 이미지, 태그 2026.11.1 이상)에서 실행합니다. 데이터는 모두 Git 밖(컨테이너 `/data`)에 만듭니다.
+`hn:sim` 컨테이너(Nav2가 든 이미지, 태그 2026.11.1 이상)에서 실행합니다. 데이터는 Git 밖(컨테이너 `/data`)에 만듭니다.
+
+- **v4**: `tools/map/1218_map_v4/build_map_v4.sh` 한 번으로 지형(`derived`, `derived_full`), 이동 금지 층, Nav2 지도(`sim_scenes/map_v4/nav2/`)가 모두 생깁니다. [`sim_scenes/map_v4/README.md`](../../sim_scenes/map_v4/README.md)를 봅니다.
+- **v3**: Nav2 지도·금지 구역은 이제 저장소의 [`sim_scenes/pair360_v3/nav2/`](../../sim_scenes/pair360_v3/nav2/README.md)에 있습니다(PR #29 브랜치 `f9f7686`에서 가져옴). 예전처럼 `/data/nav2_v3`으로 꺼낼 필요가 없습니다. 지형과 이동 금지 층은 아래처럼 만듭니다.
 
 ```bash
 # 1) Isaac용 지형 메시를 지도 전체로(NAV=1이 씀. 기본 메시는 경로 A 둘레 30 m라 S-009 출발점이 밖)
@@ -14,15 +26,7 @@
 # 2) 시뮬레이터 이동 금지 층(아래 "시뮬레이터 이동 금지 층")
 ./docker/hn sim /opt/hn-venv/bin/python /workspace/hypernova/tools/map/sim_nogo_mask.py \
   --grid /data/pair360_map_v3/derived/ground_grid.npz --out /data/pair360_map_v3/derived/nav2_sim_nogo
-# 3) Nav2 지도·금지 구역(S-017). D는 호스트의 데이터 폴더(docker/.env.local의 HN_DATA_DIR, 없으면 ~/hypernova-data)이고 컨테이너의 /data입니다
-D=~/hypernova-data
-git fetch origin ai/s017-nav2-keepout
-mkdir -p "$D/nav2_v3"
-git archive f9f7686 sim_scenes/pair360_v3/nav2 | tar -x -C "$D/nav2_v3" --strip-components=3
-echo f9f768693186f2307ce558199164d331739ef90f > "$D/nav2_v3/SOURCE_COMMIT"
 ```
-
-S-017 지도는 PR #29(`ai/s017-nav2-keepout`)에 있었는데, 그 PR은 병합되지 않고 닫혔습니다(2026-11-30). 그래서 저장소에는 없고, 3)은 그 브랜치의 커밋 `f9f7686`에서 `sim_scenes/pair360_v3/nav2/`를 데이터 폴더의 `nav2_v3/`로 꺼냅니다. launch는 기본으로 컨테이너의 `/data/nav2_v3`을 읽습니다. 지도가 저장소에 들어오면 기본 경로를 그쪽으로 바꿉니다.
 
 `--robot-usd`는 Isaac Lab이 v1 URDF를 변환한 폴더입니다. URDF가 바뀌면 Isaac Lab이 번호를 붙인 새 폴더를 만드니 가장 최근 것을 줍니다.
 
@@ -50,7 +54,7 @@ BOXES="-40,121,0.6,0.6,0.8" ./tools/demo/run_route_nav2.sh mujoco
   "{pose: {header: {frame_id: pair360_map}, pose: {position: {x: 21.9, y: 184.4}, orientation: {w: 1.0}}}}"
 ```
 
-- T2는 지도와 금지 구역을 `map_dir`(기본 컨테이너 `/data/nav2_v3`, 위 "준비" 3)에서 읽습니다. 다른 폴더는 `map_dir:=<폴더>`로 줍니다. 파일이 없으면 노드를 띄우기 전에 멈추고 없는 파일을 알려 줍니다.
+- T2는 지도와 금지 구역을 `map:=`(기본 `latest`)가 가리키는 폴더에서 읽습니다(위 "지도 버전 고르기"). 다른 폴더는 `map_dir:=<폴더>`로 줍니다. 파일이 없으면 노드를 띄우기 전에 멈추고 없는 파일을 알려 줍니다.
 - 시뮬레이터와 Nav2는 같은 ROS 도메인이어야 합니다. 같은 PC에서 다른 시뮬레이터와 겹치지 않게 하려면 T1에 `ROS_DOMAIN=<n>`, T2·T3 셸에 `export ROS_DOMAIN_ID=<n>`을 같이 줍니다.
 - `NAV=1`이면 시뮬레이터가 창 없는 모드에서도 실시간(50 Hz)으로 돕니다. Nav2가 실시간으로 명령을 내기 때문입니다.
 - 도착하면 섭니다. 속도 명령이 0(판정기의 정지 기준 0.05 m/s·0.05 rad/s 아래)인 채로 0.5 s가 지나면, 시뮬레이터가 정책 출력 대신 0.5 s에 걸쳐 기본 자세로 옮겨 세웁니다. 판정은 `STANDING`이 됩니다. 새 목표로 명령이 오면 그 스텝부터 정책이 다시 걷습니다. 이유는 아래 "알려진 한계"이고, `NAV_STAND=0`이면 끕니다.
