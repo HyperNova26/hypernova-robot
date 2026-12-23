@@ -50,6 +50,16 @@ def test_enum_numbers_are_fixed():
     assert constants(msgs.JointCommand) == {"MODE_DAMP": 0, "MODE_HOLD": 1, "MODE_CUT": 2, "MODE_ACTIVE": 3}
     hazard_types = {k: v for k, v in constants(msgs.Hazard).items() if k.startswith("TYPE_")}
     assert hazard_types == HAZARD_TYPES
+    severities = {k: v for k, v in constants(msgs.Hazard).items() if k.startswith("SEVERITY_")}
+    assert severities == {"SEVERITY_INFO": 0, "SEVERITY_WARN": 1, "SEVERITY_ERROR": 2, "SEVERITY_STALE": 3,
+                          "SEVERITY_CRITICAL": 4}
+
+
+def test_hazard_severity_matches_aicv():
+    """Hazard 심각도 0~3은 AICV LocomotionStatus(= DiagnosticStatus level)와 번호가 같습니다(2026-12-23, #28 리뷰)."""
+    L, H = aicv.LocomotionStatus, msgs.Hazard
+    assert (H.SEVERITY_INFO, H.SEVERITY_WARN, H.SEVERITY_ERROR, H.SEVERITY_STALE) == \
+           (L.SEVERITY_OK, L.SEVERITY_WARN, L.SEVERITY_ERROR, L.SEVERITY_STALE)
 
 
 def test_joint_command_carries_joint_targets():

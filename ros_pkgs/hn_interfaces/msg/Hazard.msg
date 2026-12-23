@@ -18,10 +18,12 @@ uint8 TYPE_STALLED = 9            # 명령은 있는데 실제로 안 움직임 
 uint8 TYPE_LOW_BATTERY = 10
 uint8 TYPE_APP_LINK_LOSS = 11     # 관제 앱 연결 끊김. Teleop은 정지, Auto는 일시정지 (R-16)
 
-uint8 SEVERITY_INFO = 0
+# 심각도. 0~3은 LocomotionStatus.SEVERITY_*(= diagnostic_msgs/DiagnosticStatus level)와 번호·뜻이 같습니다(0만 이름이 다름: OK).
+uint8 SEVERITY_INFO = 0       # 알림만. 위험 아님
 uint8 SEVERITY_WARN = 1
 uint8 SEVERITY_ERROR = 2
-uint8 SEVERITY_CRITICAL = 3
+uint8 SEVERITY_STALE = 3      # 입력이 끊기거나 오래되어 상태를 모름. 모르면 멈춤
+uint8 SEVERITY_CRITICAL = 4   # 가장 심각
 
 uint8 type
 uint8 severity
