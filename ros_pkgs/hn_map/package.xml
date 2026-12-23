@@ -1,0 +1,20 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright 2026 HYPERNOVA contributors -->
+<package format="3">
+  <name>hn_map</name>
+  <version>0.1.0</version>
+  <description>지도관리 노드(뼈대). 지도 폴더를 등록하고 지금 쓰는 지도 정보를 알립니다(IF-13, IF-14, IF-24)</description>
+  <maintainer email="hyper.robotics.khu@gmail.com">HYPERNOVA</maintainer>
+  <license>Apache-2.0</license>
+
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>hn_interfaces</exec_depend>
+
+  <test_depend>python3-pytest</test_depend>
+
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
+</package>
