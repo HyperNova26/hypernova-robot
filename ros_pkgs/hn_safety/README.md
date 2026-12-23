@@ -48,6 +48,9 @@
 ```bash
 colcon build --base-paths ros_pkgs --packages-up-to hn_safety
 source install/setup.bash
-ros2 run hn_safety safety_node
+ros2 launch hn_safety safety.launch.py                  # 설정: config/safety.yaml
+ros2 launch hn_safety safety.launch.py use_sim_time:=true config:=<다른 설정 yaml>
 python3 -m pytest ros_pkgs/hn_safety/test   # 판단 로직만, ROS 없이
 ```
+
+걷기 상태, 장치 상태, 로봇 상태가 모두 들어와야 움직입니다. 셋 중 하나라도 없으면 계속 정지합니다.

@@ -30,6 +30,7 @@
 ```bash
 colcon build --base-paths ros_pkgs --packages-up-to hn_map
 source install/setup.bash
-ros2 run hn_map map_node --ros-args -p initial_map_dir:=/data/nav2_v3
+ros2 launch hn_map map.launch.py                       # 시작 지도: /data/nav2_v3
+ros2 launch hn_map map.launch.py map_dir:=<지도 폴더> use_sim_time:=true
 python3 -m pytest ros_pkgs/hn_map/test   # 검사 로직만, ROS 없이
 ```
