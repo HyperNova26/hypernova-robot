@@ -1,0 +1,21 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright 2026 HYPERNOVA contributors -->
+<package format="3">
+  <name>hn_safety</name>
+  <version>0.1.0</version>
+  <description>안전 위협 관리 노드(뼈대). 모든 이동·관절 명령을 받아 위험하면 멈춥니다(명세 2.3, IF-04·05·20·21)</description>
+  <maintainer email="hyper.robotics.khu@gmail.com">HYPERNOVA</maintainer>
+  <license>Apache-2.0</license>
+
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>geometry_msgs</exec_depend>
+  <exec_depend>hn_interfaces</exec_depend>
+
+  <test_depend>python3-pytest</test_depend>
+
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
+</package>

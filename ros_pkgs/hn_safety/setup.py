@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 HYPERNOVA contributors
+from setuptools import setup
+
+PKG = "hn_safety"
+
+setup(
+    name=PKG,
+    version="0.1.0",
+    packages=[PKG],
+    data_files=[
+        ("share/ament_index/resource_index/packages", [f"resource/{PKG}"]),
+        (f"share/{PKG}", ["package.xml", "README.md"]),
+    ],
+    install_requires=["setuptools"],
+    zip_safe=True,
+    maintainer="HYPERNOVA",
+    maintainer_email="hyper.robotics.khu@gmail.com",
+    description="안전 위협 관리 노드(뼈대)",
+    license="Apache-2.0",
+    entry_points={"console_scripts": [f"safety_node = {PKG}.node:main"]},
+)
