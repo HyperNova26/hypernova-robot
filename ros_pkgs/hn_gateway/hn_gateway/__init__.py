@@ -1,2 +1,2 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Loopback-only M5 operations console for the local patrol simulator."""
+"""Loopback console for the MOCK patrol simulator and isolated Nav2 SIM."""

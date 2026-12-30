@@ -1,12 +1,17 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# Standalone MOCK regressions, an isolated localhost Nav2 graph, optional offline physics.
+# MOCK regression, isolated localhost Nav2, offline physics or a live SIM web console.
 set -eo pipefail
+usage() { echo "Usage: bash test/verify_sim.sh [--mock|--physics|--web|--serve [--port PORT]]" >&2; exit 2; }
+milestone=m5
 case "${1:-}" in
-  --mock|--physics|"") ;;
-  *) echo "Usage: bash test/verify_sim.sh [--mock|--physics]" >&2; exit 2 ;;
+  --mock|--physics|"") (( $# <= 1 )) || usage ;;
+  --web) (( $# == 1 )) || usage; milestone=m8 ;;
+  --serve)
+    [[ $# == 1 || ( $# == 3 && $2 == --port && $3 =~ ^[0-9]{1,5}$ && 10#$3 -le 65535 ) ]] || usage
+    milestone=m8 ;;
+  *) usage ;;
 esac
-test $# -le 1 || exit 2
 pkg=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 root=$(git -C "$pkg" rev-parse --show-toplevel)
 export PYTHONDONTWRITEBYTECODE=1
@@ -17,11 +22,11 @@ if [[ ${1:-} == --mock ]]; then exit 0; fi
 
 base=${ROS_DOMAIN_ID:-91}
 if [[ ! $base =~ ^[1-9][0-9]?$ ]] || ((base > 96)); then
-    echo "Choose a dedicated ROS_DOMAIN_ID from 1 to 96. Four consecutive domains are used." >&2
+    echo "Choose ROS_DOMAIN_ID from 1 to 96. Reserve one local domain for M8, four consecutive for M5." >&2
     exit 2
 fi
-work=$(mktemp -d "${TMPDIR:-/tmp}/hn-m5.XXXXXXXX")
-echo "M5 build and reports: $work"
+work=$(mktemp -d "${TMPDIR:-/tmp}/hn-$milestone.XXXXXXXX")
+echo "${milestone^^} build and reports: $work"
 revision=44c6847207db06d232d8eee19bccab473123f815
 nav=ros_pkgs/hn_nav2_sim/config/nav2_params.yaml
 paths=(ros_pkgs/hn_interfaces ros_pkgs/hn_robot_state policies/route_walk "$nav")
@@ -32,7 +37,7 @@ git -C "$root" archive "$revision" "${paths[@]}" | tar -x -C "$work"
 cd "$work"
 source /opt/ros/jazzy/setup.bash
 export ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST ROS_LOG_DIR="$work/ros-log"
-unset ROS_STATIC_PEERS ROS_LOCALHOST_ONLY
+unset ROS_STATIC_PEERS ROS_LOCALHOST_ONLY ROS_DISCOVERY_SERVER FASTDDS_DEFAULT_PROFILES_FILE FASTRTPS_DEFAULT_PROFILES_FILE
 export RMW_IMPLEMENTATION=rmw_fastrtps_cpp
 export CMAKE_BUILD_PARALLEL_LEVEL="${CMAKE_BUILD_PARALLEL_LEVEL:-4}"
 packages=(ros_pkgs/hn_interfaces "$root/ros_pkgs/hn_sim_interfaces" "$root/ros_pkgs/hn_motion_guard" "$pkg" "$gateway")
@@ -44,6 +49,17 @@ if [[ -n ${HN_NAV2_PREFIX:-} ]]; then
     export AMENT_PREFIX_PATH="$HN_NAV2_PREFIX:$AMENT_PREFIX_PATH"
     export LD_LIBRARY_PATH="$HN_NAV2_PREFIX/lib:$LD_LIBRARY_PATH"
     export PYTHONPATH="$HN_NAV2_PREFIX/lib/python3.12/site-packages:$PYTHONPATH"
+fi
+if [[ $milestone == m8 ]]; then
+    export ROS_DOMAIN_ID=$base PYTHONPATH="$pkg/test:$PYTHONPATH"
+    console=(python3 -Bu "$gateway/test/sim_console.py" --nav2 "$work/$nav" --work "$work")
+    if [[ $1 == --serve ]]; then
+        exec "${console[@]}" "$@"
+    fi
+    python3 -B "$gateway/test/ros_web_checks.py" -v
+    "${console[@]}" 2>&1 | tee "$work/web.log"
+    echo "M8 report: $work/web_trial.json"
+    exit 0
 fi
 for case_name in patrol tilt collapse guard_exit; do
     export ROS_DOMAIN_ID=$base

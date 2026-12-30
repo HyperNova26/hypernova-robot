@@ -91,7 +91,7 @@ class Server(ThreadingHTTPServer):
         self.pending, self.serial = PriorityQueue(128), count()
         self.assets = {path: ((STATIC / file).read_bytes(), mime) for path, (file, mime) in ASSETS.items()}
         self.assets["/map.png"] = campus.png(), "image/png"
-        self.assets["/api/map"] = encode(dict(campus.metadata(), synthetic=synthetic)), "application/json"
+        self.assets["/api/map"] = encode(dict(campus.metadata(), synthetic=synthetic, mode=gateway.mode)), "application/json"
         super().__init__(("127.0.0.1", port), Request)
         self.hosts = {f"{name}:{self.server_port}" for name in ("127.0.0.1", "localhost")}
 
@@ -125,7 +125,7 @@ class Server(ThreadingHTTPServer):
                 future.set_exception(exc)
 
     def run(self, stopped):
-        threading.Thread(target=self.serve_forever, daemon=True).start()
+        threading.Thread(target=self.serve_forever, args=(.025,), daemon=True).start()
         deadline = time.monotonic()
         try:
             while not stopped.is_set():
@@ -141,9 +141,9 @@ class Server(ThreadingHTTPServer):
                 now = time.monotonic()
                 if now >= deadline:
                     # Never catch up lost wall time by replaying past motion.
-                    deadline = now + 0.05
+                    deadline = now + self.gateway.period
                     for _ in range(self.gateway.speed):
-                        self.gateway.tick(0.05)
+                        self.gateway.tick(self.gateway.period)
                 if job is not None:
                     self._dispatch(job)
         finally:

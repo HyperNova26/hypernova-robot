@@ -14,7 +14,7 @@ setup(
     zip_safe=False,
     maintainer="HYPERNOVA",
     maintainer_email="hyper.robotics.khu@gmail.com",
-    description="Loopback MOCK-only M5 patrol operator console and browser lease.",
+    description="Loopback patrol console and browser lease for MOCK and isolated Nav2 SIM.",
     license="Apache-2.0",
     entry_points={"console_scripts": ["console = hn_gateway.__main__:main"]},
 )

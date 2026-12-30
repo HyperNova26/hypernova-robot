@@ -1,0 +1,93 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Single-threaded HTTP ↔ Nav2 binding for the isolated planar SIM."""
+from dataclasses import replace
+import math
+
+from .gateway import Gateway, check
+
+
+class SimGateway(Gateway):
+    """Only the web owner's lease allows this world's mission to advance."""
+
+    mode = "SIM"
+    period = .02
+
+    def __init__(self, patrol, world):
+        check(world.live and world.driver.live and world.driver.patrol is patrol
+              and patrol.control_version == "M8-Web-Nav2", "WRONG_ENVIRONMENT")
+        super().__init__(patrol, world)
+        self.driver = world.driver
+
+    def _command(self, request_id, action, params):
+        if action in ("arm", "resume", "return"):
+            check(not self.driver.canceling, "NAV2_CANCELING")
+            check(self.driver.follow.server_is_ready(), "NAV2_UNAVAILABLE")
+            observation = self._observation(True)
+            check(not observation.block, "NAV2_NOT_READY")
+            check(action == "return" or observation.still, "WAIT_FOR_SAFE_STOP")
+        return super()._command(request_id, action, params)
+
+    def _zero(self):
+        # A canceled *queued* job must not revoke a different active job.
+        # An idle arm/resume has no velocity to revoke. Injecting STOP then
+        # would invalidate the guard's measured stop just before ACQUIRE.
+        goal = self.patrol.state["goal"]
+        current = self.driver.goal
+        if (current and (not self.token or not goal or goal["id"] != current["id"])) or (
+                not current and self.driver.motion.mode):
+            self.driver.revoke()
+
+    def _observation(self, connected):
+        world = self.sim
+        observation = self.driver.observation(connected, tuple(world.commands[-1][1:]))
+        check(observation is not None, "STATE_STALE")
+        return replace(observation, docked=world.docked, charging=world.charging,
+                       stopped=observation.stopped and not self.driver.canceling)
+
+    def _connection(self, connected):
+        # Apply a disconnect synchronously, even if another tab claims the
+        # session before the next ROS frame. No simulated time passes here.
+        self.patrol.tick(self._observation(connected))
+
+    def tick(self, dt):
+        self._expire(self.clock())
+        deadline = int(self.lease * 1000)
+        self.sim.step(connected=self.token is not None, app_deadline_ms=deadline)
+        self._expire(self.clock())
+        s = self.patrol.state
+        if (s["phase"] == "INSPECT" and self.token and self.patrol.clock() - s["since"] >= .5
+                and self._observation(True).still):
+            # A deterministic SIM fixture, never a real camera verdict.
+            g = s["last_goal"]
+            if self.patrol.inspect("NORMAL", evidence=f"sim://synthetic/{g['run_id']}/{g['id']}",
+                                   captured_at=self.patrol.clock(), run_id=g["run_id"],
+                                   attempt=g["attempt"], goal_id=g["id"]):
+                battery = self.sim.devices.power
+                battery.percentage = max(0., battery.percentage - self.patrol.energy.per_inspection)
+
+    def snapshot(self):
+        world, d = self.sim, self.driver
+        o = self._observation(bool(self.token))
+        state = self.patrol.snapshot()
+        vx, vy, wz = o.command
+        robot = dict(vars(o), vx=vx, vy=vy, wz=wz, sensor_fresh=o.safe, camera_fresh=False,
+                     estop_latched=d.diag.get("estop_latched") == "true")
+        if o.soc is None or not math.isfinite(o.soc):
+            robot["soc"] = None
+        if not o.safe:
+            robot["control"] = "ESTOP" if robot["estop_latched"] else "ERROR"
+        elif o.control == "NONE":
+            robot["control"] = "PAUSED" if state["queue_state"] == "HELD" else "IDLE"
+        phase = ("CANCEL_UNCONFIRMED" if d.cancel_unconfirmed else "CANCELING" if d.canceling
+                 else "FOLLOWING" if d.handle and d.handle.accepted
+                 else "ACQUIRING" if d.goal else "IDLE")
+        connected = d.follow.server_is_ready()
+        now = int(self.clock() * 1000)
+        active = d.motion.active and d.motion.issued_ms <= now < d.motion.expires_ms
+        nav = dict(connected=connected, ready=connected and o.safe and not d.canceling and not self.patrol.storage_fault,
+                   phase=phase, goal=d.goal["name"] if d.goal else None, clock_s=world.steps / 50,
+                   reason=o.fault or d.diag.get("reason", "STATE_STALE"), motion_reason=d.motion.reason,
+                   generation=d.motion.generation, active=active, stopped=o.still,
+                   actions=d.actions, canceled=d.canceled, events=d.events[-24:],
+                   blocked_reason=world.blocked_reason)
+        return dict(state, robot=robot, nav2=nav, injection="")

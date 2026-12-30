@@ -3,7 +3,7 @@
 <package format="3">
   <name>hn_gateway</name>
   <version>0.1.0</version>
-  <description>Loopback MOCK-only M5 patrol operator console and browser lease.</description>
+  <description>Loopback patrol console and browser lease for MOCK and isolated Nav2 SIM.</description>
   <maintainer email="hyper.robotics.khu@gmail.com">HYPERNOVA</maintainer>
   <license>Apache-2.0</license>
   <buildtool_depend>ament_python</buildtool_depend>

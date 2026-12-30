@@ -80,8 +80,10 @@ def initial(version=0):
 
 class Patrol(Queue):
     def __init__(self, db_path, campus, mode="MOCK", *, clock=time.time, energy=Energy(),
-                 nav2_costmap=None):
+                 nav2_costmap=None, web_nav2=False):
         require(mode in ("MOCK", "SIM"), "SIMULATION_ONLY")
+        require(not web_nav2 or mode == "SIM", "WRONG_ENVIRONMENT")
+        self.control_version = "M8-Web-Nav2" if web_nav2 else f"M5-{mode}-1"
         # Fail before creating or recovering a queue. A previous run's verdict
         # cannot authorize a new campus SIM instance.
         self.nav2_check = campus.check_nav2_costmap(nav2_costmap) if mode == "SIM" else None
@@ -112,6 +114,12 @@ class Patrol(Queue):
             self._due(self.clock(), missed=True)
         else:
             self.write("INSERT INTO machine VALUES(1,?,?)", mode, encode(self.state))
+
+    def record_nav_event(self, run_id, entry):
+        """Called by the live SIM adapter inside its single-writer transaction."""
+        require(self.mode == "SIM" and run_id and run_id == entry["identity"][1], "RUN_CHANGED")
+        self.write("INSERT INTO events(at,run_id,kind,detail) VALUES(?,?,?,?)",
+                   self.clock(), run_id, "NAV2", encode(entry))
 
     def _hold(self, reason):
         s = self.state
@@ -145,6 +153,7 @@ class Patrol(Queue):
             key = a.get("item_id", s["item"])
             require(key is not None, "NO_JOB")
             if key in (s["item"], s["charge_id"]):
+                require(s["phase"] != "STOPPING", "STOPPING")
                 self._cancel("CANCELED")
             else:
                 change = self.db.execute("""UPDATE queue_items SET status='CANCELED',reason='CANCELED'
@@ -223,7 +232,7 @@ class Patrol(Queue):
         self._last_sample = None
         self.write("UPDATE queue_items SET status='RUNNING',run_id=? WHERE id=?", run, job["id"])
         meta = dict(mode=self.mode, robot="HYPER-v1", map_version=self.map.version, energy=self.energy.version,
-                    pack=o.pack, firmware=None, control=f"M5-{self.mode}-1", code_sha256=self.code_id,
+                    pack=o.pack, firmware=None, control=self.control_version, code_sha256=self.code_id,
                     parameters=vars(self.energy), joint_feedback=None)
         self.write("""INSERT INTO runs(id,item_id,route_id,name,status,attempt,started_at,initial_soc,provenance)
                       VALUES(?,?,?,?,'RUNNING',1,?,?,?)""",

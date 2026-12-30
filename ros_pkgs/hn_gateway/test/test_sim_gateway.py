@@ -1,0 +1,114 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Test the browser side of the live SIM without loading ROS or starting any graph."""
+from dataclasses import replace
+from types import SimpleNamespace
+import unittest
+from unittest.mock import Mock
+
+from hn_gateway.gateway import Gateway
+from hn_gateway.sim_gateway import SimGateway
+from hn_patrol.engine import Observation, Patrol
+from hn_patrol.route import CampusMap
+
+
+class SimGatewayTests(unittest.TestCase):
+    def setUp(self):
+        self.now = 100.
+        self.p = Patrol(":memory:", CampusMap.synthetic(), mode="SIM", web_nav2=True)
+        self.addCleanup(self.p.close)
+        self.obs = Observation(0., 0., control="NONE")
+        self.d = SimpleNamespace(
+            patrol=self.p, live=True, goal=None, canceling=False, cancel_unconfirmed=False,
+            motion=SimpleNamespace(mode=0, generation=0, reason="STOP", active=False),
+            diag={"reason": "READY"}, handle=None, actions=0, canceled=0, events=[],
+            observation=lambda link, cmd: replace(self.obs, connected=link, command=cmd),
+            follow=SimpleNamespace(server_is_ready=Mock(return_value=True)), revoke=Mock())
+        self.world = SimpleNamespace(live=True, driver=self.d, commands=[[0., 0., 0., 0.]],
+                                     steps=0, docked=False, charging=False, blocked_reason="", step=Mock())
+        self.app = SimGateway(self.p, self.world)
+        self.app.clock = lambda: self.now
+        self.token = self.app.handle("claim", body={"operator": "operator"})["token"]
+
+    def state(self):
+        return self.app.handle("state", self.token)
+
+    def arm(self):
+        s = self.state()
+        return self.app.handle("command", self.token, dict(
+            action="arm", request_id="start-001", ticket=s["session"]["ticket"],
+            params=dict(run_id=None, expected_queue_version=s["queue_version"])))
+
+    def test_mock_and_standalone_world_cannot_drive_live_sim(self):
+        with self.assertRaisesRegex(ValueError, "WRONG_ENVIRONMENT"):
+            Gateway(self.p, self.world)
+        self.d.live = False
+        with self.assertRaisesRegex(ValueError, "WRONG_ENVIRONMENT"):
+            SimGateway(self.p, self.world)
+        for action in ("inject", "teleop"):
+            with self.assertRaisesRegex(ValueError, "SIM_CONTROL_UNAVAILABLE"):
+                self.app.handle(action, self.token, {})
+
+    def test_heartbeat_preserves_screen_time_and_polls_never_renew(self):
+        self.now += .25
+        ticket = self.state()["session"]["ticket"]
+        self.now += .75
+        self.app.handle("heartbeat", self.token, dict(ticket=ticket, seq=1))
+        self.arm()
+        self.d.revoke.assert_not_called()
+        self.now += .5
+        self.state()
+        self.app.tick(.02)
+        self.world.step.assert_called_with(connected=True, app_deadline_ms=101750)
+        self.d.goal = {"id": "active", "name": "W1"}
+        self.now += .25
+        self.app.tick(.02)
+        self.world.step.assert_called_with(connected=False, app_deadline_ms=0)
+        self.d.revoke.assert_called_once()
+        self.assertEqual(self.p.state["reason"], "DISCONNECTED")
+        self.app.handle("claim", body={"operator": "next"})
+        self.assertEqual(self.p.state["queue_state"], "HELD")
+        with self.assertRaises(PermissionError):
+            self.app.handle("heartbeat", self.token, dict(ticket=ticket, seq=2))
+
+    def test_unconfirmed_or_stale_input_cannot_start(self):
+        self.d.cancel_unconfirmed = self.d.canceling = True
+        s = self.state()["nav2"]
+        self.assertEqual(s["phase"], "CANCEL_UNCONFIRMED")
+        self.assertFalse(s["ready"] or s["stopped"])
+        with self.assertRaisesRegex(ValueError, "NAV2_CANCELING"):
+            self.arm()
+        self.d.cancel_unconfirmed = self.d.canceling = False
+        self.d.follow.server_is_ready.return_value = False
+        with self.assertRaisesRegex(ValueError, "NAV2_UNAVAILABLE"):
+            self.arm()
+        self.d.follow.server_is_ready.return_value = True
+        self.obs = replace(self.obs, soc=None, fault="STATE_STALE", safe=False)
+        self.assertIsNone(self.state()["robot"]["soc"])
+        with self.assertRaisesRegex(ValueError, "NAV2_NOT_READY"):
+            self.arm()
+        self.obs = Observation(0., 0., speed=.3)
+        with self.assertRaisesRegex(ValueError, "WAIT_FOR_SAFE_STOP"):
+            self.arm()
+        self.assertEqual(self.p.state["queue_state"], "DISARMED")
+
+    def test_expired_motion_never_displays_as_active(self):
+        self.d.motion = SimpleNamespace(mode=1, generation=1, reason="ACTIVE", active=True,
+                                        issued_ms=99960, expires_ms=100040)
+        self.assertTrue(self.state()["nav2"]["active"])
+        self.now += .05
+        self.assertFalse(self.state()["nav2"]["active"])
+
+    def test_cancel_pending_job_preserves_current_follow_path(self):
+        route = self.p.command("save", "save", name="demo", points=self.p.map.demo_points()[0])
+        self.p.command("approve", "approve", **route)
+        self.p.command("job1", "enqueue", route_id=route["route_id"])
+        second = self.p.command("job2", "enqueue", route_id=route["route_id"])
+        self.arm()
+        self.d.goal = self.p.tick(self.obs)
+        self.assertIsNotNone(self.d.goal)
+        s = self.state()
+        self.app.handle("command", self.token, dict(action="cancel", request_id="cancel-02",
+                        ticket=s["session"]["ticket"], params=dict(
+                            item_id=second["item_id"], run_id=s["run_id"], expected_queue_version=s["queue_version"])))
+        self.d.revoke.assert_not_called()
+        self.assertEqual(self.p.state["goal"]["id"], self.d.goal["id"])

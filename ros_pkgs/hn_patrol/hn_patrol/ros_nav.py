@@ -55,7 +55,7 @@ def approved_path(goal):
 class PatrolNav:
     """Only a terminal Nav2 result and fresh measured stop allow another owner."""
 
-    def __init__(self, node, patrol, run_id):
+    def __init__(self, node, patrol, run_id, *, live=False):
         if (os.getenv("ROS_AUTOMATIC_DISCOVERY_RANGE") != "LOCALHOST" or os.getenv("ROS_STATIC_PEERS")
                 or int(os.getenv("ROS_DOMAIN_ID", "0")) <= 0 or not 0 < run_id < 2**32
                 or node.get_fully_qualified_name() != "/hn_patrol" or patrol.mode != "SIM"):
@@ -70,7 +70,10 @@ class PatrolNav:
         self.gen = self.seq = self.observed = 0
         self.goal = self.pending = self.handle = self.result = None
         self.canceling = self.cancel_requested = False
-        self.last_feedback = self.started = 0
+        self.cancel_unconfirmed = False
+        self.last_feedback = self.started = self.sent = 0
+        self.live = live
+        self.last_app = self.actions = self.canceled = 0
         self.events = []
 
     def _health(self, msg):
@@ -104,9 +107,10 @@ class PatrolNav:
                            control={Motion.AUTO: "AUTO", Motion.TELEOP: "TELEOP"}.get(self.motion.mode, "NONE"),
                            command=applied if applied is not None else (choice.linear.x, choice.linear.y, choice.angular.z))
 
-    def request(self, kind, *, pressed=False, vx=0., vy=0., wz=0.):
+    def request(self, kind, *, pressed=False, vx=0., vy=0., wz=0., issued_ms=None):
         self.seq += 1
-        msg = Request(run_id=self.run, generation=self.gen, seq=self.seq, issued_ms=ms(),
+        msg = Request(run_id=self.run, generation=self.gen, seq=self.seq,
+                      issued_ms=ms() if issued_ms is None else issued_ms,
                       kind=kind, deadman=pressed)
         msg.twist.linear.x, msg.twist.linear.y, msg.twist.angular.z = vx, vy, wz
         self.requests.publish(msg)
@@ -121,13 +125,24 @@ class PatrolNav:
             raise RuntimeError("handoff requires a terminal goal and a fresh measured stop")
         self.gen += 1
         self.started = ms()
-        self.request(Request.ACQUIRE_AUTO if mode == Motion.AUTO else Request.ACQUIRE_TELEOP)
+        self.last_app = 0
+        self.request(Request.ACQUIRE_AUTO if mode == Motion.AUTO else Request.ACQUIRE_TELEOP,
+                     issued_ms=self.started)
 
     def _event(self, event):
         stamp = self.robot.header.stamp
-        self.events.append(dict(event=event, elapsed_ms=ms() - self.started, generation=self.gen,
-                                sim_time_s=stamp.sec + stamp.nanosec / 1e9,
-                                name=self.goal["name"], identity=identity(self.goal)))
+        entry = dict(event=event, elapsed_ms=ms() - self.started, generation=self.gen,
+                     sim_time_s=stamp.sec + stamp.nanosec / 1e9,
+                     name=self.goal["name"], identity=identity(self.goal))
+        self.events.append(entry)
+        self.actions += int(event == "FollowPath")
+        self.canceled += int(event == "canceled")
+        if self.live:
+            del self.events[:-64]
+            if not self.patrol.storage_fault:
+                # A late cancel result must stay attached to its original run.
+                with self.patrol.transaction():
+                    self.patrol.record_nav_event(self.goal["run_id"], entry)
 
     def revoke(self):
         # STOP must not wait on action/service acknowledgements or storage.
@@ -135,11 +150,17 @@ class PatrolNav:
         if self.goal and not self.canceling:
             self._event("revoke")
             self.canceling = True
+            self.cancel_started = ms()
         self._drain()
 
     def _drain(self):
         if not self.canceling:
             return
+        if self.live and not self.cancel_unconfirmed and ms() - self.cancel_started >= 1500:
+            # A timeout is never a terminal result. Keep the old identity until
+            # Nav2 answers, even when the action server cannot be reached.
+            self.cancel_unconfirmed = True
+            self._event("cancel unconfirmed")
         if self.pending and not self.pending.done():
             return
         self._accept()
@@ -156,6 +177,7 @@ class PatrolNav:
     def _clear(self):
         self.goal = self.pending = self.handle = self.result = None
         self.canceling = self.cancel_requested = False
+        self.cancel_unconfirmed = False
 
     def _accept(self):
         if self.pending and self.pending.done() and not self.handle:
@@ -179,12 +201,15 @@ class PatrolNav:
             self.revoke()
         self.patrol.arrive(*key, success=success)
 
-    def step(self, connected=True, applied=None, *, docked=None, charging=None):
+    def step(self, connected=True, applied=None, *, docked=None, charging=None, app_deadline_ms=None):
+        if self.live:
+            now = ms()
+            connected = connected and type(app_deadline_ms) is int and now < app_deadline_ms <= now + 1500
         obs = self.observation(connected, applied)
         if not obs:
             return self.revoke()
-        obs = replace(obs, docked=docked, charging=charging)
-        if not obs.safe or not connected:
+        obs = replace(obs, docked=docked, charging=charging, stopped=obs.stopped and not self.canceling)
+        if (not obs.safe or not connected) and (self.goal or self.motion.mode != Motion.NONE):
             self.revoke()
         try:
             goal = self.patrol.tick(obs)
@@ -208,17 +233,29 @@ class PatrolNav:
             if self.motion.generation == self.gen or ms() - self.started >= 400:
                 self._finish(False, "authority lost")
             return
-        self.request(Request.APP)
+        if self.live:
+            # Only an operator heartbeat for this generation can arm a path.
+            # Preserve the original ticket time. Polling and transport delay
+            # must never extend the browser's 1500 ms lease at the guard.
+            issued = app_deadline_ms - 1500
+            if issued < self.started:
+                return
+            if issued > self.last_app:
+                self.request(Request.APP, issued_ms=issued)
+                self.last_app = issued
+        else:
+            self.request(Request.APP)  # Standalone M5 fixture
         if not self.pending:
             path = approved_path(goal)
             command = FollowPath.Goal(path=path, controller_id="FollowPath",
                                       goal_checker_id="general_goal_checker", progress_checker_id="progress_checker")
             gen = self.gen
             self.pending = self.follow.send_goal_async(command, feedback_callback=lambda m: self._feedback(gen, m))
+            self.sent = ms()
             self._event("FollowPath")
         self._accept()
         if not self.handle:
-            if ms() - self.started >= 1500:
+            if ms() - self.sent >= 1500:
                 self._finish(False, "accept timeout")
         elif not self.handle.accepted:
             self._finish(False, "rejected")

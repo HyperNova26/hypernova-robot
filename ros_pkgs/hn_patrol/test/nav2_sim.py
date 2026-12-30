@@ -9,7 +9,7 @@ import yaml
 from sim_support import require_local_domain, terminate
 
 
-def launch(stack, params, scratch, run_id):
+def launch(stack, params, scratch, run_id, *, managed_shutdown=False):
     require_local_domain()
     # Keep pinned HYPER geometry, LiDAR and RPP. Only the local costmap is used:
     # the approved, ordered path comes from Patrol, never from a free-space shortcut.
@@ -28,7 +28,9 @@ def launch(stack, params, scratch, run_id):
 
     def start(package, name, *args):
         path = Path(get_package_prefix(package)) / "lib" / package / name
-        p = subprocess.Popen([str(path), "--ros-args", *args])
+        # In the live console Ctrl+C must reach the parent first, so it can
+        # revoke the lease and drain the goal before terminating the graph.
+        p = subprocess.Popen([str(path), "--ros-args", *args], start_new_session=managed_shutdown)
         stack.callback(terminate, p)
         processes[name] = p
 

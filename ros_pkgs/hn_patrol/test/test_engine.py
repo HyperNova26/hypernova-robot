@@ -242,11 +242,18 @@ def test_stop_during_charge_waits_for_separation(system):
     p.command("stop1", "stop")
     with pytest.raises(ValueError, match="STOPPING"):
         p.command("resume", "resume")
+    with pytest.raises(ValueError, match="STOPPING"):
+        p.command("cancel-active", "cancel")
+    with pytest.raises(ValueError, match="STOPPING"):
+        p.command("cancel-charge", "cancel", item_id=p.state["charge_id"])
+    queued = p.command("next", "enqueue", route_id=2)
+    p.command("cancel-next", "cancel", **queued)
     sim.step(1)
     assert p.state["phase"] == "STOPPING"
     sim.inject("clear")
     assert p.state["phase"] == "HELD" and not p.state["item"]
     assert p.snapshot()["runs"][0]["status"] == "CANCELED"
+    assert p.snapshot()["runs"][0]["reason"] == "STOP"
 
 
 @pytest.mark.parametrize("fault", ["tilt", "collapse", "stale", "bms", "obstacle", "estop"])

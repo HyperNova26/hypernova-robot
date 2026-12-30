@@ -60,9 +60,14 @@ def validate(action, params):
 class Gateway:
     """Deadlines always use real monotonic time, even at accelerated simulation speed."""
 
+    mode = "MOCK"
+    period = .05
+
     def __init__(self, patrol, simulator, *, speed=1, clock=time.monotonic):
         self.patrol, self.sim, self.clock, self.speed = patrol, simulator, clock, speed
-        check(simulator.snapshot()["mode"] == "MOCK", "이 화면은 MOCK 전용입니다.")
+        check(patrol.mode == self.mode and self.mode in ("MOCK", "SIM"), "WRONG_ENVIRONMENT")
+        if self.mode == "MOCK":
+            check(simulator.patrol is patrol and simulator.snapshot()["mode"] == self.mode, "WRONG_ENVIRONMENT")
         self.token = self.operator = None
         self.lease = self.motion = 0
         self.press_ready = False
@@ -80,7 +85,16 @@ class Gateway:
         self.tickets.clear()
         self._zero()
         # Apply loss before another tab can claim control between two ticks.
-        self.sim.step(0., connected=False)
+        self._connection(False)
+
+    def _connection(self, connected):
+        self.sim.step(0., connected=connected)
+
+    def snapshot(self):
+        return self.sim.snapshot()
+
+    def _command(self, request_id, action, params):
+        return self.patrol.command(request_id, action, **params)
 
     def _expire(self, now):
         if self.token and now >= self.lease:
@@ -102,7 +116,7 @@ class Gateway:
         now = self.clock()
         self._expire(now)
         if op == "state":
-            state = self.sim.snapshot()
+            state = self.snapshot()
             ticket = None
             if self._owns(token):
                 ticket = secrets.token_urlsafe(12)
@@ -126,13 +140,15 @@ class Gateway:
             self.operator, self.token = name.strip(), secrets.token_urlsafe(32)
             self.lease = now + LEASE
             self.heartbeat_seq = self.input_seq = 0
-            self.sim.step(0., connected=True)  # Publish the new lease before an immediate arm request.
+            self._connection(True)
             return {"token": self.token}
         if not self._owns(token):
             raise PermissionError("조종권이 없습니다. 상태를 확인하고 다시 요청하세요.")
         if op == "release":
             self._disconnect()
             return {}
+        if self.mode != "MOCK" and op in ("teleop", "inject"):
+            raise ValueError("SIM_CONTROL_UNAVAILABLE")
         if op in ("heartbeat", "teleop"):
             seq = body.get("seq")
             check(type(seq) is int and seq > 0, "순번이 필요합니다.")
@@ -187,7 +203,7 @@ class Gateway:
             self.sim.inject(action)
             reply = {}
         else:
-            reply = self.patrol.command(request_id, action, **params)
+            reply = self._command(request_id, action, params)
         # A failed run/version/ID check must not disturb the current owner.
         # No motion tick can run between the command and this invalidation.
         if action in {"stop", "pause", "cancel", "return", "resume", "arm"} or op == "inject":

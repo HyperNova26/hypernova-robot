@@ -2,16 +2,17 @@
 
 # hn_patrol · HYPER 한 대의 순찰과 충전
 
-[인수 조건](../../docs/architecture/patrol-acceptance.md)의 M5를 세 환경에서 나눠 시험합니다.
-세 환경은 같은 승인 경로·실행 ID 규칙을 사용합니다. 실물 CAN, STM32와 모터에 연결하는 코드는 없습니다.
+[인수 조건](../../docs/architecture/patrol-acceptance.md)의 M5와 M8에서 같은 승인 경로·실행 ID 규칙을 사용합니다.
+실물 CAN, STM32와 모터에 연결하는 코드는 없습니다.
 
 | 실행 | 확인하는 동작 | 시험 경계 |
 | --- | --- | --- |
 | [웹 관제](../hn_gateway/README.md)와 MOCK | 캠퍼스 v3의 경로 승인, 예약·대기열, 가상 충전, 수동 개입, 사건·재생·인계서 | 격자 지도와 모의 평면 이동입니다. 카메라·점검 결과·충전 신호는 합성 입력입니다. |
-| [ROS 2 SIM](test/ros_patrol.py) | 실제 Nav2 제어·복구 서버, M1 판정, M3 제어권, 가상 BMS, 정지·취소·재합류 | 합성 지도와 SimNav 평면 운동학입니다. 웹에서 이 그래프를 조종할 수 없습니다. |
+| [M5 ROS 2 SIM](test/ros_patrol.py) | 실제 Nav2 제어·복구 서버, M1 판정, M3 제어권, 가상 BMS, 정지·취소·재합류 | 독립 시험 코드가 앱 응답과 수동 입력을 생성합니다. |
+| [M8 웹과 Nav2](../hn_gateway/README.md#m8-웹과-nav2-연결) | 웹 대기열 → Nav2 자동 추종 → 모의 점검·귀환 → 같은 화면에서 결과 조회 | 합성 지도와 SimNav 평면 운동학입니다. 조종 탭의 응답 시각으로 허가를 제한합니다. |
 | [MuJoCo 재생](test/physics_replay.py) | SIM의 최종 속도 명령을 4999 정책에 넣고 물리 응답과 관절 목표를 기록 | 합성 평지에서 정책은 물리 관측을 받습니다. Nav2에 물리 위치를 되돌려 재계획하는 시험은 별도입니다. |
 
-## 로컬 관제 시작
+## MOCK 로컬 관제 시작
 
 저장소 루트에서 Python 3.12, NumPy, SciPy, Pillow, PyYAML을 사용할 수 있어야 합니다.
 
@@ -60,11 +61,14 @@ python3 -B -m hn_gateway --demo --map "$HOME/hypernova-data/nav2_v3" --speed 4
 bash ros_pkgs/hn_patrol/test/verify_sim.sh --mock
 ROS_DOMAIN_ID=91 bash ros_pkgs/hn_patrol/test/verify_sim.sh
 ROS_DOMAIN_ID=91 bash ros_pkgs/hn_patrol/test/verify_sim.sh --physics
+ROS_DOMAIN_ID=35 bash ros_pkgs/hn_patrol/test/verify_sim.sh --web
+ROS_DOMAIN_ID=36 bash ros_pkgs/hn_patrol/test/verify_sim.sh --serve
 ROS_DOMAIN_ID=12 bash ros_pkgs/hn_patrol/test/verify_campus.sh
 ~~~
 
 - [캠퍼스 비용지도 시험](test/verify_campus.sh)은 v3 네 파일과 별도 로컬 도메인 하나, Jazzy의 map server, costmap filter, planner와 NavFn 플러그인이 필요합니다. 임시 디렉터리에 합성 지형 한 칸만 추가해 반영·누락을 비교합니다. 원본 지도는 읽기만 하며 주행 목표를 보내지 않습니다.
 - 기본 시험은 ROS 2 Jazzy, colcon, Fast DDS, Nav2의 controller, behaviors, lifecycle manager, regulated pure pursuit와 메시지 패키지를 사용합니다. 별도 설치 경로는 `HN_NAV2_PREFIX`에 지정합니다. 시작 번호부터 연속 네 개의 전용 로컬 도메인이 필요합니다.
+- `--web`과 `--serve`는 같은 의존성과 전용 로컬 도메인 하나를 사용합니다. `--web`은 지연된 응답과 HTTP 순찰을 시험하고 `web_trial.json`과 `web.log`를 남깁니다. `--serve`는 관제 서버를 띄우고 운영자 입력을 기다립니다.
 - [기준 커밋 44c6847](https://github.com/HyperNova26/hypernova-robot/tree/44c6847207db06d232d8eee19bccab473123f815)의 인터페이스·상태 판정기·SimNav·Nav2 설정을 임시 디렉터리에 풉니다. Git 객체가 없으면 먼저 `git fetch origin main`으로 받습니다. 현재 브랜치와 작업 파일을 전환하지 않습니다.
 - `--physics`는 MuJoCo 3.12.0과 [M3과 같은 정책 내보내기 환경](../hn_device_protocol/README.md)을 추가로 사용합니다. PyTorch 환경을 분리했다면 `HN_ACTOR_PYTHON`에 해당 실행 파일을 지정합니다. 학습이나 지도 생성을 실행하지 않습니다. 물리 시험용 합성 평지만 만듭니다.
 - [검증 스크립트](test/verify_sim.sh)는 임시 빌드 위치를 출력합니다. `patrol.json`에는 정상·중단 실행, 점검, 충전, 실제 수신한 명령과 측정 궤적을 담습니다. `tilt.json`, `collapse.json`은 독립된 고장 주입 기록입니다. 차단·목표 취소·정지 확인 시각을 구별합니다. `guard_exit.json`은 명령 발행기를 강제 종료한 뒤 수신기가 읽은 속도와 원본 허가 시각을 담습니다.

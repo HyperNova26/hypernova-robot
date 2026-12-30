@@ -23,6 +23,27 @@ const percent = (v) => (Number.isFinite(v) ? (v * 100).toFixed(1) + "%" : "미�
 const days = "월화수목금토일".split("");
 const labels = {
   IDLE: "대기",
+  NONE: "제어권 없음",
+  READY: "준비 완료",
+  ACTIVE: "이동 허가",
+  ACQUIRING: "제어권 요청 중",
+  FOLLOWING: "추종 중",
+  CANCELING: "취소 처리 중",
+  CANCEL_UNCONFIRMED: "취소 결과 미확인",
+  STATE_STALE: "기체 상태 만료",
+  NAV2_UNAVAILABLE: "Nav2 연결 대기",
+  NAV2_NOT_READY: "Nav2 준비 대기",
+  NAV2_CANCELING: "목표 취소 처리 중",
+  NAV2: "Nav2",
+  UNSAFE_POSITION: "통행 제한 구역",
+  BATTERY_RESERVE: "잔량 예비분 보호",
+  SIM_CONTROL_UNAVAILABLE: "웹 수동 조종과 고장 주입은 MOCK에서만 지원합니다.",
+  WAIT_NAV: "경로 명령 대기",
+  WAIT_PERMIT: "임무 허가 대기",
+  WAIT_APP: "웹 응답 대기",
+  APP_EXPIRED: "웹 응답 만료",
+  PERMIT_EXPIRED: "임무 허가 만료",
+  NAV_EXPIRED: "경로 명령 만료",
   AUTO: "자동 순찰",
   PAUSED: "일시정지",
   TELEOP: "수동 조종",
@@ -151,7 +172,25 @@ let frameTicket = null,
   sessionId = 0,
   heartbeatBusy = false,
   lastGood = 0;
-const current = () => state?.session.mine && token && performance.now() - lastGood < 900;
+const inSim = () => grid?.mode === "SIM";
+const current = () => state?.session.mine && token && lastGood && performance.now() - lastGood < 900;
+function configureMode(meta) {
+  if (!["MOCK", "SIM"].includes(meta.mode)) throw Error("실행 환경을 확인할 수 없습니다.");
+  grid = meta;
+  const sim = inSim();
+  document.body.dataset.mode = meta.mode;
+  document.title = `HYPER · ${meta.mode} 순찰 관제`;
+  text("mode", sim ? "SIM · ROS 2 / Nav2" : "MOCK · 가상 기체");
+  text("manual-tab", sim ? "주행 상태" : "조종");
+  text("stop-label", sim ? "실측 정지" : "정지 확인");
+  text("range", sim ? "3 m 참고 범위" : "3 m 감지권");
+  $("manual-tools").hidden = sim;
+  $("nav-status").hidden = $("nav-details").hidden = !sim;
+  if (sim) {
+    text("scenario", "고장 주입 잠김");
+    $("scenario").title = "웹 고장 주입은 MOCK에서만 지원합니다.";
+  }
+}
 function toast(message) {
   text("toast", label(message));
   $("toast").hidden = false;
@@ -191,10 +230,11 @@ async function refresh() {
     gen = sessionId;
   const result = await api("state");
   if (id < lastPoll || gen !== sessionId) return;
+  if (result.mode !== grid.mode || result.map_version !== grid.version || (inSim() && !result.nav2))
+    throw Error("실행 환경 또는 지도 판본이 다릅니다. 새로고침하세요.");
   lastPoll = id;
   lastGood = performance.now();
   state = result;
-  if (state.mode !== "MOCK") throw Error("실행 환경 오류");
   if (!state.session.mine && token) {
     token = "";
     sessionId++;
@@ -215,24 +255,36 @@ async function refresh() {
   state.events = [...allEvents.values()].sort((a, b) => a.id - b.id);
   frameTicket = state.session.ticket;
   text("latency", Math.round(lastGood - start) + " ms");
-  text("link", "로컬 연결");
+  text("link", inSim() ? "웹 연결" : "로컬 연결");
   $("link").classList.remove("bad");
   render();
+}
+function disconnected(message) {
+  frameTicket = null;
+  lastGood = 0;
+  text("link", inSim() ? "웹 연결 끊김" : "연결 끊김");
+  $("link").classList.add("bad");
+  text("warning", message?.startsWith("실행 환경") ? message :
+    "통신 중단 · 마지막 관측입니다. 현재 움직임과 정지는 미확인입니다.");
+  $("warning").hidden = false;
+  if (inSim()) renderNav(null);
+  for (const id of ["control", "still", "speed", "heading", "battery", "dock", "latency"])
+    text(id, "미확인");
+  $("session").disabled = !token;
+  resetManual();
+  lockControls(false);
+  draw();
 }
 async function poll() {
   try {
     await refresh();
   } catch (e) {
-    text("link", "연결 끊김");
-    $("link").classList.add("bad");
-    text("warning", "통신 중단 · 마지막 관측입니다. 현재 움직임과 정지는 미확인입니다.");
-    $("warning").hidden = false;
-    resetManual();
-    lockControls(false);
+    disconnected(e.message);
   }
-  setTimeout(poll, tab === "manual" ? 65 : 240);
+  setTimeout(poll, inSim() ? 150 : tab === "manual" ? 65 : 240);
 }
 setInterval(async () => {
+  if (lastGood && performance.now() - lastGood >= 900) disconnected();
   if (!token || !frameTicket || heartbeatBusy || document.hidden) return;
   heartbeatBusy = true;
   try {
@@ -266,6 +318,7 @@ $("session").onclick = async () => {
   await refresh();
 };
 async function command(action, params = {}, op = "command") {
+  if (op === "inject" && grid?.mode !== "MOCK") throw Error("고장 주입은 MOCK에서만 지원합니다.");
   if (!current() && !(action === "stop" && token)) throw Error("먼저 조종권을 요청하세요.");
   if (awaiting && action !== "stop") throw Error("이전 요청을 처리 중입니다.");
   const data = { request_id: crypto.randomUUID(), action, params, ticket: frameTicket };
@@ -315,6 +368,7 @@ for (const b of all("[data-command]"))
     await command(action, { run_id, expected_queue_version });
   };
 $("scenario").onclick = async () => {
+  if (grid?.mode !== "MOCK") return;
   const cases = [
     ["low_battery", "잔량 부족"],
     ["incident", "다음 점검 이상"],
@@ -345,9 +399,10 @@ $("scenario").onclick = async () => {
 function lockControls(enabled) {
   for (const b of all("[data-control]")) b.disabled = !enabled;
   $("stop").disabled = !token; // Allow the last known owner to request a stop even with a late view.
-  $("scenario").disabled = !enabled;
+  $("scenario").disabled = !enabled || grid?.mode !== "MOCK";
+  $("enable").disabled = !enabled || grid?.mode !== "MOCK";
   $("add-job").disabled = !enabled || !$("route").value;
-  for (const b of all("[data-v]")) b.disabled = !enabled || !ready;
+  for (const b of all("[data-v]")) b.disabled = !enabled || !ready || grid?.mode !== "MOCK";
 }
 function show(name) {
   if (tab === "manual" && name !== tab) resetManual(true);
@@ -360,7 +415,7 @@ function show(name) {
   }
   document.querySelector(".scroller").scrollTop = 0;
   render();
-  map.layout(name === "manual" ? "track" : "fit");
+  map.layout(name === "manual" && !inSim() ? "track" : "fit");
 }
 for (const b of all("[data-tab],[data-open]")) b.onclick = () => show(b.dataset.tab || b.dataset.open);
 function draw() {
@@ -383,9 +438,73 @@ function draw() {
   map.update(state, {
     editing,
     replay: replaying,
+    stale: !lastGood,
     segments: replaying ? replay.segments : segments,
     track: replaying ? replay.samples.slice(0, Number($("scrub").value) + 1) : state.trajectory,
   });
+}
+const measured = (n, unit) => (Number.isFinite(n) ? n.toFixed(2) + " " + unit : "미확인");
+const navEvents = {
+  acquire: "제어권 요청",
+  FollowPath: "경로 전송",
+  revoke: "취소 요청",
+  canceled: "취소 완료",
+  "cancel unconfirmed": "취소 결과 미확인",
+  succeeded: "추종 완료",
+  aborted: "추종 중단",
+  rejected: "목표 거절",
+  "late terminal ignored": "늦은 응답 무시",
+  "feedback stale": "피드백 만료",
+  "accept timeout": "접수 기한 만료",
+  "authority lost": "제어권 상실",
+};
+function navIdentity(e) {
+  const [goal, run, attempt] = e.identity;
+  return `${measured(e.sim_time_s, "s")} · 제어 세대 ${e.generation} · 시도 ${attempt} · 실행 ${run.slice(0, 8)} · 목표 ${goal.slice(0, 8)}`;
+}
+function renderNav(s) {
+  const n = s?.nav2;
+  if (!n) {
+    for (const el of all("#nav-status b, #nav-details dd")) {
+      el.textContent = "미확인";
+      el.className = "";
+      el.title = "";
+    }
+    text("nav-summary", "웹 연결이 끊기기 전까지의 이력입니다.");
+    return;
+  }
+  const status = (id, value, color = "") => {
+    text(id, value);
+    $(id).title = value;
+    $(id).className = color;
+  };
+  status("nav-link", n.connected ? "연결됨" : "연결 끊김", n.connected ? "good" : "bad");
+  status("nav-ready", n.ready ? "준비 완료" : "준비 안 됨", n.ready ? "good" : "bad");
+  status("nav-phase", label(n.phase), n.phase.startsWith("CANCEL") ? "bad" : "");
+  status("nav-goal", n.goal ? label(n.goal) : "없음");
+  status("nav-active", s.robot.sensor_fresh ? (n.active ? "허가 중" : "허가 없음") : "미확인",
+    n.active && s.robot.sensor_fresh ? "good" : "");
+  status("nav-generation", n.generation ? String(n.generation) : "미할당");
+  status("nav-counts", `${n.actions}건 / ${n.canceled}건`);
+  status("nav-clock", measured(n.clock_s, "s"));
+  const reason = (value) => !value ? "—" : label(value) === value ? value : `${label(value)} · ${value}`;
+  text("nav-reason", reason(n.reason));
+  text("motion-reason", reason(n.motion_reason));
+  text("nav-current", n.goal ? `${label(n.goal)} · ${label(n.phase)}` : label(n.phase));
+  text("nav-speed", $("speed").textContent);
+  text("nav-turn", s.robot.sensor_fresh ? measured(s.robot.angular_speed, "rad/s") : "미확인");
+  text("nav-command", s.robot.sensor_fresh
+    ? s.robot.command.map((value) => value.toFixed(2)).join(" / ") : "미확인");
+  text("nav-stop", $("still").textContent);
+  text("nav-time", measured(n.clock_s, "s"));
+  text("nav-summary", `FollowPath 전송 ${n.actions}건 · 취소 완료 ${n.canceled}건`);
+  if (tab !== "manual") return;
+  html(
+    "nav-events",
+    n.events.slice().reverse().map((e) =>
+      item(`${navEvents[e.event] ?? e.event} · ${label(e.name)}`, navIdentity(e))
+    ).join("") || empty("아직 전송한 목표가 없습니다."),
+  );
 }
 function render() {
   if (!state) return;
@@ -395,26 +514,32 @@ function render() {
   const available = s.routes.filter((q) => q.approved && (!q.map_version || q.map_version === s.map_version));
   const first = selected === undefined;
   if (!s.routes.some((q) => q.id === selected)) selected = available[0]?.id ?? s.routes[0]?.id ?? null;
-  text("time", `${fmt(s.now)} KST · ${s.session.speed}×`);
+  text("time", `${fmt(s.now)} KST` + (inSim() ? "" : ` · ${s.session.speed}×`));
   text("session", s.session.mine ? "조종권 반납" : s.session.owner ? "다른 탭 조종 중" : "조종권 요청");
   $("session").disabled = !!s.session.owner && !s.session.mine;
   text(
     "owner",
     s.session.owner
-      ? `${s.session.mine ? "조종 중" : "관찰 전용"} · ${s.session.owner} · 로컬 모의 환경`
+      ? `${s.session.mine ? "조종권 보유" : "관찰 전용"} · ${s.session.owner} · ${s.mode}`
       : "관찰 전용 · 조종권을 요청하면 조작할 수 있습니다.",
   );
+  const stopped = inSim() ? s.nav2.stopped : r.stopped;
   text("control", label(r.control));
-  text("still", !r.sensor_fresh ? "미확인" : r.stopped ? "안정 정지" : "정지 미확인");
-  text("speed", r.sensor_fresh ? Number(r.speed).toFixed(2) + " m/s" : "미확인");
-  text("heading", r.sensor_fresh ? Math.round((r.yaw * 180) / Math.PI) + "°" : "미확인");
+  text("still", !r.sensor_fresh ? "미확인" : stopped ? "안정 정지" : "정지 미확인");
+  text("speed", r.sensor_fresh ? measured(r.speed, "m/s") : "미확인");
+  text("heading", r.sensor_fresh && Number.isFinite(r.yaw) ? Math.round((r.yaw * 180) / Math.PI) + "°" : "미확인");
   text("battery", percent(r.soc));
   text("dock", r.charging ? "충전 중" : r.docked ? "안착" : r.docked === false ? "분리" : "미확인");
   const alert = s.events.find((e) => !e.ack_by && ["INCIDENT", "ALERT", "ANOMALY"].includes(e.kind));
   const msg = [
+    inSim() && !s.nav2.connected && "ROS 2 · Nav2 연결 대기",
+    inSim() && !s.nav2.ready && s.nav2.reason !== "READY" && s.nav2.reason && label(s.nav2.reason),
+    inSim() && s.nav2.blocked_reason && "SIM 이동 차단 · " + label(s.nav2.blocked_reason),
+    inSim() && s.nav2.phase === "CANCELING" && "이전 목표의 취소 응답을 기다리는 중입니다.",
+    inSim() && s.nav2.phase === "CANCEL_UNCONFIRMED" && "Nav2의 종료 응답이 없어 재개할 수 없습니다.",
     s.injection && "모의 시험 · " + label(s.injection.toUpperCase()),
     r.fault && label(r.fault),
-    s.reason === "ESTOP" && !r.estop_latched
+    !inSim() && s.reason === "ESTOP" && !r.estop_latched
       ? "가상 비상정지 해제 · 운용 보류 중"
       : s.reason && s.reason !== "SCHEDULED" && label(s.reason),
     alert && "미확인 이상 사건 · 기록에서 확인하세요.",
@@ -447,6 +572,7 @@ function render() {
   renderJobs();
   renderRoutes();
   renderHistory();
+  if (inSim()) renderNav(s);
   draw();
   if (first || (tab === "jobs" && lastRun !== s.run_id)) map.layout();
   lastRun = s.run_id;
@@ -456,13 +582,20 @@ function render() {
   lockControls(current());
   for (const b of all("[data-command]")) {
     const a = b.dataset.command;
+    const blocked = inSim() && (
+      !s.nav2.connected || !s.nav2.ready || s.nav2.phase === "CANCELING" ||
+      (["arm", "resume"].includes(a) && !s.nav2.stopped)
+    );
     if (
+      (blocked && ["arm", "resume", "return"].includes(a)) ||
+      (s.phase === "STOPPING" && ["pause", "resume", "return", "cancel"].includes(a)) ||
       (a === "arm" && (s.run_id || s.queue_state === "ARMED")) ||
       (a === "resume" && (!s.run_id || s.queue_state !== "HELD")) ||
       (["return", "cancel"].includes(a) && !s.run_id)
     )
       b.disabled = true;
   }
+  if (!lastGood) disconnected();
 }
 
 function renderJobs() {
@@ -475,7 +608,7 @@ function renderJobs() {
         const pending = q.status === "PENDING";
         const controls =
           (pending ? btn("up", q.id, "↑ 위로") + btn("down", q.id, "↓ 아래로") : "") +
-          btn("cancel", q.id, "취소");
+          (pending || state.phase !== "STOPPING" ? btn("cancel", q.id, "취소") : "");
         return item(
           q.name,
           [
@@ -643,8 +776,14 @@ $("save").onclick = async () => {
   map.layout();
   toast("새 판본을 저장했습니다. 보정 동선을 확인하고 승인하세요.");
 };
+function evidenceLabel(value) {
+  const match = /^sim:\/\/synthetic\/[0-9a-f]{32}\/([0-9a-f]{32})$/.exec(value);
+  return match ? `모의 점검 · 목표 ${match[1].slice(0, 8)}` : value;
+}
 function brief(event) {
   const d = event.detail || {};
+  if (event.kind === "NAV2" && d.identity)
+    return [navEvents[d.event] ?? d.event, label(d.name), navIdentity(d)].join(" · ");
   return [
     d.reason && label(d.reason),
     d.name,
@@ -652,8 +791,9 @@ function brief(event) {
     d.goal?.name,
     d.action && ({ pause: "일시정지", resume: "재개", return: "조기 귀환", stop: "운용 정지", cancel: "취소" }[d.action] || d.action),
     d.severity === "WARNING" && "주의",
+    d.source && "출처 " + d.source,
     d.captured_at && "촬영 " + fmt(d.captured_at),
-    d.evidence,
+    evidenceLabel(d.evidence),
     d.xy && d.xy.map((v) => v.toFixed(2)).join(", ") + " m",
   ]
     .filter(Boolean)
@@ -694,13 +834,15 @@ function reportText(data) {
   const r = data.run;
   const lines = (values) => values.map((v) => `<p>${esc(v)}</p>`).join("") || "<p>기록 없음</p>";
   const visited = data.visits.map(
-    (v) => `${v.name} · ${label(v.result)} · ${fmt(v.at)} · ${v.evidence || "증거 없음"}`,
+    (v) => [v.name, label(v.result), fmt(v.at), evidenceLabel(v.evidence) ||
+      (v.result === "ARRIVED" ? "" : "증거 없음")].filter(Boolean).join(" · "),
   );
   return `<h2>${esc(r.name)} · ${esc(label(r.status))}</h2>
     <p>${esc(fmt(r.started_at))} ~ ${esc(fmt(r.ended_at))} KST</p>
     <p>종료·보류 사유　${esc(label(r.reason || "—"))}</p>
     <p>잔량　${percent(r.initial_soc)} → ${percent(r.final_soc)}</p>
-    <p>주행 거리　${Number(data.distance_m || 0).toFixed(2)} m · 경로 v${esc(data.revision)} · MOCK</p>
+    <p>주행 거리　${Number(data.distance_m || 0).toFixed(2)} m · 경로 v${esc(data.revision)} · ${esc(r.provenance.mode)}</p>
+    ${r.provenance.mode === "SIM" ? "<p>ROS 2 · Nav2 자동 순찰 · 모의 점검</p>" : ""}
     <p>관절 피드백 · 실기 영상　자료 없음</p>
     <h2>지점별 점검</h2>${lines(visited)}
     <h2>미점검 지점</h2>${lines(data.missed.length ? data.missed : ["없음"])}
@@ -716,6 +858,7 @@ function reportText(data) {
 async function openRun(id, at) {
   const data = await api("report/" + encodeURIComponent(id));
   if (tab !== "history") return;
+  if (data.run.provenance.mode !== grid.mode) throw Error("실행 환경이 다른 기록입니다.");
   unplay();
   replay = data;
   const timeline = data.samples?.length ? data.samples : data.trajectory;
@@ -795,7 +938,7 @@ async function printReport() {
   map.layout();
   const img = new Image();
   img.src = $("map").toDataURL("image/png");
-  $("print").innerHTML = "<h1>HYPER　순찰 인계서 · MOCK</h1>" + reportText(replay);
+  $("print").innerHTML = `<h1>HYPER　순찰 인계서 · ${esc(replay.run.provenance.mode)}</h1>` + reportText(replay);
   if (replay.run.provenance.map_version === grid.version) $("print").firstElementChild.after(img);
   s.value = pos;
   draw();
@@ -857,6 +1000,7 @@ document.querySelector("aside").addEventListener("click", async (e) => {
 });
 
 async function manual(v) {
+  if (grid?.mode !== "MOCK") throw Error("웹 수동 조종은 MOCK에서만 지원합니다.");
   return api("teleop", {
     seq: ++inputSeq,
     ticket: frameTicket,
@@ -875,6 +1019,7 @@ function resetManual(notify = false) {
   if (notify && wasActive && token) manual(null).catch(() => {});
 }
 $("enable").onclick = async () => {
+  if (grid?.mode !== "MOCK") return;
   if (!state.robot.camera_fresh || !state.robot.safe || !state.robot.stopped || state.queue_state === "ARMED")
     throw Error("자동 실행을 보류하고 가상 화면과 안정 정지를 확인하세요.");
   await refresh();
@@ -918,7 +1063,7 @@ for (const b of all("[data-v]")) {
     b.addEventListener(ev, () => release(b));
 }
 function key(e) {
-  if (tab !== "manual" || $("modal").open || e.target.matches("input,select,textarea")) return;
+  if (grid?.mode !== "MOCK" || tab !== "manual" || $("modal").open || e.target.matches("input,select,textarea")) return;
   const b = all("[data-key]").find((el) => el.dataset.key === e.code);
   if (!b) return;
   e.preventDefault();
@@ -951,7 +1096,7 @@ lockControls(false);
 map
   .setup(pick)
   .then((meta) => {
-    grid = meta;
+    configureMode(meta);
     poll();
   })
   .catch((e) => {

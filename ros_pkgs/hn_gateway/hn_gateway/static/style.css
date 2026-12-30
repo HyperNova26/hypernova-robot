@@ -117,6 +117,10 @@ header {
   color: #8de3ce;
   letter-spacing: 0.02em;
 }
+body[data-mode="SIM"] #mode {
+  color: #d4efff;
+  background: #214d67;
+}
 .spacer {
   flex: 1;
 }
@@ -174,6 +178,48 @@ header time,
 }
 .strip b {
   font-size: 15px;
+}
+#nav-status {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr)) minmax(128px, 1.35fr) 1fr;
+  gap: 8px 14px;
+  padding: 8px 24px;
+  background: #eef5f9;
+  color: #193f58;
+  border-bottom: 1px solid #d5e2e9;
+}
+#nav-status b {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#nav-status small {
+  color: #476376;
+  font-size: 12px;
+}
+#nav-status .good {
+  color: var(--teal);
+}
+#nav-status .bad {
+  color: #a44122;
+}
+.telemetry {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px 12px;
+  padding: 15px 0;
+  margin: 16px 0;
+  border-block: 1px solid var(--line);
+}
+.telemetry dt {
+  color: var(--muted);
+}
+.telemetry dd {
+  margin: 0;
+  text-align: right;
+  font-weight: 650;
+  overflow-wrap: anywhere;
 }
 small,
 .help,
@@ -478,6 +524,9 @@ hr {
   border-top: 1px solid var(--line);
   margin: 20px 0;
 }
+#report {
+  overflow-wrap: anywhere;
+}
 .item {
   padding: 12px 0;
   border-bottom: 1px solid var(--line);
@@ -609,8 +658,13 @@ dialog::backdrop {
     gap: 10px;
     padding-inline: 14px;
   }
-  .strip {
+  .strip,
+  #nav-status {
     padding-inline: 14px;
+  }
+  #nav-status {
+    column-gap: 8px;
+    font-size: 13px;
   }
   .map-head {
     top: 75px;
@@ -672,6 +726,16 @@ dialog::backdrop {
   }
   .strip small,
   .strip b {
+    font-size: 12px;
+  }
+  #nav-status {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  #nav-status > div:nth-child(n+7) {
+    display: none;
+  }
+  body[data-mode="SIM"] #link {
+    display: block;
     font-size: 12px;
   }
   main {

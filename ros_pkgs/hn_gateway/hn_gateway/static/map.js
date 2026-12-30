@@ -27,7 +27,7 @@ export async function setup(pick) {
   $("mapname").textContent = grid.synthetic ? "합성 시험 지도" : "전정대 · PAIR360 v3";
   $("version").textContent = `${grid.frame} / ${grid.version.slice(0, 8)}`;
   $("attribution").textContent = grid.synthetic
-    ? "MOCK · 합성 지도"
+    ? `${grid.mode} · 합성 지도`
     : "PAIR360 · Kim et al., IEEE RA-L 2024 · ODbL 1.0 · 팀 촬영본 2026-11-15";
   for (const id of ["fit", "track", "full"]) $(id).onclick = () => layout(id);
   $("tilt").onclick = () => {
@@ -219,10 +219,11 @@ export function update(state, overlay) {
 }
 function draw() {
   if (!grid || !W || !world || !img.naturalWidth) return;
-  const { segments, track, replay } = visibility,
+  const { segments, track, replay, stale } = visibility,
     r = world.robot;
-  const pos = replay ? xy(track.at(-1) || grid.station) : [r.x, r.y];
-  if (mode === "track") center = pos;
+  const pos = replay ? (track.length ? xy(track.at(-1)) : null) : [r.x, r.y];
+  const valid = pos?.every(Number.isFinite) && (replay || (!stale && r.sensor_fresh));
+  if (valid && mode === "track") center = pos;
   const [x0, y0] = grid.origin;
   const size = zoom * grid.resolution;
   ctx.clearRect(0, 0, W, H);
@@ -258,12 +259,16 @@ function draw() {
   for (const seg of segments)
     if (Math.hypot(seg.x - grid.station[0], seg.y - grid.station[1]) > 0.05)
       pin(seg.x, seg.y, seg.name || "지점");
-  const last = track.at(-1),
-    prev = track.at(-2);
-  const heading = replay
-    ? (last?.yaw ?? (prev ? Math.atan2(pos[1] - xy(prev)[1], pos[0] - xy(prev)[0]) : 0))
-    : r.yaw;
-  robot(...pos, heading, !replay);
-  $("coords").textContent = `${pos[0].toFixed(2)}, ${pos[1].toFixed(2)} m`;
-  if (!$("manual").hidden) view(r);
+  if (valid) {
+    const last = track.at(-1),
+      prev = track.at(-2);
+    const heading = replay
+      ? (last?.yaw ?? (prev ? Math.atan2(pos[1] - xy(prev)[1], pos[0] - xy(prev)[0]) : 0))
+      : r.yaw;
+    if (Number.isFinite(heading)) robot(...pos, heading, !replay);
+    $("coords").textContent = `${pos[0].toFixed(2)}, ${pos[1].toFixed(2)} m`;
+  } else {
+    $("coords").textContent = replay ? "기록 위치 없음" : "현재 위치 미확인";
+  }
+  if (grid.mode === "MOCK" && !$("manual").hidden) view(r);
 }

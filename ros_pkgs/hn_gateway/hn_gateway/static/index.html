@@ -15,21 +15,31 @@
           <path fill="#6de4cc" d="M9 3h7l-3.5 10H20l3.5-10h7l-9 26h-7L18 19h-8L6.5 29h-7z" /></svg
         >HYPER<span>순찰 관제</span>
       </div>
-      <b class="mock">MOCK · 가상 기체</b>
+      <b class="mock" id="mode">실행 환경 확인 중</b>
       <span class="spacer"></span><time id="time"></time><span id="link" role="status">연결 중</span>
-      <button id="session">조종권 요청</button>
+      <button id="session" disabled>조종권 요청</button>
       <button class="danger" id="stop" data-control disabled>■　운용 정지</button>
     </header>
     <div class="strip">
       <div><small>기체</small><b>HYPER v1</b></div>
       <div><small>제어 모드</small><b id="control">—</b></div>
-      <div><small>정지 확인</small><b id="still">—</b></div>
+      <div><small id="stop-label">정지 확인</small><b id="still">—</b></div>
       <div><small>몸체 속도</small><b id="speed">—</b></div>
       <div><small>방향</small><b id="heading">—</b></div>
       <div><small>잔량</small><b id="battery">—</b></div>
       <div><small>충전기</small><b id="dock">—</b></div>
       <div><small>화면 응답</small><b id="latency">—</b></div>
-      <button id="scenario">모의 시험 ▾</button>
+      <button id="scenario" disabled>모의 시험 ▾</button>
+    </div>
+    <div id="nav-status" role="group" aria-label="실시간 ROS 2 주행 상태" hidden>
+      <div><small>ROS 2 · Nav2</small><b id="nav-link">—</b></div>
+      <div><small>주행 준비</small><b id="nav-ready">—</b></div>
+      <div><small>경로 추종</small><b id="nav-phase">—</b></div>
+      <div><small>Nav2 목표</small><b id="nav-goal">—</b></div>
+      <div><small>이동 허가</small><b id="nav-active">—</b></div>
+      <div><small>제어 세대</small><b id="nav-generation">—</b></div>
+      <div><small>목표 전송 / 취소 완료</small><b id="nav-counts">—</b></div>
+      <div><small>모의 시각</small><b id="nav-clock">—</b></div>
     </div>
     <div id="warning" role="alert" hidden></div>
     <main>
@@ -48,7 +58,7 @@
         </div>
         <div class="legend">
           <span class="planned">계획</span><span class="actual">실제</span
-          ><span class="original">보정 전</span><span class="range">3 m 감지권</span>
+          ><span class="original">보정 전</span><span class="range" id="range">3 m 감지권</span>
         </div>
         <div id="coords"></div>
         <div id="edit-tip" hidden>지도에서 방문 지점을 차례로 선택하세요.</div>
@@ -64,7 +74,7 @@
       <aside>
         <nav aria-label="운영 도구">
           <button data-tab="jobs" aria-pressed="true">순찰</button><button data-tab="routes">경로</button>
-          <button data-tab="manual">조종</button
+          <button data-tab="manual" id="manual-tab">조종</button
           ><button data-tab="history">기록 <span id="notice"></span></button>
         </nav>
         <div class="scroller">
@@ -136,6 +146,27 @@
             </div>
           </section>
           <section id="manual" hidden>
+            <div id="nav-details" hidden>
+              <div class="section-heading">
+                <h1>ROS 2 주행 상태</h1><button class="text" data-open="jobs">순찰 제어 ↗</button>
+              </div>
+              <p class="help">SIM은 Nav2 자동 순찰과 모의 점검을 사용합니다. 웹 수동 조종과 고장 주입은 MOCK에서만 지원합니다.</p>
+              <dl class="telemetry">
+                <dt>안전 판정</dt><dd id="nav-reason">—</dd>
+                <dt>이동 허가 판정</dt><dd id="motion-reason">—</dd>
+                <dt>현재 목표</dt><dd id="nav-current">—</dd>
+                <dt>몸체 선속도</dt><dd id="nav-speed">—</dd>
+                <dt>몸체 회전속도</dt><dd id="nav-turn">—</dd>
+                <dt>적용 명령</dt><dd id="nav-command">—</dd>
+                <dt>실측 정지</dt><dd id="nav-stop">—</dd>
+                <dt>모의 시각</dt><dd id="nav-time">—</dd>
+              </dl>
+              <p class="help">적용 명령은 전후·좌우 속도(m/s)와 회전속도(rad/s) 순서입니다.</p>
+              <h2>최근 경로 추종 이력</h2>
+              <p class="help" id="nav-summary"></p>
+              <div id="nav-events"></div>
+            </div>
+            <div id="manual-tools" hidden>
             <h1>수동 조종</h1>
             <p>자동 임무를 보류하고 정지를 확인하세요. 버튼을 누르는 동안만 움직입니다.</p>
             <canvas id="view" width="640" height="312" aria-label="지도 기반 가상 전방 시점"></canvas>
@@ -154,6 +185,7 @@
             </div>
             <p id="manual-state"></p>
             <p class="help">조종을 마치면 순찰 탭에서 남은 경로를 확인하고 직접 재개하세요.</p>
+            </div>
           </section>
           <section id="history" hidden>
             <h1>실행 기록</h1>
