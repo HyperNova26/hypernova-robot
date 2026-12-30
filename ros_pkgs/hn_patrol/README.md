@@ -1,0 +1,67 @@
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+
+# hn_patrol · HYPER 한 대의 순찰과 충전
+
+[인수 조건](../../docs/architecture/patrol-acceptance.md)의 M5를 세 환경에서 나눠 시험합니다.
+세 환경은 같은 승인 경로·실행 ID 규칙을 사용합니다. 실물 CAN, STM32와 모터에 연결하는 코드는 없습니다.
+
+| 실행 | 확인하는 동작 | 시험 경계 |
+| --- | --- | --- |
+| [웹 관제](../hn_gateway/README.md)와 MOCK | 캠퍼스 v3의 경로 승인, 예약·대기열, 가상 충전, 수동 개입, 사건·재생·인계서 | 격자 지도와 모의 평면 이동입니다. 카메라·점검 결과·충전 신호는 합성 입력입니다. |
+| [ROS 2 SIM](test/ros_patrol.py) | 실제 Nav2 제어·복구 서버, M1 판정, M3 제어권, 가상 BMS, 정지·취소·재합류 | 합성 지도와 SimNav 평면 운동학입니다. 웹에서 이 그래프를 조종할 수 없습니다. |
+| [MuJoCo 재생](test/physics_replay.py) | SIM의 최종 속도 명령을 4999 정책에 넣고 물리 응답과 관절 목표를 기록 | 합성 평지에서 정책은 물리 관측을 받습니다. Nav2에 물리 위치를 되돌려 재계획하는 시험은 별도입니다. |
+
+## 로컬 관제 시작
+
+저장소 루트에서 Python 3.12, NumPy, SciPy, Pillow, PyYAML을 사용할 수 있어야 합니다.
+
+~~~bash
+export PYTHONPATH="ros_pkgs/hn_gateway:ros_pkgs/hn_patrol${PYTHONPATH:+:$PYTHONPATH}"
+python3 -B -m hn_gateway --demo --map "$HOME/hypernova-data/nav2_v3" --speed 4
+~~~
+
+[로컬 화면](http://127.0.0.1:8795/)에서 조종권을 요청한 뒤 두 경로를 차례로 대기열에 추가하고 **자동 실행 켜기**를 누릅니다.
+기본 데이터베이스는 메모리에서만 유지됩니다. 재기동 시험에는 새 파일을 `--db`로 지정합니다. 합성 지도만 사용할 때는 `--map`을 생략합니다.
+
+- 첫 번째 예시는 전정대 가상 충전소에서 출발해 두 지점을 거치는 약 12 m 순환입니다.
+- 두 번째 예시는 AI팀의 목표점 (21.9, 184.4) m를 거쳐 돌아오는 약 258 m 경로입니다. 두 장소 이름은 시연용이며 실제 건물 입구는 확인하지 않았습니다.
+- v3에서 가상 잔량 55%로 시작하면 첫 임무 후 약 52.2%입니다. 두 번째 임무에는 예비량 포함 약 62.0%가 필요합니다. 충전 한 건을 먼저 수행하고 분리가 확인되면 출발합니다.
+- 지도는 [AI팀 77df714](https://github.com/HyperNova26/hypernova-robot/tree/77df714/sim_scenes/pair360_v3/nav2)의 완성본을 그대로 읽습니다. `map.yaml`·`map.png`와 `keepout_mask.yaml`·`keepout_mask.png` 네 파일이 필요합니다. 출처는 PAIR360 (Kim et al., IEEE RA-L 2024, ODbL 1.0) 및 팀 촬영본(2026-11-15)입니다.
+
+## 처리 원칙
+
+1. [지도와 승인](hn_patrol/route.py)에서 `pair360_map`의 0.1 m 격자와 마스크를 검사합니다. 금지·미확인·지도 바깥을 차단하고 몸체 반경 0.55 m에 격자 대각선과 1/4칸 여유를 둡니다. 통과할 수 없는 부분만 A*로 보정합니다. 충전소는 (−48.46, 119.61) m입니다. `sim_nogo` 파일이 있으면 추가 제한층으로 검사합니다.
+2. [임무 저장소](hn_patrol/queue.py)는 경로 ID, 판본, 지도, 방문 순서와 형상, 귀환 뒤 충전소 접근 경로에 승인을 묶습니다. 수정 시 재승인을 요구하고 기존 대기 항목·예약을 취소합니다. 실행 중인 판본은 수정할 수 없습니다. 희망 출발 시각은 UTC 초로 저장하고 요일은 한국 시각으로 계산합니다.
+3. [SQLite 기록](hn_patrol/store.py)은 파일마다 한 프로세스만 열 수 있습니다. 요청 ID와 내용, 실행 중 한 건, 예약별 시각, 원인별 미종료 충전 한 건을 검사합니다. 전이를 커밋한 뒤에만 목표를 전달합니다. 저장에 실패하면 목표를 철회합니다. 재기동 뒤에는 미실행 반복분을 기록하고 운영자의 재활성 요청을 기다립니다.
+4. [실행기](hn_patrol/engine.py)는 출발과 주행 중에 남은 경로, 점검과 귀환 뒤 접근 비용을 합산합니다. [모의 계수](hn_patrol/energy.py)는 1 m 및 점검 한 번당 각각 0.2%p, 예비량은 10%p입니다. 충전소로 이동할 에너지도 부족하면 현장 개입을 요청합니다. 완충으로도 부족하면 임무를 보류합니다.
+5. 중도 충전은 기존 목표 철회, 정지, 승인 경로를 따라 복귀, 안착, 전류·잔량 증가, 종료·분리를 확인합니다. 원래 실행 ID와 마지막 점검을 보존하고 명시적 재개 전에는 후속 임무도 기다립니다. 조기 귀환은 가상 충전소로 복귀한 뒤 취소로 종료합니다.
+6. 성공 응답 뒤 위치 반경과 지정 방향, 안정 정지를 따로 확인합니다. 점검은 실행 ID·시도 번호·목표 ID가 모두 맞아야 반영합니다. 장애물이 3초 이상 지속되거나 5초 넘게 진행이 없으면 보류합니다. 복구 시 현재 구간의 0.50 m 통로에 합류할 수 있어야 합니다. 다른 구간으로 우회하려면 수정·재승인이 필요합니다.
+
+## 재현 시험
+
+저장소 루트에서 실행합니다. MOCK에는 pytest와 IPv4 루프백을 사용합니다.
+`~/hypernova-data/nav2_v3`가 없으면 v3 실데이터 시험 두 건은 건너뜁니다. 이때 합성 지도 시험만으로 v3 검증을 보고하지 않습니다.
+
+~~~bash
+bash ros_pkgs/hn_patrol/test/verify_sim.sh --mock
+ROS_DOMAIN_ID=91 bash ros_pkgs/hn_patrol/test/verify_sim.sh
+ROS_DOMAIN_ID=91 bash ros_pkgs/hn_patrol/test/verify_sim.sh --physics
+~~~
+
+- 기본 시험은 ROS 2 Jazzy, colcon, Fast DDS, Nav2의 controller, behaviors, lifecycle manager, regulated pure pursuit와 메시지 패키지를 사용합니다. 별도 설치 경로는 `HN_NAV2_PREFIX`에 지정합니다. 시작 번호부터 연속 세 개의 전용 로컬 도메인이 필요합니다.
+- [기준 커밋 44c6847](https://github.com/HyperNova26/hypernova-robot/tree/44c6847207db06d232d8eee19bccab473123f815)의 인터페이스·상태 판정기·SimNav·Nav2 설정을 임시 디렉터리에 풉니다. Git 객체가 없으면 먼저 `git fetch origin main`으로 받습니다. 현재 브랜치와 작업 파일을 전환하지 않습니다.
+- `--physics`는 MuJoCo 3.12.0과 [M3과 같은 정책 내보내기 환경](../hn_device_protocol/README.md)을 추가로 사용합니다. PyTorch 환경을 분리했다면 `HN_ACTOR_PYTHON`에 해당 실행 파일을 지정합니다. 학습이나 지도 생성을 실행하지 않습니다. 물리 시험용 합성 평지만 만듭니다.
+- [검증 스크립트](test/verify_sim.sh)는 임시 빌드 위치를 출력합니다. `patrol.json`에는 정상·중단 실행, 점검, 충전, 실제 수신한 명령과 측정 궤적을 담습니다. `tilt.json`, `collapse.json`은 독립된 고장 주입 기록입니다. 차단·목표 취소·정지 확인 시각을 구별합니다.
+- `physics.json`의 `verdict`는 재생 결과이며 `m3_target_check`는 팀 한계 대조 결과입니다. 명령 재생과 계측에 성공해도 한계 위반이 있으면 정책 승인은 보류합니다. `hardware_approved`와 `navigation_approved`는 모두 거짓입니다.
+
+## ROS 2 경계와 남은 검증
+
+`HN_BUILD_M5=ON`일 때만 [guard_nav](../hn_motion_guard/src/guard_nav.cpp)를 빌드합니다.
+[Nav2 연결](hn_patrol/ros_nav.py)은 승인한 구간만 5 cm 이하 간격으로 나누어 `FollowPath`로 전송합니다.
+`controller_server`는 `/cmd_vel_nav`, `behavior_server`는 `/cmd_vel_recovery`를 사용합니다.
+복구 출력은 격리하고 제어권·시각·발행자를 확인한 `hn_motion_guard`만 SimNav의 최종 `/cmd_vel`을 발행합니다.
+이동 허가를 회수한 뒤 취소 완료와 정지 확인을 기다립니다. 수동 전환 후에는 버튼 해제와 새 누름이 필요합니다.
+
+실제 캠퍼스 3D 지형, 점군, `sim_nogo`와 Nav2 비용지도 대조, 실제 카메라 판정과 재학습 정책의 전체 폐루프 주행은 아직 검증하지 않았습니다.
+기존 4999의 목표가 [M3 한계 v0.1](../../docs/architecture/hyper-joint-limits.md)을 벗어납니다. AI팀 재학습 후 같은 시험을 반복하고 SW팀이 대조합니다.
+[실물 구동 조건](../../docs/architecture/patrol-acceptance.md)은 별도로 유지합니다.

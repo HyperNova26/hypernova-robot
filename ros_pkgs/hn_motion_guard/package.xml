@@ -3,12 +3,13 @@
 <package format="3">
   <name>hn_motion_guard</name>
   <version>0.1.0</version>
-  <description>HYPER single-robot simulation state and motion eligibility monitor (M1).</description>
+  <description>HYPER single-robot simulation state monitor and optional SIM velocity gate.</description>
   <maintainer email="hyper.robotics.khu@gmail.com">HYPERNOVA</maintainer>
   <license>Apache-2.0</license>
   <buildtool_depend>ament_cmake</buildtool_depend>
   <depend>rclcpp</depend>
   <depend>hn_interfaces</depend>
+  <depend>hn_sim_interfaces</depend>
   <depend>nav_msgs</depend>
   <depend>geometry_msgs</depend>
   <depend>sensor_msgs</depend>

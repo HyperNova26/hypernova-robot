@@ -8,6 +8,14 @@ M1은 시뮬레이터가 보고한 상태를 읽고 **이동에 필요한 관측
 운용 제어권을 부여하지 않습니다. `/cmd_vel`, 관절 명령, MCU 프레임을 보내는 경로가 없습니다.
 ROS 상태 출력은 `/sim/guard/` 아래에만 둡니다. 실기와 같은 ROS 도메인에서 실행하지 마십시오.
 
+## M5에서만 사용하는 별도 실행 파일
+
+기본 빌드는 위의 읽기 전용 `guard_monitor`를 유지합니다.
+[M5 SIM 시험](../hn_patrol/README.md)에서 `-DHN_BUILD_M5=ON`으로 빌드하면 `guard_nav`가 추가됩니다.
+이 프로세스는 M3의 제어권 판정을 사용해 승인한 주행·수동 명령 또는 0을 SimNav의 `/cmd_vel`로 보냅니다.
+복구 명령은 격리합니다. 전용 localhost 도메인, 새 실행 ID, 예상한 발행자와 단일 SimNav 수신기가 필요합니다.
+MCU나 관절로 보내는 경로가 없습니다.
+
 ## 재현
 
 저장소 루트에서 실행합니다. Linux, ROS 2 Jazzy와 colcon, ament의 gtest·pytest, Python 3.12, NumPy, PyYAML이 필요합니다.

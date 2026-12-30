@@ -1,0 +1,232 @@
+# SPDX-License-Identifier: Apache-2.0
+"""SIM-only Patrol ↔ Nav2 adapter. The 50 Hz caller owns the rclpy executor."""
+from dataclasses import replace
+import math
+import os
+import time
+
+from action_msgs.msg import GoalStatus
+from diagnostic_msgs.msg import DiagnosticArray
+from geometry_msgs.msg import PoseStamped
+from hn_interfaces.msg import RobotState, RunTarget, Validity
+from hn_sim_interfaces.msg import Motion, Request
+from nav2_msgs.action import FollowPath
+from nav_msgs.msg import Path
+from rclpy.action import ActionClient
+
+
+def ms():
+    return time.monotonic_ns() // 1_000_000
+
+
+def identity(goal):
+    return goal["id"], goal["run_id"], goal["attempt"]
+
+
+def approved_path(goal):
+    """Densify each approved segment, preserving order, corners and terminal heading."""
+    path = Path()
+    path.header.frame_id = "pair360_map"
+    points = goal["path"]
+    if not points or math.dist(points[-1], (goal["x"], goal["y"])) > 1e-6:
+        raise ValueError("path does not end at the mandatory goal")
+
+    def append(x, y, yaw):
+        if not all(map(math.isfinite, (x, y, yaw))):
+            raise ValueError("nonfinite path")
+        pose = PoseStamped(header=path.header)
+        pose.pose.position.x, pose.pose.position.y = float(x), float(y)
+        pose.pose.orientation.z = math.sin(yaw / 2)
+        pose.pose.orientation.w = math.cos(yaw / 2)
+        path.poses.append(pose)
+
+    yaw = 0.
+    for (x, y), (u, v) in zip(points, points[1:]):
+        n = math.ceil(math.hypot(u - x, v - y) / .05)
+        if not n:
+            continue
+        yaw = math.atan2(v - y, u - x)
+        for i in range(n):
+            append(x + (u - x) * i / n, y + (v - y) * i / n, yaw)
+    append(*points[-1], yaw if goal["yaw"] is None else goal["yaw"])
+    return path
+
+
+class PatrolNav:
+    """Only a terminal Nav2 result and fresh measured stop allow another owner."""
+
+    def __init__(self, node, patrol, run_id):
+        if (os.getenv("ROS_AUTOMATIC_DISCOVERY_RANGE") != "LOCALHOST" or os.getenv("ROS_STATIC_PEERS")
+                or int(os.getenv("ROS_DOMAIN_ID", "0")) <= 0 or not 0 < run_id < 2**32
+                or node.get_fully_qualified_name() != "/hn_patrol" or patrol.mode != "SIM"):
+            raise ValueError("M5 requires a dedicated localhost SIM domain and /hn_patrol")
+        self.node, self.patrol, self.run = node, patrol, run_id
+        self.follow = ActionClient(node, FollowPath, "/follow_path")
+        self.requests = node.create_publisher(Request, "/sim/m5/request", 32)
+        self.diag, self.robot, self.motion = {}, None, Motion()
+        node.create_subscription(DiagnosticArray, "/sim/guard/diagnostics", self._health, 1)
+        node.create_subscription(RobotState, "/sim/guard/robot_state", self._robot, 1)
+        node.create_subscription(Motion, "/sim/m5/decision", self._decision, 10)
+        self.gen = self.seq = self.observed = 0
+        self.goal = self.pending = self.handle = self.result = None
+        self.canceling = self.cancel_requested = False
+        self.last_feedback = self.started = 0
+        self.events = []
+
+    def _health(self, msg):
+        self.diag = {v.key: v.value for v in msg.status[0].values} if len(msg.status) == 1 else {}
+
+    def _robot(self, msg):
+        self.robot, self.observed = msg, ms()
+
+    def _decision(self, msg):
+        if msg.run_id == self.run and msg.seq > self.motion.seq:
+            self.motion = msg
+
+    def observation(self, connected=True, applied=None):
+        from .engine import Observation
+        r, d, now = self.robot, self.diag, ms()
+        if r is None:
+            return None
+        ok = (r.run_target.value == RunTarget.SIM and r.header.frame_id == "pair360_map"
+              and r.pose_validity.value == r.twist_validity.value == r.battery_validity.value == Validity.VALID
+              and r.ready_to_walk and d.get("reason") == "READY" and now - self.observed < 120
+              and 0 <= now - int(d.get("assessed_steady_ms", "0")) < 120
+              and 0 <= now - self.motion.issued_ms < 120)
+        q, p = r.pose.orientation, r.pose.position
+        yaw = math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y**2 + q.z**2))
+        choice = self.motion.twist
+        fault = d.get("reason", "STATE_STALE")
+        return Observation(x=p.x, y=p.y, yaw=yaw, speed=math.hypot(r.twist.linear.x, r.twist.linear.y),
+                           angular_speed=r.twist.angular.z, stopped=ok and d.get("stop_confirmed") == "true",
+                           soc=float(r.battery_ratio) if math.isfinite(r.battery_ratio) else None,
+                           safe=ok, connected=connected, fault="" if ok else ("STATE_STALE" if fault == "READY" else fault),
+                           control={Motion.AUTO: "AUTO", Motion.TELEOP: "TELEOP"}.get(self.motion.mode, "NONE"),
+                           command=applied if applied is not None else (choice.linear.x, choice.linear.y, choice.angular.z))
+
+    def request(self, kind, *, pressed=False, vx=0., vy=0., wz=0.):
+        self.seq += 1
+        msg = Request(run_id=self.run, generation=self.gen, seq=self.seq, issued_ms=ms(),
+                      kind=kind, deadman=pressed)
+        msg.twist.linear.x, msg.twist.linear.y, msg.twist.angular.z = vx, vy, wz
+        self.requests.publish(msg)
+
+    def acquire(self, mode):
+        obs = self.observation()
+        if mode not in (Motion.AUTO, Motion.TELEOP):
+            raise ValueError("unknown authority")
+        if mode == Motion.TELEOP and self.patrol.snapshot()["queue_state"] != "HELD":
+            raise RuntimeError("pause the patrol before manual control")
+        if self.goal or self.canceling or self.motion.mode != Motion.NONE or not obs or not obs.stopped:
+            raise RuntimeError("handoff requires a terminal goal and a fresh measured stop")
+        self.gen += 1
+        self.started = ms()
+        self.request(Request.ACQUIRE_AUTO if mode == Motion.AUTO else Request.ACQUIRE_TELEOP)
+
+    def _event(self, event):
+        stamp = self.robot.header.stamp
+        self.events.append(dict(event=event, elapsed_ms=ms() - self.started, generation=self.gen,
+                                sim_time_s=stamp.sec + stamp.nanosec / 1e9,
+                                name=self.goal["name"], identity=identity(self.goal)))
+
+    def revoke(self):
+        # STOP must not wait on action/service acknowledgements or storage.
+        self.request(Request.STOP)
+        if self.goal and not self.canceling:
+            self._event("revoke")
+            self.canceling = True
+        self._drain()
+
+    def _drain(self):
+        if not self.canceling:
+            return
+        if self.pending and not self.pending.done():
+            return
+        self._accept()
+        if self.result and not self.result.done():
+            if not self.cancel_requested:
+                self.handle.cancel_goal_async()
+                self.cancel_requested = True
+            return
+        if self.result:
+            self._event("canceled" if self.result.result().status == GoalStatus.STATUS_CANCELED
+                        else "late terminal ignored")
+        self._clear()
+
+    def _clear(self):
+        self.goal = self.pending = self.handle = self.result = None
+        self.canceling = self.cancel_requested = False
+
+    def _accept(self):
+        if self.pending and self.pending.done() and not self.handle:
+            self.handle = self.pending.result()
+            if self.handle.accepted:
+                self.result = self.handle.get_result_async()
+                self.last_feedback = ms()
+
+    def _feedback(self, gen, msg):
+        if (self.goal and self.gen == gen and not self.canceling
+                and math.isfinite(msg.feedback.distance_to_goal) and math.isfinite(msg.feedback.speed)):
+            self.last_feedback = ms()
+
+    def _finish(self, success, reason):
+        key = identity(self.goal)
+        self._event(reason)
+        if self.result and self.result.done():
+            self.request(Request.STOP)
+            self._clear()
+        else:
+            self.revoke()
+        self.patrol.arrive(*key, success=success)
+
+    def step(self, connected=True, applied=None, *, docked=None, charging=None):
+        obs = self.observation(connected, applied)
+        if not obs:
+            return self.revoke()
+        obs = replace(obs, docked=docked, charging=charging)
+        if not obs.safe or not connected:
+            self.revoke()
+        try:
+            goal = self.patrol.tick(obs)
+        except Exception:
+            self.revoke()
+            raise
+        self._drain()
+        if self.canceling or not obs.safe or not connected:
+            return
+        if self.goal and (not goal or identity(goal) != identity(self.goal)):
+            return self.revoke()
+        if not goal:
+            return
+        if not self.goal:
+            if not obs.stopped or self.motion.mode != Motion.NONE:
+                return
+            self.acquire(Motion.AUTO)
+            self.goal = goal
+            self._event("acquire")
+        if self.motion.generation != self.gen or self.motion.mode != Motion.AUTO:
+            if self.motion.generation == self.gen or ms() - self.started >= 400:
+                self._finish(False, "authority lost")
+            return
+        self.request(Request.APP)
+        if not self.pending:
+            path = approved_path(goal)
+            command = FollowPath.Goal(path=path, controller_id="FollowPath",
+                                      goal_checker_id="general_goal_checker", progress_checker_id="progress_checker")
+            gen = self.gen
+            self.pending = self.follow.send_goal_async(command, feedback_callback=lambda m: self._feedback(gen, m))
+            self._event("FollowPath")
+        self._accept()
+        if not self.handle:
+            if ms() - self.started >= 1500:
+                self._finish(False, "accept timeout")
+        elif not self.handle.accepted:
+            self._finish(False, "rejected")
+        elif self.result.done():
+            reply = self.result.result()
+            success = reply.status == GoalStatus.STATUS_SUCCEEDED and reply.result.error_code == 0
+            self._finish(success, "succeeded" if success else "aborted")
+        elif ms() - self.last_feedback >= 500:
+            self._finish(False, "feedback stale")
+        else:
+            self.request(Request.PERMIT)

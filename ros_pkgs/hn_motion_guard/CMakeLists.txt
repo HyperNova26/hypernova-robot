@@ -19,6 +19,19 @@ ament_target_dependencies(guard_monitor ${ros_deps})
 target_compile_options(guard_monitor PRIVATE -Wall -Wextra -Wpedantic)
 install(TARGETS guard_monitor DESTINATION lib/${PROJECT_NAME})
 
+# Keep the standalone M1 monitor read-only and buildable with hn_interfaces alone.
+option(HN_BUILD_M5 "Build the localhost SIM velocity gate" OFF)
+if(HN_BUILD_M5)
+  find_package(hn_sim_interfaces REQUIRED)
+  # Use exactly the same tested authority machine as the M3 virtual device graph.
+  add_executable(guard_nav src/guard_nav.cpp ../hn_device/src/authority.cpp)
+  target_include_directories(guard_nav PRIVATE ../hn_device/include)
+  target_compile_features(guard_nav PRIVATE cxx_std_17)
+  target_compile_options(guard_nav PRIVATE -Wall -Wextra -Wpedantic)
+  ament_target_dependencies(guard_nav rclcpp geometry_msgs diagnostic_msgs hn_sim_interfaces)
+  install(TARGETS guard_nav DESTINATION lib/${PROJECT_NAME})
+endif()
+
 if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
   find_package(ament_cmake_pytest REQUIRED)

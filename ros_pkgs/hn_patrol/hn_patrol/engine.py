@@ -1,0 +1,579 @@
+# SPDX-License-Identifier: Apache-2.0
+"""One robot, one writer. All navigation intents become visible after SQLite commit."""
+from dataclasses import dataclass
+import hashlib
+import json
+import math
+from pathlib import Path
+import time
+import uuid
+
+from .energy import Energy, RESERVE, decision, fraction
+from .queue import Queue, require
+from .store import encode
+
+
+@dataclass(frozen=True)
+class Observation:
+    x: float
+    y: float
+    yaw: float = 0.0
+    speed: float = 0.0
+    stopped: bool = True   # Already qualified over a full stable interval by the adapter.
+    soc: float | None = 0.9
+    safe: bool = True
+    connected: bool = True
+    fault: str = ""
+    obstacle: bool = False
+    station_available: bool = True
+    docked: bool | None = False
+    charging: bool | None = False
+    pack: str = "sim-6s"
+    control: str = "AUTO"
+    command: tuple = (0., 0., 0.)
+    angular_speed: float = 0.
+
+    @property
+    def xy(self):
+        return [self.x, self.y]
+
+    @property
+    def still(self):
+        return self.stopped and abs(self.speed) < .02 and abs(self.angular_speed) < .05
+
+    @property
+    def block(self):
+        if not self.safe or self.fault:
+            return self.fault or "UNSAFE"
+        if not self.connected:
+            return "DISCONNECTED"
+        if not fraction(self.soc) or not self.pack:
+            return "ENERGY_UNKNOWN"
+        if not all(math.isfinite(v) for v in (self.x, self.y, self.yaw, self.speed, self.angular_speed)):
+            return "STATE_INVALID"
+        return ""
+
+
+def length(path):
+    return sum(math.dist(a, b) for a, b in zip(path, path[1:]))
+
+
+def join(*paths):
+    result = []
+    for path in paths:
+        for xy in path:
+            if not result or math.dist(result[-1], xy) > 1e-7:
+                result.append(xy)
+    return result
+
+
+def initial(version=0):
+    return dict(queue_state="DISARMED", queue_version=version, phase="IDLE", reason="", goal=None,
+                run_id=None, item=None, charge_id=None, started=False, idx=0, attempt=0,
+                required_soc=None, remaining_m=0., eta_s=0., last_goal=None, interrupted=False,
+                obstacle_since=None, depart_path=[], return_path=[], early=False, access=[])
+
+
+class Patrol(Queue):
+    def __init__(self, db_path, campus, mode="MOCK", *, clock=time.time, energy=Energy()):
+        require(mode in ("MOCK", "SIM"), "SIMULATION_ONLY")
+        super().__init__(db_path)
+        self.map, self.mode, self.clock, self.energy = campus, mode, clock, energy
+        sources = sorted(Path(__file__).parent.glob("*.py"))
+        self.code_id = hashlib.sha256(b"".join(src.read_bytes() for src in sources)).hexdigest()
+        self.obs = None
+        self._last_sample = None
+        self._cached = None
+        self.state = initial()
+        try:
+            with self.transaction():
+                self._restore(mode)
+        except Exception:
+            self.close()
+            raise
+
+    def _restore(self, mode):
+        old = self.one("SELECT mode,state FROM machine WHERE id=1")
+        if old:
+            require(old["mode"] == mode, "WRONG_ENVIRONMENT")
+            self.state = json.loads(old["state"])
+            self._hold("RESTART")
+            if self.state.get("cancel_reason"):
+                self.state["phase"] = "STOPPING"
+            self._due(self.clock(), missed=True)
+        else:
+            self.write("INSERT INTO machine VALUES(1,?,?)", mode, encode(self.state))
+
+    def _hold(self, reason):
+        s = self.state
+        if s["queue_state"] == "HELD" and s["phase"] == "HELD" and s["reason"] == reason:
+            return
+        if s["goal"]:
+            self.event("REVOKE", goal_id=s["goal"]["id"], reason=reason)
+        s.update(queue_state="HELD", phase="HELD", reason=reason, goal=None, obstacle_since=None)
+        self.write("UPDATE queue_items SET status='HELD',reason=? WHERE status='RUNNING'", reason)
+        self.write("UPDATE runs SET status='HELD',reason=? WHERE id=?", reason, s["run_id"])
+        self.changed()
+        self.event("HELD", reason=reason, next_index=s["idx"])
+
+    def _cancel(self, reason):
+        s = self.state
+        self._hold(reason)
+        if s["item"]:
+            s.update(phase="STOPPING", cancel_reason=reason)
+            self.event("STOP_REQUESTED", reason=reason)
+
+    def _control(self, action, a):
+        s = self.state
+        if action == "stop":
+            self._cancel("STOP")
+        elif action == "pause":
+            require(s["phase"] != "STOPPING", "STOPPING")
+            self._hold("PAUSED")
+        elif action == "cancel":
+            key = a.get("item_id", s["item"])
+            require(key is not None, "NO_JOB")
+            if key in (s["item"], s["charge_id"]):
+                self._cancel("CANCELED")
+            else:
+                change = self.db.execute("""UPDATE queue_items SET status='CANCELED',reason='CANCELED'
+                                            WHERE id=? AND status='PENDING'""", (key,))
+                require(change.rowcount == 1, "NOT_PENDING")
+                self.changed()
+        elif action == "arm":
+            require(not s["item"], "RESUME_REQUIRED")
+            if self.obs:
+                require(not self.obs.block and self.obs.control not in ("ERROR", "ESTOP", "TELEOP"),
+                        "WAIT_FOR_SAFE_STOP")
+            s.update(queue_state="ARMED", phase="IDLE", reason="")
+            self.changed()
+        elif action in ("resume", "return"):
+            require(s["phase"] != "STOPPING" and not s.get("cancel_reason"), "STOPPING")
+            require(s["item"] and (s["queue_state"] == "HELD" or action == "return"), "NOT_HELD")
+            require(self.obs and not self.obs.block and (self.obs.still or action == "return")
+                    and self.obs.control not in ("TELEOP", "ERROR", "ESTOP"),
+                    "WAIT_FOR_SAFE_STOP")
+            self._check_route()
+            require(self.obs.pack == s["pack"], "PACK_CHANGED")
+            if not s["charge_id"]:
+                require(self.obs.docked is False and self.obs.charging is False, "NOT_SEPARATED")
+            if action == "return":
+                require(not s["charge_id"], "CHARGE_ACTIVE")
+                require(not s["early"], "ALREADY_RETURNING")
+                if s["goal"]:
+                    self.event("REVOKE", goal_id=s["goal"]["id"], reason="EARLY_RETURN")
+                s.update(early=True, return_path=self._backtrack())
+            elif not s["charge_id"] and not s["early"]:
+                self._next_path()  # Reject rejoining an unrelated corridor before rearming.
+            s.update(queue_state="ARMED", reason="", phase="PREPARE", attempt=s["attempt"] + 1, goal=None)
+            self.write("UPDATE queue_items SET status='RUNNING',reason='' WHERE id=?", s["charge_id"] or s["item"])
+            self.write("UPDATE runs SET status='RUNNING',attempt=?,reason='' WHERE id=?", s["attempt"], s["run_id"])
+            self.changed()
+            self.event("REACTIVATED", attempt=s["attempt"], early=s["early"])
+        else:
+            raise ValueError("UNKNOWN_ACTION")
+
+    def _check_route(self):
+        row = self.one("""SELECT r.*,q.route_id FROM routes r JOIN queue_items q ON r.id=q.route_id
+                          WHERE q.id=?""", self.state["item"])
+        require(row and row["approved"] and row["current"] and row["map_version"] == self.map.version,
+                "MAP_OR_APPROVAL")
+        if not self._cached or self._cached["id"] != row["id"]:
+            row["segments"], row["access"] = json.loads(row["segments"]), json.loads(row["access"])
+            approval = [row["id"], row["revision"], self.map.version, row["segments"], row["access"]]
+            require(hashlib.sha256(encode(approval).encode()).hexdigest() == row["token"], "APPROVAL_TOKEN")
+            self.map.approval(row["segments"])
+            self._cached = row
+        return self._cached
+
+    def _select(self):
+        s, o = self.state, self.obs
+        due = self.pending(self.clock())
+        if not due or due[0]["scheduled_at"] > self.clock():
+            s["reason"] = "SCHEDULED" if due else ""
+            return
+        if not o.still or o.control == "TELEOP":
+            s["reason"] = "WAIT_FOR_SAFE_STOP"
+            return
+        if o.docked is not False or o.charging is not False:
+            return self._hold("NOT_SEPARATED")
+        job = due[0]
+        try:
+            self._route(job["route_id"])
+        except ValueError as e:
+            return self._hold(str(e))
+        if math.dist(o.xy, self.map.station) > .2:
+            if not s["access"] or math.dist(o.xy, s["access"][0]) > .2:
+                return self._hold("NO_APPROVED_ACCESS")
+        else:
+            s["access"] = []
+        run = uuid.uuid4().hex
+        s.update(item=job["id"], run_id=run, phase="PREPARE", reason="", attempt=1, pack=o.pack)
+        self._last_sample = None
+        self.write("UPDATE queue_items SET status='RUNNING',run_id=? WHERE id=?", run, job["id"])
+        meta = dict(mode=self.mode, robot="HYPER-v1", map_version=self.map.version, energy=self.energy.version,
+                    pack=o.pack, firmware=None, control=f"M5-{self.mode}-1", code_sha256=self.code_id,
+                    parameters=vars(self.energy), joint_feedback=None)
+        self.write("""INSERT INTO runs(id,item_id,route_id,name,status,attempt,started_at,initial_soc,provenance)
+                      VALUES(?,?,?,?,'RUNNING',1,?,?,?)""",
+                   run, job["id"], job["route_id"], job["name"], self.clock(), o.soc, encode(meta))
+        self.changed()
+        self.event("SELECTED", item_id=job["id"], route_id=job["route_id"], token=self._check_route()["token"])
+
+    def _finish(self, status, reason):
+        s, o = self.state, self.obs
+        normal = status == "SUCCEEDED"
+        if s["charge_id"]:
+            self.write("UPDATE queue_items SET status='CANCELED',reason=? WHERE id=?", reason, s["charge_id"])
+            self.write("UPDATE charges SET ended_at=coalesce(ended_at,?),separated_at=?,final_soc=? WHERE item_id=?",
+                       self.clock(), self.clock(), o.soc, s["charge_id"])
+        self.write("UPDATE queue_items SET status=?,reason=? WHERE id=?", status, reason, s["item"])
+        self.write("UPDATE runs SET status=?,ended_at=?,reason=?,final_soc=? WHERE id=?",
+                   status, self.clock(), reason, o.soc, s["run_id"])
+        self.event("FINISHED", status=status, reason=reason, measured_stop=True, xy=o.xy)
+        access = self._cached["access"] if normal else []
+        self.state = initial(s["queue_version"] + 1)
+        self.state.update(queue_state="ARMED" if normal else "HELD", reason=reason,
+                          phase="IDLE" if normal else "HELD", access=access)
+
+    def _next_path(self):
+        s = self.state
+        segment = self._check_route()["segments"][s["idx"]]
+        path = join(s["access"], s["depart_path"], segment["path"])
+        return self.map.rejoin(self.obs.xy, dict(segment, path=path))
+
+    def _backtrack(self):
+        """Return along the traversed, approved prefix. Never plan a shortcut to a later visit."""
+        s = self.state
+        if math.dist(self.obs.xy, self.map.station) <= .2:
+            return join([self.obs.xy, self.map.station])
+        if s["access"] and self.map.in_corridor(self.obs.xy, dict(path=s["access"], map_version=self.map.version)):
+            return self.map.rejoin(self.obs.xy, {"path": s["access"], "map_version": self.map.version})
+        segments = self._check_route()["segments"]
+        prefix = join(*(entry["path"] for entry in segments[:s["idx"] + 1]))
+        return self.map.rejoin(self.obs.xy, {"path": prefix[::-1], "map_version": self.map.version})
+
+    def _goal(self, path, point, kind):
+        s = self.state
+        path = join(path)
+        goal = dict(id=uuid.uuid4().hex, run_id=s["run_id"], attempt=s["attempt"], name=point["name"],
+                    x=point["x"], y=point["y"], yaw=point.get("yaw"), radius=point.get("radius", .2),
+                    path=path, kind=kind, map_version=self.map.version, cursor=min(1, len(path) - 1))
+        s.update(goal=goal, phase="NAV", reason="", last_goal=goal, progress_xy=self.obs.xy,
+                 progress_yaw=self.obs.yaw, progress_at=self.clock())
+        self.event("GOAL", goal=goal)
+        if kind == "PATROL":
+            s["started"] = True
+
+    def _remaining_path(self):
+        goal = self.state["goal"]
+        if not goal:
+            return self._next_path()
+        path = goal["path"]
+        i = goal["cursor"]
+        while i < len(path) - 1 and math.dist(self.obs.xy, path[i]) < .035:
+            i += 1
+        goal["cursor"] = i
+        return join([self.obs.xy], path[i:])
+
+    def _energy(self):
+        s, o = self.state, self.obs
+        route = self._check_route()
+        segments = route["segments"]
+        rest = segments[s["idx"]:]
+        total = sum(length(pt["path"]) for pt in segments) + length(route["access"])
+        distance = (length(self._remaining_path()) + sum(length(pt["path"]) for pt in rest[1:]) +
+                    length(route["access"]))
+        count = sum(pt["inspect"] for pt in rest)
+        need = self.energy.cost(distance, count)
+        station_need = self.energy.cost(total, count)
+        s.update(required_soc=need + RESERVE, remaining_m=distance, eta_s=distance / .5 + count)
+        if o.soc + 1e-12 >= need + RESERVE:
+            return
+        back = self._backtrack()
+        choice = decision(o.soc, need, self.energy.cost(length(back)), station_need, o.station_available)
+        if choice != "CHARGE":
+            self._hold(choice)
+            return
+        s.update(interrupted=s["started"], return_path=back, required_soc=min(1., station_need + RESERVE))
+        if s["goal"]:
+            self.event("REVOKE", goal_id=s["goal"]["id"], reason="NEEDS_CHARGE")
+        self.write("UPDATE queue_items SET status='HELD',reason='NEEDS_CHARGE' WHERE id=?", s["item"])
+        cid = self.write("""INSERT INTO queue_items(name,kind,route_id,scheduled_at,status,parent_id,run_id)
+                            VALUES('전정대 충전','CHARGE',?,?,'RUNNING',?,?)""",
+                         route["id"], self.clock(), s["item"], s["run_id"])
+        s.update(charge_id=cid, phase="BRAKE", goal=None, reason="NEEDS_CHARGE")
+        kind = "MID" if s["interrupted"] else "PRE"
+        self.write("""INSERT INTO charges(item_id,run_id,kind,pack,initial_soc,required_soc,created_at)
+                      VALUES(?,?,?,?,?,?,?)""", cid, s["run_id"], kind, o.pack, o.soc, s["required_soc"], self.clock())
+        self.changed()
+        self.event("CHARGE_INSERTED", kind_of_charge=kind, soc=o.soc, target=s["required_soc"], next_index=s["idx"])
+
+    def _phase(self, name):
+        self.state.update(phase=name, since=self.clock())
+        self.event(name, soc=self.obs.soc)
+
+    def _charge(self):
+        s, o, now = self.state, self.obs, self.clock()
+        cid = s["charge_id"]
+        if not o.station_available:
+            return self._hold("INTERVENTION")
+        if s["phase"] in ("BRAKE", "PREPARE"):
+            if not o.still:
+                return
+            if math.dist(o.xy, self.map.station) > .2:
+                path = self.map.rejoin(o.xy, {"path": s["return_path"], "map_version": self.map.version})
+                if self.energy.cost(length(path)) + RESERVE > o.soc + 1e-12:
+                    return self._hold("INTERVENTION")
+                if o.docked is not False or o.charging is not False:
+                    return self._hold("NOT_SEPARATED")
+                x, y = self.map.station
+                return self._goal(path, dict(x=x, y=y, name="CHARGER"), "CHARGE")
+            self._phase("DOCK")
+        if s["phase"] == "NAV":
+            if o.soc + 1e-12 < self.energy.cost(length(self._remaining_path())) + RESERVE:
+                return self._hold("INTERVENTION")
+            return
+        if not o.still or math.dist(o.xy, self.map.station) > .2:
+            return self._hold("DOCK_POSITION")
+        if s["phase"] == "DOCK":
+            if o.docked is True:
+                self.write("UPDATE charges SET docked_at=coalesce(docked_at,?) WHERE item_id=?", now, cid)
+                self._phase("CHARGING")
+                s.update(progress_soc=o.soc, progress_at=now, current_seen=False)
+            elif now - s["since"] > 5:
+                self._hold("DOCK_TIMEOUT")
+        elif s["phase"] == "CHARGING":
+            if o.docked is not True:
+                return self._hold("DOCK_LOST")
+            if o.charging is True:
+                if not s["current_seen"]:
+                    self.write("UPDATE charges SET started_at=coalesce(started_at,?) WHERE item_id=?", now, cid)
+                    s["current_seen"] = True
+                if o.soc > s["progress_soc"] + 1e-6:
+                    s.update(progress_at=now, progress_soc=o.soc)
+                if o.soc + 1e-12 >= s["required_soc"]:
+                    self.write("UPDATE charges SET ended_at=? WHERE item_id=?", now, cid)
+                    self._phase("UNDOCK")
+            if now - s["progress_at"] > 5:
+                self._hold("CHARGE_STALLED")
+        elif s["phase"] == "UNDOCK":
+            if o.docked is False and o.charging is False:
+                if o.soc + 1e-12 < s["required_soc"]:
+                    return self._hold("CHARGE_SHORT")
+                self.write("UPDATE charges SET ended_at=coalesce(ended_at,?),separated_at=?,final_soc=? WHERE item_id=?",
+                           now, now, o.soc, cid)
+                self.write("UPDATE queue_items SET status='SUCCEEDED',reason='' WHERE id=?", cid)
+                self.event("SEPARATED", charge_id=cid, soc=o.soc)
+                s.update(charge_id=None, phase="PREPARE", reason="", access=[], return_path=[])
+                s["depart_path"] = join(*(pt["path"] for pt in self._cached["segments"][:s["idx"]]))
+                self.changed()
+                if s["interrupted"]:
+                    return self._hold("RESUME_REQUIRED")
+                self.write("UPDATE queue_items SET status='RUNNING',reason='' WHERE id=?", s["item"])
+            elif now - s["since"] > 5:
+                self._hold("NOT_SEPARATED")
+
+    def _visit(self, result, evidence):
+        s = self.state
+        goal = s["last_goal"]
+        self.write("INSERT INTO visits VALUES(?,?,?,?,?,?,?,?)", s["run_id"], s["attempt"], s["idx"],
+                   goal["name"], self.clock(), result, evidence, goal["id"])
+        self.event(result, name=goal["name"], evidence=evidence, xy=self.obs.xy,
+                   source=self.mode, severity="WARNING" if result in ("INCIDENT", "UNKNOWN") else "INFO",
+                   attempt=s["attempt"], goal_id=goal["id"])
+        if result == "UNKNOWN":
+            return self._hold("INSPECTION_UNKNOWN")
+        s.update(idx=s["idx"] + 1, access=[], depart_path=[], phase="PREPARE", last_goal=None)
+        if s["idx"] == len(self._cached["segments"]):
+            self._finish("SUCCEEDED", "")
+
+    def arrive(self, goal_id, run_id, attempt, success=True):
+        """Nav2 reports a terminal result. A separate observation must confirm arrival."""
+        with self.transaction():
+            s, g = self.state, self.state["goal"]
+            if not g or (g["id"], g["run_id"], g["attempt"]) != (goal_id, run_id, attempt):
+                return False
+            if success is not True:
+                self._hold("NAV_FAILED")
+            else:
+                s.update(goal=None, last_goal=g)
+                self._phase("VERIFY")
+            return True
+
+    def _at_goal(self):
+        g, o = self.state["last_goal"], self.obs
+        return (math.dist(o.xy, [g["x"], g["y"]]) <= g["radius"] and
+                (g["yaw"] is None or abs(math.remainder(o.yaw - g["yaw"], math.tau)) <= .2))
+
+    def inspect(self, result, evidence, *, run_id, attempt, goal_id):
+        """Late or duplicate evidence cannot complete a newer visit."""
+        with self.transaction():
+            s, g = self.state, self.state["last_goal"]
+            if not g or s["phase"] != "INSPECT":
+                return False
+            key = run_id, attempt, goal_id
+            if key != (g["run_id"], g["attempt"], g["id"]):
+                return False
+            require(result in ("NORMAL", "INCIDENT", "UNKNOWN"), "INSPECTION_RESULT")
+            require(isinstance(evidence, str) and 0 < len(evidence) <= 1024, "EVIDENCE")
+            if not self.obs or self.obs.block or not self.obs.still or not self._at_goal():
+                return False
+            self._visit(result, evidence)
+            return True
+
+    def _verify(self):
+        s, o = self.state, self.obs
+        if not o.still:
+            if self.clock() - s["since"] > 5:
+                self._hold("STOP_UNCONFIRMED")
+            return
+        if not self._at_goal():
+            return self._hold("ARRIVAL_MISMATCH")
+        if s["phase"] == "INSPECT":
+            if self.clock() - s["since"] > 10:
+                self._visit("UNKNOWN", "INSPECTION_TIMEOUT")
+        elif s["charge_id"]:
+            self._phase("BRAKE")
+        elif s["early"]:
+            self._finish("CANCELED", "EARLY_RETURN")
+        elif self._cached["segments"][s["idx"]]["inspect"]:
+            self._phase("INSPECT")
+        else:
+            self._visit("ARRIVED", None)
+
+    def _advance(self):
+        s, o = self.state, self.obs
+        if s.get("cancel_reason"):
+            if o.still and not o.block and o.docked is False and o.charging is False:
+                self._finish("CANCELED", s["cancel_reason"])
+            return
+        if s["queue_state"] != "ARMED":
+            return
+        if o.block or o.control in ("ERROR", "ESTOP", "TELEOP", "PAUSED"):
+            return self._hold(o.block or o.control)
+        if not self.map.free(*o.xy):
+            return self._hold("UNSAFE_POSITION")
+        if not s["item"]:
+            self._select()
+            if not s["item"]:
+                return
+        if s["pack"] != o.pack:
+            return self._hold("PACK_CHANGED")
+        self._check_route()
+        if s["phase"] not in ("DOCK", "CHARGING", "UNDOCK") and (
+                o.docked is not False or o.charging is not False):
+            if not (s["charge_id"] and s["phase"] == "PREPARE" and o.still):
+                return self._hold("NOT_SEPARATED")
+        if s["phase"] in ("VERIFY", "INSPECT"):
+            return self._verify()
+        if s["phase"] in ("NAV", "PREPARE", "WAIT_CLEAR") and o.obstacle:
+            if s["obstacle_since"] is None:
+                s.update(goal=None, obstacle_since=self.clock(), reason="OBSTACLE")
+                self._phase("WAIT_CLEAR")
+            elif self.clock() - s["obstacle_since"] >= 3:
+                self._hold("OBSTACLE")
+            return
+        if s["phase"] == "WAIT_CLEAR":
+            s.update(phase="PREPARE", obstacle_since=None, reason="")
+        if s["phase"] == "NAV":
+            g = s["goal"]
+            if (math.dist(o.xy, s["progress_xy"]) > .04 or
+                    abs(math.remainder(o.yaw - s["progress_yaw"], math.tau)) > .05):
+                s.update(progress_xy=o.xy, progress_yaw=o.yaw, progress_at=self.clock())
+            elif self.clock() - s["progress_at"] > 5:
+                return self._hold("NO_PROGRESS")
+            # Limit the live projection to the current leg, including its next corner.
+            i = g["cursor"]
+            if not self.map.in_corridor(o.xy, dict(g, path=g["path"][max(0, i-1):i+2])):
+                return self._hold("OFF_ROUTE")
+        if s["charge_id"]:
+            return self._charge()
+        if s["phase"] == "PREPARE" and not o.still:
+            return
+        if s["early"]:
+            path = self._remaining_path() if s["goal"] else self.map.rejoin(
+                o.xy, dict(path=s["return_path"], map_version=self.map.version))
+            if self.energy.cost(length(path)) + RESERVE > o.soc + 1e-12:
+                return self._hold("INTERVENTION")
+            if not s["goal"]:
+                x, y = self.map.station
+                self._goal(path, dict(name="EARLY_RETURN", x=x, y=y), "RETURN")
+            return
+        self._energy()
+        if s["phase"] == "PREPARE":
+            self._goal(self._next_path(), self._cached["segments"][s["idx"]], "PATROL")
+
+    def tick(self, observation):
+        """One observation and one durable decision. Never dispatch uncommitted intent."""
+        if self.storage_fault:
+            return None
+        try:
+            with self.transaction():
+                self.obs = o = observation
+                now = self.clock()
+                self._due(now)
+                try:
+                    self._advance()
+                except ValueError as exc:
+                    self._hold(str(exc))
+                s = self.state
+                if (s["run_id"] and (self._last_sample is None or now - self._last_sample >= .099)
+                        and not o.block):
+                    self.write("""INSERT INTO samples(run_id,at,attempt,goal_id,x,y,yaw,speed,soc,control,command)
+                                  VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
+                               s["run_id"], now, s["attempt"], (s["last_goal"] or {}).get("id"), *o.xy, o.yaw,
+                               o.speed, o.soc, o.control, encode(o.command))
+                    self._last_sample = now
+                goal = json.loads(encode(s["goal"])) if s["goal"] else None
+            return goal
+        except ValueError:
+            if self.storage_fault:
+                return None
+            raise
+
+    def snapshot(self):
+        with self.lock:
+            s = self.state
+            now = self.clock()
+            keys = ("queue_state", "queue_version", "phase", "reason", "run_id", "attempt",
+                    "required_soc", "remaining_m", "eta_s", "idx", "charge_id", "item")
+            result = {k: s[k] for k in keys}
+            g = s["last_goal"] if s["phase"] in ("VERIFY", "INSPECT") else s["goal"]
+            routes = self.rows("SELECT * FROM routes WHERE current ORDER BY id")
+            for route in routes:
+                for field in ("segments", "access"):
+                    route[field] = json.loads(route[field])
+                route["approved"] = bool(route["approved"] and route["map_version"] == self.map.version)
+            active = self.rows("SELECT * FROM queue_items WHERE status IN ('RUNNING','HELD') ORDER BY kind")
+            runs = self.rows("SELECT * FROM runs ORDER BY rowid DESC LIMIT 100")
+            schedules = self.rows("SELECT * FROM schedules WHERE active ORDER BY scheduled_at")
+            for row in schedules:
+                row["weekdays"] = json.loads(row["weekdays"])
+            samples = self.rows("SELECT x,y FROM samples WHERE run_id=? ORDER BY id DESC LIMIT 2000", s["run_id"])
+            last = self.one("SELECT max(id) AS id FROM events")["id"] or 0
+            return dict(result, goal=json.loads(encode(g)), mode=self.mode, now=now, routes=routes,
+                        map_version=self.map.version, station=list(self.map.station), schedules=schedules,
+                        runs=runs, queue=active + self.pending(now), events=self.events(max(0, last-100)),
+                        trajectory=[[r["x"], r["y"]] for r in reversed(samples)])
+
+    def report(self, run_id):
+        with self.lock:
+            run = self.one("SELECT * FROM runs WHERE id=?", run_id)
+            require(run, "NO_RUN")
+            run["provenance"] = json.loads(run["provenance"])
+            route = self.one("SELECT * FROM routes WHERE id=?", run["route_id"])
+            segments = json.loads(route["segments"])
+            visits = self.rows("SELECT * FROM visits WHERE run_id=? ORDER BY rowid", run_id)
+            completed = {v["idx"] for v in visits if v["result"] != "UNKNOWN"}
+            missed = [p["name"] for i, p in enumerate(segments) if p["required"] and i not in completed]
+            events = self.rows("SELECT * FROM events WHERE run_id=? ORDER BY id", run_id)
+            for e in events:
+                e["detail"] = json.loads(e["detail"])
+            samples = self.rows("SELECT * FROM samples WHERE run_id=? ORDER BY id", run_id)
+            for sample in samples:
+                sample["command"] = json.loads(sample["command"])
+            trajectory = [[r["x"], r["y"]] for r in samples]
+            return dict(run=run, segments=segments, visits=visits, missed=missed, events=events, samples=samples,
+                        trajectory=trajectory, distance_m=length(trajectory), revision=route["revision"],
+                        charges=self.rows("SELECT * FROM charges WHERE run_id=? ORDER BY item_id", run_id))

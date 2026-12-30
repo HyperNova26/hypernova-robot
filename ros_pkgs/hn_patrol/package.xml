@@ -1,0 +1,28 @@
+<?xml version="1.0"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<package format="3">
+  <name>hn_patrol</name>
+  <version>0.1.0</version>
+  <description>Single-robot mission scheduling and approved-path execution in MOCK and SIM.</description>
+  <maintainer email="hyper.robotics.khu@gmail.com">HYPERNOVA</maintainer>
+  <license>Apache-2.0</license>
+  <buildtool_depend>ament_python</buildtool_depend>
+  <exec_depend>python3-yaml</exec_depend>
+  <exec_depend>python3-numpy</exec_depend>
+  <exec_depend>python3-pil</exec_depend>
+  <exec_depend>python3-scipy</exec_depend>
+  <exec_depend>hn_interfaces</exec_depend>
+  <exec_depend>hn_sim_interfaces</exec_depend>
+  <exec_depend>hn_motion_guard</exec_depend>
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>diagnostic_msgs</exec_depend>
+  <exec_depend>geometry_msgs</exec_depend>
+  <exec_depend>nav_msgs</exec_depend>
+  <exec_depend>nav2_msgs</exec_depend>
+  <test_depend>nav2_controller</test_depend>
+  <test_depend>nav2_behaviors</test_depend>
+  <test_depend>nav2_regulated_pure_pursuit_controller</test_depend>
+  <test_depend>nav2_lifecycle_manager</test_depend>
+  <test_depend>python3-pytest</test_depend>
+  <export><build_type>ament_python</build_type></export>
+</package>
