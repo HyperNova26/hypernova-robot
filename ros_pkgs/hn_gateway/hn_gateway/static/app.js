@@ -34,6 +34,23 @@ const labels = {
   NAV2_UNAVAILABLE: "Nav2 연결 대기",
   NAV2_NOT_READY: "Nav2 준비 대기",
   NAV2_CANCELING: "목표 취소 처리 중",
+  NAV2_COSTMAP_WAITING: "비용지도 수신 대기",
+  NAV2_COSTMAP_REQUIRED: "전체 비용지도 필요",
+  NAV2_COSTMAP_INVALID: "비용지도 형식 오류",
+  NAV2_COSTMAP_GEOMETRY: "비용지도 좌표계 또는 격자 불일치",
+  NAV2_COSTMAP_DATA: "비용지도 셀 값 오류",
+  NAV2_COSTMAP_STAMP: "비용지도 시각 오류",
+  NAV2_COSTMAP_REPLAY: "이전 비용지도 재수신",
+  NAV2_COSTMAP_STALE: "비용지도 관측 만료",
+  NAV2_COSTMAP_WRITER: "비용지도 발행자 확인 실패",
+  NAV2_CLOCK_INVALID: "주행 시계 오류",
+  NAV2_MAP_CHANGED: "캠퍼스 지도 판본 변경",
+  NAV2_STATIC_MAP_MISMATCH: "정적 지도 불일치",
+  NAV2_KEEPOUT_MISMATCH: "기본 금지층 불일치",
+  NAV2_SIM_NOGO_MISMATCH: "모의 지형 금지층 불일치",
+  NAV2_STATION_BLOCKED: "비용지도에서 충전소 진입 차단",
+  NAV2_POSITION_BLOCKED: "비용지도에서 이동 위치 차단",
+  SIM_NOGO_REQUIRED: "모의 지형 금지층 필요",
   NAV2: "Nav2",
   UNSAFE_POSITION: "통행 제한 구역",
   BATTERY_RESERVE: "잔량 예비분 보호",
@@ -173,12 +190,14 @@ let frameTicket = null,
   heartbeatBusy = false,
   lastGood = 0;
 const inSim = () => grid?.mode === "SIM";
+const inCampus = () => inSim() && grid.synthetic === false && grid.sim_nogo === true;
 const current = () => state?.session.mine && token && lastGood && performance.now() - lastGood < 900;
 function configureMode(meta) {
   if (!["MOCK", "SIM"].includes(meta.mode)) throw Error("실행 환경을 확인할 수 없습니다.");
   grid = meta;
   const sim = inSim();
   document.body.dataset.mode = meta.mode;
+  document.body.dataset.campus = String(inCampus());
   document.title = `HYPER · ${meta.mode} 순찰 관제`;
   text("mode", sim ? "SIM · ROS 2 / Nav2" : "MOCK · 가상 기체");
   text("manual-tab", sim ? "주행 상태" : "조종");
@@ -186,6 +205,13 @@ function configureMode(meta) {
   text("range", sim ? "3 m 참고 범위" : "3 m 감지권");
   $("manual-tools").hidden = sim;
   $("nav-status").hidden = $("nav-details").hidden = !sim;
+  $("campus-check").hidden = $("campus-details").hidden = $("campus-legend").hidden = !inCampus();
+  if (inCampus()) {
+    text("actual", "주행");
+    text("tilt", "기울임");
+    $("tilt").title = "평면 지도 기울이기";
+    text("campus-credit", map.credit);
+  }
   if (sim) {
     text("scenario", "고장 주입 잠김");
     $("scenario").title = "웹 고장 주입은 MOCK에서만 지원합니다.";
@@ -423,6 +449,7 @@ function draw() {
   const active = state.queue.find((q) => q.kind === "PATROL" && q.run_id && q.run_id === state.run_id);
   const routeId = tab === "routes" ? selected : (active?.route_id ?? selected);
   let segments = state.routes.find((r) => r.id === routeId)?.segments || [];
+  if (tab !== "routes" && state.goal?.kind === "RETURN") segments = [state.goal];
   const editing = tab === "routes" && !!draft;
   if (editing) {
     let previous = state.station;
@@ -462,8 +489,37 @@ function navIdentity(e) {
   const [goal, run, attempt] = e.identity;
   return `${measured(e.sim_time_s, "s")} · 제어 세대 ${e.generation} · 시도 ${attempt} · 실행 ${run.slice(0, 8)} · 목표 ${goal.slice(0, 8)}`;
 }
+const reason = (value) => !value ? "—" : label(value) === value ? value : `${label(value)} · ${value}`;
+const count = (n, unit) => Number.isSafeInteger(n) && n >= 0 ? `${n.toLocaleString("ko-KR")}${unit}` : "미확인";
+function campusVerdict(c) {
+  if (c?.ready) return "두 금지층 일치";
+  return c?.reason && c.reason !== "READY" ? reason(c.reason) : "검증 미확인";
+}
+function renderCampus(n) {
+  const c = n?.campus;
+  const verdict = !n ? "웹 연결 끊김" : !n.connected ? "Nav2 연결 대기" : campusVerdict(c);
+  const passed = n?.connected && c?.ready;
+  text("campus-check", (passed ? "두 금지층 일치" : c?.reason === "NAV2_POSITION_BLOCKED"
+    ? "이동 위치 차단" : "금지층 미확인") + " ↗");
+  $("campus-check").classList.toggle("good", !!passed);
+  $("campus-check").title = verdict + " · 주행 상태 보기";
+  $("campus-note").hidden = !c?.latched;
+  if (c?.latched)
+    text("campus-note", "검증이 중단되었습니다. 셀 수와 해시는 마지막 검증값입니다. SIM을 다시 시작해 지도를 재검증하세요.");
+  text("campus-reason", n && !n.connected && c?.reason && c.reason !== "READY"
+    ? `${verdict} · ${campusVerdict(c)}` : verdict);
+  text("campus-age", count(c?.age_ms, " ms"));
+  text("campus-keepout", count(c?.keepout_cells, "셀"));
+  text("campus-nogo", count(c?.sim_nogo_cells, "셀"));
+  text("campus-road", count(c?.sim_nogo_road_cells, "셀"));
+  for (const [id, value] of [["campus-source", c?.source_commit], ["campus-hash", c?.costmap_sha256]]) {
+    text(id, value ? value.slice(0, 12) : "미확인");
+    $(id).title = value || "";
+  }
+}
 function renderNav(s) {
   const n = s?.nav2;
+  if (inCampus()) renderCampus(n);
   if (!n) {
     for (const el of all("#nav-status b, #nav-details dd")) {
       el.textContent = "미확인";
@@ -487,7 +543,6 @@ function renderNav(s) {
   status("nav-generation", n.generation ? String(n.generation) : "미할당");
   status("nav-counts", `${n.actions}건 / ${n.canceled}건`);
   status("nav-clock", measured(n.clock_s, "s"));
-  const reason = (value) => !value ? "—" : label(value) === value ? value : `${label(value)} · ${value}`;
   text("nav-reason", reason(n.reason));
   text("motion-reason", reason(n.motion_reason));
   text("nav-current", n.goal ? `${label(n.goal)} · ${label(n.phase)}` : label(n.phase));
@@ -533,8 +588,11 @@ function render() {
   const alert = s.events.find((e) => !e.ack_by && ["INCIDENT", "ALERT", "ANOMALY"].includes(e.kind));
   const msg = [
     inSim() && !s.nav2.connected && "ROS 2 · Nav2 연결 대기",
+    inCampus() && !s.nav2.campus?.ready && (s.nav2.campus?.reason && s.nav2.campus.reason !== "READY"
+      ? label(s.nav2.campus.reason) : "캠퍼스 금지층 미확인"),
     inSim() && !s.nav2.ready && s.nav2.reason !== "READY" && s.nav2.reason && label(s.nav2.reason),
-    inSim() && s.nav2.blocked_reason && "SIM 이동 차단 · " + label(s.nav2.blocked_reason),
+    inSim() && s.nav2.blocked_reason && s.nav2.blocked_reason !== s.nav2.campus?.reason &&
+      "SIM 이동 차단 · " + label(s.nav2.blocked_reason),
     inSim() && s.nav2.phase === "CANCELING" && "이전 목표의 취소 응답을 기다리는 중입니다.",
     inSim() && s.nav2.phase === "CANCEL_UNCONFIRMED" && "Nav2의 종료 응답이 없어 재개할 수 없습니다.",
     s.injection && "모의 시험 · " + label(s.injection.toUpperCase()),
@@ -572,10 +630,11 @@ function render() {
   renderJobs();
   renderRoutes();
   renderHistory();
-  if (inSim()) renderNav(s);
+  if (inSim()) renderNav(lastGood ? s : null);
   draw();
-  if (first || (tab === "jobs" && lastRun !== s.run_id)) map.layout();
-  lastRun = s.run_id;
+  const displayedRun = s.goal?.kind === "RETURN" ? s.goal.id : s.run_id;
+  if (first || (tab === "jobs" && lastRun !== displayedRun)) map.layout();
+  lastRun = displayedRun;
   if (ready && (!r.camera_fresh || !r.safe || s.queue_state === "ARMED")) resetManual(true);
   text("camera", `지도 기반 가상 전방 · ${r.camera_fresh ? "갱신 중" : "만료"} · 실제 영상 없음`);
   text("manual-state", ready ? "버튼 또는 화살표 키를 누르세요." : "조종 준비를 눌러 새 입력을 허용하세요.");
@@ -583,7 +642,7 @@ function render() {
   for (const b of all("[data-command]")) {
     const a = b.dataset.command;
     const blocked = inSim() && (
-      !s.nav2.connected || !s.nav2.ready || s.nav2.phase === "CANCELING" ||
+      !s.nav2.connected || !s.nav2.ready || (inCampus() && !s.nav2.campus?.ready) || s.nav2.phase === "CANCELING" ||
       (["arm", "resume"].includes(a) && !s.nav2.stopped)
     );
     if (
@@ -799,6 +858,15 @@ function brief(event) {
     .filter(Boolean)
     .join(" · ");
 }
+function isCampusRun(run) {
+  // The state listing carries SQLite JSON text. The report API decodes it.
+  try {
+    const p = typeof run.provenance === "string" ? JSON.parse(run.provenance) : run.provenance;
+    return p?.control === "M9-Web-Campus-v3";
+  } catch {
+    return false;
+  }
+}
 function renderHistory() {
   const events = state.events.slice().sort((a, b) => b.id - a.id);
   const incidents = events.filter((e) => ["INCIDENT", "ALERT", "ANOMALY"].includes(e.kind) && !e.ack_by);
@@ -810,7 +878,8 @@ function renderHistory() {
       .map((r) =>
         item(
           r.name + " · " + label(r.status),
-          fmt(r.started_at) + " · " + r.id.slice(0, 8),
+          fmt(r.started_at) + " · " + r.id.slice(0, 8) +
+            (isCampusRun(r) ? " · 캠퍼스 v3" : ""),
           btn("report", r.id, "결과와 재생", true),
         ),
       )
@@ -830,8 +899,23 @@ function renderHistory() {
       .join("") || empty("수신한 사건이 없습니다."),
   );
 }
+function campusReport(provenance) {
+  // A report describes its saved evidence, independently of the live Nav2 connection.
+  const c = provenance.campus;
+  return `<h2>캠퍼스 v3 · 실행 시작 시 비용지도 검증</h2>
+    <p>ROS 2 · Nav2 평면 이동과 모의 점검을 기록했습니다. 3D 보행은 포함하지 않습니다.</p>
+    <p>${esc(campusVerdict(c))} · 관측 경과 ${count(c?.age_ms, " ms")}</p>
+    <p>기본 금지층(keepout)　${count(c?.keepout_cells, "셀")}</p>
+    <p>모의 지형 금지층(sim_nogo)　${count(c?.sim_nogo_cells, "셀")} · 추가 차단 도로 ${count(c?.sim_nogo_road_cells, "셀")}</p>
+    <small>지도 원본 커밋　${esc(c?.source_commit || "미확인")}<br>
+      비용지도 SHA-256　${esc(c?.costmap_sha256 || "미확인")}<br>${esc(map.credit)}</small>
+    ${provenance.map_version === grid.version
+      ? "<p>파란 점선은 계획, 청록색 실선은 주행 궤적입니다. 회청색은 기본 금지, 자주색은 추가 지형 금지입니다.</p>"
+      : ""}`;
+}
 function reportText(data) {
   const r = data.run;
+  const campus = isCampusRun(r);
   const lines = (values) => values.map((v) => `<p>${esc(v)}</p>`).join("") || "<p>기록 없음</p>";
   const visited = data.visits.map(
     (v) => [v.name, label(v.result), fmt(v.at), evidenceLabel(v.evidence) ||
@@ -842,7 +926,7 @@ function reportText(data) {
     <p>종료·보류 사유　${esc(label(r.reason || "—"))}</p>
     <p>잔량　${percent(r.initial_soc)} → ${percent(r.final_soc)}</p>
     <p>주행 거리　${Number(data.distance_m || 0).toFixed(2)} m · 경로 v${esc(data.revision)} · ${esc(r.provenance.mode)}</p>
-    ${r.provenance.mode === "SIM" ? "<p>ROS 2 · Nav2 자동 순찰 · 모의 점검</p>" : ""}
+    ${campus ? campusReport(r.provenance) : r.provenance.mode === "SIM" ? "<p>ROS 2 · Nav2 자동 순찰 · 모의 점검</p>" : ""}
     <p>관절 피드백 · 실기 영상　자료 없음</p>
     <h2>지점별 점검</h2>${lines(visited)}
     <h2>미점검 지점</h2>${lines(data.missed.length ? data.missed : ["없음"])}
@@ -853,7 +937,8 @@ function reportText(data) {
     <br>배터리　${esc(r.provenance.pack)} · ${esc(r.provenance.energy)}
     <br>순찰 코드　${esc(r.provenance.code_sha256?.slice(0, 12) || "미확인")}
     <br>지도 판본　${esc(r.provenance.map_version)}
-    <br>${esc(r.provenance.map_version === grid.version ? $("attribution").textContent : "현재 지도와 판본이 달라 지도 재생을 제외했습니다.")}</small>`;
+    <br>${esc(r.provenance.map_version !== grid.version ? "현재 지도와 판본이 달라 지도 재생을 제외했습니다." :
+      campus ? "" : $("attribution").textContent)}</small>`;
 }
 async function openRun(id, at) {
   const data = await api("report/" + encodeURIComponent(id));

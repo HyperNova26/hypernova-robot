@@ -201,15 +201,17 @@ class PatrolNav:
             self.revoke()
         self.patrol.arrive(*key, success=success)
 
-    def step(self, connected=True, applied=None, *, docked=None, charging=None, app_deadline_ms=None):
+    def step(self, connected=True, applied=None, *, docked=None, charging=None, app_deadline_ms=None,
+             nav_fault=""):
         if self.live:
             now = ms()
             connected = connected and type(app_deadline_ms) is int and now < app_deadline_ms <= now + 1500
         obs = self.observation(connected, applied)
         if not obs:
             return self.revoke()
-        obs = replace(obs, docked=docked, charging=charging, stopped=obs.stopped and not self.canceling)
-        if (not obs.safe or not connected) and (self.goal or self.motion.mode != Motion.NONE):
+        obs = replace(obs, docked=docked, charging=charging, stopped=obs.stopped and not self.canceling,
+                      nav_fault=nav_fault)
+        if (nav_fault or not obs.safe or not connected) and (self.goal or self.motion.mode != Motion.NONE):
             self.revoke()
         try:
             goal = self.patrol.tick(obs)
@@ -217,7 +219,7 @@ class PatrolNav:
             self.revoke()
             raise
         self._drain()
-        if self.canceling or not obs.safe or not connected:
+        if self.canceling or nav_fault or not obs.safe or not connected:
             return
         if self.goal and (not goal or identity(goal) != identity(self.goal)):
             return self.revoke()

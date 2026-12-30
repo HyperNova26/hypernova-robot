@@ -2,27 +2,39 @@
 # SPDX-License-Identifier: Apache-2.0
 # MOCK regression, isolated localhost Nav2, offline physics or a live SIM web console.
 set -eo pipefail
-usage() { echo "Usage: bash test/verify_sim.sh [--mock|--physics|--web|--serve [--port PORT]]" >&2; exit 2; }
+usage() { echo "Usage: bash test/verify_sim.sh [--mock|--physics|--web|--serve [--port PORT]|--campus [--serve [--port PORT]]]" >&2; exit 2; }
 milestone=m5
+if [[ ${1:-} == --campus ]]; then
+    shift
+    milestone=m9
+    [[ $# == 0 || $1 == --serve ]] || usage
+fi
 case "${1:-}" in
   --mock|--physics|"") (( $# <= 1 )) || usage ;;
   --web) (( $# == 1 )) || usage; milestone=m8 ;;
   --serve)
     [[ $# == 1 || ( $# == 3 && $2 == --port && $3 =~ ^[0-9]{1,5}$ && 10#$3 -le 65535 ) ]] || usage
-    milestone=m8 ;;
+    if [[ $milestone != m9 ]]; then milestone=m8; fi ;;
   *) usage ;;
 esac
 pkg=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 root=$(git -C "$pkg" rev-parse --show-toplevel)
 export PYTHONDONTWRITEBYTECODE=1
 gateway="$root/ros_pkgs/hn_gateway"
+if [[ -n ${HN_DATA_DIR:-} ]]; then
+    HN_DATA_DIR=$(realpath -m "$HN_DATA_DIR")
+    export HN_DATA_DIR
+fi
+if [[ -n ${HN_NAV2_PREFIX:-} ]]; then
+    HN_NAV2_PREFIX=$(realpath -m "$HN_NAV2_PREFIX")
+fi
 export PYTHONPATH="$pkg:$gateway:${PYTHONPATH:-}"
 python3 -B -m pytest -p no:cacheprovider -q "$pkg/test" "$gateway/test"
 if [[ ${1:-} == --mock ]]; then exit 0; fi
 
 base=${ROS_DOMAIN_ID:-91}
 if [[ ! $base =~ ^[1-9][0-9]?$ ]] || ((base > 96)); then
-    echo "Choose ROS_DOMAIN_ID from 1 to 96. Reserve one local domain for M8, four consecutive for M5." >&2
+    echo "Choose ROS_DOMAIN_ID from 1 to 96. Reserve one local domain for M8/M9, four consecutive for M5." >&2
     exit 2
 fi
 work=$(mktemp -d "${TMPDIR:-/tmp}/hn-$milestone.XXXXXXXX")
@@ -36,7 +48,7 @@ fi
 git -C "$root" archive "$revision" "${paths[@]}" | tar -x -C "$work"
 cd "$work"
 source /opt/ros/jazzy/setup.bash
-export ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST ROS_LOG_DIR="$work/ros-log"
+export ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST ROS_LOG_DIR="$work/ros-log" ROS_HOME="$work/ros-home"
 unset ROS_STATIC_PEERS ROS_LOCALHOST_ONLY ROS_DISCOVERY_SERVER FASTDDS_DEFAULT_PROFILES_FILE FASTRTPS_DEFAULT_PROFILES_FILE
 export RMW_IMPLEMENTATION=rmw_fastrtps_cpp
 export CMAKE_BUILD_PARALLEL_LEVEL="${CMAKE_BUILD_PARALLEL_LEVEL:-4}"
@@ -47,18 +59,34 @@ export PYTHONPATH="$work/policies/route_walk:$work/ros_pkgs/hn_robot_state:$PYTH
 # A separate Jazzy prefix is useful on a host with only the base ROS installation.
 if [[ -n ${HN_NAV2_PREFIX:-} ]]; then
     export AMENT_PREFIX_PATH="$HN_NAV2_PREFIX:$AMENT_PREFIX_PATH"
-    export LD_LIBRARY_PATH="$HN_NAV2_PREFIX/lib:$LD_LIBRARY_PATH"
-    export PYTHONPATH="$HN_NAV2_PREFIX/lib/python3.12/site-packages:$PYTHONPATH"
+    export LD_LIBRARY_PATH="$HN_NAV2_PREFIX/lib:$HN_NAV2_PREFIX/../../../usr/lib:$LD_LIBRARY_PATH"
+    export PYTHONPATH="$HN_NAV2_PREFIX/lib/python3.12/site-packages:$HN_NAV2_PREFIX/local/lib/python3.12/dist-packages:$PYTHONPATH"
 fi
-if [[ $milestone == m8 ]]; then
+if [[ $milestone == m8 || $milestone == m9 ]]; then
     export ROS_DOMAIN_ID=$base PYTHONPATH="$pkg/test:$PYTHONPATH"
     console=(python3 -Bu "$gateway/test/sim_console.py" --nav2 "$work/$nav" --work "$work")
+    report=web_trial
+    if [[ $milestone == m9 ]]; then
+        data=${HN_DATA_DIR:-"$HOME/hypernova-data"}
+        console+=(--campus --map "$data/nav2_v3" --terrain "$data/pair360_map_v3/derived/nav2_sim_nogo/sim_nogo.yaml")
+        if [[ $1 == --serve && $# == 1 ]]; then set -- --serve --port 8797; fi
+        report=campus_trial
+    fi
     if [[ $1 == --serve ]]; then
         exec "${console[@]}" "$@"
     fi
     python3 -B "$gateway/test/ros_web_checks.py" -v
     "${console[@]}" 2>&1 | tee "$work/web.log"
-    echo "M8 report: $work/web_trial.json"
+    if [[ $milestone == m9 ]]; then
+        for trial in no_keepout no_terrain; do
+            if ! python3 -Bu "$pkg/test/campus_nav2.py" "$trial" >"$trial.log" 2>&1; then
+                tail -40 "$trial.log" >&2
+                exit 1
+            fi
+            grep '^PASS' "$trial.log"
+        done
+    fi
+    echo "${milestone^^} report: $work/$report.json"
     exit 0
 fi
 for case_name in patrol tilt collapse guard_exit; do

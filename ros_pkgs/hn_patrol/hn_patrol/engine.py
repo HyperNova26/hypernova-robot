@@ -36,6 +36,7 @@ class Observation:
     control: str = "AUTO"
     command: tuple = (0., 0., 0.)
     angular_speed: float = 0.
+    nav_fault: str = ""
 
     @property
     def xy(self):
@@ -47,6 +48,11 @@ class Observation:
 
     @property
     def block(self):
+        return self.state_block or self.nav_fault
+
+    @property
+    def state_block(self):
+        """Navigation may be unavailable while independent stop feedback is valid."""
         if not self.safe or self.fault:
             return self.fault or "UNSAFE"
         if not self.connected:
@@ -83,7 +89,10 @@ class Patrol(Queue):
                  nav2_costmap=None, web_nav2=False):
         require(mode in ("MOCK", "SIM"), "SIMULATION_ONLY")
         require(not web_nav2 or mode == "SIM", "WRONG_ENVIRONMENT")
-        self.control_version = "M8-Web-Nav2" if web_nav2 else f"M5-{mode}-1"
+        self.control_version = f"M5-{mode}-1"
+        self.campus_status = None
+        if web_nav2:
+            self.control_version = "M8-Web-Nav2" if campus._synthetic else "M9-Web-Campus-v3"
         # Fail before creating or recovering a queue. A previous run's verdict
         # cannot authorize a new campus SIM instance.
         self.nav2_check = campus.check_nav2_costmap(nav2_costmap) if mode == "SIM" else None
@@ -183,6 +192,7 @@ class Patrol(Queue):
                 if s["goal"]:
                     self.event("REVOKE", goal_id=s["goal"]["id"], reason="EARLY_RETURN")
                 s.update(early=True, return_path=self._backtrack())
+                self._return_estimate(s["return_path"])
             elif not s["charge_id"] and not s["early"]:
                 self._next_path()  # Reject rejoining an unrelated corridor before rearming.
             s.update(queue_state="ARMED", reason="", phase="PREPARE", attempt=s["attempt"] + 1, goal=None)
@@ -234,6 +244,8 @@ class Patrol(Queue):
         meta = dict(mode=self.mode, robot="HYPER-v1", map_version=self.map.version, energy=self.energy.version,
                     pack=o.pack, firmware=None, control=self.control_version, code_sha256=self.code_id,
                     parameters=vars(self.energy), joint_feedback=None)
+        if self.campus_status:
+            meta["campus"] = self.campus_status()
         self.write("""INSERT INTO runs(id,item_id,route_id,name,status,attempt,started_at,initial_soc,provenance)
                       VALUES(?,?,?,?,'RUNNING',1,?,?,?)""",
                    run, job["id"], job["route_id"], job["name"], self.clock(), o.soc, encode(meta))
@@ -291,10 +303,23 @@ class Patrol(Queue):
             return self._next_path()
         path = goal["path"]
         i = goal["cursor"]
-        while i < len(path) - 1 and math.dist(self.obs.xy, path[i]) < .035:
-            i += 1
-        goal["cursor"] = i
-        return join([self.obs.xy], path[i:])
+        # Use the same two approved edges and swept projection as the live
+        # corridor check. A later crossing is never a candidate for progress.
+        window = dict(goal, path=path[max(0, i-1):i+2])
+        local = self.map.rejoin(self.obs.xy, window)
+        if i < len(path) - 1:
+            # Rejoining the incoming edge retains the corner immediately
+            # before the window end. On a retraced edge ties favour that
+            # earlier traversal, so direct corner contact still counts.
+            on_next = len(local) == 1 or local[-2] != path[i]
+            if on_next or math.dist(self.obs.xy, path[i]) < .035:
+                goal["cursor"] = i + 1
+        return join(local, path[i+2:])
+
+    def _return_estimate(self, path):
+        distance = length(path)
+        self.state.update(remaining_m=distance, eta_s=distance / (.45 if self.mode == "SIM" else .5),
+                          required_soc=self.energy.cost(distance) + RESERVE)
 
     def _energy(self):
         s, o = self.state, self.obs
@@ -307,7 +332,8 @@ class Patrol(Queue):
         count = sum(pt["inspect"] for pt in rest)
         need = self.energy.cost(distance, count)
         station_need = self.energy.cost(total, count)
-        s.update(required_soc=need + RESERVE, remaining_m=distance, eta_s=distance / .5 + count)
+        s.update(required_soc=need + RESERVE, remaining_m=distance,
+                 eta_s=distance / (.45 if self.mode == "SIM" else .5) + count)
         if o.soc + 1e-12 >= need + RESERVE:
             return
         back = self._backtrack()
@@ -427,14 +453,14 @@ class Patrol(Queue):
         if s["idx"] == len(self._cached["segments"]):
             self._finish("SUCCEEDED", "")
 
-    def arrive(self, goal_id, run_id, attempt, success=True):
+    def arrive(self, goal_id, run_id, attempt, success=True, *, failure_reason="NAV_FAILED"):
         """Nav2 reports a terminal result. A separate observation must confirm arrival."""
         with self.transaction():
             s, g = self.state, self.state["goal"]
             if not g or (g["id"], g["run_id"], g["attempt"]) != (goal_id, run_id, attempt):
                 return False
             if success is not True:
-                self._hold("NAV_FAILED")
+                self._hold(failure_reason)
             else:
                 s.update(goal=None, last_goal=g)
                 self._phase("VERIFY")
@@ -505,9 +531,9 @@ class Patrol(Queue):
     def _advance(self):
         s, o = self.state, self.obs
         if s.get("cancel_reason"):
-            if s["charge_id"] and not o.block and o.pack == s["pack"]:
+            if s["charge_id"] and not o.state_block and o.pack == s["pack"]:
                 self._charge_end_feedback(s["charge_id"], self.clock())
-            if o.still and not o.block and o.docked is False and o.charging is False:
+            if o.still and not o.state_block and o.docked is False and o.charging is False:
                 self._finish("CANCELED", s["cancel_reason"])
             return
         if s["queue_state"] != "ARMED":
@@ -556,7 +582,8 @@ class Patrol(Queue):
         if s["early"]:
             path = self._remaining_path() if s["goal"] else self.map.rejoin(
                 o.xy, dict(path=s["return_path"], map_version=self.map.version))
-            if self.energy.cost(length(path)) + RESERVE > o.soc + 1e-12:
+            self._return_estimate(path)
+            if s["required_soc"] > o.soc + 1e-12:
                 return self._hold("INTERVENTION")
             if not s["goal"]:
                 x, y = self.map.station

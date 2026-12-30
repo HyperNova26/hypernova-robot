@@ -26,16 +26,27 @@ import yaml
 from hn_patrol.engine import Patrol
 from hn_patrol.route import CampusMap, FRAME
 
-BASE = Path.home() / "hypernova-data/nav2_v3"
-TERRAIN = Path.cwd() / "terrain/sim_nogo.yaml"
 GLOBAL = "/global_costmap/costmap"
 TEST_POINT = (21.9, 184.4)
+MISSING = {"no_keepout": "NAV2_KEEPOUT_MISMATCH", "no_terrain": "NAV2_SIM_NOGO_MISMATCH"}
 
 
-def prepare(trial):
+def prepare(trial, directory, terrain):
     params = Path("ros_pkgs/hn_nav2_sim/config/nav2_params.yaml")
+    if trial in MISSING:
+        # Reuse the exact v3 snapshot used in the preceding web trial. Only
+        # the Nav2 side loses a layer. Patrol must continue to require both.
+        cfg = yaml.safe_load(params.read_bytes())
+        cost = cfg["global_costmap"]["global_costmap"]["ros__parameters"]
+        if trial == "no_keepout":
+            del cost["filters"]
+        else:
+            cost["plugins"].remove("sim_nogo_layer")
+        params = Path(f"{trial}_params.yaml")
+        params.write_text(yaml.safe_dump(cfg, sort_keys=False))
+        return CampusMap.load(directory, sim_nogo_yaml=terrain), params
     if trial == "positive":
-        base = CampusMap.load(BASE)
+        base = CampusMap.load(directory)
         if not base.free(*TEST_POINT):
             raise ValueError("expected the v3 demo destination to be on a safe road")
         u, v = base.world_to_pixel(TEST_POINT)
@@ -45,22 +56,22 @@ def prepare(trial):
         np.savez_compressed("ground_grid.npz", z=z, nogo_z=nogo, res=base.resolution,
                             vertex_x0=base.origin[0] + .05, vertex_y0=base.origin[1] + .05)
         subprocess.run([sys.executable, "-B", "tools/map/sim_nogo_mask.py", "--grid",
-                        "ground_grid.npz", "--out", str(TERRAIN.parent)], check=True)
+                        "ground_grid.npz", "--out", str(terrain.parent)], check=True)
     else:
         # Same map and expected terrain. Only Nav2 loses the extra layer.
         cfg = yaml.safe_load(params.read_bytes())
         cfg["global_costmap"]["global_costmap"]["ros__parameters"]["plugins"].remove("sim_nogo_layer")
         params = Path("negative_params.yaml")
         params.write_text(yaml.safe_dump(cfg, sort_keys=False))
-    return CampusMap.load(BASE, sim_nogo_yaml=TERRAIN), params
+    return CampusMap.load(directory, sim_nogo_yaml=terrain), params
 
 
-def start_servers(node, stack, campus, params, positive):
-    servers = [("filter_mask_server", BASE / "keepout_mask.yaml"), ("costmap_filter_info_server", None),
+def start_servers(node, stack, campus, params, directory, terrain, use_terrain):
+    servers = [("filter_mask_server", directory / "keepout_mask.yaml"), ("costmap_filter_info_server", None),
                ("planner_server", None)]
-    if positive:
-        servers.append(("sim_nogo_server", TERRAIN))
-    servers.append(("map_server", BASE / "map.yaml"))
+    if use_terrain:
+        servers.append(("sim_nogo_server", terrain))
+    servers.append(("map_server", directory / "map.yaml"))
     processes = {}
 
     def spin_until(ready, seconds=15):
@@ -132,13 +143,18 @@ def check(trial, campus, msg):
         with closing(Patrol(":memory:", campus, mode="SIM", nav2_costmap=msg)) as patrol:
             evidence = patrol.nav2_check
     except ValueError as exc:
-        if trial != "negative" or str(exc) != "NAV2_SIM_NOGO_MISMATCH":
+        expected = "NAV2_SIM_NOGO_MISMATCH" if trial == "negative" else MISSING.get(trial)
+        if str(exc) != expected:
             raise
         evidence = dict(rejection=str(exc), map_version=campus.version,
                         costmap_sha256=hashlib.sha256(msg.data).hexdigest())
     else:
-        if trial == "negative":
-            raise AssertionError("missing terrain unexpectedly admitted")
+        if trial != "positive":
+            raise AssertionError("incomplete Nav2 costmap unexpectedly admitted")
+    if trial in MISSING:
+        required = campus._keepout if trial == "no_terrain" else campus._terrain
+        if not (cost[required] == 100).all() or not (cost[campus._grid < 90] == 100).all():
+            raise ValueError("waiting for the other layers")
     if cost[y, x] != 0 or cost[v, u] != (100 if trial == "positive" else 0):
         raise ValueError("unexpected station or test cell")
     return dict(case=trial, terrain=int(cost[v, u]), station=int(cost[y, x]), frame=msg.header.frame_id,
@@ -147,10 +163,16 @@ def check(trial, campus, msg):
 
 
 def main(trial):
-    if (trial not in ("positive", "negative") or os.getenv("ROS_AUTOMATIC_DISCOVERY_RANGE") != "LOCALHOST"
+    if (trial not in ("positive", "negative", *MISSING) or os.getenv("ROS_AUTOMATIC_DISCOVERY_RANGE") != "LOCALHOST"
             or int(os.getenv("ROS_DOMAIN_ID", "0")) <= 0 or os.getenv("ROS_STATIC_PEERS")):
         raise SystemExit("use verify_campus.sh in a dedicated local domain")
-    campus, params = prepare(trial)
+    if trial in MISSING:
+        directory = Path.cwd() / "campus_v3"
+        terrain = directory / "sim_nogo.yaml"
+    else:
+        directory = Path(os.getenv("HN_DATA_DIR", Path.home() / "hypernova-data")) / "nav2_v3"
+        terrain = Path.cwd() / "terrain/sim_nogo.yaml"
+    campus, params = prepare(trial, directory, terrain)
     with ExitStack() as stack:
         rclpy.init(args=[])
         stack.callback(rclpy.try_shutdown)
@@ -158,7 +180,8 @@ def main(trial):
         stack.callback(node.destroy_node)
         grids = deque(maxlen=1)
         node.create_subscription(OccupancyGrid, GLOBAL, lambda msg: grids.append(msg), 1)
-        spin_until = start_servers(node, stack, campus, params, trial == "positive")
+        spin_until = start_servers(node, stack, campus, params, directory, terrain,
+                                   use_terrain=trial in ("positive", "no_keepout"))
         grids.clear()
         deadline = time.monotonic() + 20
         while True:
@@ -175,10 +198,10 @@ def main(trial):
             except ValueError as exc:
                 print("Waiting for complete layers", exc)
         package = Path(get_package_share_directory("nav2_costmap_2d")) / "package.xml"
-        source = BASE / "SOURCE_COMMIT"
+        source = directory / "SOURCE_COMMIT"
         report.update(source_commit=source.read_text().strip() if source.is_file() else None,
                       nav2=ElementTree.parse(package).findtext("version"), domain=node.context.get_domain_id(),
-                      writers=writers, cmd_vel_writers=0, synthetic_terrain=True)
+                      writers=writers, cmd_vel_writers=0, synthetic_terrain=trial not in MISSING)
         Path(trial + ".json").write_text(json.dumps(report, indent=2) + "\n")
         print("PASS", json.dumps(report))
 

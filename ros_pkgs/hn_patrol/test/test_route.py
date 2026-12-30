@@ -218,6 +218,20 @@ def terrain_layer(directory, grid, origin=(-53.51, 114.56, 0.), ext='pgm'):
     return path
 
 
+@pytest.mark.parametrize("gap", [19, 33])
+def test_terrain_detours_prefer_turn_clearance_but_allow_safe_narrow_roads(bundle, gap):
+    terrain = np.full((101, 101), 205, np.uint8)
+    terrain[gap:, 68] = 0
+    campus = CampusMap.load(bundle, sim_nogo_yaml=terrain_layer(bundle / 'terrain', terrain))
+    a, b = campus.station, campus.pixel_to_world((87, 50))
+    assert not campus._clear(a, b)
+    path = campus.plan(a, b)
+    assert path[0] == a and path[-1] == b
+    assert all(campus._clear(p, q) for p, q in zip(path, path[1:]))
+    assert all(campus._clear(p, q, campus._preferred)
+               for p, q in zip(path, path[1:])) == (gap == 33)
+
+
 def costmap_message(pixels, origin=(-53.51, 114.56, 0.)):
     """A ROS OccupancyGrid-shaped test input in southwest-first order."""
     ns = SimpleNamespace

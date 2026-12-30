@@ -26,15 +26,22 @@ from hn_patrol.energy import RESERVE
 
 
 class World:
-    def __init__(self, stack, patrol, config, scratch, *, live=False):
+    def __init__(self, stack, patrol, config, scratch, *, live=False, campus_inputs=None):
         require_local_domain()
-        if patrol.mode != "SIM" or not patrol.map._synthetic:
-            raise ValueError("the planar rig requires a synthetic SIM road")
+        if campus_inputs is None:
+            if patrol.mode != "SIM" or not patrol.map._synthetic:
+                raise ValueError("the standalone rig requires a synthetic SIM road")
+        elif not live or patrol is not None:
+            raise ValueError("campus SIM requires a fresh live graph before creating Patrol")
         self.live = live
         run_id = secrets.randbelow(2**31 - 1) + 1
         self.node = rclpy.create_node("hn_patrol")
         stack.callback(self.node.destroy_node)
-        self.driver = PatrolNav(self.node, patrol, run_id, live=live)
+        self.driver = None
+        self.campus_monitor = None
+        if campus_inputs:
+            from campus_runtime import CampusMonitor
+            self.campus_monitor = CampusMonitor(self, campus_inputs)
         self.devices = SimDevices(self.node)
         self.devices.power.percentage = .105  # Require exactly one virtual pre-charge.
         self.spin_commands = []
@@ -42,7 +49,7 @@ class World:
             self.recovery = ActionClient(self.node, Spin, "/spin")
             self.node.create_subscription(TwistStamped, "/cmd_vel_recovery", self.spin_commands.append, 10)
         self.steps = 0
-        self.x, self.y = patrol.map.station
+        self.x, self.y = (campus_inputs.campus if campus_inputs else patrol.map).station
         self.yaw = 0.
         self.commands, self.measured = (deque(maxlen=500), deque(maxlen=500)) if live else ([], [])
         self.clock = SimRos(on_request=lambda *a: (False, "disabled"), sim_time=lambda: self.steps / 50, service=None)
@@ -51,12 +58,25 @@ class World:
         stack.callback(self.nav.close)
         self.status, self.estimator = StatusPublisher(), StateEstimator()
         stack.callback(self.status.close)
-        self.procs = launch(stack, config, scratch, run_id, managed_shutdown=live)
+        self.procs = launch(stack, config, scratch, run_id, managed_shutdown=live,
+                            campus_dir=campus_inputs.directory if campus_inputs else None)
         self.solitary = False
         self.undock_ticks = 0
         self.docked = self.charging = False
         self.blocked_reason = ""
         self.fault = None
+        if campus_inputs:
+            from hn_patrol.engine import Patrol
+            deadline = time.monotonic() + 35.
+            while not self.campus_monitor.status()["ready"]:
+                if self.campus_monitor.guard.latched or time.monotonic() > deadline:
+                    raise RuntimeError(f"Campus SIM startup blocked: {self.campus_monitor.status()}")
+                self.step(False, connected=False)
+            patrol = Patrol(":memory:", campus_inputs.campus, mode="SIM", web_nav2=True,
+                            nav2_costmap=self.campus_monitor.guard.grid)
+            stack.callback(patrol.close)
+            patrol.campus_status = self.campus_monitor.status
+        self.driver = PatrolNav(self.node, patrol, run_id, live=live)
 
     def graph(self):
         def writers(topic):
@@ -92,7 +112,9 @@ class World:
             return 0., 0., 0.
         if phase == "BRAKE":
             raise RuntimeError("nonzero guard input during charge braking")
-        if self.live and (not p.map.free(x, y) or not p.map._clear((self.x, self.y), (x, y))):
+        if self.campus_monitor and not self.campus_monitor.guard.clear(x, y):
+            self.blocked_reason = "NAV2_POSITION_BLOCKED"
+        elif self.live and (not p.map.free(x, y) or not p.map._clear((self.x, self.y), (x, y))):
             self.blocked_reason = "UNSAFE_POSITION"
         elif self.live and self.devices.power.percentage - cost < RESERVE:
             self.blocked_reason = "BATTERY_RESERVE"
@@ -105,7 +127,7 @@ class World:
         goal = self.driver.goal
         self.driver.revoke()
         if goal:
-            p.arrive(*identity(goal), success=False)
+            p.arrive(*identity(goal), success=False, failure_reason=self.blocked_reason)
         return 0., 0., 0.
 
     def _charger(self, phase, connected):
@@ -143,8 +165,20 @@ class World:
         if self.live:
             now = ms()
             connected = connected and type(app_deadline_ms) is int and now < app_deadline_ms <= now + 1500
-        phase = self.driver.patrol.state["phase"]
-        vx, vy, wz = self._move(phase, connected)
+        phase = self.driver.patrol.state["phase"] if self.driver else "IDLE"
+        fault = ""
+        if self.campus_monitor:
+            status = self.campus_monitor.status()
+            if not status["ready"]:
+                fault = self.blocked_reason = status["reason"]
+            elif self.blocked_reason.startswith("NAV2_"):
+                self.blocked_reason = ""
+        if self.driver is None:
+            if any(self.nav.command()):
+                raise RuntimeError("unexpected motion before admission")
+            vx, vy, wz = 0., 0., 0.
+        else:
+            vx, vy, wz = (0., 0., 0.) if fault else self._move(phase, connected)
         self.commands.append([k / 50, vx, vy, wz])
         c, s = math.cos(self.yaw), math.sin(self.yaw)
         vel = (vx, vy, 0.)
@@ -159,16 +193,19 @@ class World:
                                         "height_hits_z": np.zeros(cfg.scan_nx * cfg.scan_ny)}, t)
         if self.fault != "stale":
             self.status.publish(report)
-        self._charger(phase, connected)
+        self._charger(phase, connected and not fault)
         if k % 3 == 0:
             self.nav.publish_scan(t, np.array([[3., 0., -.4]]), [False])
             self.devices.publish(Time(sec=self.steps // 50, nanosec=self.steps % 50 * 20_000_000))
         if drive:
             self.driver.step(connected=connected, applied=(vx, vy, wz),
-                             docked=self.docked, charging=self.charging, app_deadline_ms=app_deadline_ms)
+                             docked=self.docked, charging=self.charging, app_deadline_ms=app_deadline_ms,
+                             nav_fault=fault)
         while (remaining := end - time.monotonic()) > 0:
             rclpy.spin_once(self.node, timeout_sec=remaining)
         d = self.driver
+        if d is None:
+            return
         self.measured.append([t, self.x, self.y, self.yaw, d.motion.reason, d.diag.get("reason", ""),
                               d.motion.generation, d.motion.mode, d.diag.get("stop_confirmed") == "true"])
 
@@ -188,6 +225,8 @@ class World:
         for _ in range(50):
             self.step(False)
         self.graph()
+        if self.campus_monitor and not self.campus_monitor.status()["ready"]:
+            raise RuntimeError(f"Campus SIM not ready: {self.campus_monitor.status()}")
         if any(any(row[1:]) for row in self.commands):
             raise RuntimeError("unexpected motion during startup")
         if self.live:

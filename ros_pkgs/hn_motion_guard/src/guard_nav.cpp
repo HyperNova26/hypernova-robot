@@ -6,6 +6,7 @@
 #include <charconv>
 #include <chrono>
 #include <cmath>
+#include <csignal>
 #include <cstdlib>
 #include <stdexcept>
 #include <string>
@@ -27,6 +28,9 @@ constexpr auto eligible = "/sim/guard/diagnostics";
 constexpr auto nav = "/cmd_vel_nav";
 constexpr auto final_topic = "/cmd_vel";
 constexpr auto decision = "/sim/m5/decision";
+
+volatile std::sig_atomic_t stop_requested = 0;
+void request_stop(int) { stop_requested = 1; }
 
 uint64_t now_ms() {
   return std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -183,8 +187,17 @@ private:
 }  // namespace
 
 int main(int argc, char ** argv) {
-  rclcpp::init(argc, argv);
-  rclcpp::spin(std::make_shared<Guard>());
+  // A signal can otherwise invalidate the ROS context midway through the
+  // graph checks in writer(). Finish the current callback before shutdown.
+  rclcpp::init(argc, argv, rclcpp::InitOptions(), rclcpp::SignalHandlerOptions::None);
+  std::signal(SIGINT, request_stop);
+  std::signal(SIGTERM, request_stop);
+  {
+    auto guard = std::make_shared<Guard>();
+    rclcpp::executors::SingleThreadedExecutor executor;
+    executor.add_node(guard);
+    while (!stop_requested && rclcpp::ok()) executor.spin_once(20ms);
+  }
   rclcpp::shutdown();
   return 0;
 }

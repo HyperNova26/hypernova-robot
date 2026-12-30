@@ -47,6 +47,7 @@
         <canvas id="map" aria-label="지도와 금지 영역, 계획 경로 및 실제 궤적"></canvas>
         <div class="map-head">
           <div><b id="mapname">지도 준비 중</b><small id="version"></small></div>
+          <button id="campus-check" data-open="manual" hidden>금지층 확인 중 ↗</button>
         </div>
         <div class="map-controls">
           <button id="fit" title="경로에 맞춤">동선</button
@@ -57,8 +58,13 @@
           <button id="plus" aria-label="확대">+</button><button id="minus" aria-label="축소">−</button>
         </div>
         <div class="legend">
-          <span class="planned">계획</span><span class="actual">실제</span
+          <span class="planned">계획</span><span class="actual" id="actual">실제</span
           ><span class="original">보정 전</span><span class="range" id="range">3 m 감지권</span>
+          <div id="campus-legend" hidden>
+            <span class="road">통행로</span><span class="buffer">여유 폭</span>
+            <span class="closed">기본 금지</span><span class="terrain">지형 금지</span>
+            <span class="wall">장애물</span><span class="unknown">미상</span>
+          </div>
         </div>
         <div id="coords"></div>
         <div id="edit-tip" hidden>지도에서 방문 지점을 차례로 선택하세요.</div>
@@ -162,6 +168,22 @@
                 <dt>모의 시각</dt><dd id="nav-time">—</dd>
               </dl>
               <p class="help">적용 명령은 전후·좌우 속도(m/s)와 회전속도(rad/s) 순서입니다.</p>
+              <div id="campus-details" hidden>
+                <h2>캠퍼스 v3 · Nav2 비용지도</h2>
+                <p class="help">기체는 평면에서 이동하며 3D 보행과 실기 영상은 재현하지 않습니다.</p>
+                <p id="campus-note" hidden></p>
+                <dl class="telemetry">
+                  <dt>금지층 검증</dt><dd id="campus-reason">미확인</dd>
+                  <dt>관측 경과</dt><dd id="campus-age">—</dd>
+                  <dt>기본 금지층</dt><dd id="campus-keepout">—</dd>
+                  <dt>모의 지형 금지층</dt><dd id="campus-nogo">—</dd>
+                  <dt>추가 차단 도로</dt><dd id="campus-road">—</dd>
+                  <dt>지도 원본 커밋</dt><dd id="campus-source">—</dd>
+                  <dt>비용지도 SHA-256</dt><dd id="campus-hash">—</dd>
+                </dl>
+                <p class="help">기본 금지층(keepout)과 모의 지형 금지층(sim_nogo)은 서로 겹칠 수 있습니다. 추가 차단 도로는 두 번째 층으로 새로 막힌 도로만 셉니다.</p>
+                <p class="help" id="campus-credit"></p>
+              </div>
               <h2>최근 경로 추종 이력</h2>
               <p class="help" id="nav-summary"></p>
               <div id="nav-events"></div>

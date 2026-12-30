@@ -6,7 +6,11 @@ const plot = $("map"),
   img = new Image();
 const pointsOf = (segments) => segments.flatMap((s) => s.path || [[s.x, s.y]]);
 const xy = (p) => (Array.isArray(p) ? p : [p.x, p.y]);
+export const credit = "PAIR360 · Kim et al., IEEE RA-L 2024 · ODbL 1.0 · 팀 촬영본 2026-11-15";
 let grid,
+  campus,
+  midY,
+  minZoom = 1,
   world,
   center,
   zoom,
@@ -21,25 +25,28 @@ let visibility = { segments: [], track: [], editing: false };
 export async function setup(pick) {
   onPick = pick;
   grid = await (await fetch("/api/map")).json();
+  campus = grid.mode === "SIM" && grid.synthetic === false && grid.sim_nogo === true;
   img.src = "/map.png";
   await img.decode();
   if (img.width !== grid.width || img.height !== grid.height) throw Error("지도 격자가 일치하지 않습니다.");
-  $("mapname").textContent = grid.synthetic ? "합성 시험 지도" : "전정대 · PAIR360 v3";
+  $("mapname").textContent = grid.synthetic ? "합성 시험 지도" : campus ? "캠퍼스 v3 · 평면 SIM" : "전정대 · PAIR360 v3";
   $("version").textContent = `${grid.frame} / ${grid.version.slice(0, 8)}`;
   $("attribution").textContent = grid.synthetic
     ? `${grid.mode} · 합성 지도`
-    : "PAIR360 · Kim et al., IEEE RA-L 2024 · ODbL 1.0 · 팀 촬영본 2026-11-15";
+    : credit;
   for (const id of ["fit", "track", "full"]) $(id).onclick = () => layout(id);
   $("tilt").onclick = () => {
     pitch = pitch === 1 ? 0.58 : 1;
     $("tilt").setAttribute("aria-pressed", pitch !== 1);
-    draw();
+    if (campus) layout(mode);
+    else draw();
   };
   $("plus").onclick = () => scaleBy(1.4);
   $("minus").onclick = () => scaleBy(1 / 1.4);
   new ResizeObserver(() => {
     W = plot.clientWidth;
     H = plot.clientHeight;
+    midY = H / 2;
     const ratio = Math.min(2, devicePixelRatio);
     plot.width = W * ratio;
     plot.height = H * ratio;
@@ -56,35 +63,54 @@ export function layout(next = "fit") {
   const [x, y] = grid.origin,
     w = grid.width * grid.resolution,
     h = grid.height * grid.resolution;
+  let viewW = W, viewH = H;
+  if (mode !== "free") {
+    midY = H / 2;
+    if (campus) {
+      // Keep the full route, footprint and track clear of the controls and replay bar.
+      const head = document.querySelector(".map-head");
+      const top = head.offsetTop + head.offsetHeight + 6;
+      const lower = !$("playback").hidden ? $("playback") :
+        !$("edit-tip").hidden ? $("edit-tip") : document.querySelector(".legend");
+      const bottom = lower.offsetTop - 6;
+      viewH = Math.max(60, bottom - top);
+      viewW = Math.max(60, W - 52);
+      midY = (top + bottom) / 2;
+      minZoom = Math.min(1, viewW / w, viewH / (h * pitch)) * 0.8;
+    }
+  }
   if (mode === "full") {
     center = [x + w / 2, y + h / 2];
-    zoom = 0.87 * Math.min(W / w, H / h);
+    zoom = campus ? 0.96 * Math.min(viewW / w, viewH / (h * pitch)) : 0.87 * Math.min(W / w, H / h);
   } else if (mode === "fit") {
     const pts = [grid.station, ...pointsOf(visibility.segments), ...visibility.track.map(xy)];
-    const xs = pts.map((p) => p[0]),
-      ys = pts.map((p) => p[1]);
-    const minX = Math.min(...xs),
-      minY = Math.min(...ys),
-      maxX = Math.max(...xs),
-      maxY = Math.max(...ys);
+    if (campus && !visibility.replay && world?.robot.sensor_fresh) pts.push(xy(world.robot));
+    let [minX, minY] = grid.station, maxX = minX, maxY = minY;
+    for (const [px, py] of pts) {
+      minX = Math.min(minX, px);
+      maxX = Math.max(maxX, px);
+      minY = Math.min(minY, py);
+      maxY = Math.max(maxY, py);
+    }
     center = [(minX + maxX) / 2, (minY + maxY) / 2];
-    zoom = Math.min(W / (maxX - minX + 10), H / (maxY - minY + 12)) * 0.85;
+    zoom = campus ? Math.min(viewW / (maxX - minX + 10), viewH / ((maxY - minY + 12) * pitch)) * 0.9 :
+      Math.min(W / (maxX - minX + 10), H / (maxY - minY + 12)) * 0.85;
   } else if (mode === "track") {
-    zoom = Math.min(W, H) / 13;
+    zoom = campus ? Math.min(viewW, viewH / pitch) / 11 : Math.min(W, H) / 13;
   }
   draw();
 }
 
 function screen([x, y]) {
-  return [W / 2 + (x - center[0]) * zoom, H / 2 - (y - center[1]) * zoom * pitch];
+  return [W / 2 + (x - center[0]) * zoom, midY - (y - center[1]) * zoom * pitch];
 }
 function pixel(x, y) {
-  return [center[0] + (x - W / 2) / zoom, center[1] - (y - H / 2) / zoom / pitch];
+  return [center[0] + (x - W / 2) / zoom, center[1] - (y - midY) / zoom / pitch];
 }
-function scaleBy(factor, u = W / 2, v = H / 2) {
+function scaleBy(factor, u = W / 2, v = midY) {
   if (!world) return;
   const old = pixel(u, v);
-  zoom = Math.max(1, Math.min(180, zoom * factor));
+  zoom = Math.max(minZoom, Math.min(180, zoom * factor));
   const cur = pixel(u, v);
   center = center.map((val, i) => val + old[i] - cur[i]);
   layout("free");
@@ -127,7 +153,7 @@ function routeLine(points, color, width, dashes = []) {
   ctx.stroke();
   ctx.setLineDash([]);
 }
-function pin(x, y, name, home = false) {
+function pin(x, y, name, home, labels) {
   const [u, v] = screen([x, y]);
   const color = home ? "#1a494a" : "#294fbd";
   ctx.fillStyle = color;
@@ -141,8 +167,16 @@ function pin(x, y, name, home = false) {
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   const text = name.slice(0, 12),
-    w = ctx.measureText(text).width + 16,
-    offset = home ? 33 : -32;
+    w = ctx.measureText(text).width + 16;
+  let offset = home ? 33 : -32;
+  if (campus) {
+    // Adjacent inspection points can project onto the same pixel at campus scale.
+    const overlaps = () => labels.some(([a, b, width]) =>
+      Math.abs(a - u) < (w + width) / 2 + 3 && Math.abs(b - v - offset) < 27);
+    if (overlaps()) offset = 32;
+    if (overlaps()) return;
+    labels.push([u, v + offset, w]);
+  }
   ctx.beginPath();
   ctx.roundRect(u - w / 2, v + offset - 12, w, 24, 7);
   ctx.fill();
@@ -161,6 +195,10 @@ function robot(x, y, yaw, live) {
   ctx.fill();
   ctx.stroke();
   ctx.rotate(-Math.atan2(pitch * Math.sin(yaw), Math.cos(yaw)));
+  if (campus) {
+    const scale = Math.min(1, Math.max(0.45, (zoom * 3 * pitch) / 21));
+    ctx.scale(scale, scale);
+  }
   ctx.fillStyle = live ? "#0a6859" : "#885628";
   ctx.beginPath();
   ctx.moveTo(30, 0);
@@ -244,7 +282,7 @@ function draw() {
     ctx.lineTo(x, H);
   }
   const dy = zoom * step * pitch;
-  for (let y = (((H / 2 + center[1] * zoom * pitch) % dy) + dy) % dy; y < H; y += dy) {
+  for (let y = (((midY + center[1] * zoom * pitch) % dy) + dy) % dy; y < H; y += dy) {
     ctx.moveTo(0, y);
     ctx.lineTo(W, y);
   }
@@ -255,10 +293,11 @@ function draw() {
     routeLine(seg.path, "#3c60cd", 3.5, [9, 6]);
   }
   routeLine(track, "#008371", 4);
-  pin(...grid.station, "충전소", true);
+  const labels = [];
+  pin(...grid.station, "충전소", true, labels);
   for (const seg of segments)
     if (Math.hypot(seg.x - grid.station[0], seg.y - grid.station[1]) > 0.05)
-      pin(seg.x, seg.y, seg.name || "지점");
+      pin(seg.x, seg.y, seg.name || "지점", false, labels);
   if (valid) {
     const last = track.at(-1),
       prev = track.at(-2);

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Local M8 web console and Nav2 trial. Launched by verify_sim.sh in a fresh workspace."""
+"""Local M8/M9 web console and Nav2 trial. Launched by verify_sim.sh in a fresh workspace."""
 import argparse
 from contextlib import ExitStack
 from pathlib import Path
@@ -22,13 +22,13 @@ from sim_support import require_local_domain, terminate
 
 
 def check_empty_domain():
-    probe = rclpy.create_node("hn_m8_probe")
+    probe = rclpy.create_node("hn_sim_probe")
     try:
         end = time.monotonic() + 1.
         while time.monotonic() < end:
             rclpy.spin_once(probe, timeout_sec=.05)
             if probe.get_node_names() != [probe.get_name()] or probe.count_publishers("/cmd_vel"):
-                raise RuntimeError("M8 requires an unused localhost ROS domain")
+                raise RuntimeError("Web SIM requires an unused localhost ROS domain")
     finally:
         probe.destroy_node()
 
@@ -38,29 +38,42 @@ def run(args, stack):
     rclpy.init(args=[], signal_handler_options=SignalHandlerOptions.NO)
     stack.callback(rclpy.try_shutdown)
     check_empty_domain()
-    campus = CampusMap.synthetic()
-    patrol = Patrol(":memory:", campus, mode="SIM", web_nav2=True)
-    stack.callback(patrol.close)
+    if args.campus:
+        from campus_runtime import CampusInputs
+        inputs = CampusInputs.prepare(args.map, args.terrain, args.work, fault_trial=not args.serve)
+        campus = inputs.campus
+        world = World(stack, None, args.nav2, args.work, live=True, campus_inputs=inputs)
+        patrol = world.driver.patrol
+    else:
+        campus = CampusMap.synthetic()
+        patrol = Patrol(":memory:", campus, mode="SIM", web_nav2=True)
+        stack.callback(patrol.close)
+        world = World(stack, patrol, args.nav2, args.work, live=True)
     if args.serve:
-        route = patrol.command("demo-route", "save", name="합성 평면 순찰", points=campus.demo_points()[0])
-        patrol.command("demo-approved", "approve", **route)
+        names = ["전정대 한 바퀴 (예시)", "도서관 왕복 (예시)"] if args.campus else ["합성 평면 순찰"]
+        for i, name in enumerate(names):
+            route = patrol.command(f"demo-route-{i}", "save", name=name, points=campus.demo_points()[i])
+            patrol.command(f"demo-approved-{i}", "approve", **route)
     stopped = threading.Event()
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *_: stopped.set())
-    world = World(stack, patrol, args.nav2, args.work, live=True)
     world.ready()
     gateway = SimGateway(patrol, world)
-    server = Server(gateway, campus, args.port if args.serve else 0, synthetic=True)
+    server = Server(gateway, campus, args.port if args.serve else 0, synthetic=not args.campus)
     stack.callback(server.server_close)
     url = f"http://127.0.0.1:{server.server_port}"
     print(f"HYPER SIM · ROS 2 Nav2 · {url}/", flush=True)
     if not args.serve:
-        trial = subprocess.Popen([sys.executable, "-B", str(Path(__file__).with_name("sim_http_trial.py")),
-                                  "--url", url, "--output", str(args.work / "web_trial.json")])
+        script = "campus_http_trial.py" if args.campus else "sim_http_trial.py"
+        output = "campus_trial.json" if args.campus else "web_trial.json"
+        extra = (["--map", inputs.directory, "--terrain", inputs.directory / "sim_nogo.yaml"]
+                 if args.campus else [])
+        trial = subprocess.Popen([sys.executable, "-B", Path(__file__).with_name(script),
+                                  "--url", url, "--output", args.work / output, *extra])
         stack.callback(terminate, trial)
         def watch():
             try:
-                trial.wait(timeout=105)
+                trial.wait(timeout=170 if args.campus else 105)
             finally:
                 stopped.set()
         threading.Thread(target=watch, daemon=True).start()
@@ -84,6 +97,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--nav2", type=Path, required=True)
     parser.add_argument("--work", type=Path, required=True)
+    data = Path.home() / "hypernova-data"
+    parser.add_argument("--campus", action="store_true")
+    parser.add_argument("--map", type=Path, default=data / "nav2_v3")
+    parser.add_argument("--terrain", type=Path, default=data / "pair360_map_v3/derived/nav2_sim_nogo/sim_nogo.yaml")
     parser.add_argument("--serve", action="store_true")
     parser.add_argument("--port", type=int, default=8796)
     args = parser.parse_args()

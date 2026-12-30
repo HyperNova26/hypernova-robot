@@ -14,12 +14,17 @@ class SimGateway(Gateway):
 
     def __init__(self, patrol, world):
         check(world.live and world.driver.live and world.driver.patrol is patrol
-              and patrol.control_version == "M8-Web-Nav2", "WRONG_ENVIRONMENT")
+              and patrol.control_version == ("M8-Web-Nav2" if patrol.map._synthetic else "M9-Web-Campus-v3")
+              and (patrol.map._synthetic or (world.campus_monitor and patrol.campus_status
+                   and world.campus_monitor.inputs.campus is patrol.map)), "WRONG_ENVIRONMENT")
         super().__init__(patrol, world)
         self.driver = world.driver
 
     def _command(self, request_id, action, params):
         if action in ("arm", "resume", "return"):
+            if self.patrol.campus_status:
+                status = self.patrol.campus_status()
+                check(status["ready"], status["reason"])
             check(not self.driver.canceling, "NAV2_CANCELING")
             check(self.driver.follow.server_is_ready(), "NAV2_UNAVAILABLE")
             observation = self._observation(True)
@@ -41,6 +46,10 @@ class SimGateway(Gateway):
         world = self.sim
         observation = self.driver.observation(connected, tuple(world.commands[-1][1:]))
         check(observation is not None, "STATE_STALE")
+        if self.patrol.campus_status:
+            status = self.patrol.campus_status()
+            if not status["ready"]:
+                observation = replace(observation, nav_fault=status["reason"])
         return replace(observation, docked=world.docked, charging=world.charging,
                        stopped=observation.stopped and not self.driver.canceling)
 
@@ -86,8 +95,11 @@ class SimGateway(Gateway):
         active = d.motion.active and d.motion.issued_ms <= now < d.motion.expires_ms
         nav = dict(connected=connected, ready=connected and o.safe and not d.canceling and not self.patrol.storage_fault,
                    phase=phase, goal=d.goal["name"] if d.goal else None, clock_s=world.steps / 50,
-                   reason=o.fault or d.diag.get("reason", "STATE_STALE"), motion_reason=d.motion.reason,
+                   reason=o.fault or o.nav_fault or d.diag.get("reason", "STATE_STALE"), motion_reason=d.motion.reason,
                    generation=d.motion.generation, active=active, stopped=o.still,
                    actions=d.actions, canceled=d.canceled, events=d.events[-24:],
                    blocked_reason=world.blocked_reason)
+        if self.patrol.campus_status:
+            nav["campus"] = self.patrol.campus_status()
+            nav["ready"] = nav["ready"] and nav["campus"]["ready"]
         return dict(state, robot=robot, nav2=nav, injection="")

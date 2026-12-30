@@ -2,7 +2,7 @@
 
 # hn_patrol · HYPER 한 대의 순찰과 충전
 
-[인수 조건](../../docs/architecture/patrol-acceptance.md)의 M5와 M8에서 같은 승인 경로·실행 ID 규칙을 사용합니다.
+[인수 조건](../../docs/architecture/patrol-acceptance.md)의 M5·M8·M9에서 같은 승인 경로·실행 ID 규칙을 사용합니다.
 실물 CAN, STM32와 모터에 연결하는 코드는 없습니다.
 
 | 실행 | 확인하는 동작 | 시험 경계 |
@@ -10,6 +10,7 @@
 | [웹 관제](../hn_gateway/README.md)와 MOCK | 캠퍼스 v3의 경로 승인, 예약·대기열, 가상 충전, 수동 개입, 사건·재생·인계서 | 격자 지도와 모의 평면 이동입니다. 카메라·점검 결과·충전 신호는 합성 입력입니다. |
 | [M5 ROS 2 SIM](test/ros_patrol.py) | 실제 Nav2 제어·복구 서버, M1 판정, M3 제어권, 가상 BMS, 정지·취소·재합류 | 독립 시험 코드가 앱 응답과 수동 입력을 생성합니다. |
 | [M8 웹과 Nav2](../hn_gateway/README.md#m8-웹과-nav2-연결) | 웹 대기열 → Nav2 자동 추종 → 모의 점검·귀환 → 같은 화면에서 결과 조회 | 합성 지도와 SimNav 평면 운동학입니다. 조종 탭의 응답 시각으로 허가를 제한합니다. |
+| [M9 캠퍼스와 Nav2](../hn_gateway/README.md#m9-캠퍼스-v3와-nav2-연결) | 캠퍼스 v3의 기본·지형 금지층 대조, 전역 비용지도 갱신 감시, 웹 순찰·보류와 실행별 검증 기록 | v3 격자 위에서 평면 이동을 모의합니다. 충전·점검 신호는 합성 입력입니다. |
 | [MuJoCo 재생](test/physics_replay.py) | SIM의 최종 속도 명령을 4999 정책에 넣고 물리 응답과 관절 목표를 기록 | 합성 평지에서 정책은 물리 관측을 받습니다. Nav2에 물리 위치를 되돌려 재계획하는 시험은 별도입니다. |
 
 ## MOCK 로컬 관제 시작
@@ -44,18 +45,26 @@ python3 -B -m hn_gateway --demo --map "$HOME/hypernova-data/nav2_v3" --speed 4
 - 점검 결과의 수신 기한은 점검 시작부터 10초 미만입니다. 정상·이상 판정은 같은 실행의 점검 시작 이후, 수신 시각 이내에 촬영한 `captured_at`이 필요합니다. 최신 위치·정지 관측은 시험 시계와 호스트 단조 시계에서 모두 200 ms 미만이어야 합니다. 늦게 도착하면 거부 사건을 남기고 미확인으로 보류합니다.
 - 목표 잔량 도달과 종료 요청을 별도로 기록합니다. 충전 신호가 꺼져야 `ended_at`을 기록합니다. 전류가 다시 감지되면 종료 기록을 무효화합니다. 충전 신호가 꺼지고 안착이 해제돼야 `separated_at`을 기록합니다.
 
-### 캠퍼스 SIM 기동 조건
+### M9 캠퍼스 SIM 기동과 운행 중 검사
 
 2D MOCK은 지도와 keepout으로 실행할 수 있습니다. 캠퍼스 SIM은 지형 제한층과 Nav2가 발행한 전체 전역 비용지도도 필요합니다.
 `CampusMap.load(map_dir, sim_nogo_yaml=terrain_yaml)`에 기준 도구의 `sim_nogo.yaml` 경로를 지정합니다. PGM 값 0은 차단하고 205는 원래 지도의 판정을 유지합니다.
 `Patrol(db, campus, mode="SIM", nav2_costmap=grid)`에서 `grid`는 Nav2 활성화 후 받은 `nav_msgs/OccupancyGrid`입니다.
 좌표계·격자·금지 칸·충전소를 대조한 뒤 DB를 엽니다. `patrol.nav2_check`에는 지도 판본, 비용지도 해시, 측정 시각과 대조한 칸 수가 있습니다.
-매 기동 시 새 대조가 필요합니다. 실행 중 비용지도 갱신을 계속 감시하는 기능은 별도입니다.
+
+M9는 [캠퍼스 입력 준비](test/campus_runtime.py)에서 로컬 원본을 읽고 임시 디렉터리에 복사합니다. v3 지도·기본 마스크와 지형 PGM의 해시, 각 YAML의 격자와 좌표계를 확인합니다. 입력이 없거나 판본이 다르면 기동을 중단합니다.
+
+1. `HN_DATA_DIR`의 기본값은 `$HOME/hypernova-data`입니다. 그 아래 `nav2_v3/`에 위의 지도·마스크 네 파일, `pair360_map_v3/derived/nav2_sim_nogo/`에 `sim_nogo.yaml`과 `sim_nogo.pgm`이 필요합니다. `SOURCE_COMMIT`이 있으면 원본 커밋과 대조합니다.
+2. [비용지도 검사기](hn_patrol/campus_guard.py)는 `/global_costmap/costmap`에서 전체 격자를 받아 기본 금지층과 모의 지형 금지층이 모두 차단됐는지 확인합니다. 지형층이 기본 금지 구역 밖의 도로도 추가로 차단해야 합니다.
+3. 운행 중에는 전역 비용지도 발행자, 관측 시각과 수신 경과를 계속 확인합니다. [평면 시뮬레이터](test/planar_world.py)는 현재 위치와 다음 이동 위치에서 몸체가 차지할 영역도 검사합니다.
+4. 기동 검사 후 발행자가 바뀌거나 격자가 불일치하거나 관측이 만료되면 이동 허가를 회수합니다. 이전 목표 취소와 정지를 확인하고 재개를 차단합니다. 이때는 실행 기록을 저장한 뒤 새 SIM을 기동해 다시 검사합니다. 일반적인 웹 일시정지는 안정 정지와 명시적 재개로 처리합니다.
+
+[M9 설계와 시험](../../docs/architecture/m9-campus-nav2.md)에 실행 시작 시 기록된 비용지도와 운행 중 차단 사건의 확인 방법을 정리했습니다.
 
 ## 재현 시험
 
-저장소 루트에서 실행합니다. MOCK에는 pytest와 IPv4 루프백을 사용합니다.
-`~/hypernova-data/nav2_v3`가 없으면 v3 실데이터 시험 세 건은 건너뜁니다. 이때 합성 지도 시험만으로 v3 검증을 보고하지 않습니다.
+저장소 루트에서 아래 명령 중 필요한 시험을 선택합니다. `verify_sim.sh`는 먼저 pytest와 IPv4 루프백을 사용해 두 패키지를 검사합니다.
+v3 자료가 없으면 일부 단위 시험을 건너뜁니다. `--campus`와 `--campus --serve`는 v3 자료와 지형 제한층이 모두 있어야 실행됩니다.
 
 ~~~bash
 bash ros_pkgs/hn_patrol/test/verify_sim.sh --mock
@@ -63,12 +72,16 @@ ROS_DOMAIN_ID=91 bash ros_pkgs/hn_patrol/test/verify_sim.sh
 ROS_DOMAIN_ID=91 bash ros_pkgs/hn_patrol/test/verify_sim.sh --physics
 ROS_DOMAIN_ID=35 bash ros_pkgs/hn_patrol/test/verify_sim.sh --web
 ROS_DOMAIN_ID=36 bash ros_pkgs/hn_patrol/test/verify_sim.sh --serve
+ROS_DOMAIN_ID=37 bash ros_pkgs/hn_patrol/test/verify_sim.sh --campus
+ROS_DOMAIN_ID=38 bash ros_pkgs/hn_patrol/test/verify_sim.sh --campus --serve
 ROS_DOMAIN_ID=12 bash ros_pkgs/hn_patrol/test/verify_campus.sh
 ~~~
 
 - [캠퍼스 비용지도 시험](test/verify_campus.sh)은 v3 네 파일과 별도 로컬 도메인 하나, Jazzy의 map server, costmap filter, planner와 NavFn 플러그인이 필요합니다. 임시 디렉터리에 합성 지형 한 칸만 추가해 반영·누락을 비교합니다. 원본 지도는 읽기만 하며 주행 목표를 보내지 않습니다.
 - 기본 시험은 ROS 2 Jazzy, colcon, Fast DDS, Nav2의 controller, behaviors, lifecycle manager, regulated pure pursuit와 메시지 패키지를 사용합니다. 별도 설치 경로는 `HN_NAV2_PREFIX`에 지정합니다. 시작 번호부터 연속 네 개의 전용 로컬 도메인이 필요합니다.
-- `--web`과 `--serve`는 같은 의존성과 전용 로컬 도메인 하나를 사용합니다. `--web`은 지연된 응답과 HTTP 순찰을 시험하고 `web_trial.json`과 `web.log`를 남깁니다. `--serve`는 관제 서버를 띄우고 운영자 입력을 기다립니다.
+- M8·M9는 각각 비어 있는 전용 로컬 도메인 하나를 사용합니다. `--web`은 합성 지도에서 지연된 응답과 HTTP 순찰을 시험하고 `web_trial.json`과 `web.log`를 남깁니다. `--serve`는 [합성 SIM 관제](http://127.0.0.1:8796/) 서버를 시작합니다.
+- M9는 위의 기본 의존성에 더해 map server, costmap filter, planner와 NavFn 플러그인, 위에서 지정한 v3 파일과 지형 제한층이 필요합니다. `--campus`는 [HTTP 순찰과 비용지도 갱신 중단](../hn_gateway/test/campus_http_trial.py)을 시험하고, Nav2에서 금지층을 하나씩 누락한 경우도 확인합니다. 임시 빌드 경로에 `campus_trial.json`, `no_keepout.json`, `no_terrain.json`과 로그가 남습니다.
+- `--campus --serve`는 [캠퍼스 SIM 관제](http://127.0.0.1:8797/)를 시작합니다. 직접 조작할 때는 자동 시험의 갱신 중단 기능을 끕니다. 각 관제는 독립적으로 실행하며 Ctrl+C로 종료합니다.
 - [기준 커밋 44c6847](https://github.com/HyperNova26/hypernova-robot/tree/44c6847207db06d232d8eee19bccab473123f815)의 인터페이스·상태 판정기·SimNav·Nav2 설정을 임시 디렉터리에 풉니다. Git 객체가 없으면 먼저 `git fetch origin main`으로 받습니다. 현재 브랜치와 작업 파일을 전환하지 않습니다.
 - `--physics`는 MuJoCo 3.12.0과 [M3과 같은 정책 내보내기 환경](../hn_device_protocol/README.md)을 추가로 사용합니다. PyTorch 환경을 분리했다면 `HN_ACTOR_PYTHON`에 해당 실행 파일을 지정합니다. 학습이나 지도 생성을 실행하지 않습니다. 물리 시험용 합성 평지만 만듭니다.
 - [검증 스크립트](test/verify_sim.sh)는 임시 빌드 위치를 출력합니다. `patrol.json`에는 정상·중단 실행, 점검, 충전, 실제 수신한 명령과 측정 궤적을 담습니다. `tilt.json`, `collapse.json`은 독립된 고장 주입 기록입니다. 차단·목표 취소·정지 확인 시각을 구별합니다. `guard_exit.json`은 명령 발행기를 강제 종료한 뒤 수신기가 읽은 속도와 원본 허가 시각을 담습니다.
@@ -84,6 +97,6 @@ ROS_DOMAIN_ID=12 bash ros_pkgs/hn_patrol/test/verify_campus.sh
 원본 기한은 발급 후 최대 80 ms입니다. 같은 속도를 다시 받아도 기한이 늘어나지 않습니다. 이 검사는 한 호스트의 단조 시계를 전제로 합니다.
 이동 허가를 회수한 뒤 취소 완료와 정지 확인을 기다립니다. 수동 전환 후에는 버튼 해제와 새 누름이 필요합니다.
 
-실제 캠퍼스 3D 지형에서의 주행, 점군, 실제 카메라 판정과 재학습 정책의 전체 폐루프 주행은 아직 검증하지 않았습니다.
+M9는 캠퍼스의 3D 자료에서 만든 지형 제한층을 2D 비용지도에 반영합니다. 실내외 현장 이동, 3D 관절 보행, 점군 기반 위치 추정, 실제 카메라 판정과 재학습 정책의 전체 폐루프 주행은 아직 검증하지 않았습니다.
 기존 4999의 목표가 [M3 한계 v0.1](../../docs/architecture/hyper-joint-limits.md)을 벗어납니다. AI팀 재학습 후 같은 시험을 반복하고 SW팀이 대조합니다.
 [실물 구동 조건](../../docs/architecture/patrol-acceptance.md)은 별도로 유지합니다.

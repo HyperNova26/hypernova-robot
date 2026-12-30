@@ -19,6 +19,7 @@ import yaml
 # includes a simulation margin and covers all headings, including turns.
 BODY_RADIUS = 0.55
 CORRIDOR = 0.50  # Maximum approved centre deviation, independently of obstacles.
+TURN_BUFFER = 0.40  # Prefer extra room for Nav2 rounding corners on campus detours.
 GRID_EPS = 1e-9  # In cell units. Treat touches at an edge or corner conservatively.
 FRAME = 'pair360_map'
 STATION = (-48.46, 119.61)
@@ -134,6 +135,8 @@ class CampusMap:
         clearance = distance_transform_edt(np.pad((grid >= 230) & road, 1))[1:-1, 1:-1]
         margin = (math.sqrt(2) + .25) * self.resolution
         self._safe = clearance * self.resolution > BODY_RADIUS + margin
+        self._preferred = (distance_transform_edt(self._safe) * self.resolution > TURN_BUFFER
+                           if self.sim_nogo else None)
         if not self.free(*self.station):
             raise ValueError('station is outside the safe road')
         self._png = None
@@ -217,6 +220,8 @@ class CampusMap:
             pixels[self._grid < 90] = (83, 98, 107)
             pixels[self._road & (self._grid >= 230)] = (237, 207, 152)
             pixels[self._safe] = (244, 246, 239)
+            if self.sim_nogo:
+                pixels[self._terrain & ~self._keepout] = (170, 129, 145)
             data = io.BytesIO()
             Image.fromarray(pixels).save(data, format='PNG')
             self._png = data.getvalue()
@@ -248,7 +253,9 @@ class CampusMap:
         except (ValueError, OverflowError):
             return False
 
-    def _samples(self, a, b):
+    def _samples(self, a, b, grid=None):
+        if grid is None:
+            grid = self._safe
         # Test every grid crossing and the open interval between each pair.
         # Fixed-distance samples can miss a short traversal near a cell corner.
         cuts = [[0., 1.]]
@@ -270,13 +277,13 @@ class CampusMap:
         safe = np.ones(len(xy), dtype=bool)
         for u in (left, right):
             for y in (bottom, top):
-                safe &= self._safe[self.height - 1 - y.clip(0, self.height - 1), u.clip(0, self.width - 1)]
+                safe &= grid[self.height - 1 - y.clip(0, self.height - 1), u.clip(0, self.width - 1)]
         return xy, safe
 
-    def _clear(self, a, b):
-        return bool(self._samples(a, b)[1].all())
+    def _clear(self, a, b, grid=None):
+        return bool(self._samples(a, b, grid)[1].all())
 
-    def _search(self, start, goal):
+    def _search(self, start, goal, grid):
         """Octile A* on the inflated grid, forbidding diagonal corner cuts."""
         costs, parent, queue = {start: 0}, {}, [(0, 0, start)]
         while queue:
@@ -294,9 +301,9 @@ class CampusMap:
                            (1, 1), (-1, 1), (-1, -1), (1, -1)):
                 u, v = neighbor = x + dx, y + dy
                 # The padded grid's entire boundary is blocked.
-                if not self._safe[v, u]:
+                if not grid[v, u]:
                     continue
-                if dx and dy and not (self._safe[y, u] and self._safe[v, x]):
+                if dx and dy and not (grid[y, u] and grid[v, x]):
                     continue
                 tentative = cost + (14 if dx and dy else 10)
                 if tentative >= costs.get(neighbor, math.inf):
@@ -305,7 +312,7 @@ class CampusMap:
                 du, dv = abs(goal[0] - u), abs(goal[1] - v)
                 estimate = tentative + 10 * max(du, dv) + 4 * min(du, dv)
                 heapq.heappush(queue, (estimate, tentative, neighbor))
-        raise ValueError('no safe route between points')
+        return None
 
     def plan(self, start, end):
         """Propose a new centreline. Rejoining an approved route never invokes A*."""
@@ -317,12 +324,22 @@ class CampusMap:
             return [list(p) for p in self._plans[key]]
         if self._clear(a, b):
             return [a, b]
-        cells = self._search(self.world_to_pixel(a), self.world_to_pixel(b))
+        # Try a wider detour first. The optional buffer must not disqualify
+        # narrow roads. The hard sweep and the approved corridor never change.
+        start_cell, end_cell = self.world_to_pixel(a), self.world_to_pixel(b)
+        grid, cells = self._preferred, None
+        if grid is not None and self._clear(a, a, grid) and self._clear(b, b, grid):
+            cells = self._search(start_cell, end_cell, grid)
+        if cells is None:
+            grid = self._safe
+            cells = self._search(start_cell, end_cell, grid)
+        if cells is None:
+            raise ValueError('no safe route between points')
         path = [a] + [self.pixel_to_world(c) for c in cells] + [b]
         # Remove redundant grid steps only when the entire new chord is clear.
         simplified = [a]
         for i in range(2, len(path)):
-            if not self._clear(simplified[-1], path[i]):
+            if not self._clear(simplified[-1], path[i], grid):
                 simplified.append(path[i - 1])
         simplified.append(b)
         if len(self._plans) >= 128:

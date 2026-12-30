@@ -468,6 +468,12 @@ def test_early_return_keeps_other_jobs_held(system):
     previous = p.state["goal"]
     p.command("return", "return")
     assert not p.arrive(*identity(previous))
+    distance = math.dist(p.obs.xy, p.map.station)
+    assert 0 < distance < 1
+    assert p.snapshot()["remaining_m"] == pytest.approx(distance)
+    assert p.snapshot()["required_soc"] == pytest.approx(.10 + p.energy.cost(distance))
+    until(sim, lambda s: s["phase"] == "NAV" and s["remaining_m"] < distance - .05)
+    assert p.snapshot()["eta_s"] == pytest.approx(p.snapshot()["remaining_m"] / .5)
     until(sim, lambda s: s["run_id"] is None)
     report = p.report(previous["run_id"])
     assert report["run"]["reason"] == "EARLY_RETURN" and report["missed"] == ["W1", "W2", "HOME"]
@@ -543,6 +549,33 @@ def test_route_access_and_report_scoping(system):
     assert [0., 0.] in p.state["goal"]["path"]  # Approved access from custom HOME via station.
     assert all(e["kind"] != "QUEUED" for e in p.report(first)["events"])
     until(sim, lambda s: s["phase"] == "IDLE")
+
+
+def test_position_veto_is_recorded_even_if_the_current_position_is_free(system):
+    p, _ = system
+    start(p)
+    goal = p.tick(Observation(0, 0))
+    assert p.arrive(*identity(goal), success=False, failure_reason="NAV2_POSITION_BLOCKED")
+    assert p.tick(Observation(0, 0)) is None
+    report = p.report(goal["run_id"])
+    assert report["run"]["reason"] == "NAV2_POSITION_BLOCKED"
+    assert not report["visits"] and p.state["phase"] == "HELD"
+
+
+def test_costmap_loss_blocks_departure_but_allows_confirmed_stop(system):
+    p, _ = system
+    start(p)
+    moving = p.tick(Observation(0, 0))
+    lost = Observation(0, 0, nav_fault="NAV2_COSTMAP_STALE")
+    assert p.tick(lost) is None and p.state["reason"] == lost.nav_fault
+    p.command("stop", "stop")
+    for bad in (dict(stopped=False), dict(speed=.2), dict(connected=False), dict(fault="STALE"),
+                dict(safe=False), dict(soc=None), dict(docked=None), dict(charging=True)):
+        assert p.tick(replace(lost, **bad)) is None and p.state["phase"] == "STOPPING"
+    assert p.tick(lost) is None and not p.state["item"]
+    assert p.report(moving["run_id"])["run"]["status"] == "CANCELED"
+    with pytest.raises(ValueError, match="WAIT_FOR_SAFE_STOP"):
+        p.command("retry", "arm")
 
 
 def test_stop_persists_through_restart_and_pack_change(tmp_path):

@@ -352,6 +352,53 @@ main {
   width: 12px;
   height: 12px;
 }
+#campus-check {
+  margin-top: 4px;
+  min-height: 0;
+  padding: 3px 8px;
+  font-size: 12px;
+  border: 0;
+  color: #8d421b;
+  background: #fff0d6;
+}
+#campus-check.good {
+  color: #056354;
+  background: var(--tint);
+}
+#campus-note {
+  color: #8d421b;
+  font-size: 13px;
+}
+body[data-campus="true"] .legend {
+  flex-wrap: wrap;
+  row-gap: 6px;
+  width: min(446px, calc(100% - 36px));
+}
+#campus-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  width: 100%;
+}
+#campus-legend span:before {
+  width: 11px;
+  height: 11px;
+  border: 1px solid #102c322e;
+  border-radius: 3px;
+  background: var(--swatch);
+}
+#campus-legend .road { --swatch: #f4f6ef; }
+#campus-legend .buffer { --swatch: #edcf98; }
+#campus-legend .closed { --swatch: #c6d1d3; }
+#campus-legend .terrain { --swatch: #aa8191; }
+#campus-legend .wall { --swatch: #53626b; }
+#campus-legend .unknown { --swatch: #e1e7e9; }
+body[data-campus="true"] :is(#edit-tip, #playback) {
+  bottom: 106px;
+}
+body[data-campus="true"] #playback input {
+  min-width: 0;
+}
 #coords {
   bottom: 32px;
   right: 18px;
@@ -684,6 +731,14 @@ dialog::backdrop {
     gap: 9px;
     padding-inline: 10px;
   }
+  body[data-campus="true"] .map-head {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+  }
+  #campus-check {
+    margin: 0;
+  }
 }
 @media (max-width: 830px) {
   body {
@@ -794,6 +849,31 @@ dialog::backdrop {
   #edit-tip {
     font-size: 12px;
     width: 80%;
+  }
+  body[data-campus="true"] #mapbox {
+    height: 54dvh;
+    min-height: 410px;
+  }
+  body[data-campus="true"] .legend {
+    width: min(380px, calc(100% - 16px));
+    padding: 6px 8px;
+    bottom: 29px;
+    row-gap: 4px;
+  }
+  #campus-legend {
+    column-gap: 7px;
+  }
+  #campus-legend span:before {
+    width: 8px;
+    height: 8px;
+  }
+  body[data-campus="true"] :is(#edit-tip, #playback) {
+    bottom: 98px;
+  }
+  body[data-campus="true"] #attribution {
+    left: 8px;
+    bottom: 2px;
+    line-height: 1.15;
   }
 }
 @media print {
