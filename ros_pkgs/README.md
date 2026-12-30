@@ -7,9 +7,14 @@
 2026-12-30 기준 [hn_motion_guard](./hn_motion_guard/README.md)는 ROS 2 Jazzy에서 HYPER v1 한 대의 상태를 읽고 정지와 이동 조건을 판정합니다.
 M1은 진단 전용입니다. 기준 인터페이스가 이 브랜치에 없는 경우에도 패키지의 검증 스크립트가 고정한 Git 커밋에서 임시로 빌드합니다.
 
+## Jetson–STM32 통신 시험
+
+[hn_device_protocol](./hn_device_protocol/README.md)은 M2의 12축 명령·관측 변환과 두 보드의 시험 구성을 검증합니다.
+[IF-12 공통 코덱](../firmware/hn_link/README.md)을 사용하고 MuJoCo 보행 기록을 재생합니다. CAN 소켓과 ROS 노드를 열지 않습니다.
+
 ## 예상 기능 경계
 
-아래는 초기 기능 분류입니다. M1에서 구현한 범위는 위의 상태 감시 패키지 문서에서 확인할 수 있습니다.
+아래는 초기 기능 분류입니다. M1과 M2에서 구현한 범위는 각 패키지 문서에서 확인할 수 있습니다.
 
 - `interfaces`: message, service, action과 외부 protocol
 - `bringup`: 기체·센서 구성별 통합 실행
