@@ -1,0 +1,68 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Recompute a recorded M11 library gait from its velocity inputs. No ROS or devices."""
+import argparse
+import json
+from pathlib import Path
+
+import numpy as np
+
+from gait_assets import SCENE, validate_assets
+from long_audit import audit_route
+
+
+def check_trace(result, trace):
+    """The only unlogged interval is the zero-input startup before the first tick."""
+    n = result["step_count"]
+    warmup = result["applied_v01_checked"] - n
+    if (result["case"] != "library" or result["comparison"] is not True or result["policy"] != 4999
+            or not 0 < n <= 60000 or not 0 <= warmup <= 5000):
+        raise ValueError("unexpected M11 gait recording")
+    for key, width in (("xyz", 3), ("policy_input", 3), ("q", 12), ("dq", 12),
+                       ("raw", 12), ("target", 12), ("quat", 4)):
+        if trace[key].shape != (n, width) or not np.isfinite(trace[key]).all():
+            raise ValueError(f"invalid {key} recording")
+    if trace["t"].shape != (n,) or not np.allclose(trace["t"], (warmup + 1 + np.arange(n)) / 50,
+                                                   atol=1e-7, rtol=0):
+        raise ValueError("unexpected simulation clock")
+    return warmup
+
+
+def replay(root, data, case):
+    assets = validate_assets(root, data)
+    if assets != json.loads((case / "assets.json").read_text()):
+        raise ValueError("recording and replay use different assets")
+    result = json.loads((case / "result.json").read_text())
+    mission = json.loads((case / "mission.json").read_text())
+    with np.load(case / "trace.npz", allow_pickle=False) as saved:
+        trace = dict(saved)
+    warmup = check_trace(result, trace)
+    geometry = audit_route(result, trace, mission)
+    from mujoco_gait import Gait
+    gait = Gait(root, data / SCENE, result["station"], comparison=True)
+    if list(gait.io.joints) != result["joint_order"] or gait.audit.digest != result["audit"]["sha256"]:
+        raise ValueError("different joint order or limits")
+    for _ in range(warmup):
+        gait.step((0., 0., 0.))
+    for i, velocity in enumerate(trace["policy_input"]):
+        measured = gait.step(velocity)
+        signals = dict(xyz=gait.pos, quat=gait.data.qpos[3:7], q=measured["joint_pos"],
+                       dq=measured["joint_vel"], raw=gait.raw, target=gait.target)
+        for key, actual in signals.items():
+            if not np.array_equal(actual, trace[key][i]):
+                raise ValueError(f"replay diverged at mission step {i}, signal {key}")
+    if gait.audit.summary() != result["audit"] or gait.still != result["body_and_joints_stop"]:
+        raise ValueError("different 800 Hz joint audit or terminal stop")
+    return dict(replay_match=True, warmup_steps=warmup, mission_steps=result["step_count"],
+                physics_steps=gait.audit.substeps, recorded_passed=result["passed"],
+                recorded_reason=result["last_reason"], route_audit=geometry,
+                hardware_approved=False, policy_approved=False)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ("root", "data", "recording"):
+        parser.add_argument("--" + name, type=Path, required=True)
+    args = parser.parse_args()
+    summary = replay(args.root.resolve(), args.data.expanduser().resolve(), args.recording.resolve())
+    print(json.dumps(summary, indent=2, allow_nan=False))

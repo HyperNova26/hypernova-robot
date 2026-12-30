@@ -47,6 +47,7 @@ class CampusGuard:
         self.campus, self._version = campus, campus.version
         self.reason, self.latched = 'NAV2_COSTMAP_WAITING', False
         self.grid = self.evidence = self._cost = self.age_ms = None
+        self.first_block = None
         self._gid = self._stamp = self._received = None
         self._wall_deadline = 0
         self._last_sim = self._last_now = -1
@@ -113,6 +114,24 @@ class CampusGuard:
         """Check graph and both ages, without refreshing the measurement."""
         now = _ms() if now_ms is None else now_ms
         return self._check(_writer(writers), sim_ns, now) and self._cost is not None
+
+    def position_fault(self, x, y):
+        """A grid can expire between ready() and a position check within the same tick."""
+        if self.clear(x, y):
+            return ""
+        if self.reason != 'READY':
+            return self.reason
+        # The next 1 Hz grid may look clear by the time gait has settled. Keep
+        # the first live obstruction separately from the final grid and status.
+        if self.first_block is None and self.campus.free(x, y):
+            u, v = self.campus.world_to_pixel((x, y))
+            cells = self._cost[v + self._dv, u + self._du]
+            self.first_block = dict(stamp_ns=self._stamp, xy=[float(x), float(y)],
+                                    costmap_sha256=self.evidence['costmap_sha256'],
+                                    center_cost=int(self._cost[v, u]),
+                                    lethal_cells=int(np.count_nonzero(cells >= 100)),
+                                    unknown_cells=int(np.count_nonzero(cells < 0)))
+        return 'NAV2_POSITION_BLOCKED'
 
     def clear(self, x, y):
         """Test one body-centre position against the last tick's validated grid."""

@@ -52,10 +52,14 @@ class GuardedSimNav(SimNav):
 
     def command_sample(self):
         """Read the applied velocity and its lease timestamps atomically for SIM traces."""
+        return self.command_with_generation()[:4]
+
+    def command_with_generation(self):
+        """Use the receiver generation under the same lock as the accepted Twist."""
         # Use the same lock as SimNav._on_cmd. A fresh Twist alone never
         # renews the deadline, even if it contains exactly the old velocity.
         with self._lock:
             now = time.monotonic_ns() / 1_000_000
             valid = not self._closed and self.lease.permits(self._cmd, self._cmd_wall * 1000, now)
             command = self._cmd.astype(np.float32) if valid else np.zeros(3, dtype=np.float32)
-            return command, now, self.lease.issued, self.lease.expires
+            return command, now, self.lease.issued, self.lease.expires, self.lease.generation

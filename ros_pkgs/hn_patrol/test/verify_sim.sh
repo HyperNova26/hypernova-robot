@@ -2,7 +2,10 @@
 # SPDX-License-Identifier: Apache-2.0
 # MOCK regression, isolated localhost Nav2, offline physics or a live SIM web console.
 set -eo pipefail
-usage() { echo "Usage: bash test/verify_sim.sh [--mock|--physics|--web|--gait|--serve [--port PORT]|--campus [--serve [--port PORT]]]" >&2; exit 2; }
+usage() {
+    echo "Usage: bash test/verify_sim.sh [--mock|--physics|--web|--gait|--gait-stress [localization|crossing|library]|--serve [--port PORT]|--campus [--serve [--port PORT]]]" >&2
+    exit 2
+}
 milestone=m5
 if [[ ${1:-} == --campus ]]; then
     shift
@@ -12,7 +15,14 @@ fi
 case "${1:-}" in
   --mock|--physics|"") (( $# <= 1 )) || usage ;;
   --web) (( $# == 1 )) || usage; milestone=m8 ;;
-  --gait) (( $# == 1 )) || usage; milestone=m10 ;;
+  --gait) (( $# == 1 )) || usage; milestone=m10; trials=(strict patrol stale) ;;
+  --gait-stress)
+    milestone=m11
+    trials=(localization crossing library)
+    if (( $# > 1 )); then
+        [[ $# == 2 && $2 =~ ^(localization|crossing|library)$ ]] || usage
+        trials=("$2")
+    fi ;;
   --serve)
     [[ $# == 1 || ( $# == 3 && $2 == --port && $3 =~ ^[0-9]{1,5}$ && 10#$3 -le 65535 ) ]] || usage
     if [[ $milestone != m9 ]]; then milestone=m8; fi ;;
@@ -35,7 +45,7 @@ if [[ ${1:-} == --mock ]]; then exit 0; fi
 
 base=${ROS_DOMAIN_ID:-91}
 if [[ ! $base =~ ^[1-9][0-9]?$ ]] || ((base > 96)); then
-    echo "Choose ROS_DOMAIN_ID from 1 to 96. Reserve one local domain for M8/M9, three consecutive for M10, four for M5." >&2
+    echo "Choose ROS_DOMAIN_ID from 1 to 96. Reserve one local domain for M8/M9, three consecutive for M10/M11, four for M5." >&2
     exit 2
 fi
 work=$(mktemp -d "${TMPDIR:-/tmp}/hn-$milestone.XXXXXXXX")
@@ -45,7 +55,7 @@ nav=ros_pkgs/hn_nav2_sim/config/nav2_params.yaml
 paths=(ros_pkgs/hn_interfaces ros_pkgs/hn_robot_state policies/route_walk "$nav")
 if [[ ${1:-} == --physics ]]; then
     paths+=(policies/urdf_v1 tools/map/synthetic_hfield_scene.py description/hn_v1_hyper)
-elif [[ $milestone == m10 ]]; then
+elif [[ $milestone == m10 || $milestone == m11 ]]; then
     paths+=(policies/urdf_v1 description/hn_v1_hyper sim_scenes/pair360_map_v3/checksums.json)
 fi
 git -C "$root" archive "$revision" "${paths[@]}" | tar -x -C "$work"
@@ -69,11 +79,11 @@ export_actor() {
     "${HN_ACTOR_PYTHON:-python3}" -B policies/route_walk/export_actor.py policies/urdf_v1/policy_io.yaml \
         policies/urdf_v1/pretrained/hn_hyperv1_rough_lidar_model_4999.pt "$work/actor.npz"
 }
-if [[ $milestone == m10 ]]; then
+if [[ $milestone == m10 || $milestone == m11 ]]; then
     export MUJOCO_GL=disable OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
     export PYTHONPATH="$pkg/test:$gateway/test:$PYTHONPATH"
     export_actor
-    for trial in strict patrol stale; do
+    for trial in "${trials[@]}"; do
         out="$work/$trial"
         mkdir "$out"
         export ROS_DOMAIN_ID=$base ROS_LOG_DIR="$out/ros-log" ROS_HOME="$out/ros-home"
@@ -84,8 +94,8 @@ if [[ $milestone == m10 ]]; then
             exit 1
         fi
         grep '^PASS' "$out/log"
+        echo "${milestone^^} report: $out/result.json"
     done
-    echo "M10 reports: $work/{strict,patrol,stale}/result.json"
     exit 0
 fi
 if [[ $milestone == m8 || $milestone == m9 ]]; then

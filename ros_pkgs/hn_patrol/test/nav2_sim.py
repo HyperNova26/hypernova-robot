@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Jazzy FollowPath and recovery servers for the synthetic and campus planar trials."""
+"""Jazzy FollowPath and recovery servers for the planar and gait trials."""
 from pathlib import Path
 import subprocess
 
@@ -9,7 +9,7 @@ import yaml
 from sim_support import require_local_domain, terminate
 
 
-def launch(stack, params, scratch, run_id, *, managed_shutdown=False, campus_dir=None, gait=False):
+def launch(stack, params, scratch, run_id, *, managed_shutdown=False, campus_dir=None, gait=False, crossing=False):
     require_local_domain()
     # Keep pinned HYPER geometry, LiDAR and RPP. Even with a global costmap,
     # the approved, ordered path comes from Patrol, never from a free-space shortcut.
@@ -21,12 +21,31 @@ def launch(stack, params, scratch, run_id, *, managed_shutdown=False, campus_dir
                                      min_approach_linear_velocity=.30 if gait else .14,
                                      rotate_to_heading_min_angle=.18)
     if gait:
+        # The approved 2D path has z=0. Transforming it into a pitched trunk
+        # high above the map would shift its XY targets by metres.
+        for name in ("local_costmap", "global_costmap"):
+            cfg[name][name]["ros__parameters"]["robot_base_frame"] = "hn_nav_base"
+        for name in ("behavior_server", "bt_navigator"):
+            cfg[name]["ros__parameters"]["robot_base_frame"] = "hn_nav_base"
+        # Reorienting at W2 can take longer than the 15 s translation window
+        # on the grade. Require measured yaw progress or the same 0.30 m drift.
+        controller["progress_checker"].update(plugin="nav2_controller::PoseProgressChecker",
+                                              required_movement_angle=.30)
         # The walking actor stalls on slow terminal approaches. Leave 8 cm
         # inside the 20 cm visit radius for settling. Only yaw-free goals may
         # use this checker. Patrol still rechecks the measured stop and pose.
         controller["goal_checker_plugins"].append("gait_position_checker")
         controller["gait_position_checker"] = dict(controller["general_goal_checker"],
                                                    xy_goal_tolerance=.12, yaw_goal_tolerance=3.142)
+    if crossing:
+        # Obstacle-only returns cannot trace free space through a vacated
+        # crossing. Mark with obstacle points, clear with the full visible rays.
+        for name in ("local_costmap", "global_costmap"):
+            layer = cfg[name][name]["ros__parameters"]["obstacle_layer"]
+            layer["observation_sources"] = "lidar visible"
+            layer["lidar"].update(clearing=False, obstacle_max_range=3.)
+            layer["visible"] = dict(layer["lidar"], topic="/lidar/points", marking=False,
+                                    clearing=True, raytrace_max_range=3.)
     cfg["behavior_server"]["ros__parameters"]["enable_stamped_cmd_vel"] = True
     names = ["controller_server", "behavior_server"]
     maps = {}
@@ -40,7 +59,8 @@ def launch(stack, params, scratch, run_id, *, managed_shutdown=False, campus_dir
                  *names, "sim_nogo_server", "map_server"]
     cfg["lifecycle_manager"] = {"ros__parameters": {
         "use_sim_time": True, "autostart": True, "node_names": names}}
-    param_file = scratch / ("nav2_m10.yaml" if gait else "nav2_m9.yaml" if campus_dir else "nav2_m5.yaml")
+    config = "m11_crossing" if crossing else "m10" if gait else "m9" if campus_dir else "m5"
+    param_file = scratch / f"nav2_{config}.yaml"
     param_file.write_text(yaml.safe_dump(cfg, sort_keys=False), encoding="utf-8")
     processes = {}
 

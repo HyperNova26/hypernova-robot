@@ -78,7 +78,11 @@ class CampusMonitor:
     def status(self):
         ok = self.guard.ready(self._writers(), sim_ns=self.world.steps * 20_000_000)
         reason = self.guard.reason
-        if ok and not self.guard.clear(self.world.x, self.world.y):
-            reason, ok = "NAV2_POSITION_BLOCKED", False
-        return dict(self.proof, ready=ok, reason=reason, age_ms=self.guard.age_ms,
-                    received=self.received, latched=self.guard.latched)
+        if ok:
+            fault = self.guard.position_fault(self.world.x, self.world.y)
+            reason, ok = fault or reason, not fault
+        status = dict(self.proof, ready=ok, reason=reason, age_ms=self.guard.age_ms,
+                      received=self.received, latched=self.guard.latched)
+        if self.guard.first_block:
+            status["first_block"] = dict(self.guard.first_block)
+        return status

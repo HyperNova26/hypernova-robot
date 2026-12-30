@@ -24,9 +24,13 @@ class SimGateway(Gateway):
         self.driver = world.driver
 
     def _command(self, request_id, action, params):
+        pending_version = None
         if action in ("arm", "resume", "return"):
             if getattr(self.sim, "gait", None) is not None:
                 check(not self.sim.gait.fault, self.sim.gait.fault)
+            crossing = getattr(self.sim, "crossing", None)
+            if crossing:
+                check(not crossing.blocked, "MOVING_OBSTACLE")
             if self.patrol.campus_status:
                 status = self.patrol.campus_status()
                 check(status["ready"], status["reason"])
@@ -34,8 +38,16 @@ class SimGateway(Gateway):
             check(self.driver.follow.server_is_ready(), "NAV2_UNAVAILABLE")
             observation = self._observation(True)
             check(not observation.block, "NAV2_NOT_READY")
+            if crossing and self.sim.crossing_pending:
+                check(self.sim.crossing_clear(observation.still), "WAIT_FOR_CLEARANCE")
+                pending_version = self.patrol.state["queue_version"]
             check(action == "return" or observation.still, "WAIT_FOR_SAFE_STOP")
-        return super()._command(request_id, action, params)
+        result = super()._command(request_id, action, params)
+        # The durable request log can return a past success without rearming.
+        if (pending_version is not None and self.patrol.state["queue_version"] > pending_version
+                and self.patrol.state["queue_state"] == "ARMED"):
+            self.sim.crossing_pending = False
+        return result
 
     def _zero(self):
         # A canceled *queued* job must not revoke a different active job.
@@ -57,6 +69,8 @@ class SimGateway(Gateway):
                 observation = replace(observation, nav_fault=status["reason"])
         if getattr(world, "gait", None) is not None and world.gait.fault:
             observation = replace(observation, nav_fault=world.gait.fault)
+        if getattr(world, "crossing", None) and world.crossing.blocked and not observation.nav_fault:
+            observation = replace(observation, nav_fault="MOVING_OBSTACLE")
         return replace(observation, docked=world.docked, charging=world.charging,
                        stopped=observation.stopped and not self.driver.canceling)
 
@@ -109,6 +123,8 @@ class SimGateway(Gateway):
                    generation=d.motion.generation, active=active, stopped=o.still,
                    actions=d.actions, canceled=d.canceled, events=d.events[-24:],
                    blocked_reason=world.blocked_reason)
+        if getattr(world, "crossing_pending", False) and not world.crossing_clear(o.still):
+            nav.update(ready=False, reason=o.fault or o.nav_fault or "WAIT_FOR_CLEARANCE")
         if self.patrol.campus_status:
             nav["campus"] = self.patrol.campus_status()
             nav["ready"] = nav["ready"] and nav["campus"]["ready"]

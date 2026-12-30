@@ -99,6 +99,17 @@ def test_each_clock_can_expire_and_polling_does_not_refresh(live, sim_ms, wall_m
     assert not guard.clear(*guard.campus.station)
 
 
+def test_grid_expiry_between_admission_and_position_check_is_not_a_collision(live, monkeypatch):
+    guard, _ = live
+    assert guard.ready([writer()], sim_ns=14*NS, now_ms=101)
+    assert guard.position_fault(*guard.campus.station) == ""
+    assert guard.position_fault(*guard.campus.pixel_to_world((70, 37))) == "NAV2_POSITION_BLOCKED"
+    monkeypatch.setattr("hn_patrol.campus_guard._ms", lambda: guard._wall_deadline)
+    assert guard.position_fault(*guard.campus.station) == "NAV2_COSTMAP_STALE"
+    assert guard.latched and not guard.clear(*guard.campus.station)
+    assert guard.first_block is None
+
+
 @pytest.mark.parametrize('sim_ns,now', [(14*NS-1, 101), (14*NS, 99), (None, 100), (14*NS, True)])
 def test_invalid_clock_or_rewind(live, sim_ns, now):
     guard, _ = live
@@ -147,6 +158,10 @@ def test_dynamic_footprint_and_vertical_orientation(live, value):
     assert guard.receive(msg, [writer()], sim_ns=15*NS+20_000_000, now_ms=1100)
     assert guard.age_ms == 20 and guard.ready([writer()], sim_ns=15*NS+20_000_000, now_ms=1100)
     assert not guard.clear(*point) and not guard.clear(*near)
+    assert guard.position_fault(*near) == 'NAV2_POSITION_BLOCKED'
+    assert guard.first_block['stamp_ns'] == 15*NS
+    assert guard.first_block['lethal_cells' if value == 100 else 'unknown_cells'] > 0
+    digest = guard.evidence['costmap_sha256']
     assert guard.clear(*m.station) and guard.clear(*opposite)
     assert not guard.clear(*m.pixel_to_world((70, 37)))  # static terrain
     assert not guard.clear(float('nan'), 0.) and not guard.clear(-1e7, 0.)
@@ -155,6 +170,7 @@ def test_dynamic_footprint_and_vertical_orientation(live, value):
     pixels[60, 82] = 0
     assert guard.receive(grid(pixels, 16), [writer()], sim_ns=16*NS, now_ms=2100)
     assert guard.clear(*point) and guard.clear(*near)
+    assert guard.first_block['costmap_sha256'] == digest != guard.evidence['costmap_sha256']
 
 
 def test_inscribed_cost_is_checked_once(live):

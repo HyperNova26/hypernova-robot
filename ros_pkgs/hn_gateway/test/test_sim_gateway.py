@@ -107,6 +107,43 @@ class SimGatewayTests(unittest.TestCase):
         self.p.inspect.assert_not_called()
         self.assertFalse(self.state()["nav2"]["ready"])
 
+    def test_pause_or_failed_resume_does_not_clear_a_crossing(self):
+        route = self.p.command("route", "save", name="demo", points=self.p.map.demo_points()[0])
+        self.p.command("approval", "approve", **route)
+        self.p.command("item", "enqueue", route_id=route["route_id"])
+        original_version = self.p.state["queue_version"]
+        self.arm()
+        self.p.tick(self.obs)
+        self.p.tick(replace(self.obs, nav_fault="MOVING_OBSTACLE"))
+        self.world.crossing = SimpleNamespace(blocked=True)
+        self.world.crossing_pending = True
+        self.world.crossing_clear = Mock(return_value=False)
+        self.p.command("pause1", "pause", run_id=self.p.state["run_id"])
+        self.assertEqual(self.p.state["reason"], "PAUSED")
+        with self.assertRaisesRegex(ValueError, "MOVING_OBSTACLE"):
+            self.app._command("resume-1", "resume", {})
+        self.world.crossing.blocked = False
+        self.p.tick(self.obs)
+        self.assertFalse(self.state()["nav2"]["ready"])
+        for action in ("resume", "return"):
+            with self.assertRaisesRegex(ValueError, "WAIT_FOR_CLEARANCE"):
+                self.app._command("blocked-" + action, action, {})
+        self.world.crossing_clear.return_value = True
+        # Replay the durable response after eviction from the browser cache.
+        self.app.replies.clear()
+        self.app.handle("command", self.token, dict(action="arm", request_id="start-001",
+                        ticket=self.state()["session"]["ticket"],
+                        params=dict(run_id=None, expected_queue_version=original_version)))
+        self.assertTrue(self.world.crossing_pending)
+        self.assertEqual(self.p.state["queue_state"], "HELD")
+        with self.assertRaises(ValueError):
+            self.app._command("obsolete", "resume", {"run_id": "old"})
+        self.assertTrue(self.world.crossing_pending)
+        self.app._command("resume-2", "resume", dict(run_id=self.p.state["run_id"],
+                          expected_queue_version=self.p.state["queue_version"]))
+        self.assertFalse(self.world.crossing_pending)
+        self.assertEqual(self.p.state["attempt"], 2)
+
     def test_cancel_pending_job_preserves_current_follow_path(self):
         route = self.p.command("save", "save", name="demo", points=self.p.map.demo_points()[0])
         self.p.command("approve", "approve", **route)

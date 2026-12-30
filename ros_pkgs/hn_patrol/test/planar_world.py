@@ -15,6 +15,7 @@ from hn_robot_state import StateEstimator
 from hn_robot_state.ros_node import StatusPublisher
 from nav2_msgs.action import Spin
 from rclpy.action import ActionClient
+from sim_nav import ODOM_FRAME, TFMessage, _tf
 from sim_ros import SimRos
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "hn_motion_guard/test"))
@@ -22,15 +23,27 @@ from sim_support import SimDevices, require_local_domain
 from nav2_sim import launch
 from hn_patrol.guarded_sim_nav import GuardedSimNav
 from hn_patrol.ros_nav import PatrolNav, identity, ms
-from hn_patrol.energy import RESERVE
+from hn_patrol.energy import Energy, RESERVE
 
 
 class World:
-    def __init__(self, stack, patrol, config, scratch, *, live=False, campus_inputs=None, gait=None):
+    def __init__(self, stack, patrol, config, scratch, *, live=False, campus_inputs=None, gait=None, crossing=None,
+                 forecast=None):
         require_local_domain()
         if gait is not None and not campus_inputs:
             raise ValueError("MuJoCo requires campus SIM inputs")
         self.gait = gait
+        # A path forecast can account for gait sway. The simulated pack always
+        # charges the same amount per metre of measured motion.
+        self.meter = Energy()
+        if crossing and not gait:
+            raise ValueError("a crossing requires the 3D gait rig")
+        self.crossing = crossing
+        self.crossing_pending = False
+        self.authorized = (0., 0., 0.)
+        self.lease_generation = 0
+        self.speed_scale = 1.
+        self.grid_expired_during_step = False
         self.policy_input = (0., 0., 0.)
         self.last_lease = (0., 0, 0)
         if campus_inputs is None:
@@ -66,7 +79,8 @@ class World:
         self.estimator = StateEstimator(scan_shape=gait.io.hs_shape if gait else None)
         stack.callback(self.status.close)
         self.procs = launch(stack, config, scratch, run_id, managed_shutdown=live,
-                            campus_dir=campus_inputs.directory if campus_inputs else None, gait=gait is not None)
+                            campus_dir=campus_inputs.directory if campus_inputs else None, gait=gait is not None,
+                            crossing=crossing is not None)
         self.solitary = False
         self.undock_ticks = 0
         self.docked = self.charging = False
@@ -80,7 +94,7 @@ class World:
                     raise RuntimeError(f"Campus SIM startup blocked: {self.campus_monitor.status()}")
                 self.step(False, connected=False)
             patrol = Patrol(":memory:", campus_inputs.campus, mode="SIM", web_nav2=True,
-                            nav2_costmap=self.campus_monitor.guard.grid)
+                            nav2_costmap=self.campus_monitor.guard.grid, energy=forecast or self.meter)
             stack.callback(patrol.close)
             patrol.campus_status = self.campus_monitor.status
             if gait:
@@ -99,11 +113,29 @@ class World:
             raise RuntimeError("unexpected recovery writer")
         self.solitary = True
 
-    def _move(self, phase, connected):
+    def crossing_clear(self, stopped):
+        """Require both fresh local evidence and a post-clear global update."""
+        o = self.crossing
+        guard = self.campus_monitor.guard
+        return (o.can_resume(self.steps / 50, stopped)
+                and self.campus_monitor.status()["ready"]
+                and guard.evidence["stamp_ns"] / 1e9 >= o.cleared_s
+                and guard.clear(*o.crossing.tolist()))
+
+    def _move(self, phase, connected, veto):
         """Only the guarded receiver can supply velocity. The model can veto it."""
-        sample, now, issued, expires = self.nav.command_sample()
+        sample, now, issued, expires, self.lease_generation = self.nav.command_with_generation()
         self.last_lease = (now, issued, expires)
         vx, vy, wz = map(float, sample)
+        if self.crossing:
+            self.authorized = vx, vy, wz
+            # A SIM obstacle may only reduce an already authorized velocity.
+            self.speed_scale = 0. if veto else self.crossing.speed_scale
+            if not 0. <= self.speed_scale <= 1.:
+                raise ValueError("invalid crossing speed scale")
+            vx, vy, wz = (v * self.speed_scale for v in (vx, vy, wz))
+        if veto:
+            return 0., 0., 0.
         if not any((vx, vy, wz)):
             return vx, vy, wz
         p = self.driver.patrol
@@ -124,8 +156,9 @@ class World:
             return 0., 0., 0.
         if phase == "BRAKE":
             raise RuntimeError("nonzero guard input during charge braking")
-        if self.campus_monitor and not self.campus_monitor.guard.clear(x, y):
-            self.blocked_reason = "NAV2_POSITION_BLOCKED"
+        grid_fault = self.campus_monitor.guard.position_fault(x, y) if self.campus_monitor else ""
+        if grid_fault:
+            self.blocked_reason = grid_fault
         elif self.live and (not p.map.free(x, y) or not p.map._clear((self.x, self.y), (x, y))):
             self.blocked_reason = "UNSAFE_POSITION"
         elif self.live and self.devices.power.percentage - cost < RESERVE:
@@ -172,20 +205,38 @@ class World:
         after = self.x, self.y
         # Never overwrite measured motion with a prediction, even after STOP.
         guard = self.campus_monitor.guard
+        grid_fault = guard.position_fault(*after) if guard.reason == "READY" else ""
+        self.grid_expired_during_step = grid_fault == "NAV2_COSTMAP_STALE"
         if (not guard.campus.free(*after) or not guard.campus._clear(before, after)
-                or (guard.reason == "READY" and not guard.clear(*after))):
+                or grid_fault == "NAV2_POSITION_BLOCKED"):
             g.fault = g.fault or "UNSAFE_POSITION"
         if self.driver:
             power = self.devices.power
-            power.percentage = max(0., power.percentage - self.driver.patrol.energy.cost(math.dist(before, after)))
+            power.percentage = max(0., power.percentage - self.meter.cost(math.dist(before, after)))
             if power.percentage < RESERVE:
                 g.fault = g.fault or "BATTERY_RESERVE"
         self.nav.publish_state(t, g.pos, g.rotation, state["base_lin_vel_b"], state["base_ang_vel_b"])
+        # Keep 44c6847's full odom -> trunk -> mlx_lidar chain for M1 and scans.
+        # A sibling frame gives Nav2 the yaw-only pose of the same physical body.
+        half = g.yaw / 2
+        base = _tf(t, ODOM_FRAME, "hn_nav_base", (g.pos[0], g.pos[1], 0.),
+                   (0., 0., math.sin(half), math.cos(half)))
+        self.nav._tf.publish(TFMessage(transforms=[base]))
         self.status.publish(self.estimator.update(state, t))
         # The 20 Hz scan alternates 3 and 2 ticks on the 50 Hz policy clock.
         if self.steps * 2 // 5 != (self.steps - 1) * 2 // 5:
-            self.nav.publish_scan(t, *g.scan())
-        return g.fault
+            points, obstacles = g.scan()
+            if self.crossing:
+                static = len(points), int(obstacles.sum())
+                points, obstacles = self.crossing.scan(t, g.lidar, g.pos, g.rotation, points, obstacles)
+                g.points += len(points) - static[0]
+                g.obstacles += int(obstacles.sum()) - static[1]
+                if self.crossing.blocked:
+                    self.crossing_pending = True
+            self.nav.publish_scan(t, points, obstacles)
+        # Preserve an expiry during integration as a live-map fault. The original
+        # input has already been integrated, so revoke now and veto the next tick.
+        return g.fault or grid_fault
 
     def step(self, drive=True, *, connected=True, app_deadline_ms=None):
         end = time.monotonic() + .02
@@ -211,12 +262,14 @@ class World:
                 self.blocked_reason = ""
         if self.gait and self.gait.fault:
             fault = self.gait.fault
+        if self.crossing and self.crossing.blocked and not fault:
+            fault = "MOVING_OBSTACLE"
         if self.driver is None:
             if any(self.nav.command()):
                 raise RuntimeError("unexpected motion before admission")
             vx, vy, wz = 0., 0., 0.
         else:
-            vx, vy, wz = (0., 0., 0.) if fault else self._move(phase, connected)
+            vx, vy, wz = self._move(phase, connected, veto=bool(fault))
         if self.gait:
             self.policy_input = vx, vy, wz
             physical_fault = self._physics(t, self.policy_input)
@@ -225,6 +278,10 @@ class World:
             vx, vy, wz = map(float, self.gait.readback["command"])
             if physical_fault:
                 fault = self.blocked_reason = physical_fault
+            elif self.crossing and self.crossing.blocked and not fault:
+                # The scan represents the end of this integration period.
+                # Cancel now, retaining the velocity used before the detection.
+                fault = "MOVING_OBSTACLE"
         else:
             self._planar_state(t, vx, vy, wz)
         self.commands.append([k / 50, vx, vy, wz])
