@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Single-threaded HTTP ↔ Nav2 binding for the isolated planar SIM."""
+"""Single-threaded gateway ↔ Nav2 binding for the isolated SIM."""
 from dataclasses import replace
 import math
 
@@ -13,8 +13,11 @@ class SimGateway(Gateway):
     period = .02
 
     def __init__(self, patrol, world):
+        version = "M8-Web-Nav2" if patrol.map._synthetic else "M9-Web-Campus-v3"
+        if getattr(world, "gait", None) is not None:
+            version = "M10-MuJoCo-Campus-v3"
         check(world.live and world.driver.live and world.driver.patrol is patrol
-              and patrol.control_version == ("M8-Web-Nav2" if patrol.map._synthetic else "M9-Web-Campus-v3")
+              and patrol.control_version == version
               and (patrol.map._synthetic or (world.campus_monitor and patrol.campus_status
                    and world.campus_monitor.inputs.campus is patrol.map)), "WRONG_ENVIRONMENT")
         super().__init__(patrol, world)
@@ -22,6 +25,8 @@ class SimGateway(Gateway):
 
     def _command(self, request_id, action, params):
         if action in ("arm", "resume", "return"):
+            if getattr(self.sim, "gait", None) is not None:
+                check(not self.sim.gait.fault, self.sim.gait.fault)
             if self.patrol.campus_status:
                 status = self.patrol.campus_status()
                 check(status["ready"], status["reason"])
@@ -50,6 +55,8 @@ class SimGateway(Gateway):
             status = self.patrol.campus_status()
             if not status["ready"]:
                 observation = replace(observation, nav_fault=status["reason"])
+        if getattr(world, "gait", None) is not None and world.gait.fault:
+            observation = replace(observation, nav_fault=world.gait.fault)
         return replace(observation, docked=world.docked, charging=world.charging,
                        stopped=observation.stopped and not self.driver.canceling)
 
@@ -64,8 +71,10 @@ class SimGateway(Gateway):
         self.sim.step(connected=self.token is not None, app_deadline_ms=deadline)
         self._expire(self.clock())
         s = self.patrol.state
-        if (s["phase"] == "INSPECT" and self.token and self.patrol.clock() - s["since"] >= .5
-                and self._observation(True).still):
+        if s["phase"] == "INSPECT" and self.token and self.patrol.clock() - s["since"] >= .5:
+            observed = self._observation(True)
+            if observed.block or not observed.still:
+                return
             # A deterministic SIM fixture, never a real camera verdict.
             g = s["last_goal"]
             if self.patrol.inspect("NORMAL", evidence=f"sim://synthetic/{g['run_id']}/{g['id']}",
@@ -93,7 +102,8 @@ class SimGateway(Gateway):
         connected = d.follow.server_is_ready()
         now = int(self.clock() * 1000)
         active = d.motion.active and d.motion.issued_ms <= now < d.motion.expires_ms
-        nav = dict(connected=connected, ready=connected and o.safe and not d.canceling and not self.patrol.storage_fault,
+        nav = dict(connected=connected, ready=connected and o.safe and not o.nav_fault
+                   and not d.canceling and not self.patrol.storage_fault,
                    phase=phase, goal=d.goal["name"] if d.goal else None, clock_s=world.steps / 50,
                    reason=o.fault or o.nav_fault or d.diag.get("reason", "STATE_STALE"), motion_reason=d.motion.reason,
                    generation=d.motion.generation, active=active, stopped=o.still,

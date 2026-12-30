@@ -98,6 +98,15 @@ class SimGatewayTests(unittest.TestCase):
         self.now += .05
         self.assertFalse(self.state()["nav2"]["active"])
 
+    def test_latest_navigation_fault_prevents_inspection_even_at_rest(self):
+        self.p.state.update(phase="INSPECT", since=self.p.clock() - 1.)
+        self.obs = replace(self.obs, nav_fault="NAV2_COSTMAP_STALE", stopped=True)
+        self.assertTrue(self.obs.still)
+        self.p.inspect = Mock()
+        self.app.tick(.02)
+        self.p.inspect.assert_not_called()
+        self.assertFalse(self.state()["nav2"]["ready"])
+
     def test_cancel_pending_job_preserves_current_follow_path(self):
         route = self.p.command("save", "save", name="demo", points=self.p.map.demo_points()[0])
         self.p.command("approve", "approve", **route)

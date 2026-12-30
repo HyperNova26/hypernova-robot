@@ -55,7 +55,7 @@ def approved_path(goal):
 class PatrolNav:
     """Only a terminal Nav2 result and fresh measured stop allow another owner."""
 
-    def __init__(self, node, patrol, run_id, *, live=False):
+    def __init__(self, node, patrol, run_id, *, live=False, joint_stop=None):
         if (os.getenv("ROS_AUTOMATIC_DISCOVERY_RANGE") != "LOCALHOST" or os.getenv("ROS_STATIC_PEERS")
                 or int(os.getenv("ROS_DOMAIN_ID", "0")) <= 0 or not 0 < run_id < 2**32
                 or node.get_fully_qualified_name() != "/hn_patrol" or patrol.mode != "SIM"):
@@ -73,7 +73,8 @@ class PatrolNav:
         self.cancel_unconfirmed = False
         self.last_feedback = self.started = self.sent = 0
         self.live = live
-        self.last_app = self.actions = self.canceled = 0
+        self.joint_stop = joint_stop
+        self.last_app = self.actions = self.canceled = self.feedback_count = 0
         self.events = []
 
     def _health(self, msg):
@@ -100,8 +101,11 @@ class PatrolNav:
         yaw = math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y**2 + q.z**2))
         choice = self.motion.twist
         fault = d.get("reason", "STATE_STALE")
+        stopped = ok and d.get("stop_confirmed") == "true"
+        if self.joint_stop is not None:
+            stopped = stopped and self.joint_stop()
         return Observation(x=p.x, y=p.y, yaw=yaw, speed=math.hypot(r.twist.linear.x, r.twist.linear.y),
-                           angular_speed=r.twist.angular.z, stopped=ok and d.get("stop_confirmed") == "true",
+                           angular_speed=r.twist.angular.z, stopped=stopped,
                            soc=float(r.battery_ratio) if math.isfinite(r.battery_ratio) else None,
                            safe=ok, connected=connected, fault="" if ok else ("STATE_STALE" if fault == "READY" else fault),
                            control={Motion.AUTO: "AUTO", Motion.TELEOP: "TELEOP"}.get(self.motion.mode, "NONE"),
@@ -190,6 +194,7 @@ class PatrolNav:
         if (self.goal and self.gen == gen and not self.canceling
                 and math.isfinite(msg.feedback.distance_to_goal) and math.isfinite(msg.feedback.speed)):
             self.last_feedback = ms()
+            self.feedback_count += 1
 
     def _finish(self, success, reason):
         key = identity(self.goal)
@@ -249,8 +254,10 @@ class PatrolNav:
             self.request(Request.APP)  # Standalone M5 fixture
         if not self.pending:
             path = approved_path(goal)
+            position_only = self.joint_stop is not None and goal["yaw"] is None and goal["radius"] >= .2
             command = FollowPath.Goal(path=path, controller_id="FollowPath",
-                                      goal_checker_id="general_goal_checker", progress_checker_id="progress_checker")
+                                      goal_checker_id="gait_position_checker" if position_only else "general_goal_checker",
+                                      progress_checker_id="progress_checker")
             gen = self.gen
             self.pending = self.follow.send_goal_async(command, feedback_callback=lambda m: self._feedback(gen, m))
             self.sent = ms()
