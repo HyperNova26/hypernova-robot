@@ -14,6 +14,7 @@ ROS 상태 출력은 `/sim/guard/` 아래에만 둡니다. 실기와 같은 ROS 
 [M5 SIM 시험](../hn_patrol/README.md)에서 `-DHN_BUILD_M5=ON`으로 빌드하면 `guard_nav`가 추가됩니다.
 이 프로세스는 M3의 제어권 판정을 사용해 승인한 주행·수동 명령 또는 0을 SimNav의 `/cmd_vel`로 보냅니다.
 복구 명령은 격리합니다. 전용 localhost 도메인, 새 실행 ID, 예상한 발행자와 단일 SimNav 수신기가 필요합니다.
+M7에서는 같은 수신기가 `/sim/m5/decision`도 구독해야 합니다. [수신기](../hn_patrol/hn_patrol/guarded_sim_nav.py)가 실행·세대·원본 만료와 속도를 함께 검사합니다.
 MCU나 관절로 보내는 경로가 없습니다.
 
 ## 재현
@@ -69,11 +70,15 @@ ros2 run hn_motion_guard guard_monitor
 | `/clock` | 300 ms | 시각 진행 여부. 역행·정지 후 재시작 시 동적 관측과 정지 누적을 폐기합니다. |
 | `/locomotion/status` | 300 ms | `sim_time_s`를 사용합니다. STANDING·WALKING과 정상 심각도만 통과합니다. |
 | `/localization/status`, `/localization/odometry` | 각각 300 ms | TRACKING과 `pair360_map → mlx_lidar` 관측을 확인합니다. 센서 위치를 몸체 위치로 복사하지 않습니다. |
-| `/tf_static`, `/tf` | 동적 TF 300 ms | SimNav의 고정 `pair360_map → odom`과 동적 `odom → trunk`를 합성합니다. |
+| `/tf_static`, `/tf` | 동적 TF 300 ms | 고정 `pair360_map → odom`, 동적 `odom → trunk`, 고정 `trunk → mlx_lidar`를 합성해 같은 시각의 센서 자세와 대조합니다. |
 | `/odom` | 200 ms | 몸체 기준 수평 속력 0.02 m/s 미만, 회전 속력 0.05 rad/s 미만인 새 관측이 0.5초 연속 있어야 정지로 봅니다. |
 | `/lidar/points`, `/lidar/obstacle_points` | 한 쌍 300 ms | 같은 시각의 원본과 장애물 점군을 수신 순서와 무관하게 묶습니다. 원본이 비면 거부합니다. 장애물 점군만 비어 있는 평지는 허용합니다. |
 | `/sw/device/fault` | 300 ms | MCU 연결, HYPER 12축의 이름·중복·오류, 긴급 상태와 버튼을 확인합니다. |
 | `/sw/device/battery` | 3 s | 배터리 존재와 잔량 0~1의 유효성을 확인합니다. 임무별 소비량·예비량 평가는 M5에서 수행합니다. |
+
+기준 SimNav가 같은 상태에서 계산한 두 자세의 위치 또는 방향 차이가 1 mm 또는 1 mrad를 넘으면 `LOCALIZATION_MISMATCH`로 차단합니다.
+수신 순서가 바뀌어도 측정 시각이 같은 두 값만 짝지으며, 300 ms 동안 새 쌍이 없으면 `POSE_PAIR_STALE`로 처리합니다.
+이 오차는 같은 상태를 합성하는 SIM 전용 수치입니다. 실물 위치추정기의 허용 오차는 별도로 결정해야 합니다.
 
 보행·장치·배터리·정적 TF는 reliable·transient local로 구독합니다. SimNav의 위치 상태는 volatile로 구독합니다.
 센서 상태 판정과 정지 확인은 서로 독립적입니다. 예를 들어 쓰러져 정지한 기체는 `stop_confirmed=true`여도 이동 조건을 만족하지 않습니다.

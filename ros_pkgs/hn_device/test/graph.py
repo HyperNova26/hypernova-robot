@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Local process-level M3 simulation. No ROS bridge, hardware driver or physical output."""
 import argparse
+from collections import deque
 from contextlib import ExitStack
 import json
 from pathlib import Path
@@ -31,6 +32,8 @@ class Graph:
         stack.callback(self.node.destroy_node)
         self.generation, self.seq = 1, 0
         self.inputs = {}
+        self.sent_ms = {}
+        self.history = deque(maxlen=100)
         self.sensor = {}
         self.samples, self.commands, self.tx, self.decisions = [], [], [], []
         self.processes = {}
@@ -106,9 +109,17 @@ class Graph:
         deadline = time.monotonic() + .02
         self.sim.tick(**self.sensor)
         for kind, args in self.inputs.items():
-            self.request.publish(self.req(kind, *args))
+            request = self.req(kind, *args)
+            self.request.publish(request)
+            self.sent_ms[kind] = request.issued_ms
         while (remaining := deadline - time.monotonic()) > 0:
             rclpy.spin_once(self.node, timeout_sec=remaining)
+        # Preserve the last two seconds even when a precondition fails before
+        # fault injection. All stamps except the SIM clock are host monotonic.
+        self.history.append(dict(time_ms=ms(), sim_ns=self.sim.ns, **self.state(),
+                                 inputs_ms=self.sent_ms.copy(), assessed_ms=self.sim.diag.get("assessed_steady_ms"),
+                                 reports_ms=[r.stamp_ms for r in (self.device, self.mcu, self.walk)],
+                                 grant=[self.motion.seq, self.motion.issued_ms, self.motion.expires_ms]))
 
     def wait(self, condition, timeout=2.0):
         deadline = time.monotonic() + timeout
@@ -198,6 +209,23 @@ def ownership(g):
     g.record("release stops teleop")
 
 
+def pending_app(g):
+    g.request.publish(g.req(Req.ACQUIRE_TELEOP))
+    app = g.req(Req.APP)
+    g.request.publish(app)
+    g.request.publish(g.req(Req.TELEOP, 0., False))
+    g.wait(lambda: g.motion.reason == "WAIT_TELEOP")
+    g.wait(lambda: g.motion.reason == "APP_EXPIRED" and g.motion.mode == Motion.NONE, 2.5)
+    assert g.motion.issued_ms >= app.issued_ms + 1500
+    g.inputs = {Req.APP: (), Req.TELEOP: (-.2, True)}
+    g.run_for(160)
+    assert g.stopped() and not g.samples and not g.commands
+    assert not any(d.active for d in g.decisions)
+    assert not any(0x120 <= f.id <= 0x123 for f in g.tx)
+    assert g.motion.mode == Motion.NONE
+    g.record("pending ownership retired before first output")
+
+
 def failure(g, case):
     g.auto()
     g.run_for(100)
@@ -214,10 +242,13 @@ def failure(g, case):
     elif case in ("permit", "app", "nav"):
         kind = {"permit": Req.PERMIT, "app": Req.APP, "nav": Req.NAV}[case]
         previous = g.inputs.pop(kind)
+        expires = g.sent_ms[kind] + {"permit": 300, "app": 1500, "nav": 200}[case]
+        g.record("input disabled", stream=case, last_issued_ms=g.sent_ms[kind], expires_ms=expires)
         g.wait(lambda: g.stopped() and not g.motion.active, 2.5)
         # Independent downstream deadlines may win the last few milliseconds.
         assert g.motion.reason in (case.upper() + "_EXPIRED", "DEVICE_LOST", "POLICY_EXPIRED")
-        assert ms() - start >= {"permit": 240, "app": 1440, "nav": 140}[case]
+        assert ms() - start >= {"permit": 240, "app": 1440, "nav": 140}[case], (ms() - start, g.state())
+        assert all(m.expires_ms <= expires for m in g.decisions if m.active), "grant outlived input"
         g.inputs[kind] = previous
     elif case == "clock":
         g.sensor["paused"] = True
@@ -228,6 +259,18 @@ def failure(g, case):
         g.sensor["localization"] = False
         g.wait(lambda: g.stopped() and g.sim.diag.get("held") == "true")
         g.sensor.clear()
+    elif case in ("localization_jump", "invalid_feedback"):
+        before = len(g.tx)
+        if case == "localization_jump":
+            g.sensor["lidar_offset"] = 10.
+            g.wait(lambda: g.sim.diag.get("hold_cause") == "LOCALIZATION_MISMATCH")
+            g.sensor.clear()
+        else:
+            g.inject.publish(String(data=case))
+            g.wait(lambda: g.device.reason == "INVALID_FEEDBACK:FL_hip_joint")
+        g.wait(lambda: g.stopped() and not g.motion.active and g.mcu.reason == "STOP")
+        assert not g.device.ready
+        assert any(f.id == 0x080 for f in g.tx[before:]), "missing IF-12 STOP"
     elif case in ("writer", "tx_writer"):
         kind, topic = (Motion, "cmd_vel") if case == "writer" else (Frame, "tx")
         rogue = g.node.create_publisher(kind, f"/sim/m3/{topic}", 1)
@@ -244,8 +287,12 @@ def failure(g, case):
         g.inject.publish(String(data="clear"))
     g.record(case, observed_ms=ms() - start)
     last = g.mcu.applied
-    g.run_for(180)
+    g.run_for(320 if case in ("invalid_feedback", "localization_jump") else 180)
     assert not g.mcu.active and g.mcu.applied == last
+    if case in ("invalid_feedback", "localization_jump"):
+        stop = next(i for i, f in enumerate(g.tx[before:], before) if f.id == 0x080)
+        assert not any(0x120 <= f.id <= 0x123 for f in g.tx[stop + 1:])
+        assert not g.device.ready and not g.motion.active
     if case != "fake_walk":
         assert not g.walk.active
 
@@ -306,11 +353,14 @@ def main():
     args = parser.parse_args()
     require_local_domain()
     rclpy.init(args=[])
+    g = None
     try:
         with ExitStack() as stack:
             g = Graph(stack, args.trace)
             if args.case == "ownership":
                 ownership(g)
+            elif args.case == "pending_app":
+                pending_app(g)
             elif args.case == "unauthorized":
                 unauthorized(g)
             elif args.case == "downlink":
@@ -320,6 +370,11 @@ def main():
             else:
                 failure(g, args.case)
             args.output.write_text(json.dumps(g.logs, indent=2) + "\n", encoding="utf-8")
+    except Exception as exc:
+        if g is not None:
+            g.record("FAILED", error=repr(exc), history=list(g.history))
+            args.output.write_text(json.dumps(g.logs, indent=2) + "\n", encoding="utf-8")
+        raise
     finally:
         rclpy.shutdown()
 

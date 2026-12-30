@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """격리된 ROS 2 그래프에서 M1 감시 노드의 판정과 읽기 전용 경계를 시험합니다."""
 
+import math
 import os
 from pathlib import Path
 import struct
@@ -63,7 +64,10 @@ class Sim:
         node.create_subscription(DiagnosticArray, '/sim/guard/diagnostics', self.report, 1)
         node.create_subscription(RobotState, '/sim/guard/robot_state', self.on_state, 1)
         initial = Header(frame_id='pair360_map', stamp=Time(nanoseconds=self.ns).to_msg())
-        self.publish['/tf_static'](transform(initial, 'odom', 10.0))
+        static = transform(initial, 'odom', 10.0)
+        mount = Header(frame_id='trunk', stamp=initial.stamp)
+        static.transforms.extend(transform(mount, 'mlx_lidar', 0.3).transforms)
+        self.publish['/tf_static'](static)
 
     def report(self, msg):
         self.diag = {item.key: item.value for item in msg.status[0].values}
@@ -73,7 +77,7 @@ class Sim:
         self.state = msg
 
     def tick(self, vx=0.0, localization=True, estop=False, paused=False, raw=True,
-             axes=SIM_AXES, locomotion=True):
+             axes=SIM_AXES, locomotion=True, lidar_offset=0., lidar_yaw=0., lidar_delay_ns=0):
         if paused:
             return
         self.ns += 20_000_000
@@ -84,7 +88,12 @@ class Sim:
         self.publish['/clock'](Clock(clock=stamp))
         self.publish['/tf'](transform(odom, 'trunk', 2.0))
         self.publish['/odom'](odometry(odom, 'trunk', 2.0, vx))
-        self.publish['/localization/odometry'](odometry(world, 'mlx_lidar', 12.3, vx))
+        lidar_header = Header(frame_id='pair360_map', stamp=Time(
+            nanoseconds=self.ns - lidar_delay_ns).to_msg())
+        lidar = odometry(lidar_header, 'mlx_lidar', 12.3 + lidar_offset, vx)
+        lidar.pose.pose.orientation.z = math.sin(lidar_yaw / 2)
+        lidar.pose.pose.orientation.w = math.cos(lidar_yaw / 2)
+        self.publish['/localization/odometry'](lidar)
         if localization:
             self.publish['/localization/status'](LocalizationStatus(
                 header=world, status=LocalizationStatus.STATUS_TRACKING))
@@ -187,6 +196,24 @@ def test_read_only_sim_guard(sim):
     assert sim.diag['estop_input'] == 'unknown'
     sim.wait(lambda d, t: d['estop_input'] == 'false' and blocked('ESTOP')(d, t))
     assert sim.diag['estop_latched'] == 'true'
+
+
+def test_sensor_pose_must_match_body_transform_at_the_same_stamp(sim):
+    sim.wait(lambda d, _: d['reason'] == 'READY' and d['stop_confirmed'] == 'true', timeout=8)
+
+    def mismatch(d, _):
+        return (d['reason'] == 'LOCALIZATION_MISMATCH' and
+                sim.state.pose_validity.value == Validity.INVALID)
+
+    sim.wait(mismatch, lidar_offset=10.)
+    assert sim.diag['hold_cause'] == 'LOCALIZATION_MISMATCH'
+    assert sim.diag['auto_eligible'] == sim.diag['teleop_eligible'] == 'false'
+    sim.wait(lambda d, _: d['reason'] == 'HELD' and d['resume_eligible'] == 'true')
+    sim.wait(mismatch, lidar_yaw=0.1)
+    sim.wait(lambda d, _: d['reason'] == 'HELD')
+    sim.wait(lambda d, _: d['reason'] == 'POSE_PAIR_STALE', lidar_delay_ns=1_000_000)
+    assert sim.diag['LIDAR_POSE'] == sim.diag['BODY_TF'] == 'CURRENT'
+    assert sim.diag['resume_eligible'] == 'false'
 
 
 def test_clock_reset_drops_previous_measurements(sim):

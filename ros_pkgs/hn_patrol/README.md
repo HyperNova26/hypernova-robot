@@ -37,21 +37,37 @@ python3 -B -m hn_gateway --demo --map "$HOME/hypernova-data/nav2_v3" --speed 4
 5. 중도 충전은 기존 목표 철회, 정지, 승인 경로를 따라 복귀, 안착, 전류·잔량 증가, 종료·분리를 확인합니다. 원래 실행 ID와 마지막 점검을 보존하고 명시적 재개 전에는 후속 임무도 기다립니다. 조기 귀환은 가상 충전소로 복귀한 뒤 취소로 종료합니다.
 6. 성공 응답 뒤 위치 반경과 지정 방향, 안정 정지를 따로 확인합니다. 점검은 실행 ID·시도 번호·목표 ID가 모두 맞아야 반영합니다. 장애물이 3초 이상 지속되거나 5초 넘게 진행이 없으면 보류합니다. 복구 시 현재 구간의 0.50 m 통로에 합류할 수 있어야 합니다. 다른 구간으로 우회하려면 수정·재승인이 필요합니다.
 
+### M7에서 확인하는 시각과 상태
+
+- 장애물이 있으면 일반 주행, 충전 복귀 전 제동, 경로 재합류에서 새 이동 목표를 만들지 않습니다.
+- 점검 결과의 수신 기한은 점검 시작부터 10초 미만입니다. 정상·이상 판정은 같은 실행의 점검 시작 이후, 수신 시각 이내에 촬영한 `captured_at`이 필요합니다. 최신 위치·정지 관측은 시험 시계와 호스트 단조 시계에서 모두 200 ms 미만이어야 합니다. 늦게 도착하면 거부 사건을 남기고 미확인으로 보류합니다.
+- 목표 잔량 도달과 종료 요청을 별도로 기록합니다. 충전 신호가 꺼져야 `ended_at`을 기록합니다. 전류가 다시 감지되면 종료 기록을 무효화합니다. 충전 신호가 꺼지고 안착이 해제돼야 `separated_at`을 기록합니다.
+
+### 캠퍼스 SIM 기동 조건
+
+2D MOCK은 지도와 keepout으로 실행할 수 있습니다. 캠퍼스 SIM은 지형 제한층과 Nav2가 발행한 전체 전역 비용지도도 필요합니다.
+`CampusMap.load(map_dir, sim_nogo_yaml=terrain_yaml)`에 기준 도구의 `sim_nogo.yaml` 경로를 지정합니다. PGM 값 0은 차단하고 205는 원래 지도의 판정을 유지합니다.
+`Patrol(db, campus, mode="SIM", nav2_costmap=grid)`에서 `grid`는 Nav2 활성화 후 받은 `nav_msgs/OccupancyGrid`입니다.
+좌표계·격자·금지 칸·충전소를 대조한 뒤 DB를 엽니다. `patrol.nav2_check`에는 지도 판본, 비용지도 해시, 측정 시각과 대조한 칸 수가 있습니다.
+매 기동 시 새 대조가 필요합니다. 실행 중 비용지도 갱신을 계속 감시하는 기능은 별도입니다.
+
 ## 재현 시험
 
 저장소 루트에서 실행합니다. MOCK에는 pytest와 IPv4 루프백을 사용합니다.
-`~/hypernova-data/nav2_v3`가 없으면 v3 실데이터 시험 두 건은 건너뜁니다. 이때 합성 지도 시험만으로 v3 검증을 보고하지 않습니다.
+`~/hypernova-data/nav2_v3`가 없으면 v3 실데이터 시험 세 건은 건너뜁니다. 이때 합성 지도 시험만으로 v3 검증을 보고하지 않습니다.
 
 ~~~bash
 bash ros_pkgs/hn_patrol/test/verify_sim.sh --mock
 ROS_DOMAIN_ID=91 bash ros_pkgs/hn_patrol/test/verify_sim.sh
 ROS_DOMAIN_ID=91 bash ros_pkgs/hn_patrol/test/verify_sim.sh --physics
+ROS_DOMAIN_ID=12 bash ros_pkgs/hn_patrol/test/verify_campus.sh
 ~~~
 
-- 기본 시험은 ROS 2 Jazzy, colcon, Fast DDS, Nav2의 controller, behaviors, lifecycle manager, regulated pure pursuit와 메시지 패키지를 사용합니다. 별도 설치 경로는 `HN_NAV2_PREFIX`에 지정합니다. 시작 번호부터 연속 세 개의 전용 로컬 도메인이 필요합니다.
+- [캠퍼스 비용지도 시험](test/verify_campus.sh)은 v3 네 파일과 별도 로컬 도메인 하나, Jazzy의 map server, costmap filter, planner와 NavFn 플러그인이 필요합니다. 임시 디렉터리에 합성 지형 한 칸만 추가해 반영·누락을 비교합니다. 원본 지도는 읽기만 하며 주행 목표를 보내지 않습니다.
+- 기본 시험은 ROS 2 Jazzy, colcon, Fast DDS, Nav2의 controller, behaviors, lifecycle manager, regulated pure pursuit와 메시지 패키지를 사용합니다. 별도 설치 경로는 `HN_NAV2_PREFIX`에 지정합니다. 시작 번호부터 연속 네 개의 전용 로컬 도메인이 필요합니다.
 - [기준 커밋 44c6847](https://github.com/HyperNova26/hypernova-robot/tree/44c6847207db06d232d8eee19bccab473123f815)의 인터페이스·상태 판정기·SimNav·Nav2 설정을 임시 디렉터리에 풉니다. Git 객체가 없으면 먼저 `git fetch origin main`으로 받습니다. 현재 브랜치와 작업 파일을 전환하지 않습니다.
 - `--physics`는 MuJoCo 3.12.0과 [M3과 같은 정책 내보내기 환경](../hn_device_protocol/README.md)을 추가로 사용합니다. PyTorch 환경을 분리했다면 `HN_ACTOR_PYTHON`에 해당 실행 파일을 지정합니다. 학습이나 지도 생성을 실행하지 않습니다. 물리 시험용 합성 평지만 만듭니다.
-- [검증 스크립트](test/verify_sim.sh)는 임시 빌드 위치를 출력합니다. `patrol.json`에는 정상·중단 실행, 점검, 충전, 실제 수신한 명령과 측정 궤적을 담습니다. `tilt.json`, `collapse.json`은 독립된 고장 주입 기록입니다. 차단·목표 취소·정지 확인 시각을 구별합니다.
+- [검증 스크립트](test/verify_sim.sh)는 임시 빌드 위치를 출력합니다. `patrol.json`에는 정상·중단 실행, 점검, 충전, 실제 수신한 명령과 측정 궤적을 담습니다. `tilt.json`, `collapse.json`은 독립된 고장 주입 기록입니다. 차단·목표 취소·정지 확인 시각을 구별합니다. `guard_exit.json`은 명령 발행기를 강제 종료한 뒤 수신기가 읽은 속도와 원본 허가 시각을 담습니다.
 - `physics.json`의 `verdict`는 재생 결과이며 `m3_target_check`는 팀 한계 대조 결과입니다. 명령 재생과 계측에 성공해도 한계 위반이 있으면 정책 승인은 보류합니다. `hardware_approved`와 `navigation_approved`는 모두 거짓입니다.
 
 ## ROS 2 경계와 남은 검증
@@ -60,8 +76,10 @@ ROS_DOMAIN_ID=91 bash ros_pkgs/hn_patrol/test/verify_sim.sh --physics
 [Nav2 연결](hn_patrol/ros_nav.py)은 승인한 구간만 5 cm 이하 간격으로 나누어 `FollowPath`로 전송합니다.
 `controller_server`는 `/cmd_vel_nav`, `behavior_server`는 `/cmd_vel_recovery`를 사용합니다.
 복구 출력은 격리하고 제어권·시각·발행자를 확인한 `hn_motion_guard`만 SimNav의 최종 `/cmd_vel`을 발행합니다.
+[GuardedSimNav](hn_patrol/guarded_sim_nav.py)는 `/sim/m5/decision`의 실행 ID, 세대, 순번, 속도, 발급·만료 시각을 [수신 시와 사용 시](hn_patrol/velocity_lease.py)에 검사합니다.
+원본 기한은 발급 후 최대 80 ms입니다. 같은 속도를 다시 받아도 기한이 늘어나지 않습니다. 이 검사는 한 호스트의 단조 시계를 전제로 합니다.
 이동 허가를 회수한 뒤 취소 완료와 정지 확인을 기다립니다. 수동 전환 후에는 버튼 해제와 새 누름이 필요합니다.
 
-실제 캠퍼스 3D 지형, 점군, `sim_nogo`와 Nav2 비용지도 대조, 실제 카메라 판정과 재학습 정책의 전체 폐루프 주행은 아직 검증하지 않았습니다.
+실제 캠퍼스 3D 지형에서의 주행, 점군, 실제 카메라 판정과 재학습 정책의 전체 폐루프 주행은 아직 검증하지 않았습니다.
 기존 4999의 목표가 [M3 한계 v0.1](../../docs/architecture/hyper-joint-limits.md)을 벗어납니다. AI팀 재학습 후 같은 시험을 반복하고 SW팀이 대조합니다.
 [실물 구동 조건](../../docs/architecture/patrol-acceptance.md)은 별도로 유지합니다.

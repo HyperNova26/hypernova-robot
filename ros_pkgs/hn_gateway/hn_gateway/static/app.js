@@ -57,6 +57,8 @@ const labels = {
   NOT_HELD: "임무를 먼저 보류하세요.",
   NO_JOB: "진행 중인 임무가 없습니다.",
   QUEUE_VERSION: "대기열이 변경되었습니다. 최신 순서를 확인하세요.",
+  QUEUE_VERSION_REQUIRED: "대기열 판본을 확인한 뒤 다시 요청하세요.",
+  RUN_ID_REQUIRED: "대상 실행을 확인한 뒤 다시 요청하세요.",
   APPROVAL_REQUIRED: "경로 승인 필요",
   MAP_CHANGED: "지도 판본 변경",
   ACTIVE_REVISION: "진행 중인 임무의 경로입니다.",
@@ -76,6 +78,10 @@ const labels = {
   COLLAPSE: "전도",
   ALERT: "경보",
   CHARGE_INSERTED: "충전 작업 추가",
+  CHARGE_TARGET_REACHED: "충전 목표량 도달",
+  CHARGE_END_REQUESTED: "충전 종료 요청",
+  CHARGE_ENDED: "충전 종료 확인",
+  CHARGE_RESTARTED: "종료 확인 후 충전 재감지",
   SEPARATED: "충전기 분리 완료",
   FINISHED: "실행 종료",
   REQUEST: "요청",
@@ -93,6 +99,9 @@ const labels = {
   WAIT_CLEAR: "장애물 해소 대기",
   ERROR: "오류",
   ESTOP: "비상정지",
+  MOCK_ESTOP_LATCHED: "가상 비상정지 작동",
+  MOCK_ESTOP_RESET: "가상 비상정지 해제",
+  ESTOP_RESET_BLOCKED: "다른 모의 이상을 해소하고 안정 정지를 확인한 뒤 비상정지를 해제하세요.",
   OFF_ROUTE: "승인 통로 이탈",
   UNDOCK_FAILURE: "분리 실패",
   STATION_UNAVAILABLE: "충전소 접근 불가",
@@ -105,6 +114,9 @@ const labels = {
   STOP_UNCONFIRMED: "정지 미확인",
   ARRIVAL_MISMATCH: "도착 위치 또는 방향 불일치",
   INSPECTION_UNKNOWN: "점검 미확인",
+  INSPECTION_REJECTED: "점검 결과 미채택",
+  INSPECTION_TIMEOUT: "점검 기한 만료",
+  CAPTURE_TIME: "촬영 시각 오류",
   STORAGE: "저장 실패",
   NAV_FAILED: "경로 추종 실패",
   "cannot rejoin approved corridor": "승인 통로로 재합류할 수 없습니다.",
@@ -257,9 +269,11 @@ async function command(action, params = {}, op = "command") {
   if (!current() && !(action === "stop" && token)) throw Error("먼저 조종권을 요청하세요.");
   if (awaiting && action !== "stop") throw Error("이전 요청을 처리 중입니다.");
   const data = { request_id: crypto.randomUUID(), action, params, ticket: frameTicket };
-  if (["enqueue", "cancel", "reorder"].includes(action)) params.expected_queue_version = state.queue_version;
-  if (["resume", "pause", "return", "arm", "cancel"].includes(action) && !("run_id" in params))
-    params.run_id = state.run_id;
+  const targetsRun = ["resume", "pause", "return", "arm", "cancel"].includes(action);
+  if (targetsRun || ["enqueue", "reorder", "schedule", "unschedule", "delete"].includes(action) ||
+      (action === "save" && "route_id" in params))
+    params.expected_queue_version ??= state.queue_version;
+  if (targetsRun && !("run_id" in params)) params.run_id = state.run_id;
   if (["pause", "stop", "return", "cancel", "resume", "arm"].includes(action) || op === "inject")
     resetManual();
   awaiting++;
@@ -287,7 +301,8 @@ $("stop").onclick = () => command("stop");
 for (const b of all("[data-command]"))
   b.onclick = async () => {
     const action = b.dataset.command,
-      run_id = state.run_id;
+      run_id = state.run_id,
+      expected_queue_version = state.queue_version;
     if (
       action === "cancel" &&
       !(await ask(
@@ -297,7 +312,7 @@ for (const b of all("[data-command]"))
       ))
     )
       return;
-    await command(action, { run_id });
+    await command(action, { run_id, expected_queue_version });
   };
 $("scenario").onclick = async () => {
   const cases = [
@@ -313,7 +328,8 @@ $("scenario").onclick = async () => {
     ["station_unavailable", "충전소 접근 불가"],
     ["dock_failure", "안착 실패"],
     ["charge_stalled", "충전 정체"],
-    ["clear", "모의 이상 해소"],
+    ["clear", "일반 모의 이상 해소 (비상정지 유지)"],
+    ...(state.robot.estop_latched ? [["reset_estop", "가상 비상정지 해제 · 자동 재개 없음"]] : []),
   ];
   if (
     await ask(
@@ -398,7 +414,9 @@ function render() {
   const msg = [
     s.injection && "모의 시험 · " + label(s.injection.toUpperCase()),
     r.fault && label(r.fault),
-    s.reason && s.reason !== "SCHEDULED" && label(s.reason),
+    s.reason === "ESTOP" && !r.estop_latched
+      ? "가상 비상정지 해제 · 운용 보류 중"
+      : s.reason && s.reason !== "SCHEDULED" && label(s.reason),
     alert && "미확인 이상 사건 · 기록에서 확인하세요.",
   ].filter(Boolean);
   text("warning", [...new Set(msg)].join(" · "));
@@ -634,6 +652,7 @@ function brief(event) {
     d.goal?.name,
     d.action && ({ pause: "일시정지", resume: "재개", return: "조기 귀환", stop: "운용 정지", cancel: "취소" }[d.action] || d.action),
     d.severity === "WARNING" && "주의",
+    d.captured_at && "촬영 " + fmt(d.captured_at),
     d.evidence,
     d.xy && d.xy.map((v) => v.toFixed(2)).join(", ") + " m",
   ]
@@ -685,7 +704,7 @@ function reportText(data) {
     <p>관절 피드백 · 실기 영상　자료 없음</p>
     <h2>지점별 점검</h2>${lines(visited)}
     <h2>미점검 지점</h2>${lines(data.missed.length ? data.missed : ["없음"])}
-    <h2>충전 이력</h2>${lines((data.charges || []).map((c) => [c.kind === "PRE" ? "사전 충전" : "중도 충전", fmt(c.started_at), percent(c.initial_soc) + " → " + percent(c.final_soc), c.separated_at ? "분리 확인" : "분리 미확인"].join(" · ")))}
+    <h2>충전 이력</h2>${lines((data.charges || []).map((c) => [c.kind === "PRE" ? "사전 충전" : "중도 충전", "시작 " + fmt(c.started_at), c.ended_at ? "종료 " + fmt(c.ended_at) : "종료 미확인", percent(c.initial_soc) + " → " + percent(c.final_soc), c.separated_at ? "분리 " + fmt(c.separated_at) : "분리 미확인"].join(" · ")))}
     <h2 class="event-start">운용 사건</h2>${lines(data.events.map((e) => [fmt(e.at), label(e.kind), brief(e), e.ack_by, e.note].filter(Boolean).join(" · ")))}
     <h2>실행 정보</h2>
     <small>실행 ID　${esc(r.id)}<br>기체　${esc(r.provenance.robot)} · ${esc(r.provenance.mode)} · ${esc(r.provenance.control)}
@@ -788,6 +807,7 @@ document.querySelector("aside").addEventListener("click", async (e) => {
   if (!b) return;
   const op = b.dataset.op,
     id = Number(b.dataset.id),
+    expected_queue_version = state.queue_version,
     route = state.routes.find((r) => r.id === id);
   if (["up", "down"].includes(op)) {
     const ids = state.queue.filter((q) => q.status === "PENDING").map((q) => q.id);
@@ -808,7 +828,7 @@ document.querySelector("aside").addEventListener("click", async (e) => {
       op === "delete" &&
       (await ask("경로 삭제", "<p>이 판본의 미시작 예약과 대기 항목도 취소됩니다.</p>", "삭제"))
     )
-      await command(op, { route_id: id });
+      await command(op, { route_id: id, expected_queue_version });
     if (
       op === "approve" &&
       (await ask(

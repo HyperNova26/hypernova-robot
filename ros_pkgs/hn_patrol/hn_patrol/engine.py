@@ -13,6 +13,10 @@ from .queue import Queue, require
 from .store import encode
 
 
+INSPECTION_WINDOW_S = 10.
+STOP_FRESH_S = .2
+
+
 @dataclass(frozen=True)
 class Observation:
     x: float
@@ -75,13 +79,18 @@ def initial(version=0):
 
 
 class Patrol(Queue):
-    def __init__(self, db_path, campus, mode="MOCK", *, clock=time.time, energy=Energy()):
+    def __init__(self, db_path, campus, mode="MOCK", *, clock=time.time, energy=Energy(),
+                 nav2_costmap=None):
         require(mode in ("MOCK", "SIM"), "SIMULATION_ONLY")
+        # Fail before creating or recovering a queue. A previous run's verdict
+        # cannot authorize a new campus SIM instance.
+        self.nav2_check = campus.check_nav2_costmap(nav2_costmap) if mode == "SIM" else None
         super().__init__(db_path)
         self.map, self.mode, self.clock, self.energy = campus, mode, clock, energy
         sources = sorted(Path(__file__).parent.glob("*.py"))
         self.code_id = hashlib.sha256(b"".join(src.read_bytes() for src in sources)).hexdigest()
         self.obs = None
+        self._observed_at = self._observed_steady = None
         self._last_sample = None
         self._cached = None
         self.state = initial()
@@ -118,6 +127,8 @@ class Patrol(Queue):
 
     def _cancel(self, reason):
         s = self.state
+        if s["charge_id"] and s["phase"] == "CHARGING":
+            self.event("CHARGE_END_REQUESTED", charge_id=s["charge_id"], reason=reason)
         self._hold(reason)
         if s["item"]:
             s.update(phase="STOPPING", cancel_reason=reason)
@@ -225,8 +236,8 @@ class Patrol(Queue):
         normal = status == "SUCCEEDED"
         if s["charge_id"]:
             self.write("UPDATE queue_items SET status='CANCELED',reason=? WHERE id=?", reason, s["charge_id"])
-            self.write("UPDATE charges SET ended_at=coalesce(ended_at,?),separated_at=?,final_soc=? WHERE item_id=?",
-                       self.clock(), self.clock(), o.soc, s["charge_id"])
+            self.write("UPDATE charges SET separated_at=?,final_soc=? WHERE item_id=?",
+                       self.clock(), o.soc, s["charge_id"])
         self.write("UPDATE queue_items SET status=?,reason=? WHERE id=?", status, reason, s["item"])
         self.write("UPDATE runs SET status=?,ended_at=?,reason=?,final_soc=? WHERE id=?",
                    status, self.clock(), reason, o.soc, s["run_id"])
@@ -313,6 +324,22 @@ class Patrol(Queue):
         self.state.update(phase=name, since=self.clock())
         self.event(name, soc=self.obs.soc)
 
+    def _charge_end_feedback(self, cid, now):
+        """Record the first confirmed stop time. Return True if current reappears."""
+        if self.obs.charging is False:
+            change = self.db.execute("""UPDATE charges SET ended_at=?
+                                        WHERE item_id=? AND started_at IS NOT NULL AND ended_at IS NULL""",
+                                     (now, cid))
+            if change.rowcount:
+                self.event("CHARGE_ENDED", charge_id=cid, soc=self.obs.soc)
+        elif self.obs.charging is True:
+            change = self.db.execute("UPDATE charges SET ended_at=NULL WHERE item_id=? AND ended_at IS NOT NULL",
+                                     (cid,))
+            if change.rowcount:
+                self.event("CHARGE_RESTARTED", charge_id=cid, soc=self.obs.soc)
+                return True
+        return False
+
     def _charge(self):
         s, o, now = self.state, self.obs, self.clock()
         cid = s["charge_id"]
@@ -348,21 +375,24 @@ class Patrol(Queue):
                 return self._hold("DOCK_LOST")
             if o.charging is True:
                 if not s["current_seen"]:
-                    self.write("UPDATE charges SET started_at=coalesce(started_at,?) WHERE item_id=?", now, cid)
+                    self.write("UPDATE charges SET started_at=coalesce(started_at,?),ended_at=NULL WHERE item_id=?",
+                               now, cid)
                     s["current_seen"] = True
                 if o.soc > s["progress_soc"] + 1e-6:
                     s.update(progress_at=now, progress_soc=o.soc)
                 if o.soc + 1e-12 >= s["required_soc"]:
-                    self.write("UPDATE charges SET ended_at=? WHERE item_id=?", now, cid)
+                    self.event("CHARGE_TARGET_REACHED", charge_id=cid, soc=o.soc)
+                    self.event("CHARGE_END_REQUESTED", charge_id=cid)
                     self._phase("UNDOCK")
             if now - s["progress_at"] > 5:
                 self._hold("CHARGE_STALLED")
         elif s["phase"] == "UNDOCK":
+            if self._charge_end_feedback(cid, now):
+                return self._hold("CHARGE_RESTARTED")
             if o.docked is False and o.charging is False:
                 if o.soc + 1e-12 < s["required_soc"]:
                     return self._hold("CHARGE_SHORT")
-                self.write("UPDATE charges SET ended_at=coalesce(ended_at,?),separated_at=?,final_soc=? WHERE item_id=?",
-                           now, now, o.soc, cid)
+                self.write("UPDATE charges SET separated_at=?,final_soc=? WHERE item_id=?", now, o.soc, cid)
                 self.write("UPDATE queue_items SET status='SUCCEEDED',reason='' WHERE id=?", cid)
                 self.event("SEPARATED", charge_id=cid, soc=o.soc)
                 s.update(charge_id=None, phase="PREPARE", reason="", access=[], return_path=[])
@@ -374,12 +404,12 @@ class Patrol(Queue):
             elif now - s["since"] > 5:
                 self._hold("NOT_SEPARATED")
 
-    def _visit(self, result, evidence):
+    def _visit(self, result, evidence, captured_at=None):
         s = self.state
         goal = s["last_goal"]
         self.write("INSERT INTO visits VALUES(?,?,?,?,?,?,?,?)", s["run_id"], s["attempt"], s["idx"],
                    goal["name"], self.clock(), result, evidence, goal["id"])
-        self.event(result, name=goal["name"], evidence=evidence, xy=self.obs.xy,
+        self.event(result, name=goal["name"], evidence=evidence, captured_at=captured_at, xy=self.obs.xy,
                    source=self.mode, severity="WARNING" if result in ("INCIDENT", "UNKNOWN") else "INFO",
                    attempt=s["attempt"], goal_id=goal["id"])
         if result == "UNKNOWN":
@@ -406,20 +436,41 @@ class Patrol(Queue):
         return (math.dist(o.xy, [g["x"], g["y"]]) <= g["radius"] and
                 (g["yaw"] is None or abs(math.remainder(o.yaw - g["yaw"], math.tau)) <= .2))
 
-    def inspect(self, result, evidence, *, run_id, attempt, goal_id):
+    def inspect(self, result, evidence, *, run_id, attempt, goal_id, captured_at=None):
         """Late or duplicate evidence cannot complete a newer visit."""
         with self.transaction():
             s, g = self.state, self.state["last_goal"]
-            if not g or s["phase"] != "INSPECT":
+            if not g:
                 return False
             key = run_id, attempt, goal_id
             if key != (g["run_id"], g["attempt"], g["id"]):
                 return False
             require(result in ("NORMAL", "INCIDENT", "UNKNOWN"), "INSPECTION_RESULT")
             require(isinstance(evidence, str) and 0 < len(evidence) <= 1024, "EVIDENCE")
-            if not self.obs or self.obs.block or not self.obs.still or not self._at_goal():
+            now = self.clock()
+            capture_valid = (type(captured_at) in (int, float) and "since" in s
+                             and s["since"] <= captured_at <= now)
+
+            def reject(reason):
+                self.event("INSPECTION_REJECTED", reason=reason, result=result, evidence=evidence,
+                           captured_at=captured_at if capture_valid else None, attempt=attempt, goal_id=goal_id)
                 return False
-            self._visit(result, evidence)
+
+            if s["phase"] != "INSPECT":
+                if s["reason"] == "INSPECTION_UNKNOWN" and now - s["since"] >= INSPECTION_WINDOW_S:
+                    return reject("INSPECTION_TIMEOUT")
+                return False
+            if now - s["since"] >= INSPECTION_WINDOW_S:
+                reject("INSPECTION_TIMEOUT")
+                self._visit("UNKNOWN", "INSPECTION_TIMEOUT")
+                return False
+            if not capture_valid and not (result == "UNKNOWN" and captured_at is None):
+                return reject("CAPTURE_TIME")
+            if (not self.obs or self.obs.block or not self.obs.still or not self._at_goal() or
+                    not 0 <= now - self._observed_at < STOP_FRESH_S or
+                    not 0 <= time.monotonic() - self._observed_steady < STOP_FRESH_S):
+                return reject("STOP_UNCONFIRMED")
+            self._visit(result, evidence, captured_at)
             return True
 
     def _verify(self):
@@ -431,7 +482,7 @@ class Patrol(Queue):
         if not self._at_goal():
             return self._hold("ARRIVAL_MISMATCH")
         if s["phase"] == "INSPECT":
-            if self.clock() - s["since"] > 10:
+            if self.clock() - s["since"] >= INSPECTION_WINDOW_S:
                 self._visit("UNKNOWN", "INSPECTION_TIMEOUT")
         elif s["charge_id"]:
             self._phase("BRAKE")
@@ -445,6 +496,8 @@ class Patrol(Queue):
     def _advance(self):
         s, o = self.state, self.obs
         if s.get("cancel_reason"):
+            if s["charge_id"] and not o.block and o.pack == s["pack"]:
+                self._charge_end_feedback(s["charge_id"], self.clock())
             if o.still and not o.block and o.docked is False and o.charging is False:
                 self._finish("CANCELED", s["cancel_reason"])
             return
@@ -467,7 +520,7 @@ class Patrol(Queue):
                 return self._hold("NOT_SEPARATED")
         if s["phase"] in ("VERIFY", "INSPECT"):
             return self._verify()
-        if s["phase"] in ("NAV", "PREPARE", "WAIT_CLEAR") and o.obstacle:
+        if s["phase"] in ("NAV", "PREPARE", "BRAKE", "WAIT_CLEAR") and o.obstacle:
             if s["obstacle_since"] is None:
                 s.update(goal=None, obstacle_since=self.clock(), reason="OBSTACLE")
                 self._phase("WAIT_CLEAR")
@@ -512,6 +565,7 @@ class Patrol(Queue):
             with self.transaction():
                 self.obs = o = observation
                 now = self.clock()
+                self._observed_at, self._observed_steady = now, time.monotonic()
                 self._due(now)
                 try:
                     self._advance()

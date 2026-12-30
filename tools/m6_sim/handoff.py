@@ -40,7 +40,7 @@ def until(sim, condition):
 class Reading:
     captured_at: float
     device: Observation
-    mcu_boot: int = 2
+    mcu_boot: int | None = None
     robot: str = "HYPER-v1"
     board: str = "R7-MOCK"
     power_checked: bool | None = True
@@ -114,6 +114,7 @@ class Recovery:
     def __init__(self, patrol, anchor, boot):
         self.p, self.a, self.boot = patrol, anchor, boot
         self.stage = "RESTART"
+        self.mcu_boot = None
         self.events = []
 
     def check_device(self, sample):
@@ -122,7 +123,10 @@ class Recovery:
                 p.state["item"] == a["item_id"], "RUN_CHANGED")
         # A boot ID identifies a boot, not its ordering. The deterministic
         # fixture samples the MOCK device at the same tick as its decision.
-        require(sample.mcu_boot not in (0, a["mcu_boot"]) and self.boot <= sample.captured_at == p.clock(),
+        require(all(type(v) is int and 0 < v < 2**32 for v in (sample.mcu_boot, a.get("mcu_boot"))),
+                "BOOT_ID_INVALID")
+        require(self.mcu_boot is None or sample.mcu_boot == self.mcu_boot, "BOOT_CHANGED")
+        require(sample.mcu_boot != a["mcu_boot"] and self.boot <= sample.captured_at == p.clock(),
                 "STALE_READING")
         require((sample.robot, sample.board, o.pack) == (a["robot"], a["board"], a["pack"]),
                 "DEVICE_CHANGED")
@@ -159,6 +163,7 @@ class Recovery:
             p.changed()
             p.event("MOCK_RECONCILED", source="MOCK_DEVICE", pack=sample.device.pack, soc=sample.device.soc,
                     captured_at=sample.captured_at, mcu_boot=sample.mcu_boot, charge_id=cid)
+        self.mcu_boot = sample.mcu_boot
         self.stage = "RECONCILED"
         self.events.append(self.stage)
 
@@ -166,7 +171,14 @@ class Recovery:
         p, a = self.p, self.a
         previous = {"ROBOT_IDLE": "RECONCILED", "QUEUE_CONFIRMED": "ROBOT_IDLE", "RESUME": "QUEUE_CONFIRMED"}
         require(self.stage == previous[step], "APPROVAL_ORDER")
-        self.check_device(sample)
+        try:
+            self.check_device(sample)
+        except ValueError as exc:
+            # A return to the previously observed ID must not revive consent.
+            self.stage = "INVALIDATED"
+            with p.transaction():
+                p.event("MOCK_APPROVAL_REVOKED", mcu_boot=self.mcu_boot, reason=str(exc))
+            raise
         require(p.state["queue_state"] == "HELD" and p.state["goal"] is None, "UNEXPECTED_ACTIVATION")
         if step == "RESUME":
             p.command("explicit-resume", "resume", run_id=a["run_id"], expected_queue_version=self.version)
@@ -174,7 +186,8 @@ class Recovery:
             # An active HELD job cannot accept 'arm' in M5. Queue consent is a
             # separate event; only explicit resume can atomically re-arm that job.
             with p.transaction():
-                p.event("MOCK_" + step, operator=OPERATOR, queue_version=p.state["queue_version"])
+                p.event("MOCK_" + step, operator=OPERATOR, queue_version=p.state["queue_version"],
+                        mcu_boot=self.mcu_boot)
             self.version = p.state["queue_version"]
         self.stage = step
         self.events.append(step)
@@ -195,6 +208,9 @@ CASES = {
     "no_robot_approval": "APPROVAL_ORDER", "no_queue_consent": "APPROVAL_ORDER",
     "fault_before_resume": "DEVICE_UNCONFIRMED", "queue_changed": "QUEUE_VERSION",
     "map_changed": "MAP_OR_APPROVAL", "no_resume": "AWAITING_RESUME",
+    "missing_boot": "BOOT_ID_INVALID", "boot_change_idle": "BOOT_CHANGED",
+    "boot_change_queue": "BOOT_CHANGED", "boot_change_resume": "BOOT_CHANGED",
+    "boot_loss_resume": "BOOT_ID_INVALID",
 }
 
 
@@ -221,8 +237,9 @@ def scenario(case, path):
     device_changes = {"changed_pack": dict(pack="different"), "unknown_soc": dict(soc=None),
                       "moving": dict(speed=.06, stopped=False),
                       "low_soc": dict(soc=.10), "still_connected": dict(docked=True)}
-    reading = Reading(boot, replace(device, **device_changes.get(case, {})))
-    sample_changes = {"old_mcu": dict(mcu_boot=1), "old_bms": dict(captured_at=a["at"]),
+    reading = Reading(boot, replace(device, **device_changes.get(case, {})), mcu_boot=2)
+    sample_changes = {"old_mcu": dict(mcu_boot=1), "missing_boot": dict(mcu_boot=None),
+                      "old_bms": dict(captured_at=a["at"]),
                       "power_unknown": dict(power_checked=None), "changed_board": dict(board="PCBA-MOCK"),
                       "lost_location": dict(location_valid=False), "estop": dict(estop=True)}
     reading = replace(reading, **sample_changes.get(case, {}))
@@ -266,8 +283,12 @@ def scenario(case, path):
             for step in ("ROBOT_IDLE", "QUEUE_CONFIRMED"):
                 if (step, case) in (("ROBOT_IDLE", "no_robot_approval"), ("QUEUE_CONFIRMED", "no_queue_consent")):
                     continue
+                if (step, case) in (("ROBOT_IDLE", "boot_change_idle"), ("QUEUE_CONFIRMED", "boot_change_queue")):
+                    reading = replace(reading, mcu_boot=3)
                 gate.approve(step, reading)
                 verify_held()
+            if case in ("boot_change_resume", "boot_loss_resume"):
+                reading = replace(reading, mcu_boot=3 if case == "boot_change_resume" else None)
             if case == "fault_before_resume":
                 reading = replace(reading, device=replace(reading.device, safe=False))
                 verify_held()
@@ -304,6 +325,7 @@ def scenario(case, path):
                     later_item_id=a["next_id"], queue_state=p.state["queue_state"], charge_confirmed=confirmed,
                     offline_observation=None, offline_seconds=boot-a["at"], last_soc=a["soc"],
                     field_record=note, boot_at=boot, captured_at=reading.captured_at,
+                    reconciled_mcu_boot=gate.mcu_boot, observed_mcu_boot=reading.mcu_boot,
                     post_boot_source="MOCK_DEVICE", operator=OPERATOR, handoff_at=a["at"],
                     required_soc=a["required_soc"], final_soc=charge["final_soc"],
                     next_goal=goal["name"] if goal else None, hardware_tested=False)

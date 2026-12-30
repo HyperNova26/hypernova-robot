@@ -69,6 +69,10 @@ private:
   }
 
   void inject(const std::string & mode) {
+    if (mode == "invalid_feedback") {
+      invalid_once_ = true;
+      return;
+    }
     if (mode == "replay") {
       if (!have_applied_) {
         ++rejected_;
@@ -209,6 +213,10 @@ private:
       fb.part = leg;
       fb.body.fb.mcu_ms = t;
       fb.body.fb.valid = 7;
+      if (leg == 0 && invalid_once_) {
+        fb.body.fb.valid = 6;  // FL hip unobserved for just one 10 ms sample, no fault code.
+        invalid_once_ = false;
+      }
       for (unsigned joint = 0; joint < 3; ++joint) {
         const auto slot = 3 * leg + joint;
         auto & axis = fb.body.fb.axes[joint];
@@ -227,6 +235,7 @@ private:
     100, 800, -1500, -100, 800, -1500, 100, 1000, -1500, -100, 1000, -1500};
   Group incoming_{}, queued_{}, applied_{}, reversed_{};
   bool have_applied_{};
+  bool invalid_once_{};
   std::size_t reverse_count_{};
   std::uint32_t seq_{}, ticks_{}, rejected_{};
   std::string mode_{"clear"}, reason_{"BOUND"};

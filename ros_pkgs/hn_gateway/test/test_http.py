@@ -58,8 +58,10 @@ class LocalHTTPTest(unittest.TestCase):
         self.assertIsNone(self.request("/api/state")["session"]["ticket"])
         ticket = state["session"]["ticket"]
         self.request("/api/heartbeat", {"seq": 1, "ticket": ticket}, token)
-        command = dict(request_id="same-http-id", action="enqueue", ticket=ticket, params={"route_id": 1})
+        command = dict(request_id="same-http-id", action="enqueue", ticket=ticket,
+                       params={"route_id": 1, "expected_queue_version": state["queue_version"]})
         self.request("/api/command", command, expect=403)
+        self.request("/api/command", dict(command, params={"route_id": 1}), token, expect=400)
         with ThreadPoolExecutor(2) as pool:
             a, b = pool.map(lambda _: self.request("/api/command", command, token), range(2))
         self.assertEqual(a, b)
@@ -71,9 +73,13 @@ class LocalHTTPTest(unittest.TestCase):
 
     def test_waiting_stop_precedes_next_tick_even_after_http_timeout(self):
         token = self.request("/api/claim", {"operator": "운영자"})["token"]
-        ticket = self.request("/api/state", token=token)["session"]["ticket"]
-        enqueue = dict(request_id="job-before-stall", action="enqueue", params={"route_id": 1}, ticket=ticket)
+        state = self.request("/api/state", token=token)
+        ticket = state["session"]["ticket"]
+        enqueue = dict(request_id="job-before-stall", action="enqueue", ticket=ticket,
+                       params={"route_id": 1, "expected_queue_version": state["queue_version"]})
         self.request("/api/command", enqueue, token)
+        state = self.request("/api/state", token=token)
+        ticket = state["session"]["ticket"]
         original = self.server.gateway.handle
         entered, unblock = threading.Event(), threading.Event()
 
@@ -85,7 +91,8 @@ class LocalHTTPTest(unittest.TestCase):
             return result
 
         self.server.gateway.handle = delayed
-        arm = dict(request_id="slow-arm-01", action="arm", ticket=ticket, params={"run_id": None})
+        arm = dict(request_id="slow-arm-01", action="arm", ticket=ticket,
+                   params={"run_id": None, "expected_queue_version": state["queue_version"]})
         stop = dict(request_id="stop-now-01", action="stop")
         self.server.response_timeout = .12
         try:

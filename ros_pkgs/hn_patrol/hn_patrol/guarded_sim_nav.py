@@ -1,0 +1,61 @@
+# SPDX-License-Identifier: Apache-2.0
+"""M5 binding for the pinned SimNav. No device transport or REAL mode."""
+import os
+import time
+
+import numpy as np
+from hn_sim_interfaces.msg import Motion
+from sim_nav import SimNav
+
+from .velocity_lease import VelocityLease
+
+
+DECISION = "/sim/m5/decision"
+
+
+class GuardedSimNav(SimNav):
+    """Keep the existing /cmd_vel ABI and require its independent lease at use."""
+
+    def __init__(self, *, run_id, mount_pos, mount_rot):
+        if (os.getenv("ROS_AUTOMATIC_DISCOVERY_RANGE") != "LOCALHOST"
+                or os.getenv("ROS_STATIC_PEERS") or not 0 < int(os.getenv("ROS_DOMAIN_ID", "0")) <= 232):
+            raise ValueError("GuardedSimNav requires a dedicated localhost SIM domain")
+        self.lease = VelocityLease(run_id)
+        self._guard_gid = None
+        super().__init__(mount_pos=mount_pos, mount_rot=mount_rot, cmd_timeout_s=.08)
+        try:
+            self._node.create_subscription(Motion, DECISION, self._on_motion, 10)
+        except Exception:
+            self.close()
+            raise
+
+    def _on_motion(self, msg):
+        # Jazzy rclpy doesn't expose a publisher GID on each callback. Pin
+        # the sole discovered endpoint for this run and require a new run
+        # after a writer restart even if the ROS node name is unchanged.
+        writers = self._node.get_publishers_info_by_topic(DECISION)
+        with self._lock:
+            if (len(writers) != 1 or writers[0].node_name != "hn_motion_guard"
+                    or writers[0].node_namespace != "/"
+                    or not writers[0].endpoint_gid):
+                self.lease.revoke()
+                return
+            gid = bytes(writers[0].endpoint_gid)
+            if self._guard_gid is not None and self._guard_gid != gid:
+                self.lease.revoke()
+                return
+            self._guard_gid = gid
+            self.lease.observe(msg, time.monotonic_ns() // 1_000_000)
+
+    def command(self):
+        return self.command_sample()[0]
+
+    def command_sample(self):
+        """Read the applied velocity and its lease timestamps atomically for SIM traces."""
+        # Use the same lock as SimNav._on_cmd. A fresh Twist alone never
+        # renews the deadline, even if it contains exactly the old velocity.
+        with self._lock:
+            now = time.monotonic_ns() / 1_000_000
+            valid = not self._closed and self.lease.permits(self._cmd, self._cmd_wall * 1000, now)
+            command = self._cmd.astype(np.float32) if valid else np.zeros(3, dtype=np.float32)
+            return command, now, self.lease.issued, self.lease.expires

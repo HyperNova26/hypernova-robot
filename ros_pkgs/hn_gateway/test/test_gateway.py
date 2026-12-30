@@ -28,6 +28,13 @@ class GatewayTest(unittest.TestCase):
         return self.request("state")["session"]["ticket"]
 
     def command(self, action, **params):
+        # Same request context as a browser action from the current snapshot.
+        controls = ("arm", "pause", "resume", "return", "cancel")
+        if action in controls:
+            params.setdefault("run_id", self.patrol.state["run_id"])
+        if (action in controls + ("enqueue", "reorder", "schedule", "unschedule", "delete")
+                or (action == "save" and "route_id" in params)):
+            params.setdefault("expected_queue_version", self.patrol.state["queue_version"])
         return self.request("command", request_id=f"test-{next(self.ids):05}", action=action,
                             params=params, ticket=self.ticket())
 
@@ -83,6 +90,77 @@ class GatewayTest(unittest.TestCase):
         self.command("stop")
         with self.assertRaises(ValueError):
             self.request("command", action="arm", request_id="stale-arm", ticket=req["ticket"])
+
+    def test_old_ticket_cannot_cancel_new_job_or_target_missing_run(self):
+        route = self.command("save", name="제자리", points=[dict(x=0, y=0)])
+        self.command("approve", **route)
+        self.command("enqueue", route_id=route["route_id"])
+        second = self.command("enqueue", route_id=route["route_id"])
+        self.command("arm")
+        self.app.tick(.05)
+        old = self.request("state")
+        self.assertTrue(old["run_id"])
+        for _ in range(8):
+            self.app.tick(.05)
+            if self.patrol.state["item"] == second["item_id"]:
+                break
+        current = self.request("state")
+        self.assertEqual(current["item"], second["item_id"])
+        self.assertNotEqual(old["run_id"], current["run_id"])
+        run = current["run_id"]
+        version = current["queue_version"]
+        for params, error in [
+            ({}, "RUN_ID_REQUIRED"),
+            (dict(expected_queue_version=version), "RUN_ID_REQUIRED"),
+            (dict(run_id=run), "QUEUE_VERSION_REQUIRED"),
+            (dict(run_id=None, expected_queue_version=version), "RUN_ID_REQUIRED"),
+            (dict(run_id=old["run_id"], expected_queue_version=version), "RUN_CHANGED"),
+            (dict(run_id=run, expected_queue_version=old["queue_version"]), "QUEUE_VERSION"),
+        ]:
+            with self.subTest(params=params), self.assertRaisesRegex(ValueError, error):
+                self.request("command", request_id="rejected-cancel", action="cancel",
+                             ticket=old["session"]["ticket"], params=params)
+            self.assertEqual(self.patrol.state["queue_version"], version)
+            self.assertEqual(self.patrol.state["run_id"], run)
+            self.assertEqual(self.patrol.state["queue_state"], "ARMED")
+        self.command("cancel")
+        self.assertEqual(self.patrol.state["phase"], "STOPPING")
+
+    def test_queue_controls_reject_missing_context_before_side_effects(self):
+        version = self.patrol.state["queue_version"]
+        for action in ("arm", "pause", "resume", "return", "cancel"):
+            with self.subTest(action=action), self.assertRaisesRegex(ValueError, "RUN_ID_REQUIRED"):
+                self.request("command", request_id="missing-run", action=action,
+                             params=dict(expected_queue_version=version), ticket=self.ticket())
+        for action in ("arm", "pause", "resume", "return", "cancel", "enqueue", "schedule",
+                       "unschedule", "save", "delete", "reorder"):
+            params = {"route_id": 1} if action in ("save", "delete", "enqueue", "schedule") else {}
+            if action in ("arm", "pause", "resume", "return", "cancel"):
+                params["run_id"] = "job"
+            with self.subTest(action=action), self.assertRaisesRegex(ValueError, "QUEUE_VERSION_REQUIRED"):
+                self.request("command", request_id="missing-version", action=action,
+                             params=params, ticket=self.ticket())
+        self.assertEqual(self.patrol.state["queue_version"], version)
+        self.request("command", request_id="priority-stop", action="stop")
+        self.assertEqual(self.patrol.state["reason"], "STOP")
+
+    def test_mock_estop_needs_dedicated_reset_and_operator_resume(self):
+        self.command("enqueue", route_id=1)
+        self.command("arm")
+        self.app.tick(.05)
+        for kind in ("estop", "station_unavailable", "clear"):
+            self.request("inject", request_id="stimulus-" + kind, action=kind, ticket=self.ticket())
+            self.app.tick(.7)
+            self.assertTrue(self.request("state")["robot"]["estop_latched"])
+            with self.assertRaisesRegex(ValueError, "WAIT_FOR_SAFE_STOP"):
+                self.command("resume")
+            self.assertFalse(any(self.sim.command))
+        self.request("inject", request_id="separate-reset", action="reset_estop", ticket=self.ticket())
+        self.assertFalse(self.request("state")["robot"]["estop_latched"])
+        self.assertEqual(self.patrol.state["queue_state"], "HELD")
+        self.command("resume")
+        self.app.tick(.05)
+        self.assertGreater(self.sim.speed, 0.)
 
     def test_manual_release_gap_and_late_press(self):
         with self.assertRaises(ValueError):

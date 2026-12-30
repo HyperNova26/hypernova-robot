@@ -7,6 +7,7 @@
 #include <limits>
 #include <map>
 #include <memory>
+#include <optional>
 #include <set>
 #include <utility>
 #include <vector>
@@ -91,7 +92,10 @@ class Monitor final : public rclcpp::Node {
       const auto now = steady_now();
       const bool reset = t < inputs_.at(S::Clock).stamp ||
         inputs_.quality(S::Clock, now) != Quality::Current;
-      if (reset) scans_.clear();
+      if (reset) {
+        scans_.clear();
+        poses_.clear();
+      }
       inputs_.clock(t, now);
     });
     watch<TF>("/tf_static", sticky, [this](const TF & m) { transforms(m, true); });
@@ -106,9 +110,14 @@ class Monitor final : public rclcpp::Node {
     });
     watch<Odom>("/localization/odometry", 10, [this](const Odom & m) {
       const auto & p = m.pose.pose;
-      inputs_.record(S::LidarPose, stamp(m.header.stamp), steady_now(),
-        m.header.frame_id == "pair360_map" && m.child_frame_id == "mlx_lidar" &&
-        finite_xyz(p.position) && rotation_ok(p.orientation));
+      const auto t = stamp(m.header.stamp);
+      const bool valid = m.header.frame_id == "pair360_map" && m.child_frame_id == "mlx_lidar" &&
+        finite_xyz(p.position) && rotation_ok(p.orientation);
+      if (inputs_.record(S::LidarPose, t, steady_now(), valid) && valid) {
+        tf2::Transform lidar;
+        tf2::fromMsg(p, lidar);
+        pair_pose(t, lidar, true);
+      }
     });
     // SimNav publishes a volatile status. Requesting durable history here disconnects it.
     watch<Localization>("/localization/status", 10, [this](const Localization & m) {
@@ -205,17 +214,50 @@ class Monitor final : public rclcpp::Node {
     while (scans_.size() > 8) scans_.erase(scans_.begin());
   }
 
+  struct PosePair {
+    std::optional<tf2::Transform> body, lidar;
+  };
+
+  void pair_pose(Time t, const tf2::Transform & pose, bool lidar) {
+    if (!inputs_.map_transform) return;
+    auto & pair = poses_[t];
+    (lidar ? pair.lidar : pair.body) = pose;
+    if (pair.body && pair.lidar) {
+      // SimNav derives both poses from the same state at the same SIM stamp.
+      // 1 mm and 1 mrad are numerical tolerances for that SIM identity only.
+      const auto expected = map_odom_ * *pair.body * trunk_lidar_;
+      const bool aligned = expected.getOrigin().distance(pair.lidar->getOrigin()) <= 1e-3 &&
+        expected.getRotation().angleShortestPath(pair.lidar->getRotation()) <= 1e-3;
+      if (inputs_.record(S::PosePair, t, steady_now(), aligned) && aligned)
+        odom_body_ = *pair.body;
+      poses_.erase(poses_.begin(), poses_.upper_bound(t));
+    }
+    while (poses_.size() > 16) poses_.erase(poses_.begin());
+  }
+
   void transforms(const TF & msg, bool is_static) {
     for (const auto & tf : msg.transforms) {
-      if (tf.child_frame_id != (is_static ? "odom" : "trunk")) continue;
+      const bool mount = is_static && tf.child_frame_id == "mlx_lidar";
+      if (!mount && tf.child_frame_id != (is_static ? "odom" : "trunk")) continue;
       const auto & tr = tf.transform;
-      const bool valid = tf.header.frame_id == (is_static ? "pair360_map" : "odom") &&
+      const bool valid = tf.header.frame_id == (mount ? "trunk" : is_static ? "pair360_map" : "odom") &&
         finite_xyz(tr.translation) && rotation_ok(tr.rotation);
       if (is_static) {
-        inputs_.map_transform = valid;
-        if (valid) tf2::fromMsg(tr, map_odom_);
+        auto & available = mount ? have_mount_ : have_map_;
+        auto & transform = mount ? trunk_lidar_ : map_odom_;
+        tf2::Transform incoming;
+        if (valid) tf2::fromMsg(tr, incoming);
+        if (available && (!valid || !(transform == incoming))) {
+          poses_.clear();
+          inputs_.samples[index(S::PosePair)] = {};
+        }
+        if (valid) transform = incoming;
+        available = valid;
+        inputs_.map_transform = have_mount_ && have_map_;
       } else if (inputs_.record(S::BodyTF, stamp(tf.header.stamp), steady_now(), valid) && valid) {
-        tf2::fromMsg(tr, odom_body_);
+        tf2::Transform body;
+        tf2::fromMsg(tr, body);
+        pair_pose(stamp(tf.header.stamp), body, false);
       }
     }
   }
@@ -236,7 +278,7 @@ class Monitor final : public rclcpp::Node {
     const auto quality = [&](S s) { return inputs_.quality(s, now); };
     auto & pose = robot_.pose_validity.value;
     pose = inputs_.map_transform ? Validity::VALID : Validity::UNAVAILABLE;
-    for (auto s : {S::Localization, S::LidarPose, S::BodyTF}) {
+    for (auto s : {S::Localization, S::LidarPose, S::BodyTF, S::PosePair}) {
       if (quality(s) != Quality::Current) pose = validity(quality(s));
     }
     if (pose == Validity::VALID && !inputs_.tracking) pose = Validity::INVALID;
@@ -302,8 +344,10 @@ class Monitor final : public rclcpp::Node {
   float battery_ = 0.0f;
   int locomotion_code_ = -1, severity_ = -1, mcu_link_ = -1;
   std::map<Time, int> scans_;
+  std::map<Time, PosePair> poses_;
   std::string hold_cause_;
-  tf2::Transform map_odom_, odom_body_;
+  bool have_map_{}, have_mount_{};
+  tf2::Transform map_odom_, odom_body_, trunk_lidar_;
   std::vector<rclcpp::SubscriptionBase::SharedPtr> subscriptions_;
   rclcpp::Publisher<Robot>::SharedPtr state_;
   rclcpp::Publisher<Diagnostics>::SharedPtr diagnostics_;

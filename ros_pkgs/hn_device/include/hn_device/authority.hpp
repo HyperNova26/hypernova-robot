@@ -36,7 +36,7 @@ private:
   };
 
   bool advance(std::uint64_t now_ms);
-  const char * missing(std::uint64_t now_ms) const;
+  const char * missing() const;
 
   const std::uint32_t run_id_;
   std::uint32_t generation_{}, output_seq_{};

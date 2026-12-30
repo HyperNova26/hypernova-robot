@@ -262,9 +262,177 @@ def test_fault_clear_reconnect_never_implies_motion(system, fault):
     sim.inject("clear")
     sim.step(1.)
     assert not p.state["goal"] and not p.state["idx"]
+    if fault == "estop":
+        with pytest.raises(ValueError, match="WAIT_FOR_SAFE_STOP"):
+            p.command("premature", "resume")
+        sim.inject("reset_estop")
+        assert p.state["queue_state"] == "HELD" and not p.state["goal"]
     p.command("resume", "resume")
     sim.step(.1)
     assert p.state["goal"]["attempt"] == 2
+
+
+def test_estop_independent_of_other_injections_and_restart(tmp_path):
+    db = tmp_path / "estop.db"
+    campus = CampusMap.synthetic()
+    p = Patrol(db, campus)
+    try:
+        sim = Simulator(p)
+        sim.seed_demo()
+        start(p)
+        sim.step(.05)
+        sim.inject("estop")
+        sim.inject("station_unavailable")
+        sim.step(.8)
+        assert not p.obs.station_available and p.obs.fault == "ESTOP" and p.obs.still
+        with pytest.raises(ValueError, match="ESTOP_RESET_BLOCKED"):
+            sim.inject("reset_estop")
+        for kind in ("clear", "stale", "reset"):
+            sim.inject(kind)
+            assert sim.snapshot()["robot"]["estop_latched"]
+            assert p.obs.fault == "ESTOP" and not p.state["goal"]
+            with pytest.raises(ValueError, match="WAIT_FOR_SAFE_STOP"):
+                p.command("rejected-" + kind, "resume")
+            sim.teleop(0., 0., 0., False)
+            assert not sim.teleop(.2, 0., 0., True)
+            assert not any(sim.command)
+    finally:
+        p.close()
+    p = Patrol(db, campus)
+    try:
+        sim = Simulator(p)
+        sim.step(.1)
+        assert p.obs.fault == "ESTOP" and p.state["queue_state"] == "HELD"
+        sim.inject("reset_estop")
+        assert not p.obs.block and not p.state["goal"] and not any(sim.command)
+        p.command("reapproved", "resume")
+        sim.step(.05)
+        assert sim.speed > 0 and p.state["attempt"] == 2
+    finally:
+        p.close()
+
+
+@pytest.mark.parametrize("route", ["CHARGE", "RETURN", "PATROL"])
+def test_obstacle_before_next_goal_cannot_issue_one_tick_of_motion(system, route):
+    p, sim = system
+    start(p)
+    sim.step(.8)
+    assert sim.x == pytest.approx(.4)
+    if route == "CHARGE":
+        sim.inject("low_battery")
+        assert p.state["phase"] == "BRAKE"
+    elif route == "RETURN":
+        p.command("early", "return")
+    else:
+        p.command("pause", "pause")
+        sim.step(.8)
+        p.command("resume", "resume")
+    last_id = p.events()[-1]["id"]
+    sim.inject("obstacle")
+    for _ in range(20):
+        sim.step(.05)
+        assert p.obs.obstacle and p.state["phase"] == "WAIT_CLEAR"
+        assert not p.state["goal"] and not any(sim.command)
+    assert not [e for e in p.events(last_id) if e["kind"] == "GOAL"]
+    sim.inject("clear")
+    assert p.state["goal"]["kind"] == route
+
+
+@pytest.mark.parametrize("delay", [10., 60.])
+@pytest.mark.parametrize("tick_first", [False, True])
+def test_delayed_inspection_cannot_complete_even_before_next_tick(system, delay, tick_first):
+    p, sim = system
+    start(p)
+    until(sim, lambda s: s["phase"] == "INSPECT")
+    g = p.state["last_goal"]
+    captured = sim.now
+    sim.now += delay
+    if tick_first:
+        p.tick(p.obs)
+    assert not p.inspect("NORMAL", "old-frame", run_id=g["run_id"], attempt=g["attempt"],
+                         goal_id=g["id"], captured_at=captured)
+    assert p.state["reason"] == "INSPECTION_UNKNOWN" and p.state["idx"] == 0
+    report = p.report(g["run_id"])
+    assert [v["result"] for v in report["visits"]] == ["UNKNOWN"]
+    rejected = [e["detail"] for e in report["events"] if e["kind"] == "INSPECTION_REJECTED"]
+    assert len(rejected) == 1 and rejected[0]["reason"] == "INSPECTION_TIMEOUT"
+    assert rejected[0]["result"] == "NORMAL" and rejected[0]["captured_at"] == captured
+
+
+def test_inspection_requires_current_pose_stop_and_capture_time(system, monkeypatch):
+    p, sim = system
+    start(p)
+    until(sim, lambda s: s["phase"] == "INSPECT")
+    goal = p.state["last_goal"]
+    key = dict(run_id=goal["run_id"], attempt=goal["attempt"], goal_id=goal["id"])
+    for invalid in (None, True, math.nan, math.inf, sim.now - .01, sim.now + .01):
+        assert not p.inspect("NORMAL", "frame", **key, captured_at=invalid)
+    sim.now += .25
+    assert not p.inspect("NORMAL", "frame", **key, captured_at=sim.now)
+    p.tick(replace(p.obs, speed=.06))
+    assert not p.inspect("NORMAL", "frame", **key, captured_at=sim.now)
+    p.tick(replace(p.obs, speed=0.))
+    with monkeypatch.context() as clock:
+        clock.setattr("hn_patrol.engine.time.monotonic", lambda: p._observed_steady + .25)
+        assert not p.inspect("NORMAL", "frame", **key, captured_at=sim.now)
+    assert not p.report(goal["run_id"])["visits"]
+    assert p.inspect("INCIDENT", "new-frame", **key, captured_at=sim.now)
+    assert p.state["idx"] == 1
+
+
+@pytest.mark.parametrize("charging", [True, None])
+def test_target_reached_is_not_charge_end(system, charging):
+    p, sim = system
+    sim.soc = .1001
+    start(p)
+    until(sim, lambda s: s["phase"] == "UNDOCK")
+    run = p.state["run_id"]
+    assert sim.charging and sim.docked and p.report(run)["charges"][0]["ended_at"] is None
+    for _ in range(55):
+        sim.now += .1
+        p.tick(replace(p.obs, charging=charging))
+    charge = p.report(run)["charges"][0]
+    assert p.state["reason"] == "NOT_SEPARATED"
+    assert charge["ended_at"] is None and charge["separated_at"] is None
+    assert not [e for e in p.events() if e["kind"] == "CHARGE_ENDED"]
+
+
+def test_current_off_before_detach_has_separate_evidence(system):
+    p, sim = system
+    sim.soc = .1001
+    start(p)
+    until(sim, lambda s: s["phase"] == "UNDOCK")
+    run = p.state["run_id"]
+    sim.now += .1
+    p.tick(replace(p.obs, charging=False))
+    charge = p.report(run)["charges"][0]
+    assert charge["ended_at"] == sim.now and charge["separated_at"] is None
+    assert p.state["phase"] == "UNDOCK" and not p.state["goal"]
+    sim.step(.2)
+    report = p.report(run)
+    assert report["charges"][0]["ended_at"] == charge["ended_at"] < report["charges"][0]["separated_at"]
+    expected = ["CHARGE_TARGET_REACHED", "CHARGE_END_REQUESTED", "CHARGE_ENDED", "SEPARATED"]
+    assert [e["kind"] for e in report["events"] if e["kind"] in expected] == expected
+
+
+@pytest.mark.parametrize("cancel", [False, True])
+def test_charge_current_reappearing_invalidates_end_record(system, cancel):
+    p, sim = system
+    sim.soc = .1001
+    start(p)
+    until(sim, lambda s: s["phase"] == "UNDOCK")
+    run = p.state["run_id"]
+    if cancel:
+        p.command("stop", "stop")
+    p.tick(replace(p.obs, charging=False))
+    assert p.report(run)["charges"][0]["ended_at"] is not None
+    sim.now += .1
+    assert p.tick(replace(p.obs, charging=True)) is None
+    assert p.state["queue_state"] == "HELD"
+    assert p.state["phase"] == ("STOPPING" if cancel else "HELD")
+    charge = p.report(run)["charges"][0]
+    assert charge["ended_at"] is None and charge["separated_at"] is None
+    assert [event for event in p.events() if event["kind"] == "CHARGE_RESTARTED"]
 
 
 def test_stop_before_manual_deviation_no_illegal_rejoin(system):

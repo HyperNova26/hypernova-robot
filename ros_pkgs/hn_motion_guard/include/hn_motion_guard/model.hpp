@@ -12,7 +12,7 @@ namespace hn_motion_guard {
 using Time = std::int64_t;
 constexpr Time ms = 1'000'000;
 enum class Source : std::size_t {
-  Clock, Device, Locomotion, Localization, LidarPose, BodyTF, Odom, Scan, Battery, Count
+  Clock, Device, Locomotion, Localization, LidarPose, BodyTF, PosePair, Odom, Scan, Battery, Count
 };
 constexpr auto count = static_cast<std::size_t>(Source::Count);
 constexpr auto index(Source s) { return static_cast<std::size_t>(s); }

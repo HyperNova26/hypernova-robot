@@ -25,12 +25,12 @@ from hn_robot_state.ros_node import StatusPublisher
 from hn_sim_interfaces.msg import Motion, Request
 from nav2_msgs.action import Spin
 from rclpy.action import ActionClient
-from sim_nav import SimNav
 from sim_ros import SimRos
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "hn_motion_guard/test"))
 from sim_support import SimDevices, require_local_domain
 from nav2_sim import launch
+from hn_patrol.guarded_sim_nav import GuardedSimNav
 from hn_patrol.ros_nav import PatrolNav
 
 
@@ -50,7 +50,7 @@ class World:
         self.commands, self.measured = [], []
         self.clock = SimRos(on_request=lambda *a: (False, "disabled"), sim_time=lambda: self.steps / 50, service=None)
         stack.callback(self.clock.close)
-        self.nav = SimNav(mount_pos=(.2, 0., .1), mount_rot=np.eye(3))
+        self.nav = GuardedSimNav(run_id=run_id, mount_pos=(.2, 0., .1), mount_rot=np.eye(3))
         stack.callback(self.nav.close)
         self.status, self.estimator = StatusPublisher(), StateEstimator()
         stack.callback(self.status.close)
@@ -63,6 +63,7 @@ class World:
         def writers(topic):
             return [p.node_name for p in self.node.get_publishers_info_by_topic(topic)]
         assert writers("/cmd_vel") == ["hn_motion_guard"], writers("/cmd_vel")
+        assert writers("/sim/m5/decision") == ["hn_motion_guard"]
         assert writers("/cmd_vel_nav") == ["controller_server"], writers("/cmd_vel_nav")
         assert set(writers("/cmd_vel_recovery")) == {"behavior_server"}, writers("/cmd_vel_recovery")
         self.solitary = True
@@ -155,6 +156,8 @@ def run(world, patrol, fault_only):
     patrol.command("approve", "approve", **route)
     patrol.command("enqueue", "enqueue", route_id=route["route_id"])
     patrol.command("arm", "arm")
+    if fault_only == "guard_exit":
+        return receiver_expiry(world)
     if fault_only:
         return {"failure": interrupt(world, patrol, fault_only), "events": d.events}
     inspected, interrupted = [], False
@@ -165,7 +168,7 @@ def run(world, patrol, fault_only):
             assert d.observation().stopped
             inspected.append(snapshot["goal"]["name"])
             goal = snapshot["goal"]
-            assert patrol.inspect("NORMAL", evidence=f"SIM-{world.steps}", goal_id=goal["id"],
+            assert patrol.inspect("NORMAL", evidence=f"SIM-{world.steps}", captured_at=patrol.clock(), goal_id=goal["id"],
                                   run_id=goal["run_id"], attempt=goal["attempt"])
             world.devices.power.percentage -= patrol.energy.per_inspection
         elif d.goal and d.goal["name"] == "W2" and not interrupted and world.x > .95:
@@ -214,6 +217,38 @@ def run(world, patrol, fault_only):
     return report
 
 
+def receiver_expiry(world):
+    """Remove only this world's guard. Sample the real consumer without /clock ticks."""
+    nav = world.nav
+    samples = []
+
+    def moving():
+        command, now, issued, expires = nav.command_sample()
+        if not world.driver.motion.active or command[0] <= .15:
+            return False
+        samples.append((now, issued, expires, float(command[0])))
+        return True
+
+    world.wait(moving, 12)
+    guard = world.procs["guard_nav"]
+    guard.kill()  # No shutdown callback or final zero can mask a receiver failure.
+    end = time.monotonic() + .55
+    while time.monotonic() < end:
+        command, now, issued, expires = nav.command_sample()
+        samples.append((now, issued, expires, float(command[0])))
+        assert 0 < expires - issued <= 80
+        if now >= expires:
+            assert not any(command), "expired velocity reached SimNav"
+        time.sleep(.002)
+    guard.wait(timeout=2)
+    assert samples[-1][0] > samples[-1][2]
+    assert not any(nav.command())
+    last = max(t - start for t, start, _, vx in samples if vx)
+    print(f"PASS guard exit, last nonzero at {last:.2f} ms from issue, none after expiry", flush=True)
+    return dict(fault="guard_exit", last_nonzero_age_ms=last, expired_nonzero=0,
+                columns=["read_ms", "issued_ms", "expires_ms", "vx"], samples=samples)
+
+
 def interrupt(world, patrol, fault):
     d = world.driver
     start, first_event = world.steps, len(d.events)
@@ -248,7 +283,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--nav2", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--fault-only", choices=("stale", "tilt", "collapse"),
+    parser.add_argument("--fault-only", choices=("stale", "tilt", "collapse", "guard_exit"),
                         help="Run a single failure in a fresh graph. Default runs a patrol then stale feedback.")
     args = parser.parse_args()
     if not __debug__ or args.output.exists():

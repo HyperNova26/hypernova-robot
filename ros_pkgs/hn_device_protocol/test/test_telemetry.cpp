@@ -54,6 +54,30 @@ protected:
   Telemetry rx{profile(session.board), session};
 };
 
+TEST_F(TelemetryTest, EachExplicitInvalidBitOverridesAPreviousCompleteGroup) {
+  EXPECT_FALSE(rx.invalid_axis());
+  for (unsigned i = 0; i < HN_AXES; ++i) {
+    SCOPED_TRACE(i);
+    const auto seq = 1 + 4 * i;
+    for (unsigned leg = 0; leg < HN_LEGS; ++leg) {
+      ASSERT_TRUE(rx.ingest(frame(feedback(leg, seq, seq)), seq));
+      EXPECT_FALSE(rx.invalid_axis());  // normal successive fragment arrival
+    }
+    ASSERT_TRUE(rx.complete(seq, 60));
+    for (unsigned offset : {1u, 2u}) {
+      auto m = feedback(i / 3, seq + offset, seq + offset);
+      m.body.fb.valid &= ~(1u << (i % 3));
+      ASSERT_TRUE(rx.ingest(frame(m), seq + offset));
+      EXPECT_EQ(rx.invalid_axis(), i);
+      EXPECT_FALSE(rx.hazards().any());
+      EXPECT_FALSE(rx.complete(seq + offset, 60));
+    }
+    ASSERT_TRUE(rx.ingest(frame(feedback(i / 3, seq + 3, seq + 3)), seq + 3));
+    EXPECT_FALSE(rx.invalid_axis());
+    EXPECT_FALSE(rx.complete(seq + 3, 60));
+  }
+}
+
 TEST_F(TelemetryTest, DistinguishesFalseZeroAndUnknownForEveryStatusSignal) {
   EXPECT_FALSE(rx.beacon().has_value());
   auto m = status(1, 10);

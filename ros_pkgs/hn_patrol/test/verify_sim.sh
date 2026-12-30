@@ -16,8 +16,8 @@ python3 -B -m pytest -p no:cacheprovider -q "$pkg/test" "$gateway/test"
 if [[ ${1:-} == --mock ]]; then exit 0; fi
 
 base=${ROS_DOMAIN_ID:-91}
-if [[ ! $base =~ ^[1-9][0-9]?$ ]] || ((base > 97)); then
-    echo "Choose a dedicated ROS_DOMAIN_ID from 1 to 97. Three consecutive domains are used." >&2
+if [[ ! $base =~ ^[1-9][0-9]?$ ]] || ((base > 96)); then
+    echo "Choose a dedicated ROS_DOMAIN_ID from 1 to 96. Four consecutive domains are used." >&2
     exit 2
 fi
 work=$(mktemp -d "${TMPDIR:-/tmp}/hn-m5.XXXXXXXX")
@@ -45,7 +45,7 @@ if [[ -n ${HN_NAV2_PREFIX:-} ]]; then
     export LD_LIBRARY_PATH="$HN_NAV2_PREFIX/lib:$LD_LIBRARY_PATH"
     export PYTHONPATH="$HN_NAV2_PREFIX/lib/python3.12/site-packages:$PYTHONPATH"
 fi
-for case_name in patrol tilt collapse; do
+for case_name in patrol tilt collapse guard_exit; do
     export ROS_DOMAIN_ID=$base
     base=$((base+1))
     args=()

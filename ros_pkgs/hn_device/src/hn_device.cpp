@@ -34,9 +34,14 @@ public:
         check_ack(now);
         if (moving_ && !feedback_ok(now)) revoke("FEEDBACK_LOST");
         telemetry_.ingest(unpack(f), now);
-        if (telemetry_.complete(now, 60)) complete_ = telemetry_.legs()[0].stamp;
+        // A partly received new group may use the previous complete sample.
+        // An explicit invalid bit supersedes it immediately, even without a fault code.
+        const auto invalid = telemetry_.invalid_axis();
+        if (invalid) complete_ = {};
+        else if (telemetry_.complete(now, 60)) complete_ = telemetry_.legs()[0].stamp;
         const auto & s = telemetry_.status();
         if (telemetry_.hazards().any()) revoke("DEVICE_FAULT");
+        else if (invalid) revoke("INVALID_FEEDBACK:" + profile_.axes[*invalid].name);
         else if (moving_ && last_sample_ && s.stamp.seq > first_status_ && s.rejection)
           revoke("MCU_REJECTED");
         else if (moving_ && s.applied > last_sample_) revoke("ACK_CONFLICT");

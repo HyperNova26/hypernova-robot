@@ -8,7 +8,7 @@ namespace {
 using S = Source;
 constexpr std::array<const char *, count> names{
   "CLOCK", "DEVICE", "LOCOMOTION", "LOCALIZATION", "LIDAR_POSE",
-  "BODY_TF", "ODOM", "SCAN", "BATTERY"};
+  "BODY_TF", "POSE_PAIR", "ODOM", "SCAN", "BATTERY"};
 constexpr Time lifetime(S s) {
   return s == S::Odom ? 200 * ms : (s == S::Battery ? 3000 * ms : 300 * ms);
 }
@@ -97,7 +97,9 @@ Decision evaluate(const Decision & previous, const Inputs & in, Time now) {
   for (std::size_t i = 0; i < count && out.reason.empty(); ++i) {
     const auto s = static_cast<S>(i);
     const auto q = in.quality(s, now);
-    if (q != Quality::Current) {
+    if (s == S::PosePair && q == Quality::Invalid) {
+      out.reason = "LOCALIZATION_MISMATCH";
+    } else if (q != Quality::Current) {
       out.reason = std::string(name(s)) + "_" + label(q);
     } else if (s == S::Clock && in.at(s).stamp == in.epoch_start) {
       out.reason = in.clock_rewound ? "CLOCK_REWOUND" : "CLOCK_STARTING";

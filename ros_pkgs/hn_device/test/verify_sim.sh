@@ -87,7 +87,8 @@ if [[ $stage == M4 ]]; then
 fi
 
 cases=(ownership permit app nav unauthorized downlink motion_authority hn_device fake_walk writer tx_writer
-       drop_part corrupt duplicate reverse silent estop axis_fault clock localization)
+       drop_part corrupt duplicate reverse silent estop axis_fault clock localization
+       pending_app invalid_feedback localization_jump)
 if [[ ${1:-} == "--physics" ]]; then
     python3 -B "$pkg/test/audit_trace.py" --profile "$root/policies/hyper/joint_limits_v0.1.json" \
         --trace "$work/trace.txt" --out "$work/limits.json"

@@ -105,6 +105,14 @@ std::optional<Beacon> Telemetry::beacon() const {
   return Beacon{identity_, status_.stamp.mcu_ms, status_.stamp.received_ms};
 }
 
+std::optional<unsigned> Telemetry::invalid_axis() const {
+  for (unsigned i = 0; i < HN_AXES; ++i) {
+    const auto & leg = legs_[i / 3];
+    if (leg.stamp.seq && !leg.joints[i % 3].valid) return i;
+  }
+  return std::nullopt;
+}
+
 bool Telemetry::complete(std::uint64_t now_ms, std::uint32_t limit_ms) const {
   if (hazards_.any()) return false;
   for (const auto & leg : legs_) {

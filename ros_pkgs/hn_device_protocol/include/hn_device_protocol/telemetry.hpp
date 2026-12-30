@@ -55,6 +55,8 @@ public:
   bool ingest(const hn_frame & frame, std::uint64_t now_ms);
   bool fresh(const Sample & sample, std::uint64_t now_ms, std::uint32_t limit_ms) const;
   bool complete(std::uint64_t now_ms, std::uint32_t limit_ms) const;
+  // Unseen legs do not count as explicit invalid observations.
+  std::optional<unsigned> invalid_axis() const;
   std::optional<Beacon> beacon() const;
 
   const std::array<Leg, HN_LEGS> & legs() const { return legs_; }

@@ -27,7 +27,7 @@ struct Feed {
     now += dt;
     in.clock(sim, now);
     for (auto s : {S::Device, S::Locomotion, S::Localization, S::LidarPose,
-                   S::BodyTF, S::Scan, S::Battery}) {
+                   S::BodyTF, S::PosePair, S::Scan, S::Battery}) {
       if (s != omit) in.record(s, sim, now);
     }
     if (omit != S::Odom) in.odometry(sim, now, true, vx, vy, wz);
@@ -79,7 +79,7 @@ TEST(Model, ReplayingHealthyInputsIsPureAndNeverForwardsVelocity) {
 
 TEST(Model, EachSourceExpiresAtItsExactDeadline) {
   for (auto s : {S::Device, S::Locomotion, S::Localization, S::LidarPose, S::BodyTF,
-                 S::Odom, S::Scan, S::Battery}) {
+                 S::PosePair, S::Odom, S::Scan, S::Battery}) {
     SCOPED_TRACE(name(s));
     Feed f;
     const auto prior = f.assess();
@@ -229,6 +229,21 @@ TEST(Model, LocalizationAndMapTransformAreBothRequired) {
   f.in.tracking = true;
   f.in.map_transform = false;
   expect_blocked(f.assess(), "MAP_TF_MISSING");
+}
+
+TEST(Model, PoseMismatchHoldsEvenAfterAnAlignedSample) {
+  Feed f;
+  f.settle();
+  const auto ready = f.assess();
+  f.step(20 * ms, S::PosePair);
+  ASSERT_TRUE(f.in.record(S::PosePair, f.sim, f.now, false));
+  const auto blocked = f.assess(ready);
+  expect_blocked(blocked, "LOCALIZATION_MISMATCH");
+  ASSERT_TRUE(blocked.held);
+  f.step();
+  const auto recovered = f.assess(blocked);
+  EXPECT_TRUE(recovered.held && recovered.resume_eligible);
+  EXPECT_FALSE(recovered.auto_eligible || recovered.teleop_eligible);
 }
 
 TEST(Model, RecoveryRequiresConfirmedStopAndDoesNotAuthorizeMotion) {

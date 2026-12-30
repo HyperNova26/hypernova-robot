@@ -1,11 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 """M6 test-only handoff checks. No robot, data bus or ROS process is used."""
+from contextlib import closing
+from dataclasses import replace
 import json
 import sqlite3
 
 import pytest
 
-from m6_sim.handoff import CASES, check_field, run_scenarios, scenario
+from hn_patrol.engine import Observation, Patrol
+from hn_patrol.route import CampusMap
+from m6_sim.handoff import (CASES, Reading, Recovery, check_field, field_record, handoff,
+                            run_scenarios, scenario)
 
 
 @pytest.fixture(scope="module")
@@ -90,3 +95,33 @@ def test_wrong_current_types_cannot_be_read_as_zero(results):
     for value in (False, "0", -0.001, float("nan"), float("inf")):
         with pytest.raises(ValueError, match="CURRENT_NOT_ZERO"):
             check_field(anchor, dict(note, current_a=value), entry["boot_at"])
+
+
+def test_reboot_requires_a_valid_and_continuous_identity(tmp_path):
+    path, campus = tmp_path / "reboot.db", CampusMap.synthetic()
+    a = handoff(path, campus, True)
+    t = a["at"] + 620
+    obs = Observation(*campus.station, soc=.80, control="IDLE")
+    with closing(Patrol(path, campus, clock=lambda: t)) as patrol:
+        assert patrol.tick(obs) is None
+        gate = Recovery(patrol, a, t)
+        sample = Reading(t, obs, mcu_boot=2)
+        with pytest.raises(ValueError, match="BOOT_ID_INVALID"):
+            gate.reconcile(field_record(a), Reading(t, obs))
+        incomplete = {k: v for k, v in a.items() if k != "mcu_boot"}
+        with pytest.raises(ValueError, match="BOOT_ID_INVALID"):
+            Recovery(patrol, incomplete, t).reconcile(field_record(a), sample)
+        for bad in (None, 0, -1, 2.0, False, "2", 2**32):
+            with pytest.raises(ValueError, match="BOOT_ID_INVALID"):
+                gate.reconcile(field_record(a), replace(sample, mcu_boot=bad))
+            assert gate.stage == "RESTART" and patrol.state["charge_id"] == a["charge_id"]
+        gate.reconcile(field_record(a), sample)
+        gate.approve("ROBOT_IDLE", sample)
+        gate.approve("QUEUE_CONFIRMED", sample)
+        with pytest.raises(ValueError, match="BOOT_CHANGED"):
+            gate.approve("RESUME", replace(sample, mcu_boot=3))
+        with pytest.raises(ValueError, match="APPROVAL_ORDER"):
+            gate.approve("RESUME", sample)
+        assert gate.stage == "INVALIDATED" and patrol.tick(obs) is None
+        assert patrol.state["queue_state"] == "HELD" and patrol.state["goal"] is None
+        assert any(e["kind"] == "MOCK_APPROVAL_REVOKED" for e in patrol.events())

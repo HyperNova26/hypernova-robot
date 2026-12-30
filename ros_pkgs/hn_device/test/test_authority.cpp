@@ -227,6 +227,88 @@ TEST_F(Guard, PermitBoundaryDominatesRefreshedCandidateAndHeartbeat) {
   idle(guard.tick(start + 300), "PERMIT_EXPIRED");
 }
 
+TEST_F(Guard, AppExpiryBeforeFirstOutputRetiresBothOwnersEvenWithoutATimerTick) {
+  for (const auto mode : {Request::ACQUIRE_TELEOP, Request::ACQUIRE_AUTO}) {
+    for (const bool initial_heartbeat : {false, true}) {
+      Authority pending(run);
+      pending.health(true, true, start);
+      pending.request(input(mode), start);
+      if (initial_heartbeat) pending.request(input(Request::APP), start);
+      auto release = input(Request::TELEOP);
+      release.deadman = false;
+      pending.request(release, start);
+      for (unsigned dt = 100; dt <= 1400; dt += 100)
+        pending.health(true, false, start + dt);
+      ASSERT_TRUE(pending.owned());
+      ASSERT_FALSE(pending.tick(start + 1499).active);
+      const auto expired = start + 1500;
+      for (const auto kind : {Request::APP, Request::PERMIT, Request::NAV, Request::TELEOP})
+        pending.request(input(kind, expired, 2), expired);
+      idle(pending.tick(expired), "APP_EXPIRED");
+      EXPECT_FALSE(pending.owned());
+      pending.request(input(mode, expired, 3, 2), expired);
+      EXPECT_FALSE(pending.owned());  // New generation alone does not prove a stop.
+      pending.health(true, true, expired + 1);
+      pending.request(input(mode, expired + 1, 4, 1), expired + 1);
+      EXPECT_FALSE(pending.owned());
+      pending.request(input(mode, expired + 1, 5, 2), expired + 1);
+      ASSERT_TRUE(pending.owned());
+      if (mode == Request::ACQUIRE_TELEOP) {
+        pending.request(input(Request::APP, expired + 1, 6, 2), expired + 1);
+        pending.request(input(Request::TELEOP, expired + 1, 7, 2), expired + 1);
+        idle(pending.tick(expired + 1), "WAIT_RELEASE");
+      }
+    }
+  }
+}
+
+TEST_F(Guard, EachReceivedLeaseExpiresWhileWaitingForTheFirstAppHeartbeat) {
+  for (const auto kind : {Request::PERMIT, Request::NAV, Request::TELEOP}) {
+    SCOPED_TRACE(static_cast<unsigned>(kind));
+    const bool manual = kind == Request::TELEOP;
+    Authority pending(run);
+    pending.health(true, true, start);
+    pending.request(input(manual ? Request::ACQUIRE_TELEOP : Request::ACQUIRE_AUTO), start);
+    if (manual) {
+      auto release = input(Request::TELEOP);
+      release.deadman = false;
+      pending.request(release, start);
+    }
+    pending.request(input(kind, start, 2), start);
+    const auto deadline = start + (kind == Request::PERMIT ? 300 : 200);
+    for (auto t = start + 100; t < deadline; t += 100)
+      pending.health(true, false, t);
+    idle(pending.tick(deadline - 1), "WAIT_APP");
+    ASSERT_TRUE(pending.owned());
+    // Refresh the expired stream before another timer or health callback.
+    pending.request(input(kind, deadline, 3), deadline);
+    EXPECT_FALSE(pending.owned());
+    for (const auto stream : {Request::APP, Request::PERMIT, Request::NAV, Request::TELEOP})
+      pending.request(input(stream, deadline, 4), deadline);
+    idle(pending.tick(deadline), manual ? "TELEOP_EXPIRED" :
+      (kind == Request::NAV ? "NAV_EXPIRED" : "PERMIT_EXPIRED"));
+    EXPECT_EQ(pending.velocity(), geometry_msgs::msg::Twist{});
+    if (manual) {
+      pending.health(true, true, deadline + 1);
+      for (const auto stream : {Request::ACQUIRE_TELEOP, Request::APP, Request::TELEOP})
+        pending.request(input(stream, deadline + 1, 5, 2), deadline + 1);
+      idle(pending.tick(deadline + 1), "WAIT_RELEASE");
+    }
+  }
+}
+
+TEST_F(Guard, DeadmanReleaseAloneIsNotAMotionLease) {
+  acquire(Request::ACQUIRE_TELEOP);
+  guard.request(input(Request::APP), start);
+  button(false, 1, start);
+  for (unsigned dt = 100; dt <= 400; dt += 100) {
+    guard.health(true, true, start + dt);
+    idle(guard.tick(start + dt), "WAIT_TELEOP");
+  }
+  button(true, 2, start + 401);
+  EXPECT_TRUE(guard.tick(start + 401).active);
+}
+
 TEST_F(Guard, AppDeadlineAppliesToBothSourcesEvenWithOtherStreamsAlive) {
   for (auto mode : {Request::ACQUIRE_AUTO, Request::ACQUIRE_TELEOP}) {
     const bool manual = mode == Request::ACQUIRE_TELEOP;

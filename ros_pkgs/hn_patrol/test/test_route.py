@@ -1,17 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 """Route geometry and content binding. No running ROS graph is required."""
 
+from array import array
+from contextlib import closing
 import copy
 import io
 import json
 import math
 from pathlib import Path
+from shutil import copyfile
+from types import SimpleNamespace
 
 import numpy as np
 from PIL import Image
 import pytest
 import yaml
 
+from hn_patrol.engine import Observation, Patrol
 from hn_patrol.route import CampusMap
 
 
@@ -200,3 +205,208 @@ def test_v3_demo_when_local_data_is_available():
     assert campus.approval(short) and campus.approval(long)
     assert long[1]['path'][-1] == [21.9, 184.4]
     assert long[1]['corrected'] and long[-1]['path'][-1] == campus.station
+
+
+def terrain_layer(directory, grid, origin=(-53.51, 114.56, 0.), ext='pgm'):
+    """Mirror the P5 output of 44c6847 tools/map/sim_nogo_mask.py."""
+    directory.mkdir(exist_ok=True)
+    path = directory / 'sim_nogo.yaml'
+    path.write_text(yaml.safe_dump(dict(image='sim_nogo.' + ext, mode='trinary',
+                                        resolution=.1, origin=list(origin), negate=0,
+                                        occupied_thresh=.65, free_thresh=.1)))
+    Image.fromarray(grid).save(directory / ('sim_nogo.' + ext))
+    return path
+
+
+def costmap_message(pixels, origin=(-53.51, 114.56, 0.)):
+    """A ROS OccupancyGrid-shaped test input in southwest-first order."""
+    ns = SimpleNamespace
+    pose = ns(position=ns(x=origin[0], y=origin[1], z=0.), orientation=ns(x=0., y=0., z=0., w=1.))
+    return ns(header=ns(frame_id='pair360_map', stamp=ns(sec=14, nanosec=123)),
+              info=ns(width=pixels.shape[1], height=pixels.shape[0], resolution=float(np.float32(.1)),
+                      origin=pose), data=array('b', pixels[::-1].astype(np.int8).tobytes()))
+
+
+@pytest.fixture
+def terrain_case(bundle):
+    terrain = np.full((101, 101), 205, np.uint8)
+    terrain[37, 70] = 0
+    path = terrain_layer(bundle / 'derived', terrain)
+    campus = CampusMap.load(bundle, sim_nogo_yaml=path)
+    pixels = np.zeros_like(terrain, dtype=np.int8)
+    pixels[75, 50] = -1  # static unknown
+    pixels[25, 50] = 100  # keepout
+    pixels[37, 70] = 100  # terrain, on a formerly traversable road
+    return campus, pixels, path
+
+
+@pytest.mark.parametrize('ext', ['pgm', 'png'])
+def test_terrain_205_preserves_both_free_and_excluded_cells(bundle, ext):
+    base = CampusMap.load(bundle)
+    terrain = np.full((101, 101), 205, np.uint8)
+    terrain[37, 70] = 0
+    terrain_layer(bundle, terrain, ext=ext)
+    campus = CampusMap.load(bundle)
+    assert campus.sim_nogo and campus.free(*campus.station)
+    assert base.free(*base.pixel_to_world((70, 37)))
+    for pixel in ((70, 37), (50, 25), (50, 75)):
+        assert not campus.free(*campus.pixel_to_world(pixel))
+    assert campus.free(*campus.pixel_to_world((70, 63)))  # no vertical inversion
+
+
+def test_terrain_hash_binds_the_approval_to_both_files(bundle, terrain_case):
+    campus, _, path = terrain_case
+    route = campus.route([[campus.station[0] + 1, campus.station[1]]])
+    token = campus.approval(route)
+    path.write_text(path.read_text() + '# another terrain source\n')
+    same_cells = CampusMap.load(bundle, sim_nogo_yaml=path)
+    assert campus.version != same_cells.version and not same_cells.verify(route, token)
+    pgm = path.with_suffix('.pgm')
+    with Image.open(pgm) as image:
+        image.putpixel((3, 4), 0)
+        image.save(pgm)
+    changed = CampusMap.load(bundle, sim_nogo_yaml=path)
+    assert changed.version != same_cells.version and not changed.verify(route, token)
+    pgm.unlink()
+    with pytest.raises(ValueError):
+        CampusMap.load(bundle, sim_nogo_yaml=path)
+
+
+@pytest.mark.parametrize('fault', ['size', 'origin', 'image_path', 'cell', 'wrong_format'])
+def test_simulator_overlay_rejects_unaligned_and_ambiguous_inputs(bundle, fault):
+    grid = np.full((101, 102 if fault == 'size' else 101), 205, np.uint8)
+    if fault == 'cell':
+        grid[1, 1] = 254  # not a value produced by the PGM generator
+    path = terrain_layer(bundle / 'derived', grid)
+    if fault == 'origin':
+        path.write_text(path.read_text().replace('-53.51', '-53.50'))
+    elif fault == 'image_path':
+        path.write_text(path.read_text().replace('sim_nogo.pgm', '../sim_nogo.pgm'))
+    elif fault == 'wrong_format':
+        Image.fromarray(grid).save(path.with_suffix('.pgm'), format='PNG')
+    with pytest.raises(ValueError):
+        CampusMap.load(bundle, sim_nogo_yaml=path)
+
+
+def test_campus_sim_needs_a_fresh_check_before_queue_recovery(bundle, terrain_case):
+    base = CampusMap.load(bundle)
+    campus, pixels, _ = terrain_case
+    db = bundle / 'campus.db'
+    msg = costmap_message(pixels)
+    with closing(Patrol(':memory:', base)) as mock:
+        assert mock.nav2_check is None
+    with closing(Patrol(':memory:', CampusMap.synthetic(), mode='SIM')) as synthetic:
+        assert synthetic.nav2_check is None
+    with pytest.raises(ValueError, match='SIM_NOGO_REQUIRED'):
+        Patrol(db, base, mode='SIM', nav2_costmap=msg)
+    with pytest.raises(ValueError, match='NAV2_COSTMAP_REQUIRED'):
+        Patrol(db, campus, mode='SIM')
+    assert not db.exists()
+    with closing(Patrol(db, campus, mode='SIM', nav2_costmap=msg)) as patrol:
+        evidence = patrol.nav2_check
+        assert evidence['map_version'] == campus.version
+        assert evidence['keepout_cells'] == evidence['sim_nogo_cells'] == 1
+        assert evidence['sim_nogo_road_cells'] == 1
+        assert evidence['stamp_ns'] == 14_000_000_123 and evidence['free_safe_cells'] > 0
+        assert len(evidence['costmap_sha256']) == 64
+        x, y = campus.station
+        route = patrol.command('save', 'save', name='one', points=[dict(name='W1', x=x + 1, y=y)])
+        patrol.command('approve', 'approve', **route)
+        patrol.command('queue', 'enqueue', route_id=route['route_id'])
+        patrol.command('arm', 'arm')
+        assert patrol.tick(Observation(x, y))['name'] == 'W1'
+    for replay in (True, evidence, None):
+        with pytest.raises(ValueError, match='NAV2_COSTMAP'):
+            Patrol(db, campus, mode='SIM', nav2_costmap=replay)
+    msg.data[(100 - 37) * 101 + 70] = 0
+    with pytest.raises(ValueError, match='NAV2_SIM_NOGO_MISMATCH'):
+        Patrol(db, campus, mode='SIM', nav2_costmap=msg)
+
+
+@pytest.mark.parametrize('missing', ['keepout', 'terrain', 'terrain_over_keepout'])
+def test_each_campus_restriction_needs_observable_cells(bundle, terrain_case, missing):
+    _, pixels, path = terrain_case
+    if missing == 'keepout':
+        layer(bundle, 'keepout_mask', np.full((101, 101), 254, np.uint8))
+    else:
+        terrain = np.full((101, 101), 205, np.uint8)
+        if missing == 'terrain_over_keepout':
+            terrain[25, 50] = 0
+        terrain_layer(path.parent, terrain)
+    campus = CampusMap.load(bundle, sim_nogo_yaml=path)
+    with pytest.raises(ValueError, match='NAV2_'):
+        campus.check_nav2_costmap(costmap_message(pixels))
+
+
+@pytest.mark.parametrize('fault', [
+    'frame', 'origin', 'turn', 'size', 'resolution', 'time', 'length', 'value', 'float',
+    'keepout', 'nogo', 'unknown', 'north_first', 'fully_blocked', 'fully_free',
+])
+def test_costmap_structure_and_active_layers_are_checked(terrain_case, fault):
+    campus, pixels, _ = terrain_case
+    if fault == 'keepout':
+        pixels[25, 50] = 99
+    elif fault == 'nogo':
+        pixels[37, 70] = -1
+    elif fault == 'unknown':
+        pixels[75, 50] = 0
+    elif fault == 'north_first':
+        pixels = pixels[::-1]
+    elif fault == 'fully_blocked':
+        pixels.fill(100)
+    elif fault == 'fully_free':
+        pixels.fill(0)
+    msg = costmap_message(pixels)
+    if fault == 'frame':
+        msg.header.frame_id = 'odom'
+    elif fault == 'origin':
+        msg.info.origin.position.y += .05
+    elif fault == 'turn':
+        msg.info.origin.orientation.z = .2
+    elif fault == 'size':
+        msg.info.width += 1
+    elif fault == 'resolution':
+        msg.info.resolution = .2
+    elif fault == 'time':
+        msg.header.stamp.sec = -1
+    elif fault == 'length':
+        msg.data.pop()
+    elif fault == 'value':
+        msg.data[-1] = 101
+    elif fault == 'float':
+        msg.data = np.array(msg.data, dtype=float)
+    with pytest.raises(ValueError, match='NAV2_'):
+        campus.check_nav2_costmap(msg)
+
+
+def test_local_v3_sim_with_separate_synthetic_terrain_and_costmap(tmp_path):
+    source = Path.home() / 'hypernova-data' / 'nav2_v3'
+    if not source.is_dir():
+        pytest.skip('optional PAIR360 v3 data bundle is not installed')
+    directory = tmp_path / 'base'
+    directory.mkdir()
+    for name in ('map.yaml', 'map.png', 'keepout_mask.yaml', 'keepout_mask.png'):
+        copyfile(source / name, directory / name)
+    base = CampusMap.load(directory)
+    with pytest.raises(ValueError, match='SIM_NOGO_REQUIRED'):
+        Patrol(':memory:', base, mode='SIM')
+    with Image.open(directory / 'map.png') as image:
+        static = np.asarray(image)
+    with Image.open(directory / 'keepout_mask.png') as image:
+        keepout = np.asarray(image)
+    terrain = np.full_like(static, 205)
+    u, v = base.world_to_pixel([21.9, 184.4])
+    assert base.free(21.9, 184.4)
+    terrain[v, u] = 0
+    path = terrain_layer(tmp_path, terrain, base.origin)
+    campus = CampusMap.load(directory, sim_nogo_yaml=path)
+    assert not campus.free(21.9, 184.4)
+    pixels = np.where(static == 205, -1, 0).astype(np.int8)
+    pixels[(static == 0) | (keepout == 0)] = 100
+    with pytest.raises(ValueError, match='NAV2_SIM_NOGO_MISMATCH'):
+        campus.check_nav2_costmap(costmap_message(pixels, base.origin))
+    pixels[v, u] = 100
+    with closing(Patrol(':memory:', campus, mode='SIM',
+                        nav2_costmap=costmap_message(pixels, base.origin))) as p:
+        assert p.nav2_check['keepout_cells'] == np.count_nonzero(keepout == 0)
+        assert p.nav2_check['sim_nogo_cells'] == 1

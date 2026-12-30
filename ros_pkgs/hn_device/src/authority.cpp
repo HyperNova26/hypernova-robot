@@ -36,18 +36,14 @@ bool Authority::active_at(std::uint64_t now_ms) {
   return advance(now_ms) && active_;
 }
 
-const char * Authority::missing(std::uint64_t now_ms) const {
+const char * Authority::missing() const {
   if (!app_.seq) return "WAIT_APP";
-  if (now_ms >= app_.expires_ms) return "APP_EXPIRED";
   if (mode_ == Motion::AUTO) {
     if (!permit_.seq) return "WAIT_PERMIT";
-    if (now_ms >= permit_.expires_ms) return "PERMIT_EXPIRED";
     if (!candidate_.seq) return "WAIT_NAV";
-    if (now_ms >= candidate_.expires_ms) return "NAV_EXPIRED";
   } else {
     if (!released_) return "WAIT_RELEASE";
     if (!pressed_) return "WAIT_TELEOP";
-    if (now_ms >= candidate_.expires_ms) return "TELEOP_EXPIRED";
   }
   return nullptr;
 }
@@ -59,11 +55,20 @@ bool Authority::advance(std::uint64_t now_ms) {
     return false;
   }
   now_ = now_ms;
-  // Check before any refresh so a delayed callback cannot bridge a gap between ticks.
-  if (mode_ != Motion::NONE && now_ms >= health_until_) {
+  if (!owned()) return true;
+  // Check each established lease before any refresh, even while still waiting
+  // for a different stream. No delayed callback may bridge a missed deadline.
+  if (now_ms >= health_until_) {
     block("HEALTH_STALE");
-  } else if (active_) {
-    if (const auto * expired = missing(now_ms)) block(expired);
+  } else if (app_.seq ? now_ms >= app_.expires_ms : now_ms - acquired_ms_ >= app_ms) {
+    block("APP_EXPIRED");
+  } else if (permit_.seq && now_ms >= permit_.expires_ms) {
+    block("PERMIT_EXPIRED");
+  } else if (candidate_.seq && now_ms >= candidate_.expires_ms) {
+    // A release is an interlock event, not a motion candidate. Only a new
+    // press following that release can start a TELEOP motion lease.
+    if (mode_ == Motion::AUTO) block("NAV_EXPIRED");
+    else if (pressed_) block("TELEOP_EXPIRED");
   }
   return true;
 }
@@ -168,7 +173,7 @@ Motion Authority::tick(std::uint64_t now_ms) {
   out.mode = mode_;
   if (mode_ == Motion::NONE) {
     out.reason = reason_;
-  } else if (const auto * wait = missing(now_ms)) {
+  } else if (const auto * wait = missing()) {
     out.reason = wait;
   } else {
     active_ = out.active = true;

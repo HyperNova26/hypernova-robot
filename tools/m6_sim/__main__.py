@@ -37,7 +37,7 @@ def power_qualified(results):
 
 
 def summarize(groups, *, ros=False, physics_requested=False):
-    expected = dict(power=POWER_CASES, axes=70, handoff=32, stop=7 if physics_requested else 5,
+    expected = dict(power=POWER_CASES, axes=70, handoff=len(handoff.CASES), stop=7 if physics_requested else 5,
                     ros=(4 if physics_requested else 2) if ros else 0)
     counts, unexpected = {}, []
     for scope, size in expected.items():

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// M5 SIM only. The final unstamped Twist is consumed exclusively by SimNav.
+// SIM only. GuardedSimNav requires both the original Twist and its timed decision.
 #include "hn_device/authority.hpp"
 
 #include <algorithm>
@@ -26,6 +26,7 @@ constexpr auto control = "/sim/m5/request";
 constexpr auto eligible = "/sim/guard/diagnostics";
 constexpr auto nav = "/cmd_vel_nav";
 constexpr auto final_topic = "/cmd_vel";
+constexpr auto decision = "/sim/m5/decision";
 
 uint64_t now_ms() {
   return std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -50,7 +51,7 @@ uint32_t sim_run(rclcpp::Node & node) {
       domain == 0 || domain > 232 || run <= 0 || run > UINT32_MAX ||
       node.get_parameter("use_sim_time").as_bool())
     throw std::invalid_argument("guard_nav requires a localhost SIM domain and a fresh run_id");
-  for (const auto topic : {control, eligible, nav, final_topic, "/sim/m5/decision"})
+  for (const auto topic : {control, eligible, nav, final_topic, decision})
     if (node.get_node_topics_interface()->resolve_topic_name(topic) != topic)
       throw std::invalid_argument("M5 SIM endpoints cannot be remapped");
   return static_cast<uint32_t>(run);
@@ -66,7 +67,7 @@ public:
   Guard() : Node("hn_motion_guard", rclcpp::NodeOptions().start_parameter_services(false)),
     run_(sim_run(*this)), authority_(run_) {
     out_ = create_publisher<Twist>(final_topic, 1);
-    report_ = create_publisher<Motion>("/sim/m5/decision", 10);
+    report_ = create_publisher<Motion>(decision, 10);
     health_ = create_subscription<Health>(eligible, 1, [this](const Health & d, const Info & info) {
       const auto now = now_ms();
       const auto t = stamp(d.header.stamp);
@@ -146,8 +147,13 @@ private:
     const auto now = now_ms();
     if (authority_.owned()) {
       const auto receivers = get_subscriptions_info_by_topic(final_topic);
+      const auto leases = get_subscriptions_info_by_topic(decision);
+      const auto paired = std::count_if(leases.begin(), leases.end(), [](const auto & endpoint) {
+        return endpoint.node_name() == "hn_sim_nav" && endpoint.node_namespace() == "/";
+      });
       if (receivers.size() != 1 || receivers.front().node_name() != "hn_sim_nav" ||
           receivers.front().node_namespace() != "/" || !writer(final_topic, "hn_motion_guard") ||
+          paired != 1 || !writer(decision, "hn_motion_guard") ||
           !writer(control, "hn_patrol") || !writer(eligible, "guard_monitor") ||
           (automatic_ && !writer(nav, "controller_server")))
         authority_.block("GRAPH", now);

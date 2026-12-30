@@ -8,16 +8,18 @@ import secrets
 import time
 
 
+RUN_ACTIONS = {"arm", "pause", "resume", "return", "cancel"}
+QUEUE_ACTIONS = RUN_ACTIONS | {"enqueue", "schedule", "unschedule", "reorder", "delete"}
 ACTIONS = {
     "save": {"name", "points", "home", "route_id"}, "approve": {"route_id", "token"},
-    "delete": {"route_id"}, "enqueue": {"route_id", "scheduled_at", "expected_queue_version"},
+    "delete": {"route_id"}, "enqueue": {"route_id", "scheduled_at"},
     "schedule": {"route_id", "scheduled_at", "weekdays"}, "unschedule": {"schedule_id"},
-    "reorder": {"ids", "expected_queue_version"}, "cancel": {"item_id", "expected_queue_version", "run_id"},
+    "reorder": {"ids"}, "cancel": {"item_id", "run_id"},
     "ack": {"event_id", "note"},
     "arm": {"run_id"}, "pause": {"run_id"}, "resume": {"run_id"}, "stop": set(), "return": {"run_id"},
 }
 FAULTS = {"clear", "tilt", "collapse", "stale", "obstacle", "low_battery", "incident", "undock_failure",
-          "estop", "dock_failure", "charge_stalled", "station_unavailable", "bms"}
+          "estop", "reset_estop", "dock_failure", "charge_stalled", "station_unavailable", "bms"}
 LEASE = 1.5
 DEADMAN = 0.2
 
@@ -29,7 +31,16 @@ def check(condition, message):
 
 def validate(action, params):
     """Keep malformed network values out of the SQLite parameter bindings."""
-    check(action in ACTIONS and params.keys() <= ACTIONS[action], "지원하지 않는 명령 또는 필드입니다.")
+    # Editing or retiring a route can also cancel pending jobs and schedules.
+    versioned = action in QUEUE_ACTIONS or (action == "save" and "route_id" in params)
+    allowed = ACTIONS.get(action, set()) | ({"expected_queue_version"} if versioned else set())
+    check(action in ACTIONS and params.keys() <= allowed, "지원하지 않는 명령 또는 필드입니다.")
+    if action in RUN_ACTIONS:
+        check("run_id" in params, "RUN_ID_REQUIRED")
+        if action in ("resume", "return") or (action == "cancel" and "item_id" not in params):
+            check(bool(params["run_id"]), "RUN_ID_REQUIRED")
+    if versioned:
+        check("expected_queue_version" in params, "QUEUE_VERSION_REQUIRED")
     for key, value in params.items():
         if key == "run_id":
             check(value is None or isinstance(value, str), "실행 ID 오류")

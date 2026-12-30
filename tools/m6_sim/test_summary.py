@@ -7,7 +7,7 @@ def test_known_failure_is_not_conflated_with_hardware_success():
                 m3_target_check=dict(raw_outside_steps=395))
     groups = dict(power=rehearsal.power.run_scenarios(), stop=rehearsal.physics.observation_scenarios(),
                   axes={str(i): dict(passed=True) for i in range(70)},
-                  handoff={str(i): dict(passed=True) for i in range(32)})
+                  handoff={case: dict(passed=True) for case in rehearsal.handoff.CASES})
     groups["stop"].update(stop_forward=stop, stop_turn=stop)
     outcome = rehearsal.summarize(groups, physics_requested=True)
     assert not outcome["unexpected"] and not outcome["hardware_authorized"]

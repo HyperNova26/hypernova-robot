@@ -40,21 +40,33 @@ class Simulator:
         elif kind in ("clear", "reset"):
             self.fault = ""
             self.incident = False
+        elif kind in ("estop", "reset_estop"):
+            p = self.patrol
+            if kind == "reset_estop":
+                require(p.state.get("mock_estop_latched") and self.connected and
+                        not self.fault and self._observe().still, "ESTOP_RESET_BLOCKED")
+            # This latch is independent of the replaceable fault stimulus. Keep
+            # it in MOCK's durable state so restarting the console cannot clear it.
+            with p.transaction():
+                p.state["mock_estop_latched"] = kind == "estop"
+                p.event("MOCK_ESTOP_LATCHED" if kind == "estop" else "MOCK_ESTOP_RESET")
         else:
-            require(kind in ("tilt", "collapse", "stale", "estop", "obstacle", "dock_failure",
+            require(kind in ("tilt", "collapse", "stale", "obstacle", "dock_failure",
                              "undock_failure", "charge_stalled", "station_unavailable", "bms"), "BAD_FAULT")
             self.fault = kind
         self.step(0., self.connected)
 
     def _observe(self):
-        fault = self.fault.upper() if self.fault in ("tilt", "collapse", "stale", "estop") else ""
         s = self.patrol.state
+        fault = self.fault.upper() if self.fault in ("tilt", "collapse", "stale") else ""
+        if s.get("mock_estop_latched"):
+            fault = "ESTOP"
         mode = "TELEOP" if self.manual else ("AUTO" if s["goal"] else "IDLE")
         if not self.manual and s["queue_state"] == "HELD":
             mode = "PAUSED"
         if fault:
-            mode = "ESTOP" if self.fault == "estop" else "ERROR"
-        return Observation(self.x, self.y, self.yaw, self.speed, self.rest >= .5 and fault != "STALE",
+            mode = "ESTOP" if fault == "ESTOP" else "ERROR"
+        return Observation(self.x, self.y, self.yaw, self.speed, self.rest >= .5 and self.fault != "stale",
                            None if self.fault == "bms" else self.soc, not fault, self.connected, fault,
                            self.fault == "obstacle", self.fault != "station_unavailable",
                            self.docked, self.charging, control=mode, command=self.command,
@@ -121,7 +133,7 @@ class Simulator:
         if s["phase"] == "INSPECT" and self.now - s["since"] >= 1:
             g = s["last_goal"]
             if p.inspect("INCIDENT" if self.incident else "NORMAL", f"mock://{g['run_id']}/{g['id']}",
-                         goal_id=g["id"], run_id=g["run_id"], attempt=g["attempt"]):
+                         goal_id=g["id"], run_id=g["run_id"], attempt=g["attempt"], captured_at=self.now):
                 self.soc = max(0., self.soc - p.energy.per_inspection)
                 self.incident = False
         command = (0., 0., 0.)
@@ -154,5 +166,6 @@ class Simulator:
     def snapshot(self):
         o = self._observe()
         robot = dict(vars(o), vx=self.command[0], vy=self.command[1], wz=self.command[2],
+                     estop_latched=self.patrol.state.get("mock_estop_latched", False),
                      camera_fresh=o.connected and o.safe, sensor_fresh=self.fault != "stale")
         return dict(self.patrol.snapshot(), robot=robot, injection=self.fault)
