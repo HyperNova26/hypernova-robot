@@ -3,7 +3,7 @@
 <package format="3">
   <name>hn_sim_interfaces</name>
   <version>0.1.0</version>
-  <description>M3 local simulation envelopes for authority and virtual IF-12.</description>
+  <description>M3 and M4 local simulation envelopes for authority and virtual IF-12.</description>
   <maintainer email="hyper.robotics.khu@gmail.com">HYPERNOVA</maintainer>
   <license>Apache-2.0</license>
   <buildtool_depend>ament_cmake</buildtool_depend>

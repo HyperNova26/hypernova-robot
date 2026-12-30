@@ -81,6 +81,8 @@ M2에서 [공통 프레임 정의](../../firmware/hn_link/README.md)와 [정상�
 [M3 가상 장치 시험](../../ros_pkgs/hn_device/README.md)은 R7 모의 구성으로 송신과 수신을 별도 프로세스에서 수행한다.
 명령만 유실되고 상태가 계속 올라오는 경우에도 미처리 명령의 적용 순번이 65 ms 동안 진행되지 않으면 차단한다.
 이 한도는 로컬 시험값이며 물리 버스 지연과 차단 시간을 측정한 값이 아니다.
+[M4 수신 전용 시험](../../ros_pkgs/hn_device/BENCH.md)은 PCBA·R7 중 한 구성과 한 다리를 지정해 가상 MCU의 STATUS·FB·IMU만 받는다.
+발행자 교체나 단절을 감지하면 정지 확인을 폐기한다. 새 세대의 STATUS가 와도 세 축을 다시 관측할 때까지 정지 여부는 미확인이다.
 아래는 필수 의미다. CAN ID·부호·바이트 순서·스케일·전송 주기·지연 한도·버스 속도는 보드별 측정과 합의가 필요하다.
 
 | 흐름 | 최소 정보 | 수신 규칙 |
@@ -124,6 +126,6 @@ M2에서 [공통 프레임 정의](../../firmware/hn_link/README.md)와 [정상�
 
 현행 [벤치 펌웨어](https://github.com/HyperNova26/hypernova-robot/blob/44c6847/firmware/nucleo-g474-motor-test/README.md#L73-L97)는 부팅 시 정지 명령을 보내며 `read`도 모터에 FOC 명령을 전송한다.
 Jetson 연결은 [후속 작업](https://github.com/HyperNova26/hypernova-robot/blob/44c6847/firmware/nucleo-g474-motor-test/README.md#L120-L124)이다.
-M4에는 모터 출력을 격리하고 기동부터 CAN FD 상태를 자발적으로 보고하는 MCU 구성이 필요하다. Jetson은 수신만 한다.
+M4의 실물 대조에는 모터 출력을 격리하고 기동부터 CAN FD 상태를 자발적으로 보고하는 MCU 구성이 필요하다. Jetson은 수신만 한다.
 축별 정보가 없으면 미확인으로 두고 해석기는 격리한 시험 입력으로 확인한다.
 M6에서 [실물 시험 절차](../operations/safety.md)에 따라 별도 시험 도구로 실측한다. 시험 도구와 순찰 시스템이 동시에 모터를 제어할 수 없도록 실행 권한을 분리한다.

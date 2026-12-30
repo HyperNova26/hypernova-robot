@@ -7,6 +7,7 @@ find_package(hn_interfaces REQUIRED)
 find_package(geometry_msgs REQUIRED)
 rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/Request.msg" "msg/Motion.msg" "msg/JointSample.msg" "msg/Frame.msg" "msg/Report.msg"
+  "msg/BenchFrame.msg"
   DEPENDENCIES hn_interfaces geometry_msgs)
 ament_export_dependencies(rosidl_default_runtime)
 ament_package()

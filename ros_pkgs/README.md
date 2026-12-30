@@ -15,12 +15,17 @@ M1은 진단 전용입니다. 기준 인터페이스가 이 브랜치에 없는 
 ## 제어권과 가상 장치 통합
 
 [hn_device](./hn_device/README.md)는 M3에서 M1 판정과 M2 통신을 별도 ROS 2 프로세스로 연결합니다.
-[hn_sim_interfaces](./hn_sim_interfaces/msg/)는 이 시험에서만 사용하는 허가·관절 목표·가상 프레임을 정의합니다.
+[hn_sim_interfaces](./hn_sim_interfaces/msg/)는 시뮬레이션에서만 사용하는 허가·관절 목표·가상 프레임을 정의합니다.
 통합 시험은 실물 장치 없이 명령 경합과 단절, 관절 목표 범위 초과를 확인합니다.
+
+## 단일 다리 관측
+
+[M4 BENCH](./hn_device/BENCH.md)는 별도 실행 파일 `bench_observer`로 한 다리의 관절 3개와 보드 상태를 관측합니다.
+두 모의 보드에서 누락·단절·재연결을 재현하고 MCU 방향 송신이 없는지 검사합니다.
 
 ## 예상 기능 경계
 
-아래는 초기 기능 분류입니다. M1~M3에서 구현한 범위는 각 패키지 문서에서 확인할 수 있습니다.
+아래는 초기 기능 분류입니다. M1~M4에서 구현한 범위는 각 패키지 문서에서 확인할 수 있습니다.
 
 - `interfaces`: message, service, action과 외부 protocol
 - `bringup`: 기체·센서 구성별 통합 실행
