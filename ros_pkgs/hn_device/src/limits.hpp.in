@@ -1,0 +1,9 @@
+// SPDX-License-Identifier: Apache-2.0
+#pragma once
+namespace hn_device::limits {
+struct Range { const char * name; float lo, hi; };
+constexpr Range axes[] = {
+@limits@};
+constexpr float slope = @slope@, intercept = @intercept@;
+constexpr float velocity = @velocity@, effort = @effort@, kp = @kp@, kd = @kd@;
+}  // namespace hn_device::limits

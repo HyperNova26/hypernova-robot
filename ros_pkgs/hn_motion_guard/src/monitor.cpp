@@ -269,6 +269,7 @@ class Monitor final : public rclcpp::Node {
       field.value = value;
     };
     add("reason", d.reason);
+    add("assessed_steady_ms", std::to_string(now / ms));
     add("auto_eligible", boolean(d.auto_eligible));
     add("teleop_eligible", boolean(d.teleop_eligible));
     add("stop_confirmed", boolean(d.stop_confirmed));

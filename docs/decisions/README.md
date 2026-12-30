@@ -13,3 +13,5 @@
 ## 목록
 
 - [ADR-0001: 단일 저장소로 시작](./0001-monorepo-first.md) — Accepted
+- [ADR-0008 HYPER 한 대의 이동 권한과 최종 속도 발행](./0008-single-robot-motion-authority.md) — Proposed
+- [ADR-0009 장치 통신과 물리 차단의 책임 분리](./0009-device-boundary.md) — Proposed

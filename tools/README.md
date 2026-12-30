@@ -9,3 +9,12 @@
 - 사용 예시와 실패했을 때 되돌리는 방법
 
 개인 경로가 박힌 일회성 script, 비밀정보, 생성된 binary는 넣지 마세요. 특정 패키지에서만 쓰는 도구는 그 패키지 가까이에 두고, 여러 영역에서 같이 쓰게 되면 그때 이 디렉터리로 올립니다.
+
+## HYPER 관절 한계 검사
+
+`python3 tools/check_hyper_joint_limits.py`로 설정·좌우 대칭·작업공간을 검사합니다.
+Python 3.10 이상이 필요합니다. 정적 충돌 검사는 [v0.1](../docs/architecture/hyper-joint-limits.md#7-재현-방법)에서
+MuJoCo 3.3.7과 원본 MJCF를, v0.2에서 MuJoCo 3.12.0과 HYPER v1 URDF를 사용합니다.
+
+`tools/simulate_joint_limits.py`는 정책 4999를 합성 평지에서 실행하고 판본별 속도·보정량·충돌·토크를 비교합니다.
+준비 방법과 PyTorch 단위 시험은 [v0.2 재현 절차](../docs/architecture/hyper-joint-limits-v0.2.md#재현)에 있습니다.

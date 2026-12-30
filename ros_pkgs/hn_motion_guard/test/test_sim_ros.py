@@ -41,7 +41,7 @@ def odometry(header, child, x, vx):
 
 
 class Sim:
-    def __init__(self, node, process):
+    def __init__(self, node, process, *, external_device=False):
         self.node, self.process = node, process
         self.ns = 1_000_000_000
         self.diag, self.state = {}, RobotState()
@@ -57,6 +57,8 @@ class Sim:
             ('/sw/device/fault', DeviceFault, sticky), ('/sw/device/battery', BatteryState, sticky),
             ('/lidar/obstacle_points', PointCloud2, 5), ('/lidar/points', PointCloud2, 5),
         ]:
+            if external_device and topic.startswith('/sw/device/'):
+                continue
             self.publish[topic] = node.create_publisher(msg, topic, qos).publish
         node.create_subscription(DiagnosticArray, '/sim/guard/diagnostics', self.report, 1)
         node.create_subscription(RobotState, '/sim/guard/robot_state', self.on_state, 1)
@@ -91,11 +93,12 @@ class Sim:
                 header=Header(stamp=Time(nanoseconds=time.time_ns()).to_msg()),
                 sim_time_s=self.ns / 1e9, code=LocomotionStatus.CODE_STANDING,
                 state='STANDING', severity=LocomotionStatus.SEVERITY_OK))
-        if estop is not None:
+        if estop is not None and '/sw/device/fault' in self.publish:
             self.publish['/sw/device/fault'](DeviceFault(
                 header=body, mcu_link=DeviceFault.LINK_CONNECTED, estop_pressed=estop,
                 joint_names=axes, motor_fault_codes=[0] * len(axes)))
-        self.publish['/sw/device/battery'](BatteryState(header=body, present=True, percentage=0.8))
+        if '/sw/device/battery' in self.publish:
+            self.publish['/sw/device/battery'](BatteryState(header=body, present=True, percentage=0.8))
         fields = [PointField(name=n, offset=4*i, datatype=PointField.FLOAT32, count=1)
                   for i, n in enumerate('xyz')]
         self.publish['/lidar/obstacle_points'](PointCloud2(

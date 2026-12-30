@@ -15,3 +15,11 @@ ROS 2 inference node와 배포용 wrapper는 [`ros_pkgs/`](../ros_pkgs/)에 두�
 dataset, checkpoint, model weight, 실행 log는 여기에 커밋하지 않습니다. 외부 Git 저장소를 통째로 써야 할 때만 submodule로 commit을 고정하고, 나머지는 어디에 있고 어떻게 재현하는지만 적어 둡니다.
 
 세부 디렉터리는 첫 policy를 구현할 때 만듭니다. 빈 학습 구조를 미리 깔아 두지 않습니다.
+
+## HYPER 관절 한계 인계
+
+- [적용 명세와 선정 근거](../docs/architecture/hyper-joint-limits.md)
+- [M3 기준 v0.1](hyper/joint_limits_v0.1.json), [검토용 표](hyper/joint_limits_v0.1.csv)
+- [v0.2 학습 후보](hyper/joint_limits_v0.2_sim.json), [PyTorch 모듈](hyper/joint_limits_torch.py), [Go2 비교·검증 결과와 적용 예시](../docs/architecture/hyper-joint-limits-v0.2.md)
+
+PyTorch 모듈의 기본값은 v0.1입니다. 비교할 때만 `profile_path`로 v0.2를 지정합니다. 재학습과 실기 승인은 아직 진행하지 않았습니다.
