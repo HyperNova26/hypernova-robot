@@ -1,10 +1,15 @@
 # ROS packages
 
-온보드 로봇 소프트웨어와 운영자용 관제 소프트웨어를 기능별 ROS 2 package로 둡니다. ROS 2 배포판과 workspace 구성은 첫 실행 베이스라인을 만들면서 정합니다.
+온보드 로봇 소프트웨어와 운영자용 관제 소프트웨어를 기능별 ROS 2 package로 둡니다.
+
+## 시뮬레이션 상태 감시
+
+2026-12-30 기준 [hn_motion_guard](./hn_motion_guard/README.md)는 ROS 2 Jazzy에서 HYPER v1 한 대의 상태를 읽고 정지와 이동 조건을 판정합니다.
+M1은 진단 전용입니다. 기준 인터페이스가 이 브랜치에 없는 경우에도 패키지의 검증 스크립트가 고정한 Git 커밋에서 임시로 빌드합니다.
 
 ## 예상 기능 경계
 
-후보만 적어 둡니다. package를 만들거나 책임 범위를 정한 단계는 아닙니다.
+아래는 초기 기능 분류입니다. M1에서 구현한 범위는 위의 상태 감시 패키지 문서에서 확인할 수 있습니다.
 
 - `interfaces`: message, service, action과 외부 protocol
 - `bringup`: 기체·센서 구성별 통합 실행
