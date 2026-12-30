@@ -18,3 +18,9 @@ MuJoCo 3.3.7과 원본 MJCF를, v0.2에서 MuJoCo 3.12.0과 HYPER v1 URDF를 사
 
 `tools/simulate_joint_limits.py`는 정책 4999를 합성 평지에서 실행하고 판본별 속도·보정량·충돌·토크를 비교합니다.
 준비 방법과 PyTorch 단위 시험은 [v0.2 재현 절차](../docs/architecture/hyper-joint-limits-v0.2.md#재현)에 있습니다.
+
+## M6 실물 구동 전 모의 시험
+
+`bash tools/m6_sim/verify_sim.sh`로 모의 부하, 축별 IF-12 피드백, 정지 판정과 수동 충전 인계를 검사합니다.
+`--full`을 붙이면 ROS 2 가상 MCU와 MuJoCo 정책 4999 재생도 실행합니다.
+[필요한 환경과 시험 결과](./m6_sim/README.md)에서 회귀 시험의 일치 여부와 실물 인수 보류 사유를 확인할 수 있습니다.
