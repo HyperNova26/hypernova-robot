@@ -59,6 +59,7 @@ class CampusMonitor:
         self.guard = CampusGuard(inputs.campus)
         self.proof = {}
         self.received = 0
+        self.last_received_stamp_ns = 0
         world.node.create_subscription(OccupancyGrid, TOPIC, self.receive, 1)
 
     def _writers(self):
@@ -67,6 +68,10 @@ class CampusMonitor:
     def receive(self, msg):
         if self.inputs.freeze and self.inputs.freeze.exists():
             return
+        # Raw delivery is separate from an accepted grid. In particular, a
+        # late update cannot reset a previously latched costmap fault.
+        stamp = msg.header.stamp
+        self.last_received_stamp_ns = stamp.sec * 1_000_000_000 + stamp.nanosec
         was = self.guard.reason
         if self.guard.receive(msg, self._writers(), sim_ns=self.world.steps * 20_000_000):
             self.received += 1

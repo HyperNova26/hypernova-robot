@@ -28,11 +28,12 @@ from hn_patrol.energy import Energy, RESERVE
 
 class World:
     def __init__(self, stack, patrol, config, scratch, *, live=False, campus_inputs=None, gait=None, crossing=None,
-                 forecast=None):
+                 forecast=None, tracking="reference"):
         require_local_domain()
         if gait is not None and not campus_inputs:
             raise ValueError("MuJoCo requires campus SIM inputs")
         self.gait = gait
+        self.tracking = tracking
         # A path forecast can account for gait sway. The simulated pack always
         # charges the same amount per metre of measured motion.
         self.meter = Energy()
@@ -80,7 +81,7 @@ class World:
         stack.callback(self.status.close)
         self.procs = launch(stack, config, scratch, run_id, managed_shutdown=live,
                             campus_dir=campus_inputs.directory if campus_inputs else None, gait=gait is not None,
-                            crossing=crossing is not None)
+                            crossing=crossing is not None, tracking=tracking)
         self.solitary = False
         self.undock_ticks = 0
         self.docked = self.charging = False

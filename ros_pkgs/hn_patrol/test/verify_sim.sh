@@ -4,6 +4,7 @@
 set -eo pipefail
 usage() {
     echo "Usage: bash test/verify_sim.sh [--mock|--physics|--web|--gait|--gait-stress [localization|crossing|library]|--serve [--port PORT]|--campus [--serve [--port PORT]]]" >&2
+    echo "       bash test/verify_sim.sh --gait-repeat [compound|patrol [2-9]|library [2-9]]" >&2
     exit 2
 }
 milestone=m5
@@ -16,6 +17,16 @@ case "${1:-}" in
   --mock|--physics|"") (( $# <= 1 )) || usage ;;
   --web) (( $# == 1 )) || usage; milestone=m8 ;;
   --gait) (( $# == 1 )) || usage; milestone=m10; trials=(strict patrol stale) ;;
+  --gait-repeat)
+    milestone=m12
+    trials=(compound patrol library)
+    if (( $# > 1 )); then
+        [[ $2 =~ ^(compound|patrol|library)$ ]] || usage
+        trials=("$2")
+    fi
+    if (( $# > 2 )); then
+        [[ $# == 3 && $2 != compound && $3 =~ ^[2-9]$ ]] || usage
+    fi ;;
   --gait-stress)
     milestone=m11
     trials=(localization crossing library)
@@ -48,6 +59,16 @@ if [[ ! $base =~ ^[1-9][0-9]?$ ]] || ((base > 96)); then
     echo "Choose ROS_DOMAIN_ID from 1 to 96. Reserve one local domain for M8/M9, three consecutive for M10/M11, four for M5." >&2
     exit 2
 fi
+declare -A runs=([compound]=1 [patrol]=5 [library]=3)
+if [[ $milestone == m12 ]]; then
+    if (( $# == 3 )); then runs[$2]=$3; fi
+    needed=0
+    for trial in "${trials[@]}"; do needed=$((needed + runs[$trial])); done
+    if ((base + needed - 1 > 99)); then
+        echo "Reserve $needed consecutive local M12 domains ending at or before 99." >&2
+        exit 2
+    fi
+fi
 work=$(mktemp -d "${TMPDIR:-/tmp}/hn-$milestone.XXXXXXXX")
 echo "${milestone^^} build and reports: $work"
 revision=44c6847207db06d232d8eee19bccab473123f815
@@ -55,7 +76,7 @@ nav=ros_pkgs/hn_nav2_sim/config/nav2_params.yaml
 paths=(ros_pkgs/hn_interfaces ros_pkgs/hn_robot_state policies/route_walk "$nav")
 if [[ ${1:-} == --physics ]]; then
     paths+=(policies/urdf_v1 tools/map/synthetic_hfield_scene.py description/hn_v1_hyper)
-elif [[ $milestone == m10 || $milestone == m11 ]]; then
+elif [[ $milestone == m10 || $milestone == m11 || $milestone == m12 ]]; then
     paths+=(policies/urdf_v1 description/hn_v1_hyper sim_scenes/pair360_map_v3/checksums.json)
 fi
 git -C "$root" archive "$revision" "${paths[@]}" | tar -x -C "$work"
@@ -79,24 +100,49 @@ export_actor() {
     "${HN_ACTOR_PYTHON:-python3}" -B policies/route_walk/export_actor.py policies/urdf_v1/policy_io.yaml \
         policies/urdf_v1/pretrained/hn_hyperv1_rough_lidar_model_4999.pt "$work/actor.npz"
 }
-if [[ $milestone == m10 || $milestone == m11 ]]; then
+if [[ $milestone == m10 || $milestone == m11 || $milestone == m12 ]]; then
     export MUJOCO_GL=disable OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
     export PYTHONPATH="$pkg/test:$gateway/test:$PYTHONPATH"
     export_actor
+    tracking=reference
+    failed=0
     for trial in "${trials[@]}"; do
-        out="$work/$trial"
-        mkdir "$out"
-        export ROS_DOMAIN_ID=$base ROS_LOG_DIR="$out/ros-log" ROS_HOME="$out/ros-home"
-        base=$((base+1))
-        if ! python3 -Bu "$pkg/test/campus_gait.py" --root "$work" --work "$out" \
-            --data "${HN_DATA_DIR:-$HOME/hypernova-data}" --case "$trial" >"$out/log" 2>&1; then
-            tail -40 "$out/log" >&2
-            exit 1
+        count=1
+        if [[ $milestone == m12 ]]; then
+            tracking=margin
+            count=${runs[$trial]}
         fi
-        grep '^PASS' "$out/log"
-        echo "${milestone^^} report: $out/result.json"
+        records=()
+        for ((i=1; i<=count; i++)); do
+            out="$work/$trial"
+            if ((count > 1)); then out="$out-$i"; fi
+            mkdir "$out"
+            records+=("$out")
+            export ROS_DOMAIN_ID=$base ROS_LOG_DIR="$out/ros-log" ROS_HOME="$out/ros-home"
+            base=$((base+1))
+            if python3 -Bu "$pkg/test/campus_gait.py" --root "$work" --work "$out" \
+                --data "${HN_DATA_DIR:-$HOME/hypernova-data}" --case "$trial" --tracking "$tracking" >"$out/log" 2>&1; then
+                grep '^PASS' "$out/log"
+                echo "${milestone^^} report: $out/result.json"
+            else
+                status=$?
+                tail -40 "$out/log" >&2
+                if ((status >= 128)) || [[ $milestone != m12 ]]; then exit "$status"; fi
+                # Preserve the whole preselected batch, including holds and incomplete logs.
+                failed=1
+            fi
+        done
+        if ((count > 1)); then
+            summary="$work/${trial}_summary.json"
+            python3 -B "$pkg/test/repeat_audit.py" --case "$trial" "${records[@]}" >"$summary" || {
+                status=$?
+                if ((status >= 128)); then exit "$status"; fi
+                failed=1
+            }
+            echo "M12 batch report: $summary"
+        fi
     done
-    exit 0
+    exit "$failed"
 fi
 if [[ $milestone == m8 || $milestone == m9 ]]; then
     export ROS_DOMAIN_ID=$base PYTHONPATH="$pkg/test:$PYTHONPATH"

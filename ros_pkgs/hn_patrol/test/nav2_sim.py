@@ -9,8 +9,11 @@ import yaml
 from sim_support import require_local_domain, terminate
 
 
-def launch(stack, params, scratch, run_id, *, managed_shutdown=False, campus_dir=None, gait=False, crossing=False):
+def launch(stack, params, scratch, run_id, *, managed_shutdown=False, campus_dir=None, gait=False, crossing=False,
+           tracking="reference"):
     require_local_domain()
+    if tracking not in ("reference", "margin") or (tracking == "margin" and not gait):
+        raise ValueError("M12 tracking requires the isolated campus gait rig")
     # Keep pinned HYPER geometry, LiDAR and RPP. Even with a global costmap,
     # the approved, ordered path comes from Patrol, never from a free-space shortcut.
     cfg = yaml.safe_load(params.read_text(encoding="utf-8"))
@@ -37,6 +40,14 @@ def launch(stack, params, scratch, run_id, *, managed_shutdown=False, campus_dir
         controller["goal_checker_plugins"].append("gait_position_checker")
         controller["gait_position_checker"] = dict(controller["general_goal_checker"],
                                                    xy_goal_tolerance=.12, yaw_goal_tolerance=3.142)
+        if tracking == "margin":
+            # M12 comparison, SIM only. Reduce approach error and time spent
+            # slipping during a pivot. The RPP acceleration parameter bounds
+            # changes from measured body yaw rate, not individual motor rates.
+            controller["gait_position_checker"]["xy_goal_tolerance"] = .105
+            controller["FollowPath"].update(rotate_to_heading_min_angle=.155,
+                                             rotate_to_heading_angular_vel=.92,
+                                             max_angular_accel=32.)
     if crossing:
         # Obstacle-only returns cannot trace free space through a vacated
         # crossing. Mark with obstacle points, clear with the full visible rays.
