@@ -65,13 +65,16 @@ def assemble(io, urdf, scene, start):
 
 
 class Gait:
-    def __init__(self, root, scene, station, *, comparison=False):
+    def __init__(self, root, scene, station, *, comparison=False, trial=None):
         if mj.__version__ != "3.12.0":
             raise ValueError("use the pinned M5 MuJoCo 3.12.0")
         self.comparison = comparison
         io = self.io = load_policy_io(root / "policies/urdf_v1/policy_io.yaml")
         urdf = root / io.urdf
         m = self.model = assemble(io, urdf, scene, station)
+        self.trial = trial
+        if trial:
+            trial.configure(m, m.body("hn_" + io.root_link).id)
         d = self.data = mj.MjData(m)
         self.q = np.array([m.joint("hn_" + n).qposadr[0] for n in io.joints])
         self.v = np.array([m.joint("hn_" + n).dofadr[0] for n in io.joints])
@@ -89,6 +92,7 @@ class Gait:
         self.idle = 50
         self.fault = ""
         self.steps = self.corrected = self.actor_steps = self.contact_steps = self.self_contacts = 0
+        self.contact_examples = []
         self.quiet = self.scans = self.points = self.obstacles = 0
         self.peak_tilt = self.peak_torque = 0.
         self.pos = d.xpos[self.body].copy()
@@ -115,6 +119,10 @@ class Gait:
         # Start already in stand. Never reset the free joint or zero measured rates.
         w = min(1., max(0., (self.idle - 25) / 25))
         state = dict(self.readback, command=np.asarray(cmd))
+        if self.trial:
+            # Perturb only the input to the actor. M1 and Nav2 still see truth.
+            state = self.trial.gyro.sample(state)
+            self.trial.gyro_input = state["base_ang_vel_b"].copy()
         state["height_scan"] = self.runner.height_memory.update(
             self.pos[:2], self.yaw, self.data.xpos[self.feet],
             lambda: self.policy_lidar.scan(self.pos, self.rotation))
@@ -149,7 +157,22 @@ class Gait:
             if d.ncon:
                 ids = m.geom_bodyid[d.contact.geom]
                 self.contact_steps += int(np.any((ids != 0).sum(axis=1) == 1))
-                self.self_contacts += int(np.any((ids != 0).all(axis=1)))
+                internal = (ids != 0).all(axis=1)
+                if internal.any():
+                    self.self_contacts += 1
+                    if self.trial and len(self.contact_examples) < 32:
+                        # mj_step's contacts refer to the start of the substep.
+                        for index in np.flatnonzero(internal)[:32-len(self.contact_examples)]:
+                            contact = d.contact[index]
+                            wrench = np.zeros(6)
+                            if contact.efc_address >= 0:
+                                mj.mj_contactForce(m, d, int(index), wrench)
+                            self.contact_examples.append(dict(
+                                physics_step=self.audit.substeps-1,
+                                bodies=[m.body(int(i)).name for i in ids[index]],
+                                geoms=contact.geom.tolist(), xyz_m=contact.pos.tolist(),
+                                separation_m=float(contact.dist), active=bool(contact.efc_address >= 0),
+                                normal_force_n=float(wrench[0])))
             # Check body and twelve joints at the same physics instant.
             rot = np.empty(9)
             mj.mju_quat2Mat(rot, d.qpos[3:7])
@@ -161,6 +184,8 @@ class Gait:
             raise ValueError("MuJoCo reset, nonfinite pose or solver warning")
         # mj_step leaves derived xmat/xpos at the previous substep.
         mj.mj_forward(m, d)
+        if self.trial:
+            self.trial.check_contact(self)
         self.pos = d.xpos[self.body].copy()
         self.rotation = d.xmat[self.body].reshape(3, 3).copy()
         self.yaw = math.atan2(self.rotation[1, 0], self.rotation[0, 0])

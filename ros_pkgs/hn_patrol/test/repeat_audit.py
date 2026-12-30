@@ -88,9 +88,13 @@ def conditions(directory, result, mission, assets):
     token = next(e["detail"]["token"] for e in mission["events"] if e["kind"] == "SELECTED")
     tracking = result.get("tracking", "reference")
     require(tracking in ("reference", "margin"), "wrong tracking variant")
-    return dict(case=result["case"], tracking=tracking, approval=token, control=digest(control),
-                waypoints={s["name"]: [s["x"], s["y"]] for s in mission["segments"]},
-                assets=digest(assets), nav2=nav2_hash(directory / "nav2_m10.yaml"))
+    group = dict(case=result["case"], tracking=tracking, approval=token, control=digest(control),
+                 waypoints={s["name"]: [s["x"], s["y"]] for s in mission["segments"]},
+                 assets=digest(assets), nav2=nav2_hash(directory / "nav2_m10.yaml"))
+    if "robustness" in result:
+        group["disturbance"] = result["robustness"]["conditions"]
+        group["dispatch_ms"] = result["robustness"].get("dispatch_ms")
+    return group
 
 
 def measurements(r, trace):

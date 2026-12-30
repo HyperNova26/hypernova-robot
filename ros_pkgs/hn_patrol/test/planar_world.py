@@ -73,8 +73,13 @@ class World:
         self.commands, self.measured = (deque(maxlen=500), deque(maxlen=500)) if live else ([], [])
         self.clock = SimRos(on_request=lambda *a: (False, "disabled"), sim_time=lambda: self.steps / 50, service=None)
         stack.callback(self.clock.close)
-        self.nav = GuardedSimNav(run_id=run_id, mount_pos=gait.lidar.mount_pos if gait else (.2, 0., .1),
-                                 mount_rot=gait.lidar.mount_rot if gait else np.eye(3))
+        receiver = dict(run_id=run_id, mount_pos=gait.lidar.mount_pos if gait else (.2, 0., .1),
+                        mount_rot=gait.lidar.mount_rot if gait else np.eye(3))
+        if gait and gait.trial and gait.trial.config.delay_ms:
+            from delay_trial import delayed_receiver
+            self.nav = delayed_receiver(GuardedSimNav, gait.trial.config.delay_ms, **receiver)
+        else:
+            self.nav = GuardedSimNav(**receiver)
         stack.callback(self.nav.close)
         self.status = StatusPublisher()
         self.estimator = StateEstimator(scan_shape=gait.io.hs_shape if gait else None)

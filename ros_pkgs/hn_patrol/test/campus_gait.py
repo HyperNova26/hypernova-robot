@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""M10–M12: one dedicated Jazzy domain, one headless HYPER and one campus mission.
+"""M10–M13: one dedicated Jazzy domain, one headless HYPER and one campus mission.
 
 The test client uses the gateway's normal ticket and command API in process.
 No HTTP listener, device adapter, CAN endpoint or physical power command.
@@ -24,6 +24,7 @@ from gait_assets import SCENE, validate_assets
 from hn_gateway.sim_gateway import SimGateway
 from hn_patrol.energy import Energy, RESERVE
 from hn_patrol.engine import length
+from robustness_trial import CASES, LIBRARY, Robustness, verify_trial
 
 
 M10 = ("strict", "patrol", "stale")
@@ -70,7 +71,7 @@ def exercise(case, world, stack):
     patrol = driver.patrol
     client = Client(SimGateway(patrol, world))
     long_route = case == "library"
-    label = milestone(case, world.tracking)
+    label = "M13" if gait.trial else milestone(case, world.tracking)
     bias = Bias(world, stack) if case == "localization" else None
     crossing = Crossing() if case == "crossing" else None
     if case == "compound":
@@ -118,6 +119,8 @@ def exercise(case, world, stack):
                           walk_ready=obs.safe, soc=obs.soc, generation=driver.motion.generation,
                           lease_ms=(now, issued, expiry), stopped=obs.still, joint_dwell=gait.still,
                           grid_age_ms=monitor.guard.age_ms, feedback=driver.feedback_count))
+        if gait.trial:
+            gait.trial.step(k, world, obs, trace[-1])
         if bias:
             bias.step(k, world, obs, trace[-1])
         if crossing:
@@ -152,6 +155,9 @@ def exercise(case, world, stack):
     # Snapshot the live decisions before releasing the session. Large trace
     # conversion and disk I/O run only after every ROS process has stopped.
     extra = {}
+    if gait.trial:
+        extra["robustness"] = gait.trial.evidence(world)
+        extra["contact_examples"] = gait.contact_examples
     if bias:
         extra = bias.finish(client, world)
     if crossing:
@@ -203,7 +209,8 @@ def verify(result, trace, report, gait, campus, output):
         result["route_audit"] = audit_route(result, arrays, report)
         write(output / "result.json", result)
     assert audit["complete"] and audit["feedback"]["samples"] == result["applied_v01_checked"]*16
-    assert result["lidar_scans"] and result["lidar_points"] and result["contact_steps"] and not result["self_contacts"]
+    assert result["lidar_scans"] and result["lidar_points"] and result["contact_steps"]
+    assert not result["self_contacts"], "self-contact in the 800 Hz simulation"
     assert audit["feedback"]["upstream_model"]["outside_steps"] == 0
     assert not audit["feedback"]["velocity"]["outside_steps"] and result["peak_tilt_deg"] < 35
     assert all(np.isfinite(a).all() for a in arrays.values())
@@ -224,6 +231,11 @@ def verify(result, trace, report, gait, campus, output):
     assert charge["kind"] == "PRE" and charge["separated_at"] and charge["final_soc"] >= charge["required_soc"]
     assert audit["outside_either_steps"] > 0, "4999 regression no longer reproduces"
     reason = result["last_reason"]
+    expect_expiry = False
+    if "robustness" in result:
+        result["disturbance_check"] = verify_trial(result, arrays)
+        expect_expiry = result["robustness"]["name"] == "delay120"
+        write(output / "result.json", result)
     if "route_audit" in result:
         # A failed trip can still prove stop and cancellation. Never convert
         # that observation into a successful arrival or a completed route.
@@ -232,7 +244,11 @@ def verify(result, trace, report, gait, campus, output):
             assert report["run"]["status"] == "HELD" and result["controller_stop"]
             result["hold_stop_verified"] = True
             write(output / "result.json", result)
-        assert result["route_audit"]["geometry_ok"], "incomplete or out-of-corridor patrol"
+        if expect_expiry:
+            assert blocked is not None and reason == "NO_PROGRESS" and grid["ready"]
+            assert result["route_audit"]["within_corridor"] and result["route_audit"]["order_ok"]
+        else:
+            assert result["route_audit"]["geometry_ok"], "incomplete or out-of-corridor patrol"
     if case == "strict":
         assert blocked is not None and result["fault"] == reason == "JOINT_TARGET_REJECTED"
         assert not result["projected_steps"] and grid["ready"]
@@ -241,7 +257,7 @@ def verify(result, trace, report, gait, campus, output):
         assert not result["fault"] and result["projected_steps"] and result["feedback"] > 5
         assert np.count_nonzero(cmd[:, 0]) > 20 and np.max(v[:, 0]) > .15 and residual.max() > .05
         assert result["trajectory_m"] > .65 and np.ptp(arrays["nav_observed_xy"][:, 0]) > .5
-    if case in ("patrol", "library", "crossing"):
+    if case in ("patrol", "library", "crossing") and not expect_expiry:
         assert grid["ready"] and report["run"]["status"] == "SUCCEEDED" and not report["missed"]
         assert [v["result"] for v in report["visits"]] == ["NORMAL", "NORMAL", "ARRIVED"]
         assert [v["name"] for v in report["visits"]] == ["W1", "W2", "HOME"]
@@ -281,6 +297,9 @@ def verify(result, trace, report, gait, campus, output):
 
 
 def run(args):
+    trial = Robustness(args.disturbance) if args.disturbance else None
+    if trial and (args.case != (LIBRARY if trial.name == LIBRARY else "patrol") or args.tracking != "margin"):
+        raise ValueError("M13 requires the matching M12 SIM patrol")
     root, data, output = args.root.resolve(), args.data.expanduser().resolve(), args.work.resolve()
     write(output / "assets.json", validate_assets(root, data))
     from mujoco_gait import Gait
@@ -291,8 +310,10 @@ def run(args):
     require_local_domain()
     inputs = CampusInputs.prepare(data / "nav2_v3", data / "pair360_map_v3/derived/nav2_sim_nogo/sim_nogo.yaml",
                                   output, fault_trial=args.case in ("stale", "compound"))
-    gait = Gait(root, data / SCENE, inputs.campus.station, comparison=args.case != "strict")
+    gait = Gait(root, data / SCENE, inputs.campus.station, comparison=args.case != "strict", trial=trial)
     with ExitStack() as stack:
+        if trial:
+            trial.prepare_recording(stack)
         rclpy.init(args=[], signal_handler_options=SignalHandlerOptions.NO)
         stack.callback(rclpy.try_shutdown)
         check_empty_domain()
@@ -325,7 +346,8 @@ def run(args):
     verify(result, trace, report, gait, inputs.campus, output)
     result["passed"] = True
     write(output / "result.json", result)
-    print("PASS", milestone(args.case, args.tracking), args.case, result["mission"]["status"], result["last_reason"],
+    print("PASS", "M13" if trial else milestone(args.case, args.tracking), args.disturbance or args.case,
+          result["mission"]["status"], result["last_reason"],
           round(result["trajectory_m"], 3), "m, raw violations", result["audit"]["raw_outside_steps"],
           "of", gait.actor_steps, "actor steps", flush=True)
 
@@ -336,6 +358,7 @@ if __name__ == "__main__":
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("--case", choices=M10 + M11 + ("compound",), required=True)
     parser.add_argument("--tracking", choices=("reference", "margin"), default="reference")
+    parser.add_argument("--disturbance", choices=(*CASES, LIBRARY))
     if not __debug__:
         parser.error("enable assertions")
     run(parser.parse_args())

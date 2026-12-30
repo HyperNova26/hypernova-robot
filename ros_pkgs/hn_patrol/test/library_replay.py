@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Recompute a recorded M11 library gait from its velocity inputs. No ROS or devices."""
+"""Recompute a library or M13 gait from recorded velocity inputs. No ROS or devices."""
 import argparse
 import json
 from pathlib import Path
@@ -15,9 +15,10 @@ def check_trace(result, trace):
     """The only unlogged interval is the zero-input startup before the first tick."""
     n = result["step_count"]
     warmup = result["applied_v01_checked"] - n
-    if (result["case"] != "library" or result["comparison"] is not True or result["policy"] != 4999
+    short = result["case"] == "patrol" and "robustness" in result
+    if ((not short and result["case"] != "library") or result["comparison"] is not True or result["policy"] != 4999
             or not 0 < n <= 60000 or not 0 <= warmup <= 5000):
-        raise ValueError("unexpected M11 gait recording")
+        raise ValueError("unexpected campus gait recording")
     for key, width in (("xyz", 3), ("policy_input", 3), ("q", 12), ("dq", 12),
                        ("raw", 12), ("target", 12), ("quat", 4)):
         if trace[key].shape != (n, width) or not np.isfinite(trace[key]).all():
@@ -39,7 +40,14 @@ def replay(root, data, case):
     warmup = check_trace(result, trace)
     geometry = audit_route(result, trace, mission)
     from mujoco_gait import Gait
-    gait = Gait(root, data / SCENE, result["station"], comparison=True)
+    trial = None
+    if "robustness" in result:
+        from robustness_trial import Robustness, verify_trial
+        verify_trial(result, trace)
+        trial = Robustness(result["robustness"]["name"])
+    gait = Gait(root, data / SCENE, result["station"], comparison=True, trial=trial)
+    if trial and trial.plant != result["robustness"]["plant"]:
+        raise ValueError("different friction, mass or inertia")
     if list(gait.io.joints) != result["joint_order"] or gait.audit.digest != result["audit"]["sha256"]:
         raise ValueError("different joint order or limits")
     for _ in range(warmup):
@@ -48,13 +56,20 @@ def replay(root, data, case):
         measured = gait.step(velocity)
         signals = dict(xyz=gait.pos, quat=gait.data.qpos[3:7], q=measured["joint_pos"],
                        dq=measured["joint_vel"], raw=gait.raw, target=gait.target)
+        if trial:
+            signals.update(gyro_noise=trial.gyro.last, gyro_input=trial.gyro_input,
+                           foot_contacts=trial.contacts, omega=measured["base_ang_vel_b"])
         for key, actual in signals.items():
             if not np.array_equal(actual, trace[key][i]):
                 raise ValueError(f"replay diverged at mission step {i}, signal {key}")
     if gait.audit.summary() != result["audit"] or gait.still != result["body_and_joints_stop"]:
         raise ValueError("different 800 Hz joint audit or terminal stop")
+    if (gait.self_contacts != result["self_contacts"] or
+            ("contact_examples" in result and result["contact_examples"] != gait.contact_examples)):
+        raise ValueError("different self-contact evidence")
     return dict(replay_match=True, warmup_steps=warmup, mission_steps=result["step_count"],
                 physics_steps=gait.audit.substeps, recorded_passed=result["passed"],
+                self_contact_steps=gait.self_contacts, contact_examples=gait.contact_examples,
                 recorded_reason=result["last_reason"], route_audit=geometry,
                 hardware_approved=False, policy_approved=False)
 
