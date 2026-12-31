@@ -139,6 +139,11 @@ def _stop_event(row, pending, deadline):
         late = op == "reply" and row["args"][0] == slot
         _check(us - sent >= 250 and reason == (8 if late else 7), "reply timeout cause")
         return slot, 0
+    if reason == 13:
+        _check(op in ("bus_off", "dma_error") and set(pending) == {0, 3, 6, 9}
+               and all(not brake and us - sent == 60 for sent, brake in pending.values()),
+               "peripheral failure outside hip RX window")
+        return (255 if op == "bus_off" else 9), 0
     _check(reason == 12 and op == "reply" and not _crc_ok(bytes.fromhex(row["args"][1])),
            "missing CRC error")
     return row["args"][0], 4
@@ -181,6 +186,11 @@ def audit(rows, board, case):
         elif op == "cut":
             _check(row["ok"] and stop == 1 and len(row["if12"]) == 1 and
                    not any(_if12(row["if12"][0], board, 0x10, 0, accepted + 1)), "invalid CUT")
+        elif op in ("bus_off", "dma_error"):
+            _check(op == case and row["ok"] and stop == 13 and stopped_us == us and
+                   row["can_fault"] == int(op == "bus_off") and not row["active_ports"],
+                   "failed peripheral isolation")
+            pending.clear()
         elif op in ("interlock", "release"):
             _check(row["ok"] and stop == 2 and not row.get("if12"), "local interlock released a halt")
         elif op in ("send", "brake"):
@@ -231,6 +241,8 @@ def audit(rows, board, case):
                     completed += 1
             if row["ok"]:
                 turnaround[i // 3] = us + 5
+        elif op == "report" and stop == 13 and case == "bus_off":
+            _check(not row["ok"] and not row["if12"] and not row["valid"], "reported over failed CAN")
         elif op == "report":
             reports += 1
             maximum = _report(row, board, reports, started, measurements)

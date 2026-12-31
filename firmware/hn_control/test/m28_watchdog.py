@@ -69,21 +69,27 @@ def expiry(trace, event):
     return remaining
 
 
+def walking(root, call, load_kg, phase, catch=None):
+    drive = Drive(root, None, (0., 0.), call, load=load_kg, catch=catch)
+    # A payload can change the time needed for the initial 401-sample dwell.
+    while not drive.still:
+        require(not drive.fault and drive.now < START + 10000000, "initial stance timeout")
+        drive.step(ZERO, 0, False, 40, 1.)
+    ready = drive.now
+    for _ in range(60 + phase):
+        drive.step((.15, 0., 0.), 1, False, 40, 1.)
+    event = drive.now
+    require(event == ready + (60+phase)*PERIOD and drive.first == ready
+            and not drive.fault and drive.report["valid"], "failed precondition")
+    return drive, ready
+
+
 def trial(root, binary, board, load_kg, phase, support):
     rows = []
     catch = Catch() if support else None
     with bridge(binary, board, rows) as call:
-        drive = Drive(root, None, (0., 0.), call, load=load_kg, catch=catch)
-        # A payload can change the time needed for the initial 401-sample dwell.
-        while not drive.still:
-            require(not drive.fault and drive.now < START + 10000000, "initial stance timeout")
-            drive.step(ZERO, 0, False, 40, 1.)
-        ready = drive.now
-        for _ in range(60 + phase):
-            drive.step((.15, 0., 0.), 1, False, 40, 1.)
+        drive, ready = walking(root, call, load_kg, phase, catch)
         event = drive.now
-        require(event == ready + (60+phase)*PERIOD and drive.first == ready
-                and not drive.fault and drive.report["valid"], "failed precondition")
         prefix = len(rows)
         wire = audit(rows, board, "nominal")
         require(wire["completed"] == (event-START)//PERIOD and not wire["go_brake"], "missing rounds")

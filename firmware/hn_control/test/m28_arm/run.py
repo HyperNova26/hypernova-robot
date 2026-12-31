@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Compare M28 C test vectors compiled for Cortex-M4 Thumb and the host CPU."""
+"""Run the M28 vectors through the M29 SIM board on Cortex-M4 Thumb and the host."""
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -52,17 +52,31 @@ def run(native, compiler):
     cpu.mem_map(top - size, size, writable)
     cpu.reg_write(UC_ARM_REG_SP, top)
     cpu.reg_write(UC_ARM_REG_LR, end | 1)
+    # Per board, enqueue four fragments and a heartbeat, deliver two reports
+    # and run both DMA_DONE and TC for all 12 motors. Check actual execution
+    # as well as the presence of each function in the linked ELF.
+    expected = {"hn_board_irq": 48, "hn_uart_event": 48, "hn_fdcan_push": 10, "hn_fdcan_deliver": 4}
+    visits = dict.fromkeys(expected, 0)
+
+    def visit(_cpu, _address, _size, name):
+        visits[name] += 1
+
+    for name in expected:
+        pc = symbols.get(name, 0) & ~1
+        require(code <= pc < end, f"missing ARM code for {name}")
+        cpu.hook_add(uc.UC_HOOK_CODE, visit, name, begin=pc, end=pc)
     cpu.emu_start(entry | 1, end, count=50_000_000)
     require(cpu.reg_read(UC_ARM_REG_PC) == end, "CPU did not return within instruction budget")
     require(cpu.reg_read(UC_ARM_REG_SP) == top, "stack imbalance")
     status = cpu.reg_read(UC_ARM_REG_R0)
     require(status == 0, f"ARM vector failed at line {status}")
+    require(visits == expected, f"unexpected ARM peripheral calls: {visits}")
     raw = bytes(cpu.mem_read(result, len(native)))
     Path("result.bin").write_bytes(raw)
     require(raw == native, "ARM and native results diverged")
     report = dict(cpu="Cortex-M4", cpu_id=cpu.ctl_get_cpu_model(), mode="Thumb, soft float", unicorn=uc.__version__,
                   gcc=compiler, simulation_only=True, hardware_approved=False, native_match=True,
-                  code_bytes=len(text), result_words=struct.unpack("<16I", raw),
+                  code_bytes=len(text), peripheral_calls=visits, result_words=struct.unpack("<16I", raw),
                   result_sha256=sha256(raw).hexdigest(), elf_sha256=sha256(Path("vectors.elf").read_bytes()).hexdigest())
     Path("report.json").write_text(json.dumps(report, indent=2) + "\n")
     print("M28 Cortex-M4 CPU emulation matched 16 native words", report["result_sha256"])

@@ -1,0 +1,301 @@
+// SPDX-License-Identifier: Apache-2.0
+// Serialized virtual ISR and foreground boundary. No hardware access.
+#include "hn_board.h"
+
+#include <string.h>
+
+static hn_identity identity(const hn_board *b)
+{
+    return b->runtime.control.rx.identity;
+}
+
+// Cancel all retired transfers, including any that were waiting for UART TC.
+// No local restart or FIFO reset can manufacture a fresh motor acknowledgment.
+static void sync_ports(hn_board *b)
+{
+    const hn_runtime *r = &b->runtime;
+    if ((r->halted && !b->halt_seen) || (r->inhibited && !b->inhibit_seen)) {
+        hn_fdcan_purge(&b->can);
+        b->halt_seen = r->halted;
+        b->inhibit_seen = r->inhibited;
+    }
+    for (unsigned leg = 0; leg < HN_LEGS; ++leg)
+        if (!r->bus[leg].active && b->uart[leg].phase != HN_UART_IDLE)
+            hn_uart_cancel(&b->uart[leg]);
+}
+
+// At least one observation per half range is required. A wrap of the 32-bit
+// microsecond counter is distinct from the IF-12 millisecond epoch limit.
+static bool stamp(hn_board *b, uint32_t now)
+{
+    if (!b || !identity(b).generation || b->timer_fault) return false;
+    const uint32_t elapsed = now - (uint32_t)b->now_us;
+    if (elapsed > INT32_MAX || (b->now_us + elapsed) / 1000 > UINT32_MAX) {
+        b->timer_fault = true;
+        hn_runtime_interlock(&b->runtime, true, b->now_us);
+        sync_ports(b);
+        return false;
+    }
+    b->now_us += elapsed;
+    return true;
+}
+
+static bool timestamp(const hn_board *b, uint32_t captured, uint64_t *us)
+{
+    const uint32_t age = (uint32_t)b->now_us - captured;
+    if (age > INT32_MAX || age > b->now_us) return false;
+    *us = b->now_us - age;
+    return true;
+}
+
+static bool poll(hn_board *b, uint32_t now)
+{
+    if (!stamp(b, now)) return false;
+    const uint16_t before = b->runtime.control.brake_failed;
+    hn_runtime_watch(&b->runtime, b->now_us);
+    if (b->runtime.control.brake_failed != before) b->can.tx_pending = false;
+    sync_ports(b);
+    return true;
+}
+
+static void fault(hn_board *b, unsigned leg)
+{
+    b->can.tx_pending = false;
+    hn_runtime_io_fault(&b->runtime, leg, b->now_us);
+    sync_ports(b);
+}
+
+bool hn_board_boot(hn_board *b, hn_identity id, uint32_t now)
+{
+    if (!b || b->timer_fault || b->can.fault != HN_FDCAN_OK) return false;
+    for (unsigned i = 0; i < HN_LEGS; ++i) {
+        const hn_uart_id port = hn_uart_route(id, i);
+        if (port == HN_UART_NONE || hn_uart_leg(id, port) != i) return false;
+    }
+    if (!hn_runtime_boot(&b->runtime, id, now)) return false;
+    b->now_us = b->can.now_us = now;
+    hn_fdcan_purge(&b->can);
+    return true;
+}
+
+bool hn_board_flushed(hn_board *b, hn_uart_id port, uint32_t now)
+{
+    if (!poll(b, now)) return false;
+    const unsigned leg = hn_uart_leg(identity(b), port);
+    return leg < HN_LEGS && b->uart[leg].phase == HN_UART_IDLE &&
+           hn_runtime_flushed(&b->runtime, leg, b->now_us);
+}
+
+bool hn_board_arm(hn_board *b, bool local_clear, uint32_t now)
+{
+    if (!poll(b, now) || b->can.count || b->can.fault != HN_FDCAN_OK ||
+        !hn_runtime_arm(&b->runtime, local_clear, b->now_us)) return false;
+    b->armed_us = b->now_us;
+    return true;
+}
+
+void hn_board_watch(hn_board *b, uint32_t now)
+{
+    poll(b, now);
+}
+
+bool hn_board_service(hn_board *b, uint32_t now)
+{
+    return poll(b, now) && hn_runtime_service(&b->runtime, b->now_us);
+}
+
+void hn_board_interlock(hn_board *b, bool asserted, uint32_t now)
+{
+    if (!b) return;
+    if (!identity(b).generation) {
+        hn_runtime_interlock(&b->runtime, asserted, now);
+        return;
+    }
+    if (!poll(b, now)) return;
+    hn_runtime_interlock(&b->runtime, asserted, b->now_us);
+    sync_ports(b);
+}
+
+void hn_board_can_error(hn_board *b, hn_fdcan_fault reason, uint32_t now)
+{
+    if (!poll(b, now)) return;
+    hn_fdcan_fail(&b->can, reason);
+    fault(b, HN_LEGS);
+}
+
+hn_result hn_board_process(hn_board *b, uint32_t now)
+{
+    if (!poll(b, now) || b->runtime.halted || b->can.fault) return HN_BLOCKED;
+    while (b->can.count || b->can.stop_pending) {
+        hn_frame frame;
+        const hn_fdcan_result status = hn_fdcan_pop(&b->can, &frame, b->now_us);
+        if (status != HN_FDCAN_QUEUED && status != HN_FDCAN_STOP) {
+            fault(b, HN_LEGS);
+            return HN_BLOCKED;
+        }
+        b->can.tx_pending = false;
+        const hn_result result = hn_runtime_receive(&b->runtime, &frame, b->now_us);
+        sync_ports(b);
+        if (result != HN_OK || b->runtime.halted) return result;
+    }
+    return HN_OK;
+}
+
+hn_fdcan_result hn_board_push(hn_board *b, const hn_fdcan_packet *packet,
+                              uint32_t captured, uint32_t now)
+{
+    if (!poll(b, now) || b->runtime.halted) return HN_FDCAN_FAULT;
+    uint64_t us;
+    if (!timestamp(b, captured, &us)) {
+        hn_board_can_error(b, HN_FDCAN_CLOCK, now);
+        return HN_FDCAN_FAULT;
+    }
+    const hn_fdcan_result result = hn_fdcan_push(&b->can, packet, us, b->now_us);
+    if (result == HN_FDCAN_FAULT) fault(b, HN_LEGS);
+    if (result == HN_FDCAN_STOP) {
+        if (hn_board_process(b, now) != HN_OK) return HN_FDCAN_FAULT;
+    } else if (result == HN_FDCAN_QUEUED) {
+        if (b->runtime.armed && us < b->armed_us) {
+            hn_board_can_error(b, HN_FDCAN_CLOCK, now);
+            return HN_FDCAN_FAULT;
+        }
+        // FIFO latency cannot turn an overlapping target into a later grant.
+        // Include delayed callbacks captured before the last axis completed.
+        const hn_control *c = &b->runtime.control;
+        if (b->runtime.armed && packet->frame.id >= HN_FDCAN_COMMAND) {
+            hn_message msg;
+            // Enforce the maximum lease at capture. The IF-12 receiver
+            // independently checks expiry at foreground processing time.
+            if (c->busy || c->rx.ready || us < c->last_callback_us ||
+                !hn_decode(&packet->frame, &msg) || msg.kind != HN_CMD ||
+                msg.body.cmd.deadline_ms > us / 1000 + HN_MAX_TTL_MS) {
+                fault(b, HN_LEGS);
+                return HN_FDCAN_FAULT;
+            }
+        }
+        // Retire any sequence seen before the local grant immediately. A
+        // foreground task cannot later drain it as an authorized group.
+        if (!b->runtime.armed && hn_board_process(b, now) != HN_OK) return HN_FDCAN_FILTERED;
+    }
+    return result;
+}
+
+bool hn_board_begin(hn_board *b, uint32_t now)
+{
+    if (!poll(b, now) || b->can.count || b->can.fault) return false;
+    const bool ok = hn_runtime_begin(&b->runtime, b->now_us);
+    if (ok) b->can.tx_pending = false;
+    sync_ports(b);
+    return ok;
+}
+
+bool hn_board_stage(hn_board *b, uint32_t seq, uint32_t now)
+{
+    if (!poll(b, now) || b->can.fault) return false;
+    hn_frame frames[1 + HN_LEGS];
+    b->can.tx_pending = false;
+    if (!hn_runtime_report(&b->runtime, seq, b->now_us, frames)) return false;
+    if (hn_fdcan_stage(&b->can, frames, b->now_us)) return true;
+    fault(b, HN_LEGS);
+    return false;
+}
+
+bool hn_board_deliver(hn_board *b, hn_frame out[1 + HN_LEGS], uint32_t now)
+{
+    if (!out) return false;
+    memset(out, 0, (1 + HN_LEGS) * sizeof(*out));
+    if (!poll(b, now) || b->can.fault) return false;
+    const bool ok = hn_fdcan_deliver(&b->can, out, b->now_us);
+    if (b->can.fault) fault(b, HN_LEGS);
+    return ok;
+}
+
+bool hn_board_take(hn_board *b, hn_uart_id port, bool brake, uint32_t now, hn_transmission *out)
+{
+    if (out) *out = (hn_transmission){0};
+    if (!poll(b, now) || !out) return false;
+    const unsigned leg = hn_uart_leg(identity(b), port);
+    if (leg >= HN_LEGS) {
+        fault(b, leg);
+        return false;
+    }
+    if (b->uart[leg].phase != HN_UART_IDLE) return false;
+    hn_transmission tx;
+    if (!hn_runtime_take(&b->runtime, leg, brake, b->now_us, &tx)) {
+        sync_ports(b);
+        return false;
+    }
+    if (!hn_uart_start(&b->uart[leg], port, &tx, b->now_us)) {
+        // No physical dispatch on a descriptor admission failure.
+        hn_round *round = brake ? &b->runtime.control.brake : &b->runtime.control.motion;
+        round->sent &= (uint16_t)~(1u << tx.ticket.slot);
+        round->sent_us[tx.ticket.slot] = 0;
+        fault(b, leg);
+        return false;
+    }
+    *out = tx;
+    return true;
+}
+
+hn_uart_result hn_board_irq(hn_board *b, hn_uart_id port, hn_ticket ticket,
+                            hn_uart_irq irq, uint32_t now)
+{
+    if (!poll(b, now) || b->runtime.inhibited) return HN_UART_FAULT;
+    const unsigned leg = hn_uart_leg(identity(b), port);
+    if (leg >= HN_LEGS) {
+        fault(b, leg);
+        return HN_UART_FAULT;
+    }
+    const hn_uart_result result = !hn_same_identity(ticket.identity, identity(b)) || ticket.slot/3 == leg ?
+        hn_uart_event(&b->uart[leg], port, ticket, irq, b->now_us) : HN_UART_FAULT;
+    if (result == HN_UART_FAULT) fault(b, leg);
+    return result;
+}
+
+hn_serial_result hn_board_rx(hn_board *b, hn_uart_id port, hn_ticket ticket,
+                              uint32_t captured, const uint8_t *data, size_t length,
+                              bool last, bool error, uint32_t now)
+{
+    // The runtime classifies an arriving response exactly at the deadline
+    // separately from a silent timeout. Do not tick away that evidence first.
+    if (!stamp(b, now) || b->runtime.inhibited) return HN_SERIAL_FAULT;
+    const unsigned leg = hn_uart_leg(identity(b), port);
+    const hn_identity id = identity(b);
+    const bool old_boot = ticket.identity.host_boot && ticket.identity.mcu_boot &&
+        (ticket.identity.host_boot != id.host_boot || ticket.identity.mcu_boot != id.mcu_boot);
+    // A previous boot's capture counter can be in a different epoch. In a
+    // drain we still measure silence from this event's local dequeue time.
+    uint64_t us = b->now_us;
+    if (leg >= HN_LEGS || (!old_boot && (ticket.slot/3 != leg || !timestamp(b, captured, &us)))) {
+        fault(b, leg);
+        return HN_SERIAL_FAULT;
+    }
+    if (old_boot && !b->runtime.bus[leg].draining) {
+        poll(b, now);
+        return HN_SERIAL_STALE;
+    }
+    hn_uart *u = &b->uart[leg];
+    const hn_serial *s = &b->runtime.bus[leg];
+    // Leave exact-deadline classification to the runtime. No response can
+    // complete at or after that boundary, whatever its capture time.
+    if (s->active && b->now_us - s->sent_us < HN_REPLY_US) {
+        if (u->phase == HN_UART_IDLE) {
+            fault(b, leg);
+            return HN_SERIAL_FAULT;
+        }
+        const hn_uart_result state = hn_uart_chunk(u, port, ticket, length, us);
+        if (state == HN_UART_STALE) {
+            poll(b, now);
+            return HN_SERIAL_STALE;
+        }
+        if (state == HN_UART_FAULT) {
+            fault(b, leg);
+            return HN_SERIAL_FAULT;
+        }
+    }
+    const hn_serial_result result = hn_runtime_rx(&b->runtime, leg, ticket, us, data, length,
+                                                  last, error, b->now_us);
+    b->can.tx_pending = false;
+    sync_ports(b);
+    return result;
+}

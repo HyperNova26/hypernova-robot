@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // M23 SIM only. One controller per process. Python owns the physics clock and
 // the remote ends of the four simulated buses. No ROS node, sockets or HAL.
-#include "hn_runtime.h"
+#include "hn_board.h"
 #include "hn_device_protocol/telemetry.hpp"
 #include "stop_bridge.hpp"
 
@@ -65,7 +65,7 @@ public:
       const auto us = number<uint64_t>(in);
       if (op == "boot") {
         end_of_request(in);
-        ok = hn_runtime_boot(&runtime_, id_, us);
+        ok = us <= UINT32_MAX && hn_board_boot(&board_, id_, us);
         if (ok) next_service_ = us + HN_SERVICE_US;
       } else if (c_.rx.identity.generation != 1) {
         throw std::invalid_argument("boot required");
@@ -80,8 +80,23 @@ public:
         service_until(us);
         if (op == "send" || op == "brake") ok = send(us, op == "brake");
         else if (op == "report") ok = !frozen_ && report(us);
-        else if (op == "interlock" || op == "release") {
-          hn_runtime_interlock(&runtime_, op == "interlock", us);
+        else if (op == "bus_off" || op == "dma_error") {
+          // Inject after all four hip commands have left the shift registers.
+          // A single transient RX DMA error leaves the bus usable after purge.
+          if (board_.uart[3].phase == HN_UART_RX && c_.busy && c_.motion.sent == 0x249) {
+            if (op == "bus_off") {
+              hn_board_can_error(&board_, HN_FDCAN_BUS_OFF, us);
+              ok = board_.can.fault == HN_FDCAN_BUS_OFF;
+            } else {
+              ok = hn_board_irq(&board_, port(3), tickets_[9], HN_UART_ERROR, us) == HN_UART_FAULT;
+            }
+            ok = ok && c_.stop == HN_IO_FAULT && !runtime_.armed;
+          }
+          unsigned active = 0;
+          for (const auto &u : board_.uart) active += u.de || u.phase != HN_UART_IDLE;
+          std::cout << "\"can_fault\":" << board_.can.fault << ",\"active_ports\":" << active << ',';
+        } else if (op == "interlock" || op == "release") {
+          hn_board_interlock(&board_, op == "interlock", us);
           ok = c_.stop == HN_INTERLOCK && c_.interlocked == (op == "interlock");
         } else if (op == "freeze") {
           // Test injection only. The independent timer still runs.
@@ -90,10 +105,10 @@ public:
         } else if (op == "wake") {
           // Resume diagnostics only after the independent inhibit. The late
           // service must not earn a feed or restore motion authority.
-          ok = frozen_ && runtime_.watchdog && !hn_runtime_service(&runtime_, us);
+          ok = frozen_ && runtime_.watchdog && !hn_board_service(&board_, us);
           if (ok) frozen_ = false;
         } else if (op == "tick") {
-          hn_runtime_watch(&runtime_, us);
+          hn_board_watch(&board_, us);
           ok = c_.now_us == us;
         } else throw std::invalid_argument("unknown request");
       }
@@ -101,7 +116,7 @@ public:
       // Record an explicit completion, never a second automatic authorization.
       for (unsigned leg = 0; leg < HN_LEGS && !runtime_.inhibited; ++leg) {
         const auto &bus = runtime_.bus[leg];
-        if (bus.draining && !bus.flushed && !hn_runtime_flushed(&runtime_, leg, us))
+        if (bus.draining && !bus.flushed && !hn_board_flushed(&board_, port(leg), us))
           throw std::runtime_error("purge completion");
       }
       if (frozen_ || runtime_.watchdog)
@@ -120,25 +135,44 @@ public:
   }
 
 private:
+  hn_uart_id port(unsigned leg) const { return hn_uart_route(id_, leg); }
+
   void service_until(uint64_t us) {
-    if (us < runtime_.now_us || us / 1000 > UINT32_MAX) {
-      hn_runtime_watch(&runtime_, us);
+    if (us < board_.now_us || us / 1000 > UINT32_MAX) {
+      hn_board_interlock(&board_, true, board_.now_us);
       throw std::invalid_argument("clock");
     }
-    if (frozen_ || runtime_.watchdog) {
-      hn_runtime_watch(&runtime_, us);
-      return;
-    }
-    while (next_service_ <= us) {
-      if (!hn_runtime_service(&runtime_, next_service_)) throw std::runtime_error("foreground");
+    // Interleave virtual DMA and shift-register interrupts with foreground
+    // service. Each descriptor can be cancelled before the next transition.
+    for (;;) {
+      uint64_t next = frozen_ || runtime_.watchdog ? UINT64_MAX : next_service_;
+      unsigned channel = HN_LEGS;
+      for (unsigned leg = 0; leg < HN_LEGS; ++leg) {
+        const auto &u = board_.uart[leg];
+        if (u.phase != HN_UART_TX && u.phase != HN_UART_WAIT_TC) continue;
+        const auto due = u.sent_us + (u.phase == HN_UART_TX ? HN_UART_DMA_US : HN_UART_TC_US);
+        if (due < next) {
+          next = due;
+          channel = leg;
+        }
+      }
+      if (next > us) break;
+      if (channel != HN_LEGS) {
+        const auto &u = board_.uart[channel];
+        const auto irq = u.phase == HN_UART_TX ? HN_UART_DMA_DONE : HN_UART_TC;
+        if (hn_board_irq(&board_, port(channel), u.tx.ticket, irq, next) != HN_UART_OK)
+          throw std::runtime_error("UART transfer");
+        continue;
+      }
+      if (!hn_board_service(&board_, next)) throw std::runtime_error("foreground");
       if (!startup_checked_) {
-        // The isolated fixture grants exactly one startup on its first service.
         startup_checked_ = true;
-        if (!runtime_.halted && !hn_runtime_arm(&runtime_, true, next_service_))
+        if (!runtime_.halted && !hn_board_arm(&board_, true, next))
           throw std::runtime_error("startup");
       }
       next_service_ += HN_SERVICE_US;
     }
+    if (frozen_ || runtime_.watchdog) hn_board_watch(&board_, us);
   }
 
   bool command(std::istream &in, uint64_t us, bool cut) {
@@ -162,7 +196,7 @@ private:
     }
     end_of_request(in);
     service_until(us);
-    hn_runtime_watch(&runtime_, us);
+    hn_board_watch(&board_, us);
     const auto now = us / 1000;
     const auto beacon = host_.beacon();
     // Host and MCU share the SIM epoch. Both endpoints are floored separately
@@ -182,7 +216,8 @@ private:
         accepted = true;
         for (unsigned i = 0; i < batch.count; ++i) {
           ++count;
-          if (hn_runtime_receive(&runtime_, &batch.frames[i], us) != HN_OK) {
+          const hn_fdcan_packet packet{batch.frames[i], HN_FDCAN_DLC, true, false, false};
+          if (hn_board_push(&board_, &packet, us, us) != (cut ? HN_FDCAN_STOP : HN_FDCAN_QUEUED)) {
             accepted = false;
             break;
           }
@@ -192,7 +227,8 @@ private:
     std::cout << "\"deadline_ms\":" << batch.deadline_ms;
     payloads(batch.frames.data(), count);
     std::cout << ',';
-    return accepted && (cut ? c_.stop == HN_CUT : hn_runtime_begin(&runtime_, us));
+    return accepted && (cut ? c_.stop == HN_CUT :
+                         hn_board_process(&board_, us) == HN_OK && hn_board_begin(&board_, us));
   }
 
   bool send(uint64_t us, bool brake) {
@@ -200,7 +236,7 @@ private:
     bool any = false;
     for (unsigned leg = 0; leg < HN_LEGS; ++leg) {
       hn_transmission tx{};
-      if (frozen_ || !hn_runtime_take(&runtime_, leg, brake, us, &tx)) continue;
+      if (frozen_ || !hn_board_take(&board_, port(leg), brake, us, &tx)) continue;
       const auto i = tx.ticket.slot;
       if (i >= HN_AXES || i / 3 != leg || profile_.axes[i].bus != tx.bus)
         throw std::runtime_error("unexpected bus mapping");
@@ -228,14 +264,14 @@ private:
     }
     // Local callback tickets do not add any bytes to the GO protocol.
     service_until(us);
-    return !frozen_ && hn_runtime_rx(&runtime_, i / 3, tickets_[i], us, bytes, text.size() / 2,
-                                     true, false, us) == HN_SERIAL_COMPLETE;
+    return !frozen_ && hn_board_rx(&board_, port(i / 3), tickets_[i], us, bytes, text.size() / 2,
+                                   true, false, us) == HN_SERIAL_COMPLETE;
   }
 
   bool report(uint64_t us) {
     hn_frame frames[1 + HN_LEGS]{};
     const auto now = us / 1000;
-    const bool have = hn_runtime_report(&runtime_, ++reports_, us, frames);
+    const bool have = hn_board_stage(&board_, ++reports_, us) && hn_board_deliver(&board_, frames, us);
     reported_ = have;
     if (have) {
       for (const auto &f : frames) {
@@ -268,7 +304,8 @@ private:
   const Profile profile_;
   const hn_identity id_;
   Telemetry host_;
-  hn_runtime runtime_{};
+  hn_board board_{};
+  hn_runtime &runtime_ = board_.runtime;
   hn_control &c_ = runtime_.control;
   uint64_t next_service_{};
   bool startup_checked_{}, frozen_{};

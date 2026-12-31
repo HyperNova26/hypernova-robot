@@ -30,6 +30,8 @@ bool hn_runtime_arm(hn_runtime *r, bool local_clear, uint64_t now_us);
 void hn_runtime_watch(hn_runtime *r, uint64_t now_us);
 bool hn_runtime_service(hn_runtime *r, uint64_t now_us);
 void hn_runtime_interlock(hn_runtime *r, bool asserted, uint64_t now_us);
+// A failed peripheral revokes motion. Pass HN_LEGS for a non-UART fault.
+void hn_runtime_io_fault(hn_runtime *r, unsigned leg, uint64_t now_us);
 hn_result hn_runtime_receive(hn_runtime *r, const hn_frame *frame, uint64_t now_us);
 bool hn_runtime_begin(hn_runtime *r, uint64_t now_us);
 // On success, dispatch immediately. Never enqueue a returned frame for reuse.

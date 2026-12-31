@@ -154,25 +154,31 @@ class Drive:
             self.event = self.now
         return ZERO
 
+    def begin_round(self, ttl_ms, stride_scale):
+        """Admit the current command before the first simulated motor transfer."""
+        require(not self.halt, "round after halt")
+        now = self.now
+        self.seq += 1
+        ms = now // 1000
+        ttl = ttl_ms if any(self.command) else 40
+        require(23 <= ttl <= 40, "insufficient original lease")
+        grant = Permit(1, 1, self.seq, ms, ms + ttl, 1, self.command)
+        prev = self.report
+        if self.seq > 1:
+            require(prev["valid"] and prev["confirmed"] == self.seq - 1, "missing 12-axis feedback")
+        proposal = self.session.infer(grant, observed_ms=prev["sample_ms"] if self.seq > 1 else ms,
+                                      state={"dq": np.asarray(prev["dq"], dtype=float),
+                                             "stride_scale": stride_scale} if self.seq > 1 else {})
+        result = self.call("begin", now, self.seq, now, grant.expires_ms*1000, *proposal.position)
+        require(result["ok"] and result["accepted"] == self.seq and
+                result["deadline_ms"] == grant.expires_ms - 2, "IF-12 admission")
+
     def step(self, command, generation, terminal, ttl_ms, stride_scale):
         w, now = self.world, self.now
         offset = len(w.samples)
         self.command = self._command(command, generation, terminal)
         if not self.halt:
-            self.seq += 1
-            ms = now // 1000
-            ttl = ttl_ms if any(self.command) else 40
-            require(23 <= ttl <= 40, "insufficient original lease")
-            grant = Permit(1, 1, self.seq, ms, ms + ttl, 1, self.command)
-            prev = self.report
-            if self.seq > 1:
-                require(prev["valid"] and prev["confirmed"] == self.seq - 1, "missing 12-axis feedback")
-            proposal = self.session.infer(grant, observed_ms=prev["sample_ms"] if self.seq > 1 else ms,
-                                          state={"dq": np.asarray(prev["dq"], dtype=float),
-                                                 "stride_scale": stride_scale} if self.seq > 1 else {})
-            result = self.call("begin", now, self.seq, now, grant.expires_ms*1000, *proposal.position)
-            require(result["ok"] and result["accepted"] == self.seq and
-                    result["deadline_ms"] == grant.expires_ms - 2, "IF-12 admission")
+            self.begin_round(ttl_ms, stride_scale)
             fault = self._motor_fault(now)
             end, reply = exchange(w, self.call, now, fault=fault)
             if reply["stop"]:

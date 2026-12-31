@@ -29,6 +29,10 @@ MCU, 모터 컨트롤러, 센서 인터페이스처럼 보드에 올라가는 �
 저장소 루트에서 `bash firmware/hn_control/test/verify_runtime.sh --arm`으로 두 보드 설정, 제어 루프 정지와 Cortex-M4 CPU 에뮬레이션을 검증합니다.
 `--arm`을 생략하면 PC와 MuJoCo 시험을 실행합니다. STM32 주변장치와 실제 워치독은 검증하지 않았습니다.
 
+[M29 가상 보드](../docs/architecture/m29-board-sim.md)는 [보드 이벤트 처리](./hn_control/include/hn_board.h), [FDCAN](./hn_control/include/hn_fdcan.h)과 [UART](./hn_control/include/hn_uart.h)를 연결합니다.
+저장소 루트에서 `bash firmware/hn_control/test/verify_runtime.sh --board --arm`으로 M28 회귀 시험과 보행 중 CAN 단절·수신 DMA 오류를 검사합니다.
+주변장치는 메모리에서 모의합니다. 실물 장치에 접속하거나 플래시 이미지를 생성하지 않습니다.
+
 ## 보드별 기록
 
 target마다 가능하면 이만큼은 남깁니다.

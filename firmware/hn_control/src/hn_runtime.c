@@ -110,6 +110,28 @@ void hn_runtime_interlock(hn_runtime *r, bool asserted, uint64_t us)
     if (asserted) drain(r);
 }
 
+// A duplicate can be rejected by the port or the serial parser. In both
+// cases the completed brake ticket remains evidence until the next transfer.
+static unsigned response_slot(const hn_serial *s)
+{
+    if (!s) return HN_NO_AXIS;
+    const bool completed_brake = s->used == HN_MOTOR_RX_LEN && s->ticket.mode == HN_MOTOR_BRAKE;
+    return s->active || completed_brake ? s->ticket.slot : HN_NO_AXIS;
+}
+
+void hn_runtime_io_fault(hn_runtime *r, unsigned leg, uint64_t us)
+{
+    if (!advance(r, us) || r->inhibited) return;
+    hn_serial *s = leg < HN_LEGS ? &r->bus[leg] : NULL;
+    const unsigned slot = response_slot(s);
+    if (r->halted && s) {
+        if (slot < HN_AXES) r->control.brake_failed |= (uint16_t)(1u << slot);
+        hn_serial_drain(s, us);
+    }
+    hn_control_io_fault(&r->control, slot, us);
+    sync_stop(r);
+}
+
 hn_result hn_runtime_receive(hn_runtime *r, const hn_frame *frame, uint64_t us)
 {
     if (!advance(r, us) || r->halted || r->inhibited) return HN_BLOCKED;
@@ -184,10 +206,7 @@ hn_serial_result hn_runtime_rx(hn_runtime *r, unsigned leg, hn_ticket captured, 
         return HN_SERIAL_FAULT;
     }
     hn_serial *s = &r->bus[leg];
-    // Preserve the completed descriptor for diagnosing a duplicate brake.
-    // The serial layer discards the payload before returning a framing fault.
-    const bool completed_brake = s->used == HN_MOTOR_RX_LEN && s->ticket.mode == HN_MOTOR_BRAKE;
-    const unsigned slot = s->active || completed_brake ? s->ticket.slot : HN_NO_AXIS;
+    const unsigned slot = response_slot(s);
     hn_serial_result result = hn_serial_rx(s, captured, received, data, len, last, error, us);
     if (result == HN_SERIAL_COMPLETE) {
         if (!hn_control_reply(c, leg, s->ticket, s->bytes, sizeof s->bytes, us))

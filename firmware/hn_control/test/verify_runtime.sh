@@ -1,15 +1,20 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# Offline M28. No board, bootloader, CAN/serial endpoint, DDS or live process.
+# Offline M28/M29. No board, bootloader, CAN/serial endpoint, DDS or live process.
 set -eo pipefail
+milestone=m28
+if [[ ${1:-} == --board ]]; then
+    milestone=m29
+    shift
+fi
 if [[ $# -gt 1 || ( $# == 1 && $1 != --arm ) ]]; then
-    echo "Usage: bash firmware/hn_control/test/verify_runtime.sh [--arm]" >&2
+    echo "Usage: bash firmware/hn_control/test/verify_runtime.sh [--board] [--arm]" >&2
     exit 2
 fi
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(git -C "$here" rev-parse --show-toplevel)
-work=$(mktemp -d "${TMPDIR:-/tmp}/hn-m28.XXXXXXXX")
-echo "M28 build and reports: $work"
+work=$(mktemp -d "${TMPDIR:-/tmp}/hn-$milestone.XXXXXXXX")
+echo "${milestone^^} build and reports: $work"
 export PYTHONDONTWRITEBYTECODE=1 MUJOCO_GL=disable OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
 TMPDIR="$work" bash "$here/verify_sim.sh" --physics | tee "$work/m22.log"
 build=$(sed -n 's/^M22 build and reports: //p' "$work/m22.log")
@@ -27,5 +32,11 @@ export ASAN_OPTIONS=detect_leaks=0
 trial=(python3 -Bu "$here/m28_watchdog.py" --root "$assets" --out "$work/reports")
 "${trial[@]}" --bridge "$build/native/loop_bridge"
 "${trial[@]}" --bridge "$build/sanitized/loop_bridge" --replay
-sha256sum "$build"/{native,sanitized}/{loop_bridge,vectors.bin,runtime.jsonl} > "$work/builds.sha256"
+sha256sum "$build"/{native,sanitized}/{loop_bridge,vectors.bin,runtime.jsonl,board.jsonl} > "$work/builds.sha256"
 echo "M28 native and ASan/UBSan evidence matched. See individual physical outcomes in $work/reports/summary.json"
+if [[ $milestone == m29 ]]; then
+    trial=(python3 -Bu "$here/m29_faults.py" --root "$assets" --out "$work/peripherals")
+    "${trial[@]}" --bridge "$build/native/loop_bridge"
+    "${trial[@]}" --bridge "$build/sanitized/loop_bridge" --replay
+    echo "M29 native and ASan/UBSan evidence matched. See physical outcomes in $work/peripherals/summary.json"
+fi
