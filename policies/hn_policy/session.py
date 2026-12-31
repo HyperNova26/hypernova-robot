@@ -105,6 +105,7 @@ class Session:
         self._closed = self._observed = self._installed = 0
         self._actor = None
         self._deadline = self._mode = None
+        self._last_position = self._hold = None
 
     @property
     def bound(self):
@@ -123,6 +124,7 @@ class Session:
     def revoke(self):
         self._actor = None
         self._deadline = self._mode = None
+        self._last_position = self._hold = None
         self._closed = self._now()
 
     def install(self, actor, generation, *, stopped, assessed_ms):
@@ -148,6 +150,7 @@ class Session:
         self._order = [names.index(key) for key in SLOTS]
         self._installed = now
         self.generation, self._actor = generation, actor
+        self._last_position = self._hold = None
 
     def tick(self):
         now = self._now()
@@ -155,6 +158,34 @@ class Session:
             self.revoke()
             raise Refused("EXPIRED")
         return now
+
+    def request_hold(self):
+        """SIM normal stop only. A request grants no authority and never extends a deadline."""
+        now = self.tick()
+        if not self.bound or self._last_position is None:
+            self.revoke()
+            raise Refused("NO_ACTIVE_TARGET")
+        if self._hold is None:
+            self._hold = (now, np.asarray(self._last_position), np.zeros(len(SLOTS)))
+
+    def _hold_position(self, grant, state, previous_observation):
+        # Only the supervisor can issue fresh zero-velocity grants. Hold is
+        # latched for this generation, even if a live input source returns.
+        start, anchor, filtered = self._hold
+        if grant.issued_ms < start or any(grant.command):
+            raise Refused("HOLD_LATCHED")
+        dq = np.asarray(state.get("dq"))
+        if (self._observed <= previous_observation or dq.shape != (len(SLOTS),)
+                or dq.dtype.kind != "f" or not np.isfinite(dq).all()):
+            raise Refused("HOLD_OBSERVATION")
+        # The bridge supplies measured joint rates in IF-12 order. Blend the
+        # last approved proposal to neutral over ten 50 Hz intervals.
+        filtered[:] = .5 * filtered + .5 * dq
+        rate = np.where(np.abs(filtered) > .055, filtered, 0.)
+        phase = min(1., (grant.issued_ms - start + 20) / 200.)
+        blend = .5 * (1. + math.cos(math.pi * phase))
+        q = NOMINAL + blend * (anchor - NOMINAL) - .04 * np.clip(rate, -1., 1.)
+        return _positions(q, list(range(len(SLOTS))))
 
     def infer(self, grant, *, observed_ms, state):
         """Consume once. Recheck both the previous watchdog and this grant on return."""
@@ -181,21 +212,31 @@ class Session:
                 raise Refused("OBSERVATION")
             if "command" in state or "last_action" in state:
                 raise Refused("OBSERVATION")
+            previous_observation = self._observed
             self.seq, self._issued, self._mode = grant.seq, grant.issued_ms, grant.mode
             self._observed = observed_ms
             actor = self._actor
-            raw = actor.act(dict(state, command=np.asarray(grant.command, dtype=np.float32)))
-            if actor is not self._actor or grant.generation != self.generation or self.seq != grant.seq:
+            hold = self._hold
+            if hold is None:
+                raw = actor.act(dict(state, command=np.asarray(grant.command, dtype=np.float32)))
+            if (actor is not self._actor or grant.generation != self.generation
+                    or self.seq != grant.seq or self._hold is not hold):
                 raise Refused("REVOKED")
             if _layout(actor) != self._names:
                 raise Refused("AXES")
-            position = _positions(raw, self._order)
+            position = (_positions(raw, self._order) if hold is None else
+                        self._hold_position(grant, state, previous_observation))
             end = self.tick()
             if end >= grant.expires_ms:
                 raise Refused("EXPIRED")
             if end - observed_ms >= HEALTH_MS:
                 raise Refused("OBSERVATION")
+            # Reading the observation or clock can itself revoke a live grant.
+            if (actor is not self._actor or grant.generation != self.generation
+                    or self.seq != grant.seq or self._hold is not hold):
+                raise Refused("REVOKED")
             self._deadline = min(grant.expires_ms, observed_ms + HEALTH_MS)
+            self._last_position = position
             return Proposal(grant, end, position)
         except Refused:
             self.revoke()

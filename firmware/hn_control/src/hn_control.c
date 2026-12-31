@@ -72,6 +72,7 @@ void hn_control_tick(hn_control *c, uint64_t us)
 void hn_control_set_interlock(hn_control *c, bool asserted, uint64_t us)
 {
     if (!c) return;
+    const bool changed = asserted != c->interlocked;
     if (asserted) c->interlocked = true;
     if (c->rx.identity.generation) {
         if (!advance(c, us, HN_NO_AXIS)) return;
@@ -80,6 +81,7 @@ void hn_control_set_interlock(hn_control *c, bool asserted, uint64_t us)
         if (!clock_valid(us) || us < c->now_us) return;
         c->now_us = us;
     }
+    if (changed) c->interlock_change_us = us;
     c->interlocked = asserted;
 }
 
@@ -88,7 +90,7 @@ static bool needs_brake(const hn_control *c)
     return c->motion.sent || c->confirmed;
 }
 
-bool hn_control_bind(hn_control *c, hn_identity id, uint64_t us)
+static bool bind_session(hn_control *c, hn_identity id, uint64_t us)
 {
     if (!c || !clock_valid(us) || us < c->now_us || c->rx.bound || c->interlocked ||
         id.generation <= c->rx.identity.generation) return false;
@@ -108,6 +110,29 @@ bool hn_control_bind(hn_control *c, hn_identity id, uint64_t us)
     memset(c->last_us, 0, sizeof(c->last_us));
     memset(c->measured, 0, sizeof(c->measured));
     return true;
+}
+
+bool hn_control_bind(hn_control *c, hn_identity id, uint64_t us)
+{
+    return c && !c->rx.identity.generation && bind_session(c, id, us);
+}
+
+bool hn_control_rearm(hn_control *c, hn_identity id, uint64_t us,
+                      hn_recovery *proof, bool local_clear)
+{
+    if (!c || !proof || !hn_same_identity(proof->observed, c->rx.identity)) return false;
+    hn_stop_monitor *assessment = &proof->monitor;
+    if (c->stop == HN_RUN || c->rx.bound || c->interlocked ||
+        !clock_valid(us) || us < c->now_us || assessment->request_us <= c->stopped_us ||
+        assessment->request_us <= c->interlock_change_us ||
+        assessment->generation != c->rx.identity.generation) return false;
+    hn_identity current = c->rx.identity;
+    current.generation = id.generation;
+    if (!hn_same_identity(current, id)) return false;
+    if (needs_brake(c) && (c->brake.answered != HN_ALL_AXES || c->brake_failed ||
+            assessment->request_us < c->last_callback_us + HN_REPLY_US)) return false;
+    if (!hn_stop_restart(assessment, us, id.generation, local_clear)) return false;
+    return bind_session(c, id, us);
 }
 
 hn_result hn_control_receive(hn_control *c, const hn_frame *frame, uint64_t us)

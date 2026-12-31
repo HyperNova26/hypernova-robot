@@ -128,6 +128,9 @@ def _stop_event(row, pending, deadline):
     if reason == 1:
         _check(op == "cut", "no IF-21 CUT")
         return 255, 0
+    if reason == 2:
+        _check(op == "interlock", "no local interlock")
+        return 255, 0
     if reason == 3:
         _check(op == "tick" and deadline and us >= deadline, "unexpired IF-12 grant")
         return 255, 0
@@ -178,6 +181,8 @@ def audit(rows, board, case):
         elif op == "cut":
             _check(row["ok"] and stop == 1 and len(row["if12"]) == 1 and
                    not any(_if12(row["if12"][0], board, 0x10, 0, accepted + 1)), "invalid CUT")
+        elif op in ("interlock", "release"):
+            _check(row["ok"] and stop == 2 and not row.get("if12"), "local interlock released a halt")
         elif op in ("send", "brake"):
             brake = op == "brake"
             _check(row["ok"] == bool(row["tx"]), "transmit result")

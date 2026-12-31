@@ -18,6 +18,9 @@ MCU, 모터 컨트롤러, 센서 인터페이스처럼 보드에 올라가는 �
 [M23 펌웨어와 MuJoCo 폐루프](../docs/architecture/m23-closed-loop.md)는 가상 모터에 전달된 목표로만 토크를 계산하고 호스트가 받은 관절값으로 다음 목표를 정합니다.
 `bash firmware/hn_control/test/verify_loop.sh`로 실행합니다. 정상 감속은 자세를 유지했으나 고장 차단 후에는 몸통이 지면에 닿았습니다. 실물 운용은 미승인입니다.
 
+[M23.1 안전 정지](../docs/architecture/m23-1-safe-stop.md)는 정상 감속과 긴급 차단을 분리하고 [C11 감시기](./hn_control/include/hn_stop_monitor.h)로 물리 관측과 재출발 자격을 검사합니다.
+`bash firmware/hn_control/test/verify_stop.sh`로 모의 전원 상실과 감속 중 고장을 재현합니다. 별도 수동 지지 장치는 시뮬레이션 가정입니다.
+
 ## 보드별 기록
 
 target마다 가능하면 이만큼은 남깁니다.

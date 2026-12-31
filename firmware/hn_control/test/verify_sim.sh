@@ -19,7 +19,7 @@ sha256sum "$motor"/{include/go_m8010.h,src/go_m8010.c,test/test_go_m8010.c} > go
 python3 -B "$root/tools/generate_hn_sim_limits.py" "$work/hn_sim_limits.h"
 control="$root/firmware/hn_control"
 if command -v arm-none-eabi-gcc >/dev/null; then
-    for src in "$control"/src/{hn_motor,hn_control,hn_sim_guard}.c "$motor"/src/go_m8010.c; do
+    for src in "$control"/src/{hn_motor,hn_control,hn_sim_guard,hn_stop_monitor}.c "$motor"/src/go_m8010.c; do
         arm-none-eabi-gcc -mcpu=cortex-m4 -mthumb -std=c11 -Os -ffreestanding \
             -Wall -Wextra -Wpedantic -Werror -I"$control/include" -I"$root/firmware/hn_link/include" \
             -I"$work" -I"$motor/include" -c "$src" -o "$(basename "$src" .c).o"
@@ -46,6 +46,7 @@ for build in native sanitized; do
     "$build/test_motor"
     "$build/test_virtual_motor"
     "$build/test_control" "$build/events.jsonl"
+    "$build/test_stop_monitor"
     "$build/host_replay" "$build/groups.jsonl" "${trace[@]}" | tee "$build/host.log"
 done
 cmp native/events.jsonl sanitized/events.jsonl

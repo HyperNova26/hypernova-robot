@@ -128,10 +128,11 @@ def emergency(world, call, us, reason, result, disconnected):
                 sent=stopped["sent"], answered=stopped["answered"], brake_answered=stopped["brake_answered"])
 
 
-def episode(binary, root, board, case):
+def episode(binary, root, board, case, *, stop_test=None):
     raw = case == "raw4999"
     actor = load_actor(root, root / "actor-4999.npz") if raw else None
-    world = World(root, BOARD_LOAD if case == "payload" else 0., lidar=raw)
+    world = (stop_test.world(root) if stop_test else
+             World(root, BOARD_LOAD if case == "payload" else 0., lidar=raw))
     policy = TestPolicy(actor)
     rows, grants = [], []
     now = START - 2000
@@ -146,7 +147,10 @@ def episode(binary, root, board, case):
         for k in range(END_TICK):
             now = START + k * PERIOD
             world.advance(now)
-            injected = case if k == FAULT_TICK else ""
+            injected = stop_test.action(k, session) if stop_test else (case if k == FAULT_TICK else "")
+            if injected in ("rail", "estop"):
+                halt = stop_test.power_off(world, call, now)
+                break
             if injected in ("cut", "stall"):
                 if injected == "stall":
                     now = deadline_ms * 1000
@@ -157,16 +161,27 @@ def episode(binary, root, board, case):
                 break
             # Positive vx enables the fixed test gait. It is not a speed servo.
             command = (.5 if k else 0.) if raw else (.15 if 100 <= k < STOP_TICK else 0.)
-            grant = Permit(1, 1, k + 1, now // 1000, now // 1000 + 40, 1, (command, 0., 0.))
+            if stop_test:
+                command = stop_test.command(k, command)
+            grant = Permit(1, 1, k + 1, now // 1000, now // 1000 + 40,
+                           stop_test.mode if stop_test else 1, (command, 0., 0.))
             if k:
                 require(report["valid"] and report["confirmed"] == k, "incomplete decision input")
-                state = world.sensors(actor, report) if raw else {"dq": report["dq"]}
+                state = (world.sensors(actor, report) if raw else
+                         {"dq": np.asarray(report["dq"], dtype=np.float64)})
                 observed_ms = report["sample_ms"]
+                if injected == "stale":
+                    observed_ms = grants[-1]["observed_ms"]
             else:
                 state, observed_ms = {}, now // 1000
             try:
                 proposal = session.infer(grant, observed_ms=observed_ms, state=state)
             except Refused as exc:
+                if injected == "stale" and str(exc) == "HOLD_OBSERVATION":
+                    require(not session.bound, "stale hold did not revoke policy")
+                    halt = emergency(world, call, now, injected, call("cut", now), False)
+                    halt.update(refusal=str(exc), stale_ms=observed_ms)
+                    break
                 require(raw and str(exc) == "TARGET_LIMIT", f"unexpected policy rejection: {exc}")
                 halt = emergency(world, call, now, str(exc), call("cut", now), False)
                 halt["rejected_raw_rad"] = policy.last_raw.tolist()
@@ -187,20 +202,23 @@ def episode(binary, root, board, case):
                 break
             report = call("report", end)
             require(report["ok"] and report["valid"] and report["applied"] == k + 1, "host feedback")
+        event = (stop_test.event if stop_test else
+                 START + (STOP_TICK if not halt else k) * PERIOD)
+        end = event + 5_000_000
         if halt:
             session.revoke()
-            end = START + k * PERIOD + 5_000_000
             world.advance(end)
             call("tick", end)
             final = call("report", end)
             require(not final["valid"] and final["confirmed"] == halt["confirmed"] and
                     final["stop"] == halt["stop"] and not call("send", end)["tx"], "restarted after fault")
         else:
-            end = START + END_TICK * PERIOD
             world.advance(end)
             require(not call("tick", end)["stop"], "unexpected active hold expiry")
+        if stop_test:
+            stop_test.assess(call, rows, world, end, halt)
     metadata = dict(case=case, board=board, load=world.config, halt=halt, grants=grants,
-                    stop_request_us=START + (STOP_TICK if not halt else k) * PERIOD,
+                    stop_request_us=event,
                     end_us=end, scans=world.memory.scan_count if raw else 0,
                     actor=actor.provenance if raw else None,
                     hardware_approved=False, policy_approved=False, simulation_only=True)

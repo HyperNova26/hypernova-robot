@@ -94,14 +94,13 @@ def replay(root, meta, rows, trace):
     return targets
 
 
-def metrics(trace, event, targets):
-    """Evaluate 800 Hz samples. Tracking uses the actual GO target for each interval."""
+def observations(trace, event):
+    """Project velocity and align the independent 800 Hz observer to the request."""
     t = trace["us"]
     mask = t % STEP == 0
     us = t[mask]
     require(np.array_equal(us, np.arange(START + STEP, us[-1] + 1, STEP)), "observation gap")
     pose, v, dq = (trace[name][mask] for name in ("pose", "body_v", "dq"))
-    xy = pose[:, :2]
     begin = int(np.searchsorted(us, event))
     require(us[begin] == event, "stop trigger not on observation grid")
     # World translational velocity -> free body's horizontal axes as in M15.
@@ -109,6 +108,20 @@ def metrics(trace, event, targets):
     vx = (1-2*y*y-2*z*z)*v[:, 0] + 2*(x*y+w*z)*v[:, 1] + 2*(x*z-w*y)*v[:, 2]
     vy = 2*(x*y-w*z)*v[:, 0] + (1-2*x*x-2*z*z)*v[:, 1] + 2*(y*z+w*x)*v[:, 2]
     speed = np.hypot(vx, vy)
+    return mask, us, begin, pose, v, dq, speed
+
+
+def outside_limits(trace):
+    limits = profile()
+    return np.array([bool(violations(limits, dict(zip(SLOTS, q)), "command")) for q in trace["q"]])
+
+
+def metrics(trace, event, targets):
+    """Evaluate 800 Hz samples. Tracking uses the actual GO target for each interval."""
+    t = trace["us"]
+    mask, us, begin, pose, v, dq, speed = observations(trace, event)
+    xy = pose[:, :2]
+    x, y = pose[:, 4:6].T
     quiet = (speed < .02) & (np.abs(v[:, 5]) < .05) & (np.abs(dq).max(axis=1) <= .02)
     # Count only the final uninterrupted dwell, never a brief earlier pause.
     moving = np.flatnonzero(~quiet[begin:])
@@ -122,8 +135,7 @@ def metrics(trace, event, targets):
     require(np.isfinite(qref).all() and active.any(), "no tracking observations")
     err = trace["q"][active] - qref
     errors = np.sqrt(np.mean(err**2, axis=0))
-    limits = profile()
-    outside = np.array([bool(violations(limits, dict(zip(SLOTS, q)), "command")) for q in trace["q"]])
+    outside = outside_limits(trace)
     collision = trace["internal"] | trace["trunk_contact"]
     contact = np.flatnonzero(trace["trunk_contact"])
     entry = int(np.searchsorted(us, min(START + 2_000_000, event)))

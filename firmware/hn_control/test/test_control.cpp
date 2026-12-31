@@ -60,8 +60,8 @@ struct Rig {
 
   hn_result input(const hn_frame &f, uint64_t t) { return hn_control_receive(&c, &f, t); }
 
-  void begin(uint32_t seq, uint64_t t) {
-    for (const auto &f : command(id, seq)) CHECK(input(f, t) == HN_OK);
+  void begin(uint32_t seq, uint64_t t, uint32_t until = 1070) {
+    for (const auto &f : command(id, seq, nominal(), until)) CHECK(input(f, t) == HN_OK);
     CHECK(c.rx.ready && c.rx.accepted == seq && hn_control_begin(&c, t));
     CHECK(c.busy && c.motion.seq == seq && c.motion.sent == 0);
   }
@@ -304,6 +304,22 @@ void timing(uint8_t board) {
   }
 }
 
+// Synthetic independent observations after an explicit local inspection.
+hn_recovery stationary(hn_identity observed, uint64_t first) {
+  hn_recovery result{observed, {}};
+  CHECK(hn_stop_begin(&result.monitor, first, observed.generation, true));
+  hn_stop_sample s{};
+  s.valid = s.in_limits = true;
+  s.axes = HN_ALL_AXES;
+  s.feet = 15;
+  for (unsigned k = 0; k < HN_STOP_SAMPLES; ++k) {
+    s.us = first + k * HN_STOP_STEP_US;
+    hn_stop_observe(&result.monitor, &s, s.us);
+  }
+  CHECK(result.monitor.state == HN_STOP_SUPPORTED);
+  return result;
+}
+
 void shutdown(uint8_t board) {
   for (unsigned reason = 0; reason < 3; ++reason) {
     Rig r(board);
@@ -335,14 +351,33 @@ void shutdown(uint8_t board) {
     CHECK(!hn_control_bind(&c, id, start + 860));
     hn_control_set_interlock(&c, false, start + 861);
     hn_control_tick(&c, start + 861);
-    CHECK(!c.rx.bound && hn_control_bind(&c, id, start + 861));
+    CHECK(!c.rx.bound && !hn_control_bind(&c, id, start + 861));
+    auto early = stationary(r.id, start + 860);
+    CHECK(!hn_control_rearm(&c, id, start + 860 + HN_STOP_WINDOW_US, &early, true));
+    auto proof = stationary(r.id, next);
+    const auto cleared = next + HN_STOP_WINDOW_US;
+    CHECK(!hn_control_rearm(&c, id, cleared, nullptr, true));
+    CHECK(!hn_control_rearm(&c, r.id, cleared, &proof, true));
+    CHECK(!hn_control_rearm(&c, id, cleared, &proof, false));
+    auto wrong = id;
+    ++wrong.host_boot;
+    CHECK(!hn_control_rearm(&c, wrong, cleared, &proof, true));
+    auto foreign = proof;
+    ++foreign.observed.mcu_boot;
+    CHECK(!hn_control_rearm(&c, id, cleared, &foreign, true));
+    foreign = proof;
+    foreign.observed.board = board == HN_R7 ? HN_PCBA : HN_R7;
+    CHECK(!hn_control_rearm(&c, id, cleared, &foreign, true));
+    CHECK(hn_control_rearm(&c, id, cleared, &proof, true));
+    CHECK(proof.monitor.state == HN_STOP_CONSUMED);
     CHECK(!c.motion.sent && !c.confirmed && !c.rx.active && !c.last_seq[0]);
-    CHECK(r.input(command(r.id, 3)[0], start + 862) == HN_SESSION);
+    CHECK(r.input(command(r.id, 3)[0], cleared + 1) == HN_SESSION);
     r.id = id;
-    r.begin(1, next);
-    const auto fresh = r.launch(0, next);
-    CHECK(!r.reply(old, next + 90) && !c.motion.answered);
-    CHECK(r.reply(fresh, next + 100) && c.motion.answered == 1);
+    const auto renewed = cleared + 20000;
+    r.begin(1, renewed, renewed / 1000 + 40);
+    const auto fresh = r.launch(0, renewed);
+    CHECK(!r.reply(old, renewed + 90) && !c.motion.answered);
+    CHECK(r.reply(fresh, renewed + 100) && c.motion.answered == 1);
   }
   for (bool lost : {false, true}) {
     Rig r(board);
@@ -368,6 +403,8 @@ void shutdown(uint8_t board) {
     auto id = r.id;
     ++id.generation;
     CHECK(!hn_control_bind(&c, id, next + 2000));
+    auto proof = stationary(r.id, next + 2000);
+    CHECK(!hn_control_rearm(&c, id, next + 2000 + HN_STOP_WINDOW_US, &proof, true));
     r.blocked(next + 2000);
   }
   hn_control initial{};

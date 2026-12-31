@@ -205,3 +205,155 @@ def test_joint_names_and_exact_coupling_grid_survive_reordering():
     clock.now += 20
     result = session.infer(Permit(13, 1, 2, 1020, 1100, 1, (.5, 0., 0.)), observed_ms=clock(), state={})
     np.testing.assert_array_equal(result.position, pose)
+
+
+@pytest.fixture
+def holding(ready):
+    session, actor, clock, grant = ready
+    act = actor.act
+
+    def moving(state):
+        q = act(state)
+        q[0] += .05
+        return q
+
+    actor.act = moving
+    session.infer(grant, observed_ms=clock(), state={})
+    clock.now += 20
+    session.request_hold()
+    zero = replace(grant, seq=3, issued_ms=clock(), expires_ms=clock()+40, command=(0., 0., 0.))
+    return session, actor, clock, zero
+
+
+def test_hold_needs_an_active_target_and_cannot_revive_a_retired_session(ready):
+    session, actor, _, _ = ready
+    with pytest.raises(Refused, match="NO_ACTIVE_TARGET"):
+        session.request_hold()
+    assert not session.bound
+    with pytest.raises(Refused, match="NO_ACTIVE_TARGET"):
+        session.request_hold()
+    assert not actor.calls and not session.bound
+
+
+def test_hold_bypasses_actor_and_repetition_cannot_restart_the_ramp(holding):
+    session, actor, clock, zero = holding
+    hip = []
+    for step in range(10):
+        session.request_hold()
+        permit = replace(zero, seq=zero.seq+step, issued_ms=clock(), expires_ms=clock()+40)
+        result = session.infer(permit, observed_ms=clock(), state={"dq": np.zeros(12)})
+        assert result.permit is permit and result.sampled_ms == clock()
+        hip.append(result.position[0])
+        clock.now += 20
+    assert actor.calls == 1 and session.bound
+    assert .1 < hip[0] < .15 and np.all(np.diff(hip) < 0.)
+    np.testing.assert_array_equal(result.position, np.asarray(NOMINAL, np.float32))
+
+
+@pytest.mark.parametrize("command", [(.01, 0., 0.), (0., -.01, 0.), (0., 0., .01)])
+def test_hold_rejects_motion_even_after_valid_zero_and_needs_new_generation(holding, command):
+    session, actor, clock, zero = holding
+    measured = {"dq": np.zeros(12, np.float32)}
+    session.infer(zero, observed_ms=clock(), state=measured)
+    clock.now += 20
+    move = replace(zero, seq=4, issued_ms=clock(), expires_ms=clock()+40, command=command)
+    with pytest.raises(Refused, match="HOLD_LATCHED"):
+        session.infer(move, observed_ms=clock(), state=measured)
+    assert not session.bound and actor.calls == 1
+    clock.now += 1
+    with pytest.raises(Refused, match="GENERATION"):
+        session.install(actor, 1, assessed_ms=clock(), stopped=True)
+    session.install(actor, 2, assessed_ms=clock(), stopped=True)
+    clock.now += 20
+    fresh = replace(move, generation=2, seq=5, issued_ms=clock(), expires_ms=clock()+40)
+    assert session.infer(fresh, observed_ms=clock(), state={}).permit is fresh
+    assert actor.calls == 1 and session.bound
+
+
+def test_hold_cannot_use_a_zero_permit_issued_before_the_stop(holding):
+    session, actor, clock, zero = holding
+    with pytest.raises(Refused, match="HOLD_LATCHED"):
+        session.infer(replace(zero, issued_ms=clock()-1), observed_ms=clock(),
+                      state={"dq": np.zeros(12)})
+    assert not session.bound and actor.calls == 1
+
+
+@pytest.mark.parametrize("state", [
+    {}, {"dq": np.zeros(11)}, {"dq": np.zeros(13)}, {"dq": np.zeros((1, 12))},
+    {"dq": np.zeros(12, int)}, {"dq": [0.]*11 + [np.nan]}, {"dq": [np.inf] + [0.]*11},
+])
+def test_hold_requires_twelve_finite_measured_rates(holding, state):
+    session, actor, clock, zero = holding
+    with pytest.raises(Refused, match="HOLD_OBSERVATION"):
+        session.infer(zero, observed_ms=clock(), state=state)
+    assert not session.bound and actor.calls == 1
+
+
+def test_hold_never_reuses_the_previous_observation(holding):
+    session, actor, clock, zero = holding
+    stamp = clock()
+    session.infer(zero, observed_ms=stamp, state={"dq": np.zeros(12)})
+    clock.now += 20
+    with pytest.raises(Refused, match="HOLD_OBSERVATION"):
+        session.infer(replace(zero, seq=4, issued_ms=clock()), observed_ms=stamp,
+                      state={"dq": np.zeros(12)})
+    assert not session.bound and actor.calls == 1
+
+
+def test_hold_damps_each_measured_rate_in_wire_order(holding):
+    session, actor, clock, zero = holding
+    rates = np.zeros(12, np.float32)
+    rates[2], rates[11] = 1., -1.
+    result = session.infer(zero, observed_ms=clock(), state={"dq": rates})
+    assert actor.calls == 1
+    np.testing.assert_allclose(result.position[1:], (np.asarray(NOMINAL) - .02 * rates)[1:])
+
+
+def test_revocation_during_rate_read_discards_the_hold_position(holding):
+    session, actor, clock, zero = holding
+
+    class RevokedReading(dict):
+        def get(self, key, default=None):
+            session.revoke()
+            return super().get(key, default)
+
+    with pytest.raises(Refused, match="REVOKED"):
+        session.infer(zero, observed_ms=clock(), state=RevokedReading(dq=np.zeros(12)))
+    assert not session.bound and actor.calls == 1
+
+
+def test_zero_grant_expiring_during_hold_cannot_produce_a_target(holding):
+    session, actor, clock, zero = holding
+
+    class DelayedReading(dict):
+        def get(self, key, default=None):
+            clock.now = zero.expires_ms
+            return super().get(key, default)
+
+    with pytest.raises(Refused, match="EXPIRED"):
+        session.infer(zero, observed_ms=clock(), state=DelayedReading(dq=np.zeros(12)))
+    assert not session.bound and actor.calls == 1
+
+
+@pytest.mark.parametrize("consume_zero", [False, True])
+def test_repeated_hold_requests_never_extend_active_or_zero_watchdog(ready, holding, consume_zero):
+    session, actor, clock, zero = holding
+    if consume_zero:
+        session.infer(zero, observed_ms=clock(), state={"dq": np.zeros(12)})
+    clock.now = (zero if consume_zero else ready[3]).expires_ms - 1
+    session.request_hold()
+    assert session.bound
+    clock.now += 1
+    with pytest.raises(Refused, match="EXPIRED"):
+        session.request_hold()
+    assert not session.bound and actor.calls == 1
+
+
+def test_hold_during_active_inference_discards_the_in_flight_proposal(ready):
+    session, actor, clock, grant = ready
+    session.infer(grant, observed_ms=clock(), state={})
+    actor.act = lambda state: (session.request_hold(), NOMINAL)[1]
+    clock.now += 20
+    with pytest.raises(Refused, match="REVOKED"):
+        session.infer(replace(grant, seq=3, issued_ms=clock()), observed_ms=clock(), state={})
+    assert not session.bound

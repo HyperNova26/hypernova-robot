@@ -3,6 +3,7 @@
 // the remote ends of the four simulated buses. No ROS node, sockets or HAL.
 #include "hn_control.h"
 #include "hn_device_protocol/telemetry.hpp"
+#include "stop_bridge.hpp"
 
 #include <array>
 #include <charconv>
@@ -71,11 +72,16 @@ public:
         ok = command(in, us, op == "cut");
       } else if (op == "reply") {
         ok = reply(in, us);
+      } else if (op == "assess") {
+        ok = observer_.assess(in, us, c_);
       } else {
         end_of_request(in);
         if (op == "send" || op == "brake") ok = send(us, op == "brake");
         else if (op == "report") ok = report(us);
-        else if (op == "tick") {
+        else if (op == "interlock" || op == "release") {
+          hn_control_set_interlock(&c_, op == "interlock", us);
+          ok = c_.stop == HN_INTERLOCK && c_.interlocked == (op == "interlock");
+        } else if (op == "tick") {
           hn_control_tick(&c_, us);
           ok = c_.now_us == us;
         } else throw std::invalid_argument("unknown request");
@@ -218,6 +224,7 @@ private:
   const hn_identity id_;
   Telemetry host_;
   hn_control c_{};
+  M231Observer observer_;
   std::array<hn_ticket, HN_AXES> tickets_{};
   uint32_t last_seq_{}, reports_{};
   bool reported_{};

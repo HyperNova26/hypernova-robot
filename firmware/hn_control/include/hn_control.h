@@ -4,6 +4,7 @@
 
 #include "hn_motor.h"
 #include "hn_receiver.h"
+#include "hn_stop_monitor.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -41,7 +42,7 @@ typedef struct {
 
 typedef struct {
     hn_receiver rx;
-    uint64_t now_us, stopped_us, last_callback_us;
+    uint64_t now_us, stopped_us, last_callback_us, interlock_change_us;
     uint32_t confirmed;
     hn_stop_reason stop;
     hn_motor_result detail;
@@ -55,9 +56,18 @@ typedef struct {
     uint8_t commands[HN_AXES][HN_MOTOR_TX_LEN];
 } hn_control;
 
-// Zero-initialize. Rebind only after a local halt, drain and a new generation.
-// The caller must independently confirm body stop before a new authorization.
+// Capture the session being observed before collecting the first sample.
+typedef struct {
+    hn_identity observed;
+    hn_stop_monitor monitor;
+} hn_recovery;
+
+// Zero-initialize. Initial binding only. Releasing an interlock never rebinds.
 bool hn_control_bind(hn_control *c, hn_identity identity, uint64_t now_us);
+// After a halt require a separate, locally cleared stationary assessment begun
+// after shutdown and drain. The original failed stop cannot authorize recovery.
+bool hn_control_rearm(hn_control *c, hn_identity identity, uint64_t now_us,
+                      hn_recovery *assessment, bool local_clear);
 hn_result hn_control_receive(hn_control *c, const hn_frame *frame, uint64_t now_us);
 void hn_control_tick(hn_control *c, uint64_t now_us);
 // A local assertion also gates initial bind and recovery after any other fault.
