@@ -54,6 +54,15 @@ void normal_hold() {
 }
 
 void dwell_and_timeout() {
+  // Before the first confirmation normal deceleration may still be underway.
+  auto decelerating = begin();
+  fill(decelerating, HN_STOP_DWELL - 1);
+  auto moving = sample(HN_STOP_DWELL - 1);
+  moving.speed_xy = .03;
+  CHECK(hn_stop_observe(&decelerating, &moving, moving.us) == HN_STOP_PENDING);
+  fill(decelerating);
+  CHECK(!decelerating.fault_latched && hn_stop_restart(&decelerating, end, generation + 1, true));
+
   auto quiet = begin();
   fill(quiet, 3599);
   for (int i = 0; i < 18; ++i) {
@@ -72,13 +81,83 @@ void dwell_and_timeout() {
     auto late = m;
     fill(m);
     CHECK(m.state == HN_STOP_SUPPORTED && m.confirmed_us == end);
-    CHECK(hn_stop_restart(&m, end, generation + 1, true));
+    CHECK(m.fault_latched && !hn_stop_restart(&m, end, generation + 1, true));
+    CHECK(!hn_stop_restart(&m, end, generation + 2, true));
     s.us += HN_STOP_STEP_US;
     CHECK(hn_stop_observe(&late, &s, s.us) == HN_STOP_PENDING);
     fill(late);
     CHECK(late.state == HN_STOP_TIMEOUT && !late.confirmed_us);
     CHECK(!hn_stop_restart(&late, end, generation + 1, true));
     CHECK(hn_stop_observe(&late, &s, s.us) == HN_STOP_TIMEOUT);
+  }
+}
+
+void renewed_motion() {
+  // Lose any single contact immediately after confirmation, then settle again
+  // for over four seconds. Only a separate observation may permit a restart.
+  for (unsigned leg = 0; leg < 4; ++leg) {
+    auto m = begin();
+    fill(m, HN_STOP_DWELL);
+    auto s = sample(HN_STOP_DWELL);
+    s.feet ^= 1u << leg;
+    CHECK(hn_stop_observe(&m, &s, s.us) == HN_STOP_PENDING);
+    CHECK(m.fault_latched && !m.confirmed_us && !m.consecutive);
+    fill(m);
+    CHECK(m.state == HN_STOP_SUPPORTED && m.confirmed_us == s.us + HN_STOP_DWELL * HN_STOP_STEP_US);
+    CHECK(!hn_stop_restart(&m, end, generation + 1, true));
+    CHECK(!hn_stop_begin(&m, end, generation + 1, true));
+  }
+}
+
+void invalid_assessment() {
+  auto final = begin();
+  fill(final);
+  for (int i = 0; i < 8; ++i) {
+    auto m = final;
+    switch (i) {
+      case 0: m.generation = 0; break;
+      case 1: ++m.samples; break;
+      case 2: m.consecutive = HN_STOP_DWELL - 1; break;
+      case 3: ++m.consecutive; break;
+      case 4: ++m.confirmed_us; break;
+      case 5: --m.last_us; break;
+      case 6: m.state = HN_STOP_PENDING; break;
+      case 7: m.request_us = UINT64_MAX; break;
+    }
+    CHECK(!hn_stop_restart(&m, end, generation + 1, true));
+    CHECK(m.state == HN_STOP_INVALID && !m.confirmed_us && m.fault_latched);
+  }
+  auto m = begin();
+  fill(m, 10);
+  m.consecutive = 11;
+  auto s = sample(10);
+  CHECK(hn_stop_observe(&m, &s, s.us) == HN_STOP_INVALID);
+  m.state = HN_STOP_IDLE;
+  CHECK(!hn_stop_begin(&m, end, generation + 1, true));
+}
+
+void probe_clock() {
+  auto m = begin();
+  fill(m, 401);
+  const auto checked = m.confirmed_us + 100;
+  CHECK(!hn_stop_restart(&m, checked, generation + 1, true));
+  auto reversed = m;
+  CHECK(!hn_stop_restart(&reversed, checked - 1, generation + 1, true));
+  CHECK(reversed.state == HN_STOP_INVALID && reversed.fault_latched);
+  fill(reversed);
+  CHECK(!hn_stop_restart(&reversed, end, generation + 1, true));
+  fill(m);
+  CHECK(hn_stop_restart(&m, end, generation + 1, true));
+
+  for (const uint64_t first : {uint64_t{0}, UINT64_MAX - HN_STOP_WINDOW_US}) {
+    hn_stop_monitor edge{};
+    CHECK(hn_stop_begin(&edge, first, generation, true));
+    for (unsigned i = 0; i < HN_STOP_SAMPLES; ++i) {
+      auto s = sample(i);
+      s.us = first + i * HN_STOP_STEP_US;
+      hn_stop_observe(&edge, &s, s.us);
+    }
+    CHECK(hn_stop_restart(&edge, first + HN_STOP_WINDOW_US, generation + 1, true));
   }
 }
 
@@ -148,6 +227,9 @@ void fault_and_staleness() {
 int main() {
   normal_hold();
   dwell_and_timeout();
+  renewed_motion();
+  invalid_assessment();
+  probe_clock();
   adverse_evidence();
   fault_and_staleness();
   std::cout << "M23.1 stop monitor passed dwell, timeouts, evidence and restart interlocks\n";

@@ -50,6 +50,57 @@ void complete(hn_control &c, const Batch &frames, uint64_t now) {
   CHECK(c.confirmed == 1 && c.motion.answered == HN_ALL_AXES);
 }
 
+// Preserve a callback exactly as dispatched, including its local ticket.
+// A reply on the GO wire alone does not carry a boot identifier.
+struct Callback {
+  hn_transmission tx{};
+  uint8_t rx[HN_MOTOR_RX_LEN]{};
+};
+
+Callback dispatch(hn_control &c, hn_identity id, uint64_t now, bool brake) {
+  CHECK(hn_control_bind(&c, id, now));
+  for (const auto &f : encode(id, now, 830)) CHECK(hn_control_receive(&c, &f, now) == HN_OK);
+  CHECK(hn_control_begin(&c, now));
+  Callback result{};
+  CHECK(hn_control_take(&c, 0, now, &result.tx));
+  if (brake) {
+    hn_control_set_interlock(&c, true, now);
+    CHECK(hn_control_brake(&c, 0, now + HN_REPLY_US, &result.tx));
+  }
+  m22::VirtualMotor peer{0};
+  CHECK(peer.exchange(result.tx.bytes, HN_MOTOR_TX_LEN, result.rx, sizeof result.rx));
+  return result;
+}
+
+void stale_callback(uint8_t board, bool host_reboot, bool brake) {
+  constexpr uint64_t now = 1000000;
+  hn_identity id{board, board == HN_PCBA ? HN_CONFIG_PCBA : HN_CONFIG_R7, 11, 22, 1};
+  hn_control c{};
+  const auto stale = dispatch(c, id, now, brake);
+  c = {};
+  if (host_reboot) ++id.host_boot;
+  else ++id.mcu_boot;
+  const auto fresh = dispatch(c, id, now, brake);
+  const auto sent = now + (brake ? HN_REPLY_US : 0);
+  const auto &round = brake ? c.brake : c.motion;
+  const auto expected = brake ? HN_INTERLOCK : HN_RUN;
+  CHECK(stale.tx.ticket.seq == fresh.tx.ticket.seq && stale.tx.ticket.slot == fresh.tx.ticket.slot &&
+        stale.tx.ticket.mode == fresh.tx.ticket.mode);
+  auto reply = [](hn_control &target, const Callback &packet, uint64_t t) {
+    return hn_control_reply(&target, 0, packet.tx.ticket, packet.rx, sizeof packet.rx, t);
+  };
+  CHECK(!reply(c, stale, sent + 90));
+  CHECK(!round.answered && !c.last_us[0] && !c.brake_failed && c.stop == expected);
+  // The old reply cannot prevent the actual callback deadline from expiring.
+  auto missing = c;
+  hn_control_tick(&missing, sent + HN_REPLY_US);
+  if (brake) CHECK(missing.brake_failed == 1 && !missing.brake.answered);
+  else CHECK(missing.stop == HN_NO_REPLY && !missing.motion.answered);
+  CHECK(reply(c, fresh, sent + 100) && round.answered == 1);
+  CHECK(!reply(c, stale, sent + 110));
+  CHECK(c.stop == expected && !c.brake_failed && round.reply_us[0] == sent + 100);
+}
+
 void reboot(uint8_t board) {
   constexpr uint64_t now = 1000000;
   hn_identity id{board, board == HN_PCBA ? HN_CONFIG_PCBA : HN_CONFIG_R7, 11, 22, 1};
@@ -97,7 +148,11 @@ void reboot(uint8_t board) {
 }  // namespace
 
 int main() {
-  reboot(HN_PCBA);
-  reboot(HN_R7);
-  std::cout << "M26 SIM PCBA and R7: stale boot batch blocked, fresh authority confirmed all axes\n";
+  for (uint8_t board : {HN_PCBA, HN_R7}) {
+    reboot(board);
+    for (bool host : {false, true})
+      for (bool brake : {false, true}) stale_callback(board, host, brake);
+  }
+  std::cout << "M26 SIM PCBA and R7: stale boot batch blocked, fresh authority confirmed all axes\n"
+            << "M27.1 SIM: old host and MCU callbacks rejected in all 8 motion and brake cases\n";
 }

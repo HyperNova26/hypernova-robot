@@ -22,9 +22,12 @@ typedef enum {
     HN_EARLY_REPLY, HN_DUPLICATE, HN_MISMATCH, HN_BAD_REPLY
 } hn_stop_reason;
 
-// Local callback identity. These fields are NOT present in GO wire frames.
+// Capture this local identity at dispatch. Boot IDs distinguish callbacks
+// even when a cold start reuses the generation and sequence numbers.
+// These fields are NOT present in GO wire frames.
 typedef struct {
-    uint32_t generation, seq;
+    hn_identity identity;
+    uint32_t seq;
     uint8_t slot, mode;
 } hn_ticket;
 

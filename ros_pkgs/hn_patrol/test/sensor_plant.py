@@ -117,4 +117,6 @@ class SensorRig:
         if hasattr(self, "drive"):
             row.update(physics=self.drive.status(), guard_stopped=row["stopped"],
                        stopped=world.sensor_stop_confirmed(), **self.decision)
+            if self.drive.halt:
+                row["stop_observation"] = self.drive.stop_observation()
         self.stream.write(json.dumps(row, separators=(",", ":"), allow_nan=False) + "\n")

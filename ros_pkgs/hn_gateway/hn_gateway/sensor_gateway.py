@@ -68,6 +68,8 @@ class IntegratedGateway(SensorGateway):
         super().__init__(patrol, world)
         check(world.drive and world.drive.still, "WAIT_FOR_SAFE_STOP")
         patrol.control_version = "M26-MuJoCo-Campus-v3"
+        if world.sensors.case == "crc_support":
+            patrol.control_version += "+M27.1-Catch"
         patrol.sim_firmware = "hn_control-R7-SIM"
 
     def _observation(self, connected):
@@ -87,6 +89,8 @@ class IntegratedGateway(SensorGateway):
         state = super().snapshot()
         nav = state["nav2"]
         nav["physics"] = self.sim.drive.status()
+        if self.sim.drive.halt:
+            nav["stop_observation"] = self.sim.drive.stop_observation()
         if self.sim.drive.event is not None:
             nav.update(ready=False, reason=self.sim.drive.fault or "SIM_RESTART_REQUIRED")
         return state

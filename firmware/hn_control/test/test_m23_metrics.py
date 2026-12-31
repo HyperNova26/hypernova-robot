@@ -63,3 +63,9 @@ def test_no_silent_gap_in_the_dwell():
         trace["us"][50] += 1
     with pytest.raises(ValueError, match="observation gap"):
         evaluate(401, skip)
+
+
+@pytest.mark.parametrize("key,index", [("q", (300, 11)), ("dq", (0, 0)), ("body_v", (21, 2)), ("pose", (3, 0))])
+def test_corrupt_sample_invalidates_offline_evidence(key, index):
+    with pytest.raises(ValueError, match="invalid observation vector"):
+        evaluate(900, lambda a: a[key].__setitem__(index, np.nan))

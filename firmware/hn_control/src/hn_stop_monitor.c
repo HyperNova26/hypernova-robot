@@ -20,12 +20,31 @@ static hn_stop_state fail(hn_stop_monitor *m, hn_stop_state reason)
     return reason;
 }
 
+// A restart probe shares the observation clock, including between grid samples.
+// A partial or inconsistent assessment must not acquire a fresh final dwell.
+static bool consistent(const hn_stop_monitor *m, uint64_t now_us)
+{
+    if (!m->generation || m->samples > HN_STOP_SAMPLES || m->consecutive > m->samples ||
+        m->request_us > UINT64_MAX - HN_STOP_WINDOW_US ||
+        m->last_us < m->request_us || now_us < m->last_us ||
+        now_us - m->request_us > HN_STOP_WINDOW_US) return false;
+    const uint64_t next = (uint64_t)m->samples * HN_STOP_STEP_US;
+    if (m->last_us - m->request_us + HN_STOP_STEP_US < next ||
+        now_us - m->request_us > next) return false;
+    if (m->state == HN_STOP_PENDING)
+        return m->samples < HN_STOP_SAMPLES && m->consecutive < HN_STOP_DWELL && !m->confirmed_us;
+    if (m->consecutive < HN_STOP_DWELL) return false;
+    const uint64_t confirmed = m->samples - m->consecutive + HN_STOP_DWELL - 1;
+    return m->confirmed_us == m->request_us + confirmed * HN_STOP_STEP_US;
+}
+
 bool hn_stop_begin(hn_stop_monitor *m, uint64_t request_us, uint32_t generation,
                    bool normal_hold)
 {
-    if (!m || m->state != HN_STOP_IDLE || !generation ||
+    if (!m || m->state != HN_STOP_IDLE || m->generation || m->samples || m->consecutive ||
+        m->request_us || m->last_us || m->confirmed_us || m->fault_latched || !generation ||
         request_us > UINT64_MAX - HN_STOP_WINDOW_US) return false;
-    *m = (hn_stop_monitor){.request_us = request_us, .generation = generation,
+    *m = (hn_stop_monitor){.request_us = request_us, .last_us = request_us, .generation = generation,
                            .state = HN_STOP_PENDING, .fault_latched = !normal_hold};
     return true;
 }
@@ -33,7 +52,7 @@ bool hn_stop_begin(hn_stop_monitor *m, uint64_t request_us, uint32_t generation,
 hn_stop_state hn_stop_observe(hn_stop_monitor *m, const hn_stop_sample *s, uint64_t now_us)
 {
     if (!observing(m)) return m ? m->state : HN_STOP_INVALID;
-    if (!s || !s->valid || s->us != now_us || m->samples >= HN_STOP_SAMPLES ||
+    if (!s || !s->valid || s->us != now_us || !consistent(m, now_us) || m->samples >= HN_STOP_SAMPLES ||
         now_us != m->request_us + (uint64_t)m->samples * HN_STOP_STEP_US ||
         s->axes != 0xfff || s->feet > 0xf ||
         !isfinite(s->speed_xy) || s->speed_xy < 0 || !isfinite(s->vz) ||
@@ -47,11 +66,12 @@ hn_stop_state hn_stop_observe(hn_stop_monitor *m, const hn_stop_sample *s, uint6
         if (fabs(s->dq[i]) > 0.02) settled = false;
     }
     ++m->samples;
-    m->fault_latched |= s->fault;
+    m->last_us = now_us;
+    m->fault_latched |= s->fault || (m->state == HN_STOP_SUPPORTED && !settled);
     if (s->trunk_contact || s->self_contact || !s->in_limits)
         return fail(m, HN_STOP_UNSAFE);
 
-    // A tentative confirmation is revoked on any subsequent motion or loss of support.
+    // Physical support can be observed again. The restart veto survives.
     m->consecutive = settled ? m->consecutive + 1 : 0;
     if (m->consecutive == HN_STOP_DWELL) m->confirmed_us = now_us;
     if (!settled) m->confirmed_us = 0;
@@ -65,14 +85,11 @@ bool hn_stop_restart(hn_stop_monitor *m, uint64_t now_us, uint32_t new_generatio
                      bool local_clear)
 {
     if (!observing(m)) return false;
-    // A stale or reversed clock permanently invalidates this observation window.
-    uint64_t elapsed = now_us - m->request_us;
-    uint64_t next = (uint64_t)m->samples * HN_STOP_STEP_US;
-    if (now_us < m->request_us || elapsed > HN_STOP_WINDOW_US || elapsed > next ||
-        elapsed + HN_STOP_STEP_US < next) {
+    if (!consistent(m, now_us)) {
         fail(m, HN_STOP_INVALID);
         return false;
     }
+    m->last_us = now_us;
     if (m->state != HN_STOP_SUPPORTED || m->samples != HN_STOP_SAMPLES ||
         m->fault_latched || !local_clear || new_generation <= m->generation) return false;
     m->state = HN_STOP_CONSUMED;

@@ -26,6 +26,7 @@
 | [M25 센서 순찰](../../docs/architecture/m25-sensor-patrol.md) | 모의 주행거리계·자이로·3 m LiDAR, 통로 차단, 경고등 판정과 알림 | 캠퍼스 평면 SIM의 센서 추정값만 주행에 전달합니다. 기체 참값은 사후 대조에 씁니다. |
 | [M26 3D 통합](../../docs/architecture/m26-integrated-patrol.md) | 웹, Fast DDS, Nav2, 펌웨어와 캠퍼스 MuJoCo를 한 기체로 연결 | `--m26`은 전정대 직선 왕복과 고장 3종을 실행합니다. `--m26 soak`은 별도 부하 시험입니다. |
 | [M27 기능 인수](../../docs/architecture/m27-acceptance.md) | F01~F20의 MOCK·SIM 정상과 고장 기록, 승인 판본을 대조 | `--m27`은 시뮬레이션만 실행합니다. 고장 재현 성공과 인수 통과를 구분합니다. |
+| [M27.1 고장 시 지지](../../docs/architecture/m27-1-fault-support.md) | 모터 제동과 가상 수동 지지 장치를 비교 | `--m27-1`은 독립 지지 여부와 재출발 금지를 별도로 검사합니다. |
 | [MuJoCo 재생](test/physics_replay.py) | SIM의 최종 속도 명령을 4999 정책에 넣고 물리 응답과 관절 목표를 기록 | 합성 평지에서 정책은 물리 관측을 받습니다. Nav2에 물리 위치를 되돌려 재계획하는 시험은 별도입니다. |
 
 ## MOCK 로컬 관제 시작

@@ -10,6 +10,7 @@ from m18_joint_ranges import profile
 from m23_loop import emergency, exchange
 from m23_world import PERIOD, START, STEP, require
 from m231_stop import Scenario, StopWorld
+from m271_support import CatchWorld
 
 LIMITS = profile()
 BOARD = "R7"
@@ -63,8 +64,10 @@ class StraightTrot:
 class Drive:
     """A single firmware boot. Track the physical response even after revocation."""
 
-    def __init__(self, root, scene, station, call, *, crc=False, record=True):
-        self.world = StopWorld(root, Scenario(), scene=scene, station=station)
+    def __init__(self, root, scene, station, call, *, crc=False, record=True, catch=None, load=0.):
+        spec = Scenario(load=load)
+        self.world = (StopWorld(root, spec, scene=scene, station=station) if catch is None else
+                      CatchWorld(root, spec, scene=scene, station=station, catch=catch))
         self.call, self.crc, self.record = call, crc, record
         self.now = START - 2000
         self.session = Session(1, clock=lambda: self.now // 1000)
@@ -75,7 +78,8 @@ class Drive:
         self.now = START
         self.halt = self.event = self.first = None
         self.fault = ""
-        self.last_grid = START
+        self.support_failure = ""
+        self.last_sample = self.last_grid = START
         self.quiet = self.seq = self.generation = self.direction = 0
         self.command = ZERO
         self.state = "STANDING"
@@ -86,12 +90,24 @@ class Drive:
 
     def _observe(self, samples):
         for us, pose, v, q, dq, _, _, internal, contact, feet in samples:
+            if (not isinstance(us, (int, np.integer)) or us <= self.last_sample or
+                    any(np.shape(x) != (n,) or not np.isfinite(x).all()
+                    for x, n in ((pose, 7), (v, 6), (q, 12), (dq, 12))) or
+                    abs(np.linalg.norm(pose[3:])-1.) >= 1e-5 or
+                    not isinstance(feet, (int, np.integer)) or not 0 <= feet <= 15):
+                self.quiet = 0
+                self.support_failure = self.support_failure or "INVALID"
+                self.fault = self.fault or "SUPPORT_INVALID"
+                continue
+            self.last_sample = us
             if internal or contact or violations(LIMITS, dict(zip(SLOTS, q)), "command"):
+                self.support_failure = self.support_failure or "UNSAFE"
                 self.fault = self.fault or "PHYSICAL_LIMIT"
             if us % STEP:
                 continue
-            if us != self.last_grid + STEP or len(dq) != 12 or len(q) != 12:
+            if us != self.last_grid + STEP:
                 self.quiet = 0
+                self.support_failure = self.support_failure or "INVALID"
                 self.fault = self.fault or "SUPPORT_INVALID"
                 continue
             self.last_grid = us
@@ -101,6 +117,21 @@ class Drive:
             quiet = (feet == 15 and math.hypot(vx, vy) < .02 and abs(v[2]) < .02
                      and np.max(np.abs(v[3:])) < .05 and np.max(np.abs(dq)) <= .02)
             self.quiet = self.quiet + 1 if quiet else 0
+
+    def stop_observation(self):
+        """Independent SIM observation. It can never replace lost drive feedback."""
+        if not self.halt:
+            return None
+        status = self.support_failure or ("SUPPORTED" if self.quiet >= 401 else
+                                         "TIMEOUT" if self.now-self.event >= 5_000_000 else "PENDING")
+        return dict(source="SIM_OBSERVER", state=status, restart_allowed=False,
+                    passive_model=isinstance(self.world, CatchWorld),
+                    brake_axes=self.halt["brake_answered"].bit_count(),
+                    accepted=self.halt["accepted"], confirmed=self.halt["confirmed"])
+
+    def _motor_fault(self, now):
+        return ("crc" if self.crc and self.first is not None and now-self.first == 1_200_000
+                and any(self.command) else "")
 
     def _command(self, command, generation, terminal):
         if self.halt or self.event is not None:
@@ -142,13 +173,16 @@ class Drive:
             result = self.call("begin", now, self.seq, now, grant.expires_ms*1000, *proposal.position)
             require(result["ok"] and result["accepted"] == self.seq and
                     result["deadline_ms"] == grant.expires_ms - 2, "IF-12 admission")
-            corrupt = self.crc and self.first is not None and now-self.first == 1_200_000 and any(self.command)
-            end, reply = exchange(w, self.call, now, fault="crc" if corrupt else "")
+            fault = self._motor_fault(now)
+            end, reply = exchange(w, self.call, now, fault=fault)
             if reply["stop"]:
-                require(corrupt and reply["stop"] == 12, "unexpected motor stop")
                 self.session.revoke()
-                self.halt = emergency(w, self.call, end, "crc", reply, False)
-                self.event, self.fault = now, "MOTOR_CRC"
+                require((fault, reply["stop"]) in (("crc", 12), ("disconnect", 7)), "unexpected motor stop")
+                if isinstance(w, CatchWorld):
+                    w.trip(end)
+                self.halt = emergency(w, self.call, end, fault, reply, fault == "disconnect")
+                self.quiet = 0
+                self.event, self.fault = now, "MOTOR_CRC" if fault == "crc" else "MOTOR_DISCONNECT"
             else:
                 self.report = self.call("report", end)
                 require(self.report["ok"] and self.report["valid"] and
@@ -159,6 +193,7 @@ class Drive:
         w.advance(self.now)
         self._observe(w.samples[offset:])
         if self.last_grid != self.now:
+            self.support_failure = self.support_failure or "INVALID"
             self.fault = self.fault or "SUPPORT_INVALID"
         if not self.record:
             w.samples.clear()

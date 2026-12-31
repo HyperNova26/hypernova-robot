@@ -183,7 +183,7 @@ if __name__ == "__main__":
     parser.add_argument("--campus", action="store_true")
     parser.add_argument("--m24", action="store_true")
     parser.add_argument("--m25", choices=("patrol", "crossing", "localization", "scan", "frame"))
-    parser.add_argument("--m26", choices=("patrol", "crossing", "scan", "crc", "soak"))
+    parser.add_argument("--m26", choices=("patrol", "crossing", "scan", "crc", "crc_support", "soak"))
     parser.add_argument("--root", type=Path)
     parser.add_argument("--bridge", type=Path)
     parser.add_argument("--data", type=Path, default=data)

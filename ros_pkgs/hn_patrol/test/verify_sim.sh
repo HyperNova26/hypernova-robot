@@ -17,6 +17,7 @@ usage() {
     echo "       bash test/verify_sim.sh --m25 [patrol|crossing|localization|scan|frame|--serve [--port PORT]]" >&2
     echo "       bash test/verify_sim.sh --m26 [patrol|crossing|scan|crc|soak|--serve [--port PORT]]" >&2
     echo "       bash test/verify_sim.sh --m27 [--driver PORT | --replay EVIDENCE M26_WORK SANITIZED_BRIDGE]" >&2
+    echo "       bash test/verify_sim.sh --m27-1" >&2
     exit 2
 }
 milestone=m5
@@ -24,7 +25,14 @@ if [[ ${1:-} == --m27 ]]; then
     shift
     exec bash "$(dirname "$0")/../../../tools/m27_sim/verify_sim.sh" "$@"
 fi
-if [[ ${1:-} == --m26 ]]; then
+fault_support=0
+if [[ ${1:-} == --m27-1 || ${1:-} == --m27.1 ]]; then
+    (( $# == 1 )) || usage
+    shift
+    milestone=m26
+    fault_support=1
+    trials=(patrol crossing scan crc crc_support)
+elif [[ ${1:-} == --m26 ]]; then
     shift
     milestone=m26
     trials=(patrol crossing scan crc)
@@ -219,7 +227,7 @@ if ((stage >= 10)); then
         TMPDIR="$work" bash "$fw/verify_sim.sh" | tee "$work/m22.log"
         build=$(sed -n 's/^M22 build and reports: //p' "$work/m22.log")
         export PYTHONPATH="$root/policies:$root/tools:$fw:$root/ros_pkgs/hn_device/test:$PYTHONPATH"
-        python3 -B -m pytest -p no:cacheprovider -q "$fw"/test_m23_*.py "$fw"/test_m26_*.py
+        python3 -B -m pytest -p no:cacheprovider -q "$fw"/test_m23_*.py "$fw"/test_m26_*.py "$fw"/test_m271_*.py
         export ROS_DOMAIN_ID=$base
         data=${HN_DATA_DIR:-"$HOME/hypernova-data"}
         console=(python3 -Bu "$gateway/test/sim_console.py" --nav2 "$work/$nav" --campus
@@ -238,6 +246,12 @@ if ((stage >= 10)); then
             ASAN_OPTIONS=detect_leaks=0 python3 -B "$gateway/test/m26_audit.py" "$work/$trial" \
                 --root "$work" --data "$data" --bridge "$build/sanitized/loop_bridge"
         done
+        if (( fault_support )); then
+            support=(python3 -Bu "$fw/m271_trial.py" --root "$work" --data "$data" --output "$work/m271.json")
+            "${support[@]}" --bridge "$build/native/loop_bridge"
+            ASAN_OPTIONS=detect_leaks=0 "${support[@]}" --bridge "$build/sanitized/loop_bridge" --replay
+            echo "M27.1 matching native and ASan/UBSan evidence: $work/m271.json"
+        fi
         exit
     fi
     if [[ $milestone == m1[89] ]]; then

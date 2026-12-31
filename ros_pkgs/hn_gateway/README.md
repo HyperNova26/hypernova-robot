@@ -15,6 +15,9 @@ HYPER 한 대의 대기열과 실행 기록을 관리합니다. **MOCK**은 ROS 
 보고서의 `route_evidence`는 실행 시 보존한 판본(`SNAPSHOT`)과 과거 승인 내역으로 확인한 기록(`LEGACY`)을 구분합니다.
 근거가 없거나 불일치하면 `MISSING` 또는 `INVALID`로 표시하고 `missed`와 `revision`은 `null`입니다. 빈 미점검 목록과 구별해야 합니다.
 
+[M27.1 고장 시 지지](../../docs/architecture/m27-1-fault-support.md)에서는 `nav2.stop_observation`에 독립 관측 결과와 제동 응답 수를 제공합니다.
+제동 응답이 12개여도 구동 피드백은 0축일 수 있습니다. 고장 상태에서는 `SUPPORTED`여도 `motion_stopped`와 `ready`를 거짓으로 유지하고 재개를 거절합니다.
+
 ## M26 3D 통합 순찰
 
 [기체·지형 준비와 검증 기준](../../docs/architecture/m26-integrated-patrol.md)을 확인한 뒤 실행합니다.

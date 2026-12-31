@@ -16,6 +16,7 @@ from hn_patrol.perception import Perception
 from m23_loop import bridge
 from m23_world import START, require
 from m26_loop import BOARD, Drive, ZERO
+from m271_support import Catch
 from sensor_plant import SensorPlant, SensorRig, dock_prior
 
 
@@ -61,7 +62,8 @@ class IntegratedRig(SensorRig):
         self.stream = stack.enter_context((work/"ticks.jsonl").open("x")) if record else None
         self.rows = [] if record else deque(maxlen=1)
         call = stack.enter_context(bridge(binary, BOARD, self.rows))
-        self.drive = Drive(root, data/SCENE, campus.station, call, crc=case == "crc", record=record)
+        self.drive = Drive(root, data/SCENE, campus.station, call, crc=case in ("crc", "crc_support"),
+                           catch=Catch() if case == "crc_support" else None, record=record)
         from lidar_memory import HeightfieldRaycaster
         w = self.drive.world
         self.ground, = HeightfieldRaycaster.from_mujoco(w.model, w.data).fields

@@ -97,6 +97,13 @@ def replay(root, meta, rows, trace):
 def observations(trace, event):
     """Project velocity and align the independent 800 Hz observer to the request."""
     t = trace["us"]
+    require(np.issubdtype(t.dtype, np.integer) and t.ndim == 1 and len(t)
+            and np.all(t[1:] > t[:-1]), "invalid observation clock")
+    for name, width in (("pose", 7), ("body_v", 6), ("q", 12), ("dq", 12)):
+        values = trace[name]
+        require(values.shape == (len(t), width) and np.isfinite(values).all(), "invalid observation vector")
+    require(np.all(np.abs(np.linalg.norm(trace["pose"][:, 3:], axis=1)-1.) < 1e-5)
+            and np.isin(trace["feet"], np.arange(16)).all(), "invalid attitude or contact mask")
     mask = t % STEP == 0
     us = t[mask]
     require(np.array_equal(us, np.arange(START + STEP, us[-1] + 1, STEP)), "observation gap")
@@ -113,7 +120,8 @@ def observations(trace, event):
 
 def outside_limits(trace):
     limits = profile()
-    return np.array([bool(violations(limits, dict(zip(SLOTS, q)), "command")) for q in trace["q"]])
+    return np.array([len(q) != 12 or not np.isfinite(q).all() or
+                     bool(violations(limits, dict(zip(SLOTS, q)), "command")) for q in trace["q"]])
 
 
 def metrics(trace, event, targets):

@@ -580,25 +580,34 @@ function renderCampus(n) {
     $(id).title = value || "";
   }
 }
-function renderPhysics(p) {
+function renderPhysics(p, observation) {
   $("physics").hidden = p?.simulation_only !== true;
   if ($("physics").hidden) return;
   const complete = p.feedback_axes === 12;
   const fault = p.fault || p.state === "FAULT" || !complete;
   const supported = !fault && p.stopped === true && ["STANDING", "SUPPORTED"].includes(p.state);
-  text("physics-state", fault ? "지지 미확인" : supported ? "정지 · 지지 확인" :
+  const observed = fault && observation?.source === "SIM_OBSERVER" &&
+    observation.restart_allowed === false && p.terminal && p.stopped === false;
+  const assessment = observed && ({
+    PENDING: "지지 관측 중", SUPPORTED: "모의 지지 확인", UNSAFE: "지지 실패",
+    INVALID: "관측 무효", TIMEOUT: "지지 확인 시간 초과"
+  })[observation.state];
+  text("physics-state", assessment ? assessment + " · 재출발 금지" : fault ? "지지 미확인" : supported ? "정지 · 지지 확인" :
     p.state === "WALKING" ? "보행 중" : "정지 · 지지 확인 대기");
   $("physics-state").className = fault ? "bad" : supported ? "good" : "";
   text("physics-speed", measured(p.speed_mps, "m/s"));
   text("physics-height", measured(p.height_m, "m"));
   text("physics-joint", measured(p.max_joint_speed, "rad/s"));
   text("physics-axes", `${p.board} · ${count(p.feedback_axes, "")}/12축`);
-  text("physics-seq", count(p.seq, ""));
+  text("physics-seq", observed ? `수락 ${observation.accepted} · 12축 확인 ${observation.confirmed}` : count(p.seq, ""));
+  $("physics-brake").hidden = !observed;
+  text("physics-brake", observed ?
+    `제동 응답 ${observation.brake_axes}/12 · 가상 관절 지지 장치 ${observation.passive_model ? "적용" : "없음"}` : "");
 }
 function renderNav(s) {
   const n = s?.nav2;
   if (inCampus()) renderCampus(n);
-  renderPhysics(n?.physics);
+  renderPhysics(n?.physics, n?.stop_observation);
   if (n && inCampus()) text("campus-model", n.physics?.simulation_only === true
     ? "MuJoCo에서 3D 기체와 펌웨어를 모의합니다. 지도에는 센서로 추정한 위치를 표시합니다."
     : "기체는 평면에서 이동하며 3D 보행과 실기 영상은 재현하지 않습니다.");
@@ -1007,7 +1016,8 @@ function campusReport(provenance) {
   const c = provenance.campus;
   const physics = physicsRun(provenance);
   return `<h2>캠퍼스 v3 · 실행 시작 시 비용지도 검증</h2>
-    <p>${physics ? "MuJoCo 3D 기체와 모의 펌웨어를 연결해 ROS 2 · Nav2 순찰을 실행했습니다."
+    <p>${physics ? "MuJoCo 3D 기체와 모의 펌웨어를 연결해 ROS 2 · Nav2 순찰을 실행했습니다." +
+      (provenance.control.endsWith("+M27.1-Catch") ? " 가상 관절 지지 장치를 추가한 시험입니다." : "")
       : "ROS 2 · Nav2 평면 이동과 모의 점검을 기록했습니다. 3D 보행은 포함하지 않습니다."}</p>
     ${physics || provenance.control === "M25-Sensor-Campus-v3" ? "<p>주행 궤적과 거리는 센서 추정값으로 계산했습니다.</p>" : ""}
     <p>${esc(campusVerdict(c))} · 관측 경과 ${count(c?.age_ms, " ms")}</p>

@@ -194,3 +194,41 @@ def test_missing_or_duplicate_grid_latches_observer_fault(drive, offset):
     assert drive.still
     drive._observe([sample(START+(401+offset)*STEP)])
     assert not drive.still and drive.fault == "SUPPORT_INVALID"
+
+
+@pytest.mark.parametrize("index,bad", [
+    (0, np.nan), (0, START+400*STEP-12), (0, START+400*STEP+.5),
+    (1, (0., 0., .33, 0., 0., 0., 0.)), (1, (np.nan, 0., .33, 1., 0., 0., 0.)),
+    (2, [0.]*5), (2, [np.inf]*6), (3, (*NOMINAL[:-1], np.nan)), (3, NOMINAL[:-1]),
+    (4, [np.nan]*12), (4, [0.]*11), (9, 16),
+])
+def test_invalid_support_is_latched_even_between_grid_samples(drive, index, bad):
+    drive._observe(sample(START+i*STEP) for i in range(1, 401))
+    broken = list(sample(START+400*STEP+43))
+    broken[index] = bad
+    drive._observe([broken, sample(START+401*STEP)])
+    assert drive.fault == "SUPPORT_INVALID" and not drive.still
+    drive._observe(sample(START+i*STEP) for i in range(402, 820))
+    assert drive.support_failure == "INVALID" and not drive.still
+
+
+def test_joint_nan_prevents_the_first_stop_confirmation(drive):
+    drive._observe(sample(START+i*STEP) for i in range(1, 401))
+    drive._observe([sample(START+401*STEP, q=(*NOMINAL[:-1], np.nan))])
+    assert drive.quiet == 0 and drive.fault == "SUPPORT_INVALID" and not drive.still
+
+
+def test_independent_support_never_authorizes_movement(ready):
+    ready.halt = dict(brake_answered=0x7ff, accepted=31, confirmed=30)
+    ready.event, ready.fault = ready.now, "MOTOR_CRC"
+    ready.quiet = 0
+    assert ready.stop_observation()["state"] == "PENDING"
+    ready._observe(sample(ready.now+i*STEP) for i in range(1, 402))
+    obs = ready.stop_observation()
+    assert obs["state"] == "SUPPORTED" and obs["brake_axes"] == 11
+    assert obs["accepted"] == 31 and obs["confirmed"] == 30
+    assert not ready.still and not obs["restart_allowed"]
+    ready._observe([sample(ready.now+402*STEP, contact=True)])
+    ready._observe(sample(ready.now+i*STEP) for i in range(403, 805))
+    assert ready.stop_observation()["state"] == "UNSAFE"
+    assert ready.fault == "MOTOR_CRC" and not ready.still

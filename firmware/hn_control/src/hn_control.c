@@ -225,7 +225,7 @@ static bool take(hn_control *c, unsigned leg, uint64_t us, hn_transmission *out,
         memcpy(out->bytes, c->commands[i], HN_MOTOR_TX_LEN);
     }
     out->bus = a->bus;
-    out->ticket = (hn_ticket){c->rx.identity.generation, r->seq, (uint8_t)i,
+    out->ticket = (hn_ticket){c->rx.identity, r->seq, (uint8_t)i,
                              brake ? HN_MOTOR_BRAKE : HN_MOTOR_FOC};
     r->sent |= bit(i);
     r->sent_us[i] = us;
@@ -248,7 +248,7 @@ bool hn_control_reply(hn_control *c, unsigned leg, hn_ticket ticket,
     const unsigned i = ticket.slot;
     if (!advance(c, us, i)) return false;
     c->last_callback_us = us;
-    if (ticket.generation != c->rx.identity.generation) return false;
+    if (!hn_same_identity(ticket.identity, c->rx.identity)) return false;
     const bool brake = c->stop != HN_RUN;
     hn_round *r = brake ? &c->brake : &c->motion;
     if (i >= HN_AXES || i / 3 != leg || ticket.seq != r->seq ||

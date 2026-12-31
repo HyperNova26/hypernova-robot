@@ -25,8 +25,15 @@ from m231_stop import Scenario, observer_input
 from m25_audit import check_estimates
 from m26_http_trial import CASES
 from m26_loop import BOARD, Drive
+from m271_support import Catch, audit_catch
 from sensor_plant import dock_prior
 from sensor_replay import _motion, check
+
+
+def observes_stop(trial):
+    # Archived M26 and M27 trials predate the independent operator observation.
+    return (trial["case"] == "crc_support" or "denied_after_observation" in trial or
+            any("stop_observation" in s for s in trial["samples"]))
 
 
 def check_web(data, campus, folder, owners):
@@ -37,7 +44,8 @@ def check_web(data, campus, folder, owners):
     normal = case == "patrol"
     check(data["passed"] and data["mode"] == meta["mode"] == "SIM"
           and meta["firmware"] == "hn_control-R7-SIM" and meta["joint_feedback"] == "IF12_GO_SIM_12"
-          and meta["control"] == "M26-MuJoCo-Campus-v3" and meta["robot"] == "HYPER-v1"
+          and meta["control"] == "M26-MuJoCo-Campus-v3" + ("+M27.1-Catch" if case == "crc_support" else "")
+          and meta["robot"] == "HYPER-v1"
           and meta["map_version"] == campus.version and meta["campus"]["ready"]
           and meta["inspection"] == "SIM_PANEL", "wrong experiment")
     check(run["attempt"] == 1 and run["reason"] == CASES[case]
@@ -52,6 +60,8 @@ def check_web(data, campus, folder, owners):
     check([s["name"] for s in polls] == ["ready", "moving"] +
           (["inspection", "reverse", "end"] if normal else ["held", "blocked", "held-final"]),
           "operator sample missing")
+    check(all(s["run_id"] == (None if s["name"] in ("ready", "end") else run["id"]) for s in polls),
+          "foreign operator sample")
     check(polls[0]["motion_stopped"] and polls[1]["physics"]["state"] == "WALKING" and
           polls[1]["physics"]["feedback_axes"] == 12, "incomplete live feedback")
     if normal:
@@ -67,8 +77,14 @@ def check_web(data, campus, folder, owners):
         check(data["denied"] == "SIM_RESTART_REQUIRED" and not report["visits"]
               and any(e["event"] == "canceled" for e in nav)
               and all(s["queue"] == s["phase"] == "HELD" and not any(s["command"])
-                      and s["reason"] == CASES[case] and s["motion_stopped"] == (case != "crc")
+                      and s["reason"] == CASES[case] and s["motion_stopped"] == (CASES[case] != "MOTOR_CRC")
                       for s in polls[-2:]), "guarded stop or restart mismatch")
+        if CASES[case] == "MOTOR_CRC" and observes_stop(data):
+            obs = polls[-1].get("stop_observation")
+            check(obs and data.get("denied_after_observation") == "SIM_RESTART_REQUIRED" and
+                  obs["state"] == ("SUPPORTED" if case == "crc_support" else "UNSAFE") and
+                  not obs["restart_allowed"] and polls[-1]["physics"]["feedback_axes"] == 0,
+                  "observer treated as motion authority")
     return check_estimates(folder, report)
 
 
@@ -84,7 +100,10 @@ def verify(folder, root, data, binary):
     check(case in CASES, "unknown trial")
     with gzip.open(folder/"bus.jsonl.gz", "rt") as f:
         wire = [json.loads(line) for line in f]
-    counts = audit(wire, BOARD, case)
+    crc = CASES[case] == "MOTOR_CRC"
+    observe = observes_stop(trial)
+    catch = Catch() if case == "crc_support" else None
+    counts = audit(wire, BOARD, "crc" if crc else case)
     instrumented, owners, errors = [], {}, []
     estimator = Perception(campus, dock_prior(campus), bidirectional=True)
     sensor = PhysicalSensors(campus, case)
@@ -93,7 +112,7 @@ def verify(folder, root, data, binary):
     observed = stop = None
     moved = slower = reverse = scans = 0
     with bridge(binary, BOARD, instrumented) as call, (folder/"ticks.jsonl").open() as f:
-        drive = Drive(root, data/SCENE, campus.station, call, crc=case == "crc")
+        drive = Drive(root, data/SCENE, campus.station, call, crc=crc, catch=catch)
         for step, line in enumerate(f, 1):
             row = json.loads(line)
             intent, cmd, t = row["intent"], row["applied"], step/50
@@ -114,6 +133,8 @@ def verify(folder, root, data, binary):
                 reverse += int(cmd[0] < 0)
             drive.step(tuple(cmd), row["generation"], row["terminal"], row["ttl_ms"], before["speed_scale"])
             check(drive.status() == row["physics"] and list(drive.command) == cmd, "changed firmware or support")
+            if observe or "stop_observation" in row:
+                check(row.get("stop_observation") == drive.stop_observation(), "changed stop observation")
             check(not row["stopped"] or (drive.still and row["guard_stopped"]), "false stop report")
             if drive.event and stop is None:
                 stop = step
@@ -157,10 +178,16 @@ def verify(folder, root, data, binary):
     check(outcome["ok"] and outcome["samples"] == samples and
           outcome["state"] == ("SUPPORTED" if supported else "UNSAFE") and
           stats["supported_stop"] == supported and stats["trunk_contact"] != supported and
-          row["stopped"] == supported and outcome["fault_latched"] != supported, "physical verdict mismatch")
-    if case == "crc":
+          row["stopped"] == (not crc) and outcome["fault_latched"] == crc, "physical verdict mismatch")
+    if crc:
         check(drive.halt and drive.halt["stop"] == 12 and counts["go_brake"] == 12
-              and counts["crc_errors"] == 1 and not outcome["eligible"], "CRC failure not contained")
+              and counts["crc_errors"] == 1 and not outcome["eligible"] and not outcome["rebound"]
+              and outcome["state"] == drive.stop_observation()["state"], "CRC failure not contained")
+        if observe:
+            check(trial["samples"][-1].get("stop_observation") == drive.stop_observation(),
+                  "operator evidence disagrees with independent observation")
+        if catch:
+            stats["passive_model"] = audit_catch(trace, drive.halt["us"], catch)
     if case in ("crossing", "scan"):
         check(observed and stop in (observed, observed+1), "late sensor response")
     if case == "crossing":

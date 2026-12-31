@@ -71,7 +71,7 @@ struct Rig {
     auto send = brake ? hn_control_brake : hn_control_take;
     CHECK(send(&c, slot / 3, t, &p.tx));
     CHECK(p.tx.ticket.slot == slot && p.tx.ticket.mode == (brake ? 0 : 1));
-    CHECK(p.tx.ticket.generation == c.rx.identity.generation);
+    CHECK(hn_same_identity(p.tx.ticket.identity, c.rx.identity));
     CHECK(p.tx.ticket.seq == (brake ? 0 : c.motion.seq));
     CHECK(motors[slot].exchange(p.tx.bytes, sizeof p.tx.bytes, p.rx, sizeof p.rx, error));
     CHECK(motors[slot].last.mode == p.tx.ticket.mode);

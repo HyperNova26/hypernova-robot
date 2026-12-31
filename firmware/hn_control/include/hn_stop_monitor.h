@@ -30,10 +30,12 @@ typedef struct {
 } hn_stop_sample;
 
 typedef struct {
-    uint64_t request_us, confirmed_us;
+    uint64_t request_us, confirmed_us, last_us;  // Last observation or restart check.
     uint32_t generation;
     uint16_t samples, consecutive;
     hn_stop_state state;
+    // Once confirmed, a loss of support or renewed motion vetoes this window
+    // even if a later dwell establishes physical support again.
     bool fault_latched;
 } hn_stop_monitor;
 
