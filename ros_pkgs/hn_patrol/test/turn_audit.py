@@ -37,7 +37,12 @@ def check_turn(row, result, trace, mission):
 
 
 def summarize(directories, name):
-    batch = settle_audit.summarize(directories, name, 5, check_turn=check_turn)
+    def original(row, result, trace, mission):
+        require("refine" not in result and not any(k.startswith("service_") for k in trace),
+                "M17 recordings require refine_audit.py")
+        check_turn(row, result, trace, mission)
+
+    batch = settle_audit.summarize(directories, name, 5, check_turn=original)
     batch["turn"] = PROFILE
     return batch
 

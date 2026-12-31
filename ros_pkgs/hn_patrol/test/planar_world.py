@@ -48,6 +48,7 @@ class World:
         self.grid_expired_during_step = False
         self.policy_input = (0., 0., 0.)
         self.turn = None
+        self.top_up = None
         self.last_lease = (0., 0, 0)
         if campus_inputs is None:
             if patrol.mode != "SIM" or not patrol.map._synthetic:
@@ -328,7 +329,10 @@ class World:
             rclpy.spin_once(self.node, timeout_sec=remaining)
             if self.lease_trial:
                 self.spins += 1
-        if self.lease_trial and not self.spins:
+        if self.lease_trial and self.top_up:
+            self.service = self.top_up(lambda: rclpy.spin_once(self.node, timeout_sec=0.), self.spins)
+            self.spins += self.service["polls"]
+        elif self.lease_trial and not self.spins:
             # Even a late SIM tick must service pending state updates. Never
             # wait for a message or extend any freshness or velocity deadline.
             rclpy.spin_once(self.node, timeout_sec=0.)

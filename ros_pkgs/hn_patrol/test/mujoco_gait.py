@@ -19,7 +19,7 @@ from gait_audit import GaitAudit, STRIDE
 from stand_transition import advance, profile
 
 
-def assemble(io, urdf, scene, start):
+def assemble(io, urdf, scene, start, *, refine=False):
     """Match 44c6847 play_mujoco and M5's solver settings, with real campus hfields."""
     terrain = mj.MjSpec.from_file(str(scene))
     terrain.compiler.inertiafromgeom = mj.mjtInertiaFromGeom.mjINERTIAFROMGEOM_FALSE
@@ -39,6 +39,9 @@ def assemble(io, urdf, scene, start):
     robot = mj.MjSpec.from_string(re.sub(r"(<robot\b[^>]*>)", lambda m: m[1] + block, xml, count=1))
     robot.compiler.fusestatic = False
     robot.compiler.inertiafromgeom = terrain.compiler.inertiafromgeom
+    if refine:
+        from refine_geometry import refine_collisions
+        refine_collisions(robot, urdf)
     for geom in robot.geoms:
         geom.group = 1
         if geom.contype or geom.conaffinity:
@@ -66,7 +69,8 @@ def assemble(io, urdf, scene, start):
 
 
 class Gait:
-    def __init__(self, root, scene, station, *, comparison=False, trial=None, on_contact=None, settle_wait=None):
+    def __init__(self, root, scene, station, *, comparison=False, trial=None, on_contact=None,
+                 settle_wait=None, refine=False):
         if mj.__version__ != "3.12.0":
             raise ValueError("use the pinned M5 MuJoCo 3.12.0")
         self.comparison = comparison
@@ -76,7 +80,8 @@ class Gait:
         self.stand_blend = 1.
         io = self.io = load_policy_io(root / "policies/urdf_v1/policy_io.yaml")
         urdf = root / io.urdf
-        m = self.model = assemble(io, urdf, scene, station)
+        self.refine = refine
+        m = self.model = assemble(io, urdf, scene, station, refine=refine)
         self.trial = trial
         if trial:
             trial.configure(m, m.body("hn_" + io.root_link).id)

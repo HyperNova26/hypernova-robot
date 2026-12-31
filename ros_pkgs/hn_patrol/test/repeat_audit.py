@@ -100,6 +100,8 @@ def conditions(directory, result, mission, assets):
         group["settle"] = result["settle"]
     if "turn" in result:
         group["turn"] = result["turn"]
+    if "refine" in result:
+        group["refine"] = result["refine"]
     return group
 
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""M10–M16: one dedicated Jazzy domain, one headless HYPER and one campus mission.
+"""M10–M17: one dedicated Jazzy domain, one headless HYPER and one campus mission.
 
 The test client uses the gateway's normal ticket and command API in process.
 No HTTP listener, device adapter, CAN endpoint or physical power command.
@@ -76,7 +76,7 @@ def exercise(case, world, stack):
     long_route = case == "library"
     label = "M14" if world.lease_trial else "M13" if gait.trial else milestone(case, world.tracking)
     if gait.settle:
-        label = "M16" if world.turn else "M15"
+        label = "M17" if gait.refine else "M16" if world.turn else "M15"
     bias = Bias(world, stack) if case == "localization" else None
     crossing = Crossing() if case == "crossing" else None
     if case == "compound":
@@ -140,6 +140,8 @@ def exercise(case, world, stack):
             trace[-1].update(settle_verify=gait.settle_verify, stand_blend=gait.stand_blend)
         if world.turn:
             trace[-1].update(turn_request=world.turn.request, turn_tick=world.turn.tick, foot_mask=support(gait))
+        if gait.refine:
+            trace[-1].update({f"service_{key}": value for key, value in world.service.items()})
         if bias:
             bias.step(k, world, obs, trace[-1])
         if crossing:
@@ -205,6 +207,10 @@ def exercise(case, world, stack):
                   injection_step=injected, held_step=blocked)
     if world.turn:
         extra["turn"] = TURN_PROFILE
+    if gait.refine:
+        from refine_geometry import GEOMETRY
+        from state_service import PROFILE
+        extra["refine"] = dict(geometry=GEOMETRY, service=PROFILE)
     result.update(extra)
     result.update(tracking=world.tracking, forecast_per_planned_m=patrol.energy.per_m,
                   consumption_per_measured_m=world.meter.per_m,
@@ -339,6 +345,8 @@ def verify(result, trace, report, gait, campus, output):
 
 def run(args):
     trial = Robustness(args.disturbance) if args.disturbance else None
+    if args.refine and not args.turn:
+        raise ValueError("M17 requires the M16 SIM turn trial")
     if args.turn and args.settle_wait != 5:
         raise ValueError("M16 requires the five-tick SIM arrival trial")
     if args.settle_wait is not None and not args.timing:
@@ -358,7 +366,7 @@ def run(args):
     inputs = CampusInputs.prepare(data / "nav2_v3", data / "pair360_map_v3/derived/nav2_sim_nogo/sim_nogo.yaml",
                                   output, fault_trial=args.case in ("stale", "compound"))
     gait = Gait(root, data / SCENE, inputs.campus.station, comparison=args.case != "strict", trial=trial,
-                settle_wait=args.settle_wait)
+                settle_wait=args.settle_wait, refine=args.refine)
     with ExitStack() as stack:
         if trial:
             trial.prepare_recording(stack)
@@ -384,6 +392,9 @@ def run(args):
             if list(gait.io.foot_links) != TURN_PROFILE["feet"]:
                 raise ValueError("unexpected foot order")
             world.turn = TurnRamp()
+        if args.refine:
+            from state_service import top_up
+            world.top_up = top_up
         try:
             world.ready()
             run_id, result, trace = exercise(args.case, world, stack)
@@ -402,7 +413,7 @@ def run(args):
     result["passed"] = True
     write(output / "result.json", result)
     label = "M14" if args.timing else "M13" if trial else milestone(args.case, args.tracking)
-    print("PASS", "M16" if args.turn else "M15" if gait.settle else label,
+    print("PASS", "M17" if args.refine else "M16" if args.turn else "M15" if gait.settle else label,
           args.disturbance or args.case,
           result["mission"]["status"], result["last_reason"],
           round(result["trajectory_m"], 3), "m, raw violations", result["audit"]["raw_outside_steps"],
@@ -419,6 +430,7 @@ if __name__ == "__main__":
     parser.add_argument("--timing", action="store_true")
     parser.add_argument("--settle-wait", type=int, choices=WAITS)
     parser.add_argument("--turn", action="store_true")
+    parser.add_argument("--refine", action="store_true")
     if not __debug__:
         parser.error("enable assertions")
     run(parser.parse_args())

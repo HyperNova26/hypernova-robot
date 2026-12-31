@@ -29,6 +29,26 @@ def check_trace(result, trace):
     return warmup
 
 
+def _refined(result, trace):
+    """Replay the recorded collision model. The service log is evidence, not a new executor."""
+    if "refine" not in result:
+        if any(key.startswith("service_") for key in trace):
+            raise ValueError("missing M17 SIM profile")
+        return False
+    from refine_audit import verify_service
+
+    # verify_trial also reconstructs M16's five-tick setup and the attenuation
+    # of each original DDS grant. Neither layer may be skipped on M17 records.
+    if "turn" not in result or "robustness" not in result:
+        raise ValueError("wrong M17 SIM profile")
+    # This includes the exact GEOMETRY and state_service.PROFILE comparison.
+    try:
+        verify_service(result, trace)
+    except KeyError as exc:
+        raise ValueError(f"missing M17 service evidence: {exc}") from exc
+    return True
+
+
 def replay(root, data, case, *, on_contact=None, before_tick=None):
     assets = validate_assets(root, data)
     if assets != json.loads((case / "assets.json").read_text()):
@@ -38,8 +58,8 @@ def replay(root, data, case, *, on_contact=None, before_tick=None):
     with np.load(case / "trace.npz", allow_pickle=False) as saved:
         trace = dict(saved)
     warmup = check_trace(result, trace)
+    refine = _refined(result, trace)
     geometry = audit_route(result, trace, mission)
-    from mujoco_gait import Gait
     trial = None
     if "robustness" in result:
         from robustness_trial import Robustness, verify_trial
@@ -51,8 +71,11 @@ def replay(root, data, case, *, on_contact=None, before_tick=None):
         arrival = ArrivalReplay(result, trace)
     elif any(key in trace for key in ("settle_verify", "stand_blend")):
         raise ValueError("missing SIM arrival profile")
+    from mujoco_gait import Gait
     gait = Gait(root, data / SCENE, result["station"], comparison=True, trial=trial,
-                on_contact=on_contact, settle_wait=arrival.wait if arrival else None)
+                on_contact=on_contact, settle_wait=arrival.wait if arrival else None, refine=refine)
+    if gait.refine is not refine:
+        raise ValueError("different replay collision geometry")
     if trial and trial.plant != result["robustness"]["plant"]:
         raise ValueError("different friction, mass or inertia")
     if list(gait.io.joints) != result["joint_order"] or gait.audit.digest != result["audit"]["sha256"]:
@@ -75,6 +98,8 @@ def replay(root, data, case, *, on_contact=None, before_tick=None):
                        velocity=measured["base_lin_vel_b"], joint_dwell=gait.still)
         if "turn" in result:
             signals["foot_mask"] = support(gait)
+        if refine:
+            signals["command"] = measured["command"]
         if trial:
             signals.update(gyro_noise=trial.gyro.last, gyro_input=trial.gyro_input,
                            foot_contacts=trial.contacts, omega=measured["base_ang_vel_b"])
@@ -87,6 +112,8 @@ def replay(root, data, case, *, on_contact=None, before_tick=None):
             ("contact_examples" in result and result["contact_examples"] != gait.contact_examples)):
         raise ValueError("different self-contact evidence")
     extra = dict(settle=result["settle"], verify_windows=arrival.windows) if arrival else {}
+    if refine:
+        extra["refine"] = result["refine"]
     return dict(replay_match=True, warmup_steps=warmup, mission_steps=result["step_count"],
                 physics_steps=gait.audit.substeps, recorded_passed=result["passed"],
                 self_contact_steps=gait.self_contacts, contact_examples=gait.contact_examples,
