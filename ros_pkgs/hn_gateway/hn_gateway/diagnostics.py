@@ -30,6 +30,12 @@ def _diagnosis(row):
     slot = _uint(row["failed_slot"], 255)
     detail = _uint(row["detail"], 255)
     answered = _uint(row["brake_answered"], ALL)
+    if stop == 1:
+        # The policy was vetoed before IF-12 begin. The last confirmed
+        # group stays current, and no motor slot caused this host cut.
+        _check(row.get("reason") == "POLICY_REFUSED" and slot == 255 and detail == 0
+               and row["sent"] == row["answered"] == answered == ALL)
+        return dict(fault="POLICY_REFUSED", axes=[], silent_legs=[], brake_axes=12)
     if stop == 13:
         _check(slot == 255 and not detail and not answered and not row["brake_sent"]
                and not row["brake_failed"] and row["local_active"] is True)
@@ -87,7 +93,7 @@ class FaultHistory:
 
     def observe(self, run_id, board, us, row, observer):
         _check(_uint(row["confirmed"], 2**32-1) == self.confirmed
-               and _uint(row["accepted"], 2**32-1) == self.confirmed+1)
+               and _uint(row["accepted"], 2**32-1) == self.confirmed + (row["stop"] != 1))
         _check(observer["source"] == "SIM_OBSERVER" and observer["restart_allowed"] is False
                and observer["state"] in ("PENDING", "SUPPORTED", "UNSAFE", "TIMEOUT", "INVALID"))
         info = _diagnosis(row)

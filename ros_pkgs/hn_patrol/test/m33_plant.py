@@ -8,8 +8,8 @@ from m33_gait import OmniTrot
 class PilotRig(SystemRig):
     omni = True
 
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, policy=OmniTrot(), **kwargs)
+    def __init__(self, *args, policy=None, **kwargs):
+        super().__init__(*args, policy=policy if policy is not None else OmniTrot(), **kwargs)
         self.camera = Camera(self.campus.station)
         self.first_manual = None
 

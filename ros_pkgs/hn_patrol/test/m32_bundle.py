@@ -39,6 +39,11 @@ M35_SOURCES = tuple(
     for directory in ("firmware/hn_control/test", "ros_pkgs/hn_patrol/test", "ros_pkgs/hn_gateway/test")
     for pattern in ("m35*.py", "test_m35_*.py")
 )
+M36_SOURCES = tuple(
+    f"{directory}/{pattern}"
+    for directory in ("ros_pkgs/hn_patrol/test", "ros_pkgs/hn_gateway/test")
+    for pattern in ("m33*.py", "m36*.py", "test_m36*.py")
+)
 ACTOR_INPUTS = ("policies/route_walk/*.py", "policies/urdf_v1/policy_io.yaml",
                 "policies/urdf_v1/pretrained/hn_hyperv1_rough_lidar_model_4999.pt")
 DDS = {"ROS_AUTOMATIC_DISCOVERY_RANGE": "LOCALHOST", "RMW_IMPLEMENTATION": "rmw_fastrtps_cpp",
@@ -60,8 +65,8 @@ def digest(table):
     return hashlib.sha256(json.dumps(table, sort_keys=True).encode()).hexdigest()
 
 
-def inputs(root, *, m33=False, m35=False):
-    if m33 and m35:
+def inputs(root, *, m33=False, m35=False, m36=False):
+    if sum((m33, m35, m36)) > 1:
         raise ValueError("M32_MIXED_PROFILES")
     extracted = files(root, EXTRACT)
     if digest(extracted) != REFERENCE:
@@ -73,26 +78,36 @@ def inputs(root, *, m33=False, m35=False):
         patterns += ("ros_pkgs/hn_patrol/test/m33*.py", "ros_pkgs/hn_gateway/test/m33*.py",
                      "ros_pkgs/hn_patrol/hn_patrol/corridor.py", "firmware/hn_control/test/m33_gait.py",
                      "ros_pkgs/hn_gateway/hn_gateway/video_gateway.py")
-    elif m35:
+    elif m35 or m36:
         policy = "SteeringTrot+OmniTrot"
         patterns += M35_SOURCES + ("firmware/hn_control/test/m33_gait.py", "firmware/hn_control/test/m35_trial.py",
                                   "ros_pkgs/hn_patrol/test/test_control.py", "policies/hn_policy/test/test_*.py")
+        if m36:
+            policy = "CampusTrot"
+            patterns += M36_SOURCES + ("ros_pkgs/hn_gateway/test/test_m36_ui.mjs",
+                                      "ros_pkgs/hn_patrol/test/m33_camera.py",
+                                      "ros_pkgs/hn_patrol/test/m33_plant.py",
+                                      "ros_pkgs/hn_gateway/test/m33_http_trial.py",
+                                      "ros_pkgs/hn_gateway/test/m35_replay.py")
         extracted.update(files(root, ACTOR_INPUTS))
     sources = files(ROOT, patterns)
     if any(pattern not in sources for pattern in patterns if "*" not in pattern):
         raise ValueError("M32_SOURCE_MISSING")
-    return dict(reference="44c6847207db06d232d8eee19bccab473123f815", extracted=extracted,
-                sources=sources, board="R7", policy=policy, dds=DDS)
+    manifest = dict(reference="44c6847207db06d232d8eee19bccab473123f815", extracted=extracted,
+                    sources=sources, board="R7", policy=policy, dds=DDS)
+    if m36:
+        manifest["profile"] = "M36"
+    return manifest
 
 
-def bundle(root, build, *, m33=False, m35=False):
-    manifest = inputs(root, m33=m33, m35=m35)
+def bundle(root, build, *, m33=False, m35=False, m36=False):
+    manifest = inputs(root, m33=m33, m35=m35, m36=m36)
     if json.loads((root/"m32-inputs.json").read_text()) != manifest:
         raise ValueError("M32_BUILD_INPUT_CHANGED")
     motor = files(build, GO)
     if digest(motor) != MOTOR:
         raise ValueError("M32_GO_MISMATCH")
-    if m35:
+    if m35 or m36:
         # The pre-build manifest pins the exporter and checkpoint. The exact
         # exported actor becomes available after the isolated workspace build.
         manifest["actor_sha256"] = sha(root/"actor.npz")
@@ -100,11 +115,11 @@ def bundle(root, build, *, m33=False, m35=False):
                 bridges={mode: sha(build/mode/"loop_bridge") for mode in ("native", "sanitized")})
 
 
-def admit(root, nav, binary, folder, *, m33=False, m35=False):
+def admit(root, nav, binary, folder, *, m33=False, m35=False, m36=False):
     if (nav.resolve() != (root/NAV).resolve() or binary.name != "loop_bridge" or binary.parent.name != "native"
             or any(os.getenv(key) != value for key, value in DDS.items())):
         raise ValueError("M32_SIM_CONFIGURATION")
-    record = bundle(root, binary.parent.parent, m33=m33, m35=m35)
+    record = bundle(root, binary.parent.parent, m33=m33, m35=m35, m36=m36)
     if record != json.loads((root/"m32-build.json").read_text()):
         raise ValueError("M32_BUILD_MISMATCH")
     with (folder/"bundle.json").open("x") as f:
@@ -112,9 +127,9 @@ def admit(root, nav, binary, folder, *, m33=False, m35=False):
         f.write("\n")
 
 
-def replay_bundle(root, binary, folder, *, m33=False, m35=False):
+def replay_bundle(root, binary, folder, *, m33=False, m35=False, m36=False):
     record = json.loads((folder/"bundle.json").read_text())
-    if (record != bundle(root, binary.parent.parent, m33=m33, m35=m35)
+    if (record != bundle(root, binary.parent.parent, m33=m33, m35=m35, m36=m36)
             or sha(binary) != record["bridges"]["sanitized"]):
         raise ValueError("M32_REPLAY_MISMATCH")
 
@@ -126,9 +141,10 @@ if __name__ == "__main__":
     profiles = cli.add_mutually_exclusive_group()
     profiles.add_argument("--m33", action="store_true")
     profiles.add_argument("--m35", action="store_true")
+    profiles.add_argument("--m36", action="store_true")
     args = cli.parse_args()
     target = args.root/("m32-build.json" if args.build else "m32-inputs.json")
-    profile = dict(m33=args.m33, m35=args.m35)
+    profile = dict(m33=args.m33, m35=args.m35, m36=args.m36)
     result = bundle(args.root, args.build, **profile) if args.build else inputs(args.root, **profile)
     with target.open("x") as f:
         json.dump(result, f, sort_keys=True, indent=2)

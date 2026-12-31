@@ -96,13 +96,20 @@ def token(payload):
 class CorridorPatrol(Patrol):
     """Opt-in SIM only. Closures are latched map exclusions, not LiDAR clearance grants."""
 
+    plan_detour = staticmethod(bypass)
+
     def __init__(self, db_path, campus, mode="SIM", **kwargs):
         require(mode == "SIM", "SIM_ONLY")
         super().__init__(db_path, campus, mode, **kwargs)
         self._prior = None
         if self.state["run_id"]:
             with self.transaction():
-                self._invalidate("REJOIN")
+                # A pre-charge at the dock has no patrol leg to rejoin yet.
+                # Requiring the patrol energy here would block the very
+                # charge needed to make that energy available.
+                s = self.state
+                retry = s["charge_id"] and not s["started"] and not s["interrupted"]
+                self._invalidate("CHARGE_RETRY" if retry else "REJOIN")
 
     def _invalidate(self, kind):
         s = self.state
@@ -223,6 +230,8 @@ class CorridorPatrol(Patrol):
 
     def _review(self):
         s, o = self.state, self.obs
+        if s.get("review_kind") == "CHARGE_RETRY":
+            return
         if not s.get("review_kind") or s["phase"] != "HELD" or not s["run_id"]:
             return
         pending = s.get("detour")
@@ -242,7 +251,7 @@ class CorridorPatrol(Patrol):
             if (self.clock() < s.get("detour_after", 0.) and
                     not clear(remaining, s.get("exclusions", []))):
                 return
-            path = bypass(self.map, original, remaining, s.get("exclusions", []))
+            path = self.plan_detour(self.map, original, remaining, s.get("exclusions", []))
             distance_m = self._check_remaining(path, route)
         except ValueError:
             self._hold("INTERVENTION")
@@ -263,7 +272,12 @@ class CorridorPatrol(Patrol):
         if action in ("resume", "return"):
             require(not s.get("closure_wait"), "WAIT_FOR_CLEARANCE")
             require(not s.get("lost") or (self._reviewable() and self._recoverable()), "LOCALIZATION_LOST")
-            if s.get("review_kind"):
+            if s.get("review_kind") == "CHARGE_RETRY":
+                require(action == "resume" and s["charge_id"] and "detour_token" not in args and
+                        self._reviewable() and self.obs.station_available and
+                        math.dist(self.obs.xy, self.map.station) <= .2, "INTERVENTION")
+                s["review_kind"] = None
+            elif s.get("review_kind"):
                 review = s.get("detour")
                 require(action == "resume" and review and args.get("detour_token") == review["token"]
                         and token({k: v for k, v in review.items() if k != "token"}) == review["token"],

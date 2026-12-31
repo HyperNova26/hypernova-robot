@@ -57,3 +57,29 @@ class VelocityLease:
             self.revoke()
             return False
         return self.issued <= received <= now and tuple(velocity) == self.velocity
+
+
+def sample_after(nav, consumed):
+    """Wait briefly for a new SIM decision if the previous one was already used.
+
+    Both clocks run at 50 Hz. Never hold the receiver lock between reads,
+    renew a deadline or change an input. An unchanged result is still
+    subject to M35's one-use check at admission.
+    """
+    import time
+
+    sample = nav.command_with_generation()
+    if consumed is None:
+        return sample
+    # If sampling late in the 20 ms period, the next decision may land
+    # during inference. Prefer the new pair before starting the calculation.
+    # In particular, do not race the scheduled zero on reaching a goal.
+    first = nav.sampled_decision["seq"]
+    if first != consumed and sample[1] - sample[2] < 14:
+        return sample
+    until = sample[1] + 8
+    while (any(sample[0]) and nav.sampled_decision["seq"] == first
+           and sample[1] < min(until, sample[3]-23)):
+        time.sleep(.00025)
+        sample = nav.command_with_generation()
+    return sample

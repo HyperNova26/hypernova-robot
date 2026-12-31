@@ -21,6 +21,7 @@ usage() {
     echo "       bash test/verify_sim.sh --m27 [--driver PORT | --replay EVIDENCE M26_WORK SANITIZED_BRIDGE]" >&2
     echo "       bash test/verify_sim.sh --m34 [complete|early|frame|scan|disconnect|crc]" >&2
     echo "       bash test/verify_sim.sh --m35 [handoff|complete|crc]" >&2
+    echo "       bash test/verify_sim.sh --m36 [patrol|blocked|stall|missing|return|--serve [--port PORT]]" >&2
     echo "       bash test/verify_sim.sh --m27-1" >&2
     exit 2
 }
@@ -36,6 +37,15 @@ if [[ ${1:-} == --m27-1 || ${1:-} == --m27.1 ]]; then
     milestone=m26
     fault_support=1
     trials=(patrol crossing scan crc crc_support)
+elif [[ ${1:-} == --m36 ]]; then
+    shift
+    milestone=m36
+    trials=(patrol blocked stall missing return)
+    if [[ ${1:-} != --serve && $# != 0 ]]; then
+        [[ $# == 1 && $1 =~ ^(patrol|blocked|stall|missing|return)$ ]] || usage
+        trials=("$1")
+        shift
+    fi
 elif [[ ${1:-} == --m35 ]]; then
     shift
     milestone=m35
@@ -183,7 +193,7 @@ case "${1:-}" in
     fi ;;
   --serve)
     [[ $# == 1 || ( $# == 3 && $2 == --port && $3 =~ ^[0-9]{1,5}$ && 10#$3 -le 65535 ) ]] || usage
-    if [[ $milestone != m9 && $milestone != m24 && $milestone != m25 && $milestone != m26 && $milestone != m3[234] ]]; then milestone=m8; fi ;;
+    if [[ $milestone != m9 && $milestone != m24 && $milestone != m25 && $milestone != m26 && $milestone != m3[2346] ]]; then milestone=m8; fi ;;
   *) usage ;;
 esac
 pkg=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -199,9 +209,10 @@ if [[ -n ${HN_NAV2_PREFIX:-} ]]; then
 fi
 export PYTHONPATH="$pkg:$gateway:${PYTHONPATH:-}"
 python3 -B -m pytest -p no:cacheprovider -q "$pkg/test" "$gateway/test"
-if [[ $milestone == m3[2345] ]]; then node "$gateway/test/test_m32_ui.mjs"; fi
-if [[ $milestone == m3[45] ]]; then node "$gateway/test/test_m34_diagnostics.mjs"; fi
-if [[ $milestone == m3[345] ]]; then
+if [[ $milestone == m3[23456] ]]; then node "$gateway/test/test_m32_ui.mjs"; fi
+if [[ $milestone == m3[456] ]]; then node "$gateway/test/test_m34_diagnostics.mjs"; fi
+if [[ $milestone == m36 ]]; then node "$gateway/test/test_m36_ui.mjs"; fi
+if [[ $milestone == m3[3456] ]]; then
     node "$gateway/test/test_m33_events.mjs"
     node "$gateway/test/test_m33_display.mjs"
 fi
@@ -216,8 +227,8 @@ declare -A runs=([compound]=1 [patrol]=5 [library]=3)
 stage=${milestone#m}
 # M24 and M25 use independent profiles of the planar campus graph.
 if [[ $milestone == m24 || $milestone == m25 ]]; then stage=9; fi
-if [[ $milestone == m26 || $milestone == m3[2345] ]]; then stage=10; fi
-if [[ ( $milestone == m2[56] || $milestone == m3[2345] ) && $# == 0 ]] && ((base + ${#trials[@]} - 1 > 99)); then
+if [[ $milestone == m26 || $milestone == m3[23456] ]]; then stage=10; fi
+if [[ ( $milestone == m2[56] || $milestone == m3[23456] ) && $# == 0 ]] && ((base + ${#trials[@]} - 1 > 99)); then
     echo "Reserve ${#trials[@]} consecutive local ${milestone^^} domains ending at or before 99." >&2
     exit 2
 fi
@@ -248,8 +259,8 @@ fi
 git -C "$root" archive "$revision" "${paths[@]}" | tar -x -C "$work"
 cd "$work"
 manifest_args=()
-if [[ $milestone == m3[35] ]]; then manifest_args=("--$milestone"); fi
-if [[ $milestone == m3[2345] ]]; then python3 -B "$pkg/test/m32_bundle.py" "$work" "${manifest_args[@]}"; fi
+if [[ $milestone == m3[356] ]]; then manifest_args=("--$milestone"); fi
+if [[ $milestone == m3[23456] ]]; then python3 -B "$pkg/test/m32_bundle.py" "$work" "${manifest_args[@]}"; fi
 source /opt/ros/jazzy/setup.bash
 export ROS_LOG_DIR="$work/ros-log" ROS_HOME="$work/ros-home"
 export CMAKE_BUILD_PARALLEL_LEVEL="${CMAKE_BUILD_PARALLEL_LEVEL:-4}"
@@ -272,7 +283,7 @@ if ((stage >= 10)); then
     export MUJOCO_GL=disable OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
     export PYTHONPATH="$pkg/test:$gateway/test:$PYTHONPATH"
     export_actor
-    if [[ $milestone == m26 || $milestone == m3[2345] ]]; then
+    if [[ $milestone == m26 || $milestone == m3[23456] ]]; then
         fw="$root/firmware/hn_control/test"
         TMPDIR="$work" bash "$fw/verify_sim.sh" | tee "$work/m22.log"
         build=$(sed -n 's/^M22 build and reports: //p' "$work/m22.log")
@@ -280,17 +291,21 @@ if ((stage >= 10)); then
         tests=("$fw"/test_m23_*.py "$fw"/test_m26_*.py "$fw"/test_m271_*.py)
         demo=patrol
         port=8826
-        if [[ $milestone == m3[2345] ]]; then
+        if [[ $milestone == m3[23456] ]]; then
             python3 -B "$pkg/test/m32_bundle.py" "$work" --build "$build" "${manifest_args[@]}"
             tests+=("$fw"/test_m32_*.py)
             demo=complete
             port=8832
-            if [[ $milestone == m3[345] ]]; then
+            if [[ $milestone == m3[3456] ]]; then
                 tests+=("$fw"/test_m33_*.py)
                 demo=${trials[0]}
                 port=8833
             fi
-            if [[ $milestone == m35 ]]; then
+            if [[ $milestone == m36 ]]; then
+                demo=serve
+                port=8836
+            fi
+            if [[ $milestone == m3[56] ]]; then
                 tests+=("$fw"/test_m35_*.py "$root"/policies/hn_policy/test/test_*.py)
             fi
         fi
@@ -318,6 +333,8 @@ if ((stage >= 10)); then
         fi
         audit=$milestone
         audit_args=()
+        restart_args=()
+        if [[ $milestone == m36 ]]; then restart_args=(--m36); fi
         if [[ $milestone == m3[45] ]]; then audit=m32; fi
         if [[ $milestone == m35 ]]; then audit_args=(--m35); fi
         for i in "${!trials[@]}"; do
@@ -328,8 +345,8 @@ if ((stage >= 10)); then
             if [[ $trial == soak ]]; then continue; fi
             ASAN_OPTIONS=detect_leaks=0 python3 -B "$gateway/test/${audit}_audit.py" "$work/$trial" \
                 --root "$work" --data "$data" --bridge "$build/sanitized/loop_bridge" "${audit_args[@]}"
-            if [[ $milestone == m3[45] ]]; then
-                python3 -B "$gateway/test/m34_restart.py" "$work/$trial"
+            if [[ $milestone == m3[456] ]]; then
+                python3 -B "$gateway/test/m34_restart.py" "$work/$trial" "${restart_args[@]}"
             fi
         done
         if (( fault_support )); then

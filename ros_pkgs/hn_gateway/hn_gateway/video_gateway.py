@@ -88,6 +88,7 @@ def aligned(campus, proposal, pose):
 class PilotGateway(SystemGateway):
     forward_only = False
     manual_type = VideoTeleop
+    aligned = staticmethod(aligned)
 
     def __init__(self, patrol, world):
         super().__init__(patrol, world)
@@ -97,7 +98,7 @@ class PilotGateway(SystemGateway):
         proposal = self.patrol.state.get("detour")
         if action == "resume" and proposal and params.get("detour_token") == proposal["token"]:
             o = self._observation(True)
-            check(aligned(self.patrol.map, proposal, [o.x, o.y, o.yaw]), "REJOIN_ALIGNMENT")
+            check(self.aligned(self.patrol.map, proposal, [o.x, o.y, o.yaw]), "REJOIN_ALIGNMENT")
         return super()._command(request_id, action, params)
 
     def manual_block(self):
@@ -112,7 +113,7 @@ class PilotGateway(SystemGateway):
         state["teleop"]["forward_only"] = False
         if state["detour"]:
             pose = [state["robot"][k] for k in ("x", "y", "yaw")]
-            state["alignment_required"] = not aligned(self.patrol.map, state["detour"], pose)
+            state["alignment_required"] = not self.aligned(self.patrol.map, state["detour"], pose)
         state["camera"] = view
         state["robot"]["camera_fresh"] = bool(view and view["fresh"])
         state["observation"] = observation(self.driver, now)

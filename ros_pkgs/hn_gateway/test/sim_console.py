@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Local M8/M9/M24/M25/M26/M32/M33/M34/M35 web console and Nav2 trial in a fresh workspace."""
+"""Local M8/M9/M24/M25/M26/M32/M33/M34/M35/M36 web console and Nav2 trial in a fresh workspace."""
 import argparse
 from contextlib import ExitStack
 import json
@@ -58,18 +58,24 @@ def check_empty_domain():
 
 def run(args, stack):
     require_local_domain()
-    if args.m32 or args.m33:
+    if args.m32 or args.m33 or args.m36:
         from m32_bundle import admit
-        admit(args.root, args.nav2, args.bridge, args.work, m33=bool(args.m33), m35=bool(args.m35))
+        admit(args.root, args.nav2, args.bridge, args.work,
+              m33=bool(args.m33), m35=bool(args.m35), m36=bool(args.m36))
     rclpy.init(args=[], signal_handler_options=SignalHandlerOptions.NO)
     stack.callback(rclpy.try_shutdown)
     check_empty_domain()
     if args.campus:
         from campus_runtime import CampusInputs
-        inputs = CampusInputs.prepare(args.map, args.terrain, args.work,
-                                      fault_trial=not (args.serve or args.m24 or args.m25 or args.m26 or args.m32 or args.m33))
+        recorded = args.m24 or args.m25 or args.m26 or args.m32 or args.m33 or args.m36
+        inputs = CampusInputs.prepare(args.map, args.terrain, args.work, fault_trial=not (args.serve or recorded))
         campus = inputs.campus
         sensors = None
+        if args.m36:
+            from m36_plant import PatrolRig
+            sensors = PatrolRig(stack, campus, args.m36, args.work, args.root, args.data,
+                                args.bridge, record=not args.serve)
+            stack.callback(sensors.save)
         if args.m33 and args.m33 != "corridor":
             from m33_plant import PilotRig
             sensors = PilotRig(stack, campus, args.m33, args.work, args.root, args.data,
@@ -90,11 +96,15 @@ def run(args, stack):
             stream = None if args.serve else stack.enter_context((args.work / "ticks.jsonl").open("x"))
             sensors = SensorRig(campus, args.m25, stream)
         world = World(stack, None, args.nav2, args.work, live=True, campus_inputs=inputs, sensors=sensors,
-                      corridor=bool(args.m33), persist=bool(args.m34 or args.m35))
-        if args.m35:
+                      corridor=bool(args.m33 or args.m36), persist=bool(args.m34 or args.m35 or args.m36))
+        if args.m35 or args.m36:
             sensors.source["guard_run_id"] = world.driver.run
         patrol = world.driver.patrol
-        if args.m24 or args.m25 or args.m26 or args.m32 or args.m33:
+        if args.m36:
+            from m36_routes import INITIAL_SOC
+            world.devices.power.percentage = INITIAL_SOC
+            world.charge_stalled = args.m36 == "stall"
+        elif recorded:
             world.devices.power.percentage = .109 if args.m32 in ("complete", "stall") else .55
             world.charge_stalled = args.case == "stall" or args.m32 == "stall"
     else:
@@ -107,6 +117,10 @@ def run(args, stack):
             from m33_corridor import points, home
             saved = patrol.command("demo-route", "save", name="전정대 우회 시험", points=points(campus), home=home(campus))
             patrol.command("demo-approved", "approve", **saved)
+    elif args.m36 and args.serve:
+        # Provide exact panel locations without approving routes or arming jobs.
+        for i, spec in enumerate(sensors.routes):
+            patrol.command(f"demo-route-{i}", "save", **spec)
     elif args.m32 or args.m33:
         if args.serve:
             for i, points in enumerate(sensors.routes):
@@ -115,7 +129,7 @@ def run(args, stack):
     elif args.m26:
         saved = patrol.command("demo-route", "save", name="전정대 1 m 왕복 (3D SIM)", points=route(campus))
         patrol.command("demo-approved", "approve", **saved)
-    elif args.serve:
+    elif args.serve and not args.m36:
         names = ["전정대 한 바퀴 (예시)", "도서관 왕복 (예시)"] if args.campus else ["합성 평면 순찰"]
         for i, name in enumerate(names[:1] if args.m25 else names):
             route = patrol.command(f"demo-route-{i}", "save", name=name, points=campus.demo_points()[i])
@@ -123,8 +137,18 @@ def run(args, stack):
     stopped = threading.Event()
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *_: stopped.set())
+    if args.m36 and not args.serve:
+        # Keep Python's full-heap collection of the growing bus/physics trace
+        # outside a bounded recording. Normal short-lived collections remain on.
+        import gc
+        stack.callback(gc.set_threshold, *gc.get_threshold())
+        gc.collect()
+        gc.set_threshold(*gc.get_threshold()[:2], 1_000_000)
     world.ready()
-    if args.m33:
+    if args.m36:
+        from hn_gateway.patrol_gateway import PatrolGateway
+        gateway = PatrolGateway(patrol, world)
+    elif args.m33:
         from hn_gateway.video_gateway import CorridorGateway, PilotGateway
         if args.m33 == "corridor":
             from m33_corridor import intrusion
@@ -176,6 +200,9 @@ def run(args, stack):
         if args.m33:
             script, output = "m33_http_trial.py", "m33.json"
             extra = ["--map", inputs.directory, "--case", args.m33]
+        if args.m36:
+            script, output = "m36_http_trial.py", "m36.json"
+            extra = ["--map", inputs.directory, "--case", args.m36]
         if args.m26 == "soak":
             script, extra = "m26_load.py", []
         trial = subprocess.Popen([sys.executable, "-B", Path(__file__).with_name(script),
@@ -183,7 +210,8 @@ def run(args, stack):
         stack.callback(terminate, trial)
         def watch():
             try:
-                trial.wait(timeout=1300 if args.m24 else 250 if args.m26 or args.m32 or args.m33 else 170 if args.campus else 105)
+                timeout = 250 if args.m26 or args.m32 or args.m33 else 170 if args.campus else 105
+                trial.wait(timeout=1300 if args.m24 else 420 if args.m36 else timeout)
             finally:
                 stopped.set()
         threading.Thread(target=watch, daemon=True).start()
@@ -229,6 +257,8 @@ if __name__ == "__main__":
     parser.add_argument("--m32", choices=("complete", "stall", "crossing", "handoff", "crc", "mid", "blocked"))
     parser.add_argument("--m34", choices=("complete", "early", "frame", "scan", "disconnect", "crc"))
     parser.add_argument("--m35", choices=("handoff", "complete", "crc"))
+    parser.add_argument("--m36", choices=("patrol", "blocked", "stall", "missing", "return", "serve"),
+                        nargs="?", const="serve")
     parser.add_argument("--m33", choices=("pilot", "freeze", "disconnect", "corridor"))
     parser.add_argument("--root", type=Path)
     parser.add_argument("--bridge", type=Path)
@@ -239,6 +269,10 @@ if __name__ == "__main__":
     parser.add_argument("--serve", action="store_true")
     parser.add_argument("--port", type=int, default=8796)
     args = parser.parse_args()
+    if args.m36 and (not args.campus or args.m24 or args.m25 or args.m26 or args.m32 or args.m33
+                     or args.m34 or args.m35 or not args.root or not args.bridge
+                     or (args.m36 == "serve") != args.serve):
+        parser.error("M36 requires a dedicated v3 SIM, root and bridge. Use --serve separately from recorded cases.")
     if args.m34 or args.m35:
         if args.m32 or args.serve or (args.m34 and args.m35):
             parser.error("M34 and M35 each require a dedicated recorded trial")

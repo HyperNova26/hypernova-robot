@@ -103,8 +103,10 @@ class Pack:
         if row["step"] % 3 == 1:
             self.published.add(float(np.float32(row["soc"])))
 
-    def check_reports(self, reports):
-        check(self.inspections == [r["run"]["id"] for r in reports if r["visits"]]
+    def check_reports(self, reports, *, inspection_runs=None):
+        if inspection_runs is None:
+            inspection_runs = [r["run"]["id"] for r in reports if r["visits"]]
+        check(self.inspections == inspection_runs
               and self.separated == bool(self.charge_id) and bool(self.injected) == (self.case in ("mid", "blocked")),
               "missing inspection, injection or undock")
         for report in reports:
@@ -279,18 +281,19 @@ def check_web(trial, runs):
     return polls
 
 
-def handoff(row, before, owners, seen, attempt, manual_generation, *, m35=False):
+def handoff(row, before, owners, seen, attempt, manual_generation, *, m35=False, manual_scale=1.):
     """Check command ownership, source timestamps and the original application lease."""
     intent, cmd, gen = row["intent"], row["applied"], row["generation"]
     if row["manual"] and any(cmd):
         now, issued, expires = row["lease"]
-        check(before["ready"] and not before["latched"] and not before["reason"] and before["speed_scale"] == 1.
+        check(before["ready"] and not before["latched"] and not before["reason"] and before["speed_scale"] == manual_scale
               and intent["connected"] and not intent["canceling"] and intent["phase"] == intent["queue"] == "HELD"
               and not intent["goal"] and not intent["selected"] and intent["attempt"] == attempt == 1
               and 0 < gen == manual_generation == row["manual"] == intent["generation"] and gen not in owners
               and 0 < issued <= now < expires and 0 < expires-issued <= 80
               and row["limit_ms"] <= row["manual_until_ms"] and row["manual_candidate"] == [.45, 0., 0.]
-              and cmd == row["authorized"] and abs(cmd[0]-.45) < 1.e-6 and cmd[1:] == [0., 0.],
+              and 0 < manual_scale <= 1. and cmd == [v*manual_scale for v in row["authorized"]]
+              and abs(row["authorized"][0]-.45) < 1.e-6 and cmd[1:] == [0., 0.],
               "unauthorized teleoperation")
     else:
         _motion(row, before, seen, attempt)

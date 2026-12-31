@@ -8,7 +8,8 @@ from sensor_replay import check
 
 
 class PolicyReplay:
-    def __init__(self, run_id):
+    def __init__(self, run_id, *, m36=False):
+        self.m36 = m36
         check(type(run_id) is int and 0 < run_id < 2**31, "missing guard run")
         self.run_id = run_id
         self.installations = []
@@ -42,7 +43,7 @@ class PolicyReplay:
             check(binding["step"] < row["step"] and
                   binding["generation"] == row["generation"] == policy["generation"] and
                   binding["mode"] == receiver["mode"] == policy["mode"] == mode and
-                  binding["actor"] == policy["actor"] == ("OmniTrot" if mode == 2 else "SteeringTrot") and
+                  binding["actor"] == policy["actor"] == ("CampusTrot" if self.m36 else "OmniTrot" if mode == 2 else "SteeringTrot") and
                   self.last_grant < receiver["seq"] == policy["grant_seq"] <= policy["final_seq"] and
                   policy["if12_seq"] == drive.seq + 1, "wrong policy owner")
             binding["moving_steps"] += 1
@@ -67,6 +68,8 @@ class PolicyReplay:
 
     def summary(self, case, moved):
         expected = {"complete": [1, 1, 1, 1], "handoff": [1, 2, 1, 1], "crc": [1]}
+        if self.m36:
+            expected = {"patrol": [1, 1, 2, 1, 1, 1, 1], "missing": [1], "blocked": [1, 1], "stall": [1, 1, 1], "return": [1, 1, 1]}
         check([x["mode"] for x in self.installations] == expected[case] and
               all(x["moving_steps"] > 0 for x in self.installations) and len(self.times) == moved,
               "incomplete policy sequence")

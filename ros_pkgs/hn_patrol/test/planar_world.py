@@ -156,7 +156,9 @@ class World:
 
     def _move(self, phase, connected, veto, app_deadline_ms=None):
         """Only the guarded receiver can supply velocity. The model can veto it."""
-        sample, now, issued, expires, self.lease_generation = self.nav.command_with_generation()
+        reader = getattr(self.sensors, "sample_command", None)
+        sample, now, issued, expires, self.lease_generation = (
+            reader(self.nav) if reader else self.nav.command_with_generation())
         self.last_lease = (now, issued, expires)
         driver = self.driver
         p = driver.patrol

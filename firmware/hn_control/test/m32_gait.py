@@ -23,6 +23,9 @@ class SteeringTrot(StraightTrot):
         super().reset()
         self.bootstrap = True
 
+    def stride(self, ramp, vx, scale):
+        return ramp * scale * min(1., .65 + abs(vx))
+
     def act(self, state):
         vx, vy, wz = map(float, state["command"])
         require(not vy and abs(vx) <= 1. and abs(wz) <= 1., "unsupported steering request")
@@ -41,13 +44,14 @@ class SteeringTrot(StraightTrot):
         phase = self.steps / 50.
         self.steps += 1
         self.anchor = None
-        amp = .5*(1.-math.cos(math.pi*min(1., phase/.4))) * state["stride_scale"]
+        ramp = .5*(1.-math.cos(math.pi*min(1., phase/.4)))
         if vx:
             # Reduce stride during approach. The direction transition and
             # standstill interlock are enforced independently by the drive.
-            amp *= min(1., .65 + abs(vx))
+            amp = self.stride(ramp, vx, state["stride_scale"])
             bias, thigh, calf, turn = (.07, .12, .30, .10) if vx > 0 else (-.09, -.24, .12, .15)
         else:
+            amp = ramp * state["stride_scale"]
             # Symmetric calf lift avoids the longitudinal bias of walking.
             bias, thigh, calf, turn = 0., 0., .24, .10
         wave = amp*math.cos(6*math.pi*phase)*np.array([1., -1., -1., 1.])

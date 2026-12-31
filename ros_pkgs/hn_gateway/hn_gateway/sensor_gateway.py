@@ -112,6 +112,7 @@ class SystemGateway(PhysicsGateway):
     """M32 permits new generations after verified stops on the same plant."""
 
     forward_only = True
+    drawn_routes = False
 
     def __init__(self, patrol, world):
         super().__init__(patrol, world, teleop=True)
@@ -142,6 +143,6 @@ class SystemGateway(PhysicsGateway):
             check(not drive.fault and drive.event is None, "SIM_RESTART_REQUIRED")
         if action in ("arm", "resume", "return"):
             check(getattr(self.driver, "station_available", True), "INTERVENTION")
-        if action == "save":
+        if action == "save" and not self.drawn_routes:
             check(params.get("points") in self.sim.sensors.routes and "home" not in params, "SIM_FIXED_ROUTE")
         return super()._command(request_id, action, params)

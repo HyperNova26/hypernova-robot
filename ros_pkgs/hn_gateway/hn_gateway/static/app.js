@@ -49,6 +49,8 @@ const labels = {
   LOCALIZATION_MISMATCH: "위치 추정 불일치",
   SIM_RESTART_REQUIRED: "새 SIM 실행 필요",
   SIM_FIXED_ROUTE: "이 시험에서는 지정된 경로만 사용할 수 있습니다.",
+  STATION_REQUIRED: "충전소를 귀환점으로 지정하세요.",
+  DUPLICATE_WAYPOINT: "방문 지점마다 다른 이름을 입력하세요.",
   SIM_SINGLE_TRIAL: "이번 시험에는 임무 한 건만 등록할 수 있습니다.",
   MOTOR_CRC: "가상 모터 응답 CRC 오류",
   SUPPORT_INVALID: "지지 자세 관측 누락",
@@ -281,6 +283,7 @@ let frameTicket = null,
   lastGood = 0;
 const inSim = () => grid?.mode === "SIM";
 const systemSim = () => inSim() && state?.nav2?.system_sim === true;
+const drawnRoutes = () => systemSim() && state.nav2.drawn_routes === true;
 const physicsEnded = () => !!(state?.nav2?.physics?.terminal || state?.nav2?.physics?.fault);
 const simManual = () => inSim() && state?.teleop?.enabled === true;
 const supportsManual = () => grid?.mode === "MOCK" || simManual();
@@ -548,7 +551,7 @@ function lockControls(enabled) {
   const p = state?.nav2?.physics;
   if (p) {
     for (const b of all('#new, #save, [data-op="edit"], [data-op="delete"], [data-op="approve"]'))
-      b.disabled = true;
+      b.disabled = !enabled || !drawnRoutes() || physicsEnded();
     const singleRun = !systemSim();
     $("when").disabled = singleRun || physicsEnded();
     if (singleRun || physicsEnded()) {
@@ -585,15 +588,18 @@ function draw() {
   const editing = tab === "routes" && !!draft;
   if (editing) {
     let previous = state.station;
-    segments = [...draft.points, { x: draft.home[0], y: draft.home[1], name: "HOME" }].map((p) => {
-      const path = p.original || [previous, [p.x, p.y]];
+    const home = drawnRoutes() ? draft.home : { x: draft.home[0], y: draft.home[1] };
+    segments = [...draft.points, { ...home, name: "HOME" }].map((p) => {
+      const path = drawnRoutes() ? [previous, ...p.original, [p.x, p.y]] : p.original || [previous, [p.x, p.y]];
       previous = [p.x, p.y];
       return { ...p, path };
     });
   }
   const replaying = !!replay && tab === "history" && replay.run.provenance.map_version === grid.version;
   $("edit-tip").hidden = !editing;
-  text("edit-tip", homePick ? "지도에서 귀환점을 선택하세요." : "지도에서 방문 지점을 차례로 선택하세요.");
+  text("home", drawnRoutes() ? (homePick ? "경유점 선택 취소" : "경유점 추가") : "귀환점 선택");
+  text("edit-tip", homePick ? (drawnRoutes() ? "지도에서 경유점 한 곳을 선택하세요." : "지도에서 귀환점을 선택하세요.")
+    : "지도에서 방문 지점을 차례로 선택하세요.");
   map.update(state, {
     editing,
     replay: replaying,
@@ -662,7 +668,7 @@ function diagnosticText(d) {
   if (d.source === "CAN_LOST")
     return [d.board, "CAN 단절", stamp, "축·제동·지지 미확인", lock].join(" · ");
   const source = d.source === "RECONCILED_LOG" ? "복구 후 보드 기록 대조" : "가상 보드";
-  const fault = { MOTOR_CRC: "응답 CRC 오류", BRAKE_TIMEOUT: "제동 응답 시간 초과",
+  const fault = { POLICY_REFUSED: "보행 명령 거부", MOTOR_CRC: "응답 CRC 오류", BRAKE_TIMEOUT: "제동 응답 시간 초과",
     MOTOR_ERROR: "모터 오류", CAN_BUS_OFF: "CAN 단절" }[d.fault];
   const support = { PENDING: "지지 관측 중", SUPPORTED: "모의 지지 확인", UNSAFE: "모의 지지 실패",
     TIMEOUT: "관측 시간 초과", INVALID: "관측 무효" }[d.support];
@@ -955,7 +961,7 @@ $("add-job").onclick = async () => {
   } else await command("enqueue", p);
 };
 function renderRoutes() {
-  const fixed = systemSim();
+  const fixed = systemSim() && !drawnRoutes();
   if (fixed) draft = null;
   $("fixed-routes").hidden = !fixed;
   text("open-routes", fixed ? "경로 보기 ↗" : "경로 관리 ↗");
@@ -982,7 +988,8 @@ function renderRoutes() {
   );
 }
 function edit(route) {
-  draft = { points: [], home: [...grid.station] };
+  const [x, y] = grid.station;
+  draft = { points: [], home: drawnRoutes() ? { x, y, original: [] } : [...grid.station] };
   homePick = false;
   if (route) {
     draft.route_id = route.id;
@@ -996,10 +1003,11 @@ function edit(route) {
         inspect,
         required,
         radius,
-        original,
+        original: drawnRoutes() ? original.slice(1, -1) : original,
       }));
     const home = route.segments.at(-1);
-    draft.home = [home.x, home.y];
+    if (drawnRoutes()) draft.home.original = home.original.slice(1, -1);
+    else draft.home = [home.x, home.y];
   }
   $("route-name").value = route?.name || "새 순찰";
   showPoints();
@@ -1016,7 +1024,9 @@ function showPoints() {
     <label><input data-field="inspect" type="checkbox" ${p.inspect ? "checked" : ""}>점검</label></div></div>`,
     )
     .join("");
-  text("home-label", `귀환점 · ${draft.home.map((n) => n.toFixed(2)).join(", ")} m`);
+  text("home-label", drawnRoutes()
+    ? `충전소 귀환 · 경유점 ${draft.home.original.length}개. 방문 지점을 더하면 이 경유점들을 먼저 지납니다.`
+    : `귀환점 · ${draft.home.map((n) => n.toFixed(2)).join(", ")} m`);
   draw();
 }
 $("points").oninput = (e) => {
@@ -1043,9 +1053,15 @@ $("points").oninput = (e) => {
 function pick([x, y]) {
   if (!draft || tab !== "routes") return;
   if (homePick) {
-    draft.home = [x, y];
+    if (drawnRoutes()) draft.home.original.push([x, y]);
+    else draft.home = [x, y];
     homePick = false;
-  } else draft.points.push({ x, y, name: "W" + (draft.points.length + 1), required: true, inspect: true });
+  } else {
+    const point = { x, y, name: "W" + (draft.points.length + 1), required: true, inspect: true };
+    // Unassigned bends lead home until the operator adds another visit.
+    if (drawnRoutes()) point.original = draft.home.original.splice(0);
+    draft.points.push(point);
+  }
   showPoints();
 }
 $("new").onclick = () => edit();
@@ -1054,7 +1070,11 @@ $("home").onclick = () => {
   draw();
 };
 $("undo").onclick = () => {
-  draft.points.pop();
+  if (drawnRoutes()) {
+    if (draft.home.original.length) draft.home.original.pop();
+    else draft.home.original = draft.points.pop()?.original ?? [];
+  } else draft.points.pop();
+  homePick = false;
   showPoints();
 };
 $("discard").onclick = () => {
@@ -1097,7 +1117,7 @@ function brief(event) {
     .filter(Boolean)
     .join(" · ");
 }
-const systemRun = (p) => p?.mode === "SIM" && ["M32-MuJoCo-Campus-v3", "M33-MuJoCo-Campus-v3"].includes(p.control);
+const systemRun = (p) => p?.mode === "SIM" && ["M32-MuJoCo-Campus-v3", "M33-MuJoCo-Campus-v3", "M36-MuJoCo-Campus-v3"].includes(p.control);
 const physicsRun = (p) => p?.mode === "SIM" && (String(p.control).startsWith("M26-") ||
   (systemRun(p) && p.joint_feedback === "IF12_GO_SIM_12"));
 function isCampusRun(run) {

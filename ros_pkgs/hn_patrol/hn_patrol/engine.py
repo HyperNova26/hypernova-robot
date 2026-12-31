@@ -150,7 +150,10 @@ class Patrol(Queue):
         if s["charge_id"] and s["phase"] == "CHARGING":
             self.event("CHARGE_END_REQUESTED", charge_id=s["charge_id"], reason=reason)
         s.update(queue_state="HELD", phase="HELD", reason=reason, goal=None, obstacle_since=None)
-        self.write("UPDATE queue_items SET status='HELD',reason=? WHERE status='RUNNING'", reason)
+        # A hold may supersede another one (e.g. OBSTACLE → INTERVENTION).
+        # While charging, only the child changes. The parent still needs charge.
+        self.write("UPDATE queue_items SET status='HELD',reason=? WHERE id=? AND status IN ('RUNNING','HELD')",
+                   reason, s["charge_id"] or s["item"])
         self.write("UPDATE runs SET status='HELD',reason=? WHERE id=?", reason, s["run_id"])
         self.changed()
         self.event("HELD", reason=reason, next_index=s["idx"])

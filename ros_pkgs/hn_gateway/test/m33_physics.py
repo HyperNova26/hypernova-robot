@@ -31,10 +31,9 @@ def _owners(trial):
     return auto, manual
 
 
-def _manual(row, before, key, exposures, receipts):
+def check_view(row, exposures, receipts):
     """Validate the actual operator ticket against an earlier exposure and its expiry."""
-    cmd, intent = _vector(row["applied"]), row["intent"]
-    now, issued, expires = _vector(row["lease"])
+    now = row["lease"][0]
     frame, deadline = row["viewed"]
     # Only loopback tests use this cross-process monotonic clock comparison.
     # Rendering an image in the simulator is insufficient to prove receipt.
@@ -43,6 +42,13 @@ def _manual(row, before, key, exposures, receipts):
           and deadline == exposures[frame]+LIFETIME_MS
           and now+23 < deadline and row["limit_ms"] <= row["manual_until_ms"] <= deadline,
           "unobserved or expired optical frame")
+    return deadline - row["window_ns"]/1e6
+
+
+def _manual(row, before, key, exposures, receipts):
+    margin = check_view(row, exposures, receipts)
+    cmd, intent = _vector(row["applied"]), row["intent"]
+    now, issued, expires = _vector(row["lease"])
     check(before["ready"] and not before["latched"] and not before["reason"] and before["speed_scale"] == 1.
           and intent["connected"] and not intent["canceling"] and intent["phase"] == intent["queue"] == "HELD"
           and not intent["selected"] and not intent["goal"] and intent["attempt"] == 1
@@ -52,7 +58,7 @@ def _manual(row, before, key, exposures, receipts):
     check(pressed and list(body) == row["manual_candidate"] and cmd == row["authorized"]
           and all(math.isclose(a, b, abs_tol=1e-6) for a, b in zip(body, cmd)),
           "operator key differs from guard decision")
-    return deadline - row["window_ns"]/1e6
+    return margin
 
 
 def _movements(rows, keys, case):
