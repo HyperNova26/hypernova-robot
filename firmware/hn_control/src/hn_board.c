@@ -44,8 +44,9 @@ static bool supplied(const hn_board *b)
 static void sync_ports(hn_board *b)
 {
     const hn_runtime *r = &b->runtime;
+    if ((b->support.active || r->control.stop == HN_HOST_STOP) && !r->inhibited && !supplied(b))
+        hn_runtime_interlock(&b->runtime, true, b->now_us);
     if (b->support.active) {
-        if (!supplied(b)) hn_runtime_interlock(&b->runtime, true, b->now_us);
         if (r->inhibited || !hn_support_current(&b->support, b->now_us)) abort_support(b);
     }
     // A request for independent mechanical support is not an acknowledgement
@@ -183,6 +184,30 @@ void hn_board_can_error(hn_board *b, hn_fdcan_fault reason, uint32_t now)
     if (isolated) hn_support_start(&b->support, &b->runtime.control, b->now_us);
 }
 
+bool hn_board_host_stop(hn_board *b, hn_identity id, uint32_t confirmed, uint32_t now)
+{
+    if (!poll(b, now)) return false;
+    hn_runtime *r = &b->runtime;
+    if (r->halted) {
+        if (!b->support.active) request_catch(b);
+        return false;
+    }
+    hn_control *c = &r->control;
+    const bool boundary = r->armed && !r->inhibited && hn_same_identity(id, identity(b)) &&
+        b->can.fault == HN_FDCAN_OK && !b->can.count && !b->can.stop_pending &&
+        !c->busy && c->rx.active && !c->rx.ready && !c->rx.next_part &&
+        confirmed && confirmed == c->confirmed && confirmed == c->rx.accepted &&
+        confirmed == c->rx.highest_seq && c->motion.answered == HN_ALL_AXES;
+    // Revoke before generating any local target. Even a stale or mismatched
+    // handover cannot renew walking, rebind, or upgrade a previous stop.
+    hn_control_host_stop(c, b->now_us);
+    hn_runtime_watch(r, b->now_us);
+    sync_ports(b);
+    if (boundary && !r->inhibited && hn_support_start(&b->support, c, b->now_us)) return true;
+    request_catch(b);
+    return false;
+}
+
 hn_result hn_board_process(hn_board *b, uint32_t now)
 {
     if (!poll(b, now) || b->runtime.halted || b->can.fault) return HN_BLOCKED;
@@ -204,7 +229,9 @@ hn_result hn_board_process(hn_board *b, uint32_t now)
 hn_fdcan_result hn_board_push(hn_board *b, const hn_fdcan_packet *packet,
                               uint32_t captured, uint32_t now)
 {
-    if (!poll(b, now) || b->runtime.halted) return HN_FDCAN_FAULT;
+    if (!poll(b, now)) return HN_FDCAN_FAULT;
+    const bool local = b->support.active && b->runtime.control.stop == HN_HOST_STOP;
+    if (b->runtime.halted && !local) return HN_FDCAN_FAULT;
     uint64_t us;
     if (!timestamp(b, captured, &us)) {
         hn_board_can_error(b, HN_FDCAN_CLOCK, now);
@@ -212,6 +239,13 @@ hn_fdcan_result hn_board_push(hn_board *b, const hn_fdcan_packet *packet,
     }
     const hn_fdcan_result result = hn_fdcan_push(&b->can, packet, us, b->now_us);
     if (result == HN_FDCAN_FAULT) fault(b, HN_LEGS);
+    if (local) {
+        // Keep the priority stop path alive even though the host receiver is
+        // retired. No queued heartbeat or target may regain authority.
+        if (result == HN_FDCAN_STOP) abort_support(b);
+        hn_fdcan_purge(&b->can);
+        return result == HN_FDCAN_QUEUED ? HN_FDCAN_FILTERED : result;
+    }
     if (result == HN_FDCAN_STOP) {
         if (hn_board_process(b, now) != HN_OK) return HN_FDCAN_FAULT;
     } else if (result == HN_FDCAN_QUEUED) {

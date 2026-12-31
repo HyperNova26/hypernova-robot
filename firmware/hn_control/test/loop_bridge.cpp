@@ -2,6 +2,7 @@
 // M23 SIM only. One controller per process. Python owns the physics clock and
 // the remote ends of the four simulated buses. No ROS node, sockets or HAL.
 #include "hn_board.h"
+#include "hn_support_evidence.h"
 #include "hn_device_protocol/telemetry.hpp"
 #include "stop_bridge.hpp"
 
@@ -73,6 +74,13 @@ public:
         ok = command(in, us, op == "cut");
       } else if (op == "reply") {
         ok = reply(in, us);
+      } else if (op == "host_stop") {
+        const auto confirmed = number<uint32_t>(in);
+        end_of_request(in);
+        service_until(us);
+        ok = !frozen_ && hn_board_host_stop(&board_, id_, confirmed, us);
+        std::cout << "\"local_active\":" << board_.support.active
+                  << ",\"inhibited\":" << runtime_.inhibited << ',';
       } else if (op == "assess") {
         ok = observer_.assess(in, us, c_);
       } else {
@@ -89,7 +97,20 @@ public:
                     << ",\"catch_requested\":" << p.catch_requested << ",\"requested_us\":" << p.requested_us
                     << ",\"inhibited\":" << runtime_.inhibited << ',';
         } else if (op == "report") ok = !frozen_ && report(us);
-        else if (op == "supply" || op == "rail_down") {
+        else if (op == "evidence") {
+          hn_board_watch(&board_, us);
+          const auto e = hn_support_assess(&board_, board_.now_us);
+          ok = !frozen_;
+          std::cout << "\"motion_state\":" << e.state << ",\"fresh_axes\":" << e.fresh_axes
+                    << ",\"fault_axes\":" << e.fault_axes << ",\"support_confirmed\":" << e.support_confirmed
+                    << ",\"restart_allowed\":" << e.restart_allowed << ",\"local_active\":" << board_.support.active
+                    << ",\"completed\":" << board_.support.completed
+                    << ",\"inhibited\":" << runtime_.inhibited << ",\"catch_requested\":" << board_.catch_requested
+                    << ",\"requested_us\":" << board_.requested_us << ',';
+        } else if (op == "supply_lost") {
+          powered_ = false;  // Sensor silence. The board must detect expiry itself.
+          ok = true;
+        } else if (op == "supply" || op == "rail_down") {
           // Independent, simulated local rail observation. Never infer it
           // from a CAN heartbeat, a motor acknowledgment or the stop oracle.
           powered_ = op == "supply";
@@ -121,7 +142,8 @@ public:
           std::cout << "\"can_fault\":" << board_.can.fault << ",\"active_ports\":" << active << ',';
         } else if (op == "interlock" || op == "release") {
           hn_board_interlock(&board_, op == "interlock", us);
-          ok = c_.stop == HN_INTERLOCK && c_.interlocked == (op == "interlock");
+          // A subsequent interlock inhibits without replacing the first cause.
+          ok = runtime_.inhibited && c_.interlocked == (op == "interlock");
         } else if (op == "freeze") {
           // Test injection only. The independent timer still runs.
           ok = !frozen_ && c_.stop == HN_RUN && runtime_.armed;
@@ -232,7 +254,8 @@ private:
     Batch batch;
     unsigned count = 0;
     bool accepted = false;
-    if (!frozen_ && c_.stop == HN_RUN && (cut || authorized)) {
+    const bool priority_cut = cut && board_.support.active && c_.stop == HN_HOST_STOP;
+    if (!frozen_ && (c_.stop == HN_RUN || priority_cut) && (cut || authorized)) {
       Timing timing{};
       if (!cut) timing = Timing{issued / 1000, uint32_t(expires / 1000 - issued / 1000), now, *beacon};
       if (encode_command(profile_, id_, seq, cmd, timing, batch) == Error::Ok) {
@@ -252,7 +275,7 @@ private:
     std::cout << "\"deadline_ms\":" << batch.deadline_ms;
     payloads(batch.frames.data(), count);
     std::cout << ',';
-    return accepted && (cut ? c_.stop == HN_CUT :
+    return accepted && (cut ? (priority_cut ? !board_.support.active : c_.stop == HN_CUT) :
                          hn_board_process(&board_, us) == HN_OK && hn_board_begin(&board_, us));
   }
 

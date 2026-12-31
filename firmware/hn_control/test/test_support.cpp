@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// M30 SIM. The only command accepted after an isolated CAN loss is a local
-// stop trajectory. Its acknowledgments never complete the interrupted host goal.
+// SIM. Local stop acknowledgments never complete an interrupted host goal.
 #include "hn_board.h"
 #include "virtual_motor.hpp"
 
@@ -175,6 +174,49 @@ struct Rig {
   }
 };
 
+void handover(uint8_t board, const std::string &name) {
+  Rig x(board);
+  auto &b = x.b;
+  x.prime(name != "missing_power", name == "range");
+  const uint32_t t = second + (name == "stale" ? 3000 : 0);
+  x.service(t, name == "missing_power" ? 0 : name == "old_power" ? t-HN_POWER_FRESH_US : t);
+  auto id = x.id;
+  if (name == "boot") ++id.host_boot;
+  if (name == "generation") ++id.generation;
+  if (name == "busy") x.command(2, t);
+  hn_message m{};
+  m.identity = x.id;
+  m.kind = HN_HOST_HB;
+  m.seq = 2;
+  hn_fdcan_packet packet{};
+  packet.fd = true;
+  packet.dlc = HN_FDCAN_DLC;
+  CHECK(hn_encode(&m, &packet.frame));
+  if (name == "fifo") CHECK(hn_board_push(&b, &packet, t, t) == HN_FDCAN_QUEUED);
+  const bool ok = hn_board_host_stop(&b, id, name == "seq" ? 2 : 1, t);
+  CHECK(ok == (name == "cut" || name == "can" || name == "interlock"));
+  CHECK(b.runtime.halted && !b.runtime.armed && x.c.stop == HN_HOST_STOP &&
+        !x.c.rx.bound && !b.can.count && x.c.confirmed == 1);
+  CHECK(!hn_board_host_stop(&b, x.id, 1, t) && !hn_board_arm(&b, true, t));
+  if (ok) {
+    CHECK(hn_board_push(&b, &packet, t, t) == HN_FDCAN_FILTERED && !b.can.count);
+    x.flush();
+    x.start(0, t+250, true);
+    if (name == "cut") {
+      m.kind = HN_STOP;
+      CHECK(hn_encode(&m, &packet.frame));
+      CHECK(hn_board_push(&b, &packet, t+251, t+251) == HN_FDCAN_STOP);
+    } else if (name == "can") {
+      hn_board_can_error(&b, HN_FDCAN_BUS_OFF, t+251);
+    } else {
+      hn_board_interlock(&b, true, t+251);
+    }
+  }
+  CHECK(b.catch_requested && b.requested_us == t + (ok ? 251 : 0));
+  CHECK(b.runtime.inhibited == (name == "missing_power" || name == "old_power" || name == "interlock"));
+  x.locked();
+}
+
 void axis_trial(uint8_t board, unsigned slot, const std::string &name, std::ostream &out) {
   Rig x(board);
   x.prime();
@@ -302,6 +344,9 @@ int main(int argc, char **argv) {
     out.exceptions(std::ios::failbit | std::ios::badbit);
     unsigned axes = 0, gates = 0;
     for (uint8_t board : {HN_PCBA, HN_R7}) {
+      for (const auto &name : {"seq", "boot", "generation", "fifo", "busy", "range", "stale",
+                               "missing_power", "old_power", "cut", "can", "interlock"})
+        handover(board, name);
       for (unsigned slot = 0; slot < HN_AXES; ++slot) {
         for (const auto &name : {"crc", "motor_error", "timeout"}) {
           axis_trial(board, slot, name, out);
@@ -319,6 +364,7 @@ int main(int argc, char **argv) {
       }
     }
     out.close();
+    std::cout << "M37 host handover passed on PCBA and R7\n";
     std::cout << "M30 support SIM passed: " << axes << " axis and " << gates << " system trials\n";
   } catch (const std::exception &e) {
     std::cerr << e.what() << '\n';

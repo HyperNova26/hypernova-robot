@@ -669,13 +669,16 @@ function diagnosticText(d) {
     return [d.board, "CAN 단절", stamp, "축·제동·지지 미확인", lock].join(" · ");
   const source = d.source === "RECONCILED_LOG" ? "복구 후 보드 기록 대조" : "가상 보드";
   const fault = { POLICY_REFUSED: "보행 명령 거부", MOTOR_CRC: "응답 CRC 오류", BRAKE_TIMEOUT: "제동 응답 시간 초과",
-    MOTOR_ERROR: "모터 오류", CAN_BUS_OFF: "CAN 단절" }[d.fault];
+    MOTOR_ERROR: "모터 오류", CAN_BUS_OFF: "CAN 단절", INTERLOCK: "출력 차단", LINK_FAULT: "제어 링크 오류" }[d.fault];
   const support = { PENDING: "지지 관측 중", SUPPORTED: "모의 지지 확인", UNSAFE: "모의 지지 실패",
     TIMEOUT: "관측 시간 초과", INVALID: "관측 무효" }[d.support];
+  const local = { STABILIZING: "자세 안정화 중", QUIET: "관절 속도 기준 충족", INHIBITED: "자세 제어 중단" }[d.joint_motion];
   const brakes = d.fault === "CAN_BUS_OFF" ? "제동 미요청 · 로컬 지지 " + d.local_support_rounds + "주기" :
-    "제동 응답 " + d.brake_axes + "/12축";
+    local && !d.brake_axes ? "제동 미요청" : "제동 응답 " + d.brake_axes + "/12축";
   return [source + " " + d.board, stamp, fault || "고장 미확인", d.axes?.join(" · "),
-    d.silent_legs?.length && "다리 전체 무응답 " + d.silent_legs.join(", "), brakes,
+    d.silent_legs?.length && "다리 전체 무응답 " + d.silent_legs.join(", "), local,
+    d.local_fault_axes?.length && "추가 오류 " + d.local_fault_axes.join(", "), brakes,
+    d.catch_requested && "보조 지지 요청 · 체결 미확인",
     support || "지지 미확인", "발·몸통 접촉은 SIM 전용", lock].filter(Boolean).join(" · ");
 }
 function renderPhysics(p, observation, diagnostic) {
@@ -702,7 +705,7 @@ function renderPhysics(p, observation, diagnostic) {
   text("physics-joint", measured(p.max_joint_speed, "rad/s"));
   text("physics-axes", lost ? "CAN 단절 · 미확인" : `${p.board} · ${count(p.feedback_axes, "")}/12축`);
   text("physics-seq", lost ? "미확인" : observed ? `수락 ${observation.accepted} · 12축 확인 ${observation.confirmed}` : count(p.seq, ""));
-  $("physics-brake").hidden = !observed;
+  $("physics-brake").hidden = !observed || (!!diagnostic?.joint_motion && !observation.brake_axes);
   text("physics-brake", observed ?
     `제동 응답 ${observation.brake_axes}/12 · 가상 관절 지지 장치 ${observation.passive_model ? "적용" : "없음"}` : "");
 }

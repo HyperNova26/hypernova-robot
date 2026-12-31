@@ -19,7 +19,8 @@ enum {
 typedef enum {
     HN_RUN = 0, HN_CUT, HN_INTERLOCK, HN_LINK_FAULT, HN_TIME_FAULT,
     HN_WIRE_LIMIT, HN_GROUP_TIMEOUT, HN_NO_REPLY, HN_LATE_REPLY,
-    HN_EARLY_REPLY, HN_DUPLICATE, HN_MISMATCH, HN_BAD_REPLY, HN_IO_FAULT
+    HN_EARLY_REPLY, HN_DUPLICATE, HN_MISMATCH, HN_BAD_REPLY, HN_IO_FAULT,
+    HN_HOST_STOP  // SIM supervisor surrendered authority before the next group.
 } hn_stop_reason;
 
 // Capture this local identity at dispatch. Boot IDs distinguish callbacks
@@ -77,6 +78,7 @@ hn_result hn_control_receive(hn_control *c, const hn_frame *frame, uint64_t now_
 void hn_control_tick(hn_control *c, uint64_t now_us);
 // Revoke in-flight work on local ingress/transport failure. No frame is credited.
 void hn_control_io_fault(hn_control *c, unsigned slot, uint64_t now_us);
+void hn_control_host_stop(hn_control *c, uint64_t now_us);
 // A local assertion also gates initial bind and recovery after any other fault.
 // Clearing it never restores authorization.
 void hn_control_set_interlock(hn_control *c, bool asserted, uint64_t now_us);

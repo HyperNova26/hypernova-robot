@@ -72,6 +72,11 @@ void hn_control_tick(hn_control *c, uint64_t us)
     advance(c, us, HN_NO_AXIS);
 }
 
+void hn_control_host_stop(hn_control *c, uint64_t us)
+{
+    if (advance(c, us, HN_NO_AXIS)) halt(c, HN_HOST_STOP, HN_NO_AXIS);
+}
+
 void hn_control_io_fault(hn_control *c, unsigned slot, uint64_t us)
 {
     const unsigned i = slot < HN_AXES ? slot : HN_NO_AXIS;

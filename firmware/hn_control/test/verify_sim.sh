@@ -53,6 +53,7 @@ for build in native sanitized; do
     "$build/test_uart"
     "$build/test_board" "$build/board.jsonl"
     "$build/test_support" "$build/support.jsonl"
+    "$build/test_support_evidence"
     "$build/test_partial" "$build/partial.jsonl"
     "$build/test_vectors" > "$build/vectors.bin"
     "$build/test_stop_monitor"

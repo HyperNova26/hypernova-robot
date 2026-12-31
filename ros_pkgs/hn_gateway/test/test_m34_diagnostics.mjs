@@ -48,6 +48,16 @@ test("an offline log comparison never restores movement", () => {
   assert.match(s, /복구 후 보드 기록 대조.*제동 미요청.*로컬 지지 250주기.*모의 지지 확인.*재출발 금지/);
 });
 
+test("local joint quiet and a secondary catch request do not certify support", () => {
+  const hold = { ...evidence, fault: "POLICY_REFUSED", joint_motion: "QUIET", axes: [],
+    brake_axes: 0, support: "PENDING", catch_requested: false };
+  display.renderPhysics(fault, { ...observer, brake_axes: 0, state: "PENDING" }, hold);
+  assert.ok(nodes.get("physics-brake").hidden);
+  assert.match(summary(hold), /관절 속도 기준 충족.*제동 미요청.*지지 관측 중.*재출발 금지/);
+  assert.match(summary({ ...hold, joint_motion: "INHIBITED", catch_requested: true, local_fault_axes: ["RR_calf"] }),
+    /자세 제어 중단.*추가 오류 RR_calf.*체결 미확인.*실물 지지 미확인/);
+});
+
 test("silent-leg diagnosis is explicit, foreign or permissive evidence is rejected", () => {
   const leg = { ...evidence, fault: "BRAKE_TIMEOUT", silent_legs: ["FL"], brake_axes: 9,
     axes: ["FL_hip", "FL_thigh", "FL_calf"] };

@@ -20,7 +20,7 @@ enum { HN_SUPPORT_PERIOD_US = 20000, HN_SUPPORT_FRESH_US = 22000, HN_POWER_FRESH
 typedef struct {
     bool active;
     hn_support_phase phase;
-    // Keep the primary CAN failure in hn_control. These refer exclusively
+    // Keep the primary stop reason in hn_control. These refer exclusively
     // to a subsequent fault on the local stop path.
     hn_motor_result detail;
     uint16_t timeout_mask, motor_fault;

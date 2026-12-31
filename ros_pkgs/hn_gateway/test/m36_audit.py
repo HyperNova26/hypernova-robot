@@ -177,10 +177,13 @@ def verify(folder, root, data, binary):
     pack.soc = INITIAL_SOC
     with gzip.open(folder/"bus.jsonl.gz", "rt") as f:
         wire = [json.loads(line) for line in f]
-    counts = audit(wire, BOARD, "nominal")
+    # The independent virtual rail sampler emits no IF-12 frame. Check its
+    # exact position and result against the instrumented replay below.
+    counts = audit([r for r in wire if r["op"] != "supply"], BOARD, "nominal")
     instrumented, prior, stop = [], None, None
     with bridge(binary, BOARD, instrumented) as call:
         drive = PolicyDrive(root, data/SCENE, campus.station, call, policy=actor)
+        drive.monitor_supply()
         for step, row in enumerate(rows, 1):
             before = field.estimator.status(step/50)
             intent = row["intent"]

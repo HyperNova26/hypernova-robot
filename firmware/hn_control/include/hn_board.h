@@ -47,7 +47,10 @@ bool hn_board_arm(hn_board *b, bool local_clear, uint32_t now);
 // A separate local, synchronous supply sample. Unknown at boot. Deassertion
 // is a hard interlock. No power observation can restart a stopped session.
 void hn_board_power(hn_board *b, bool good, uint32_t now);
-// Local-only stop trajectory, available exclusively after isolated CAN bus-off.
+// Synchronous SIM event, separate from IF-12 CUT. Always retire host motion.
+// True only if local posture control took over at a confirmed group boundary.
+bool hn_board_host_stop(hn_board *b, hn_identity id, uint32_t confirmed, uint32_t now);
+// Local-only stop trajectory after bus-off or a controlled handover.
 bool hn_board_support_take(hn_board *b, hn_uart_id port, uint32_t now, hn_transmission *out);
 void hn_board_watch(hn_board *b, uint32_t now);
 bool hn_board_service(hn_board *b, uint32_t now);

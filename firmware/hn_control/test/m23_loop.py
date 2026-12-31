@@ -83,10 +83,14 @@ def bridge(binary, board, rows):
             require(child.wait(timeout=5) == 0, "firmware bridge exited abnormally")
 
 
-def exchange(world, call, us, *, fault="", brake=False, latency=100):
+def exchange(world, call, us, *, fault="", brake=False, latency=100, local=False):
     """Dispatch independently on four legs. All tx are complete at +43 us."""
+    require(not (brake and local), "conflicting transmission owners")
     for axis in range(3):
-        sent = call("brake" if brake else "send", us)
+        sent = call("support" if local else "brake" if brake else "send", us)
+        if local and not sent["local_active"]:
+            require(not sent["tx"], "local transmission after inhibit")
+            return us, sent
         tx = sent["tx"]
         require(sent["ok"] and set(map(int, tx)) == set(range(axis, 12, 3)), "bus dispatch")
         world.advance(us + 43)
@@ -108,6 +112,8 @@ def exchange(world, call, us, *, fault="", brake=False, latency=100):
                 reply = damaged.hex()
             result = call("reply", stamp, slot, reply)
             if not result["ok"]:
+                if local:
+                    return stamp, result
                 require(slot == 11 and fault in ("crc", "late"), "unexpected GO rejection")
                 return stamp, result
         if len(replies) != 4:

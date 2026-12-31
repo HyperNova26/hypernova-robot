@@ -45,6 +45,7 @@ class RangeSensors(PhysicalSensors):
 class PatrolRig(PilotRig):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, m35=True, policy=actor, **kwargs)
+        self.drive.monitor_supply()
         self._plant = RangeSensors(self.campus, self.case)
         self.scenario = self.case
         # Disable the older M32 one-shot battery-loss injection named "blocked".

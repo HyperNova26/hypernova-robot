@@ -36,6 +36,28 @@ def _diagnosis(row):
         _check(row.get("reason") == "POLICY_REFUSED" and slot == 255 and detail == 0
                and row["sent"] == row["answered"] == answered == ALL)
         return dict(fault="POLICY_REFUSED", axes=[], silent_legs=[], brake_axes=12)
+    if stop in (2, 3, 14):
+        # A subsequent local failure does not change the last host sequence.
+        # Physical support comes only from the separate SIM observer.
+        motion = _uint(row["motion_state"], 3)
+        faults = _uint(row["fault_axes"], ALL)
+        active = row["local_active"]
+        _check(row["reason"] == "POLICY_REFUSED" and slot == 255 and not detail
+               and row["sent"] == row["answered"] == ALL and row["restart_allowed"] is False
+               and row["support_confirmed"] is False and active is (motion in (1, 2))
+               and row["catch_requested"] is (not active) and not row["brake_failed"]
+               and row["brake_sent"] == answered and answered in (0, ALL))
+        if active:
+            _check(stop == 14 and not faults and not answered and row["inhibited"] is False
+                   and row["fresh_axes"] == ALL)
+        else:
+            _check(motion == 3 and type(row["inhibited"]) is bool and (row["inhibited"] or answered)
+                   and (stop != 2 or row["inhibited"]))
+        return dict(fault={2: "INTERLOCK", 3: "LINK_FAULT", 14: "POLICY_REFUSED"}[stop],
+                    axes=[], silent_legs=[], brake_axes=answered.bit_count(),
+                    local_support_rounds=_uint(row["completed"], 2**32-1),
+                    joint_motion=("UNKNOWN", "STABILIZING", "QUIET", "INHIBITED")[motion],
+                    local_fault_axes=_axes(faults), catch_requested=row["catch_requested"])
     if stop == 13:
         _check(slot == 255 and not detail and not answered and not row["brake_sent"]
                and not row["brake_failed"] and row["local_active"] is True)
@@ -93,7 +115,7 @@ class FaultHistory:
 
     def observe(self, run_id, board, us, row, observer):
         _check(_uint(row["confirmed"], 2**32-1) == self.confirmed
-               and _uint(row["accepted"], 2**32-1) == self.confirmed + (row["stop"] != 1))
+               and _uint(row["accepted"], 2**32-1) == self.confirmed + (row["stop"] not in (1, 2, 3, 14)))
         _check(observer["source"] == "SIM_OBSERVER" and observer["restart_allowed"] is False
                and observer["state"] in ("PENDING", "SUPPORTED", "UNSAFE", "TIMEOUT", "INVALID"))
         info = _diagnosis(row)
@@ -106,7 +128,18 @@ class FaultHistory:
             _check(row["stop"] != 13)
             source = "SIM_BOARD"
             if self.current:
-                _check(self.current["support"] == "PENDING" and self.current["fault"] == info["fault"]
+                previous = self.current["support"]
+                # Local holding may fail even after a full successful SIM
+                # observation window. Preserve deterioration without rearming.
+                degraded = (row["stop"] == 14 and "catch_requested" in self.current and
+                            ((previous == "SUPPORTED" and observer["state"] == "TIMEOUT") or
+                             (previous in ("SUPPORTED", "TIMEOUT") and observer["state"] in ("UNSAFE", "INVALID")) or
+                             (previous == observer["state"] and not self.current["catch_requested"]
+                              and info["catch_requested"])))
+                if "catch_requested" in self.current:
+                    _check("catch_requested" in info and (not self.current["catch_requested"] or info["catch_requested"])
+                           and self.current["local_support_rounds"] <= info["local_support_rounds"])
+                _check((previous == "PENDING" or degraded) and self.current["fault"] == info["fault"]
                        and self.current["axes"] == info["axes"]
                        and self.current["passive_model"] == observer["passive_model"])
         return self._record(run_id, board, us, source=source, accepted=row["accepted"], confirmed=self.confirmed,
@@ -123,7 +156,8 @@ def publish_fault(patrol, drive, history):
     board = drive.status()["board"]
     if history is None:
         history = FaultHistory(run_id, board, drive.report)
-    elif history.current["support"] == observer["state"]:
+    elif (history.current["support"] == observer["state"] and
+          history.current.get("catch_requested") == drive.halt.get("catch_requested")):
         return history
     detail = history.observe(run_id, board, drive.now, drive.halt, observer)
     with patrol.transaction():

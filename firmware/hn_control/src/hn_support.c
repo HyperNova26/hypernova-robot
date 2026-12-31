@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// M30 SIM only. Locally generated low stance following isolated CAN loss.
+// SIM only. Locally generated low stance after motion authority is retired.
 #include "hn_support.h"
 #include "hn_sim_guard.h"
 
@@ -18,7 +18,8 @@ static bool observed(const hn_feedback_axis samples[HN_AXES])
 
 bool hn_support_start(hn_support *s, const hn_control *c, uint64_t now)
 {
-    if (!s || !c || s->phase != HN_SUPPORT_OFF || c->stop != HN_IO_FAULT ||
+    if (!s || !c || s->phase != HN_SUPPORT_OFF ||
+        (c->stop != HN_IO_FAULT && c->stop != HN_HOST_STOP) ||
         c->interlocked || c->rx.bound || c->failed_slot != HN_NO_AXIS || !c->confirmed ||
         c->brake.sent || c->motor_fault || c->rx.highest_seq == UINT32_MAX ||
         !observed(c->measured)) return false;

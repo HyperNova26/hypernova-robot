@@ -216,8 +216,8 @@ class Drive:
                 self.report = self.call("report", end)
                 require(self.report["ok"] and self.report["valid"] and
                         self.report["applied"] == self.seq, "host feedback")
-        elif self.event != now:
-            require(not self.call("send", now)["tx"], "motion after firmware stop")
+        else:
+            self.service_halt(now)
         self.now += PERIOD
         w.advance(self.now)
         self._observe(w.samples[offset:])
@@ -230,6 +230,10 @@ class Drive:
             w.wire.clear()
         self.state = ("FAULT" if self.fault else "WALKING" if any(self.command) else
                       "STANDING" if self.first is None else "SUPPORTED" if self.still else "SETTLING")
+
+    def service_halt(self, now):
+        if self.event != now:
+            require(not self.call("send", now)["tx"], "motion after firmware stop")
 
     def status(self):
         d, w = self.world.data, self.world

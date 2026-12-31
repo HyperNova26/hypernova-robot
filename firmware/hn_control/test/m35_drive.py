@@ -8,7 +8,7 @@ import numpy as np
 from hn_patrol.control import STATE_VALID_MS, state_window
 from hn_policy.patrol import PatrolPolicy, check, compatible_window, matched_permit
 from hn_policy.session import KD, KP, SLOTS, _positions
-from m23_loop import emergency
+from m23_loop import emergency, exchange
 from m23_world import require
 from m26_loop import Drive, StraightTrot, ZERO
 from m32_gait import SteeringTrot
@@ -143,7 +143,9 @@ class Supervisor:
                             final_velocity=list(velocity), grant_seq=grant.seq, if12_seq=drive.seq)
             drive.send(ttl, proposal.position)
 
+        drive.awaiting_commit = True
         drive.commit(sample, send)
+        drive.awaiting_commit = False
         check(c.pending is None and "commit_ns" in evidence, "NOT_SENT")
         self.rest.last = np.array(proposal.position)
         self.rest.steps = 1
@@ -158,6 +160,14 @@ class PolicyDrive(Drive):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.allow_turn = self.allow_lateral = True
+        self.monitored = False
+        self.hold_timed_out = False
+
+    def monitor_supply(self):
+        """Enable an independent simulated rail sampler before any motion."""
+        require(not self.seq and not self.monitored and self.call("supply", self.now)["ok"],
+                "invalid supply setup")
+        self.monitored = True
 
     def cycle(self, row, command, scale, *, run_id, receiver, commit, finished=time.monotonic_ns):
         self.row, self.commit, self.finished = row, commit, finished
@@ -176,6 +186,7 @@ class PolicyDrive(Drive):
 
     def begin_round(self, ttl_ms, stride_scale):
         self.seq += 1
+        self.awaiting_commit = False
         try:
             self.session.prepare(self)
             if any(self.command):
@@ -183,11 +194,48 @@ class PolicyDrive(Drive):
             else:
                 self.send(40, self.session.stand(self.report, self.seq, self.now))
         except (ValueError, KeyError, TypeError, OverflowError, AttributeError, IndexError) as exc:
-            # No fallback walking policy, retry or extra begin. Exercise the
-            # actual SIM cut and brake paths, and keep observing the free body.
+            # Only a final veto of a prepared proposal may surrender control.
+            # The MCU does not consume the refused target or any host pose.
             self.session.revoke()
             self.command, self.event, self.quiet = ZERO, self.now, 0
             self.fault = "POLICY_REFUSED"
             self.evidence["refusal"] = str(exc)
+            if (self.monitored and self.awaiting_commit and "commit_ns" not in self.evidence
+                    and str(exc) in ("REVOKED", "EXPIRED", "SHORT_LEASE", "STALE_SOURCE")):
+                result = self.call("host_stop", self.now, self.seq-1)
+                require(result["stop"], "MCU did not retire walking")
+                self.halt = dict(result, reason=self.fault, us=self.now)
+                return
             self.halt = emergency(self.world, self.call, self.now, self.fault,
                                   self.call("cut", self.now), False)
+
+    def service_halt(self, now):
+        super().service_halt(now)
+        if "local_active" not in self.halt:
+            return
+        # Drive the virtual peripherals only. C owns all decisions and GO
+        # bytes. Never consult the SIM observer to select or resume an output.
+        end = now
+        status = self.call("evidence", end)
+        if status["local_active"]:
+            end, _ = exchange(self.world, self.call, now+250, local=True)
+            status = self.call("evidence", end)
+        if not (status["local_active"] or status["inhibited"] or status["brake_sent"]):
+            end, _ = exchange(self.world, self.call, end+250, brake=True)
+            status = self.call("evidence", end)
+        self.halt.update(status)
+
+    def _observe(self, samples):
+        super()._observe(samples)
+        if (self.halt and self.halt["stop"] == 14 and self.now-self.event >= 5_000_000
+                and self.quiet < 401):
+            self.hold_timed_out = True
+
+    def stop_observation(self):
+        observation = super().stop_observation()
+        if observation and self.halt["stop"] == 14 and observation["state"] == "SUPPORTED":
+            if self.now-self.event < 5_000_000:
+                observation["state"] = "PENDING"
+            elif self.hold_timed_out:
+                observation["state"] = "TIMEOUT"
+        return observation
