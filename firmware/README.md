@@ -15,6 +15,9 @@ MCU, 모터 컨트롤러, 센서 인터페이스처럼 보드에 올라가는 �
 저장소 루트에서 `bash firmware/hn_control/test/verify_sim.sh --physics`로 PCBA와 R7의 모터 송수신과 고장 차단을 재현합니다.
 기준판의 GO 코덱과 벡터를 임시 경로에만 추출합니다. 보드 이미지, UART 드라이버와 모터 구동 기능은 포함하지 않습니다.
 
+[M23 펌웨어와 MuJoCo 폐루프](../docs/architecture/m23-closed-loop.md)는 가상 모터에 전달된 목표로만 토크를 계산하고 호스트가 받은 관절값으로 다음 목표를 정합니다.
+`bash firmware/hn_control/test/verify_loop.sh`로 실행합니다. 정상 감속은 자세를 유지했으나 고장 차단 후에는 몸통이 지면에 닿았습니다. 실물 운용은 미승인입니다.
+
 ## 보드별 기록
 
 target마다 가능하면 이만큼은 남깁니다.

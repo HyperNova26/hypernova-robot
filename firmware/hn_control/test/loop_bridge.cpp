@@ -1,0 +1,242 @@
+// SPDX-License-Identifier: Apache-2.0
+// M23 SIM only. One controller per process. Python owns the physics clock and
+// the remote ends of the four simulated buses. No ROS node, sockets or HAL.
+#include "hn_control.h"
+#include "hn_device_protocol/telemetry.hpp"
+
+#include <array>
+#include <charconv>
+#include <cmath>
+#include <iomanip>
+#include <iostream>
+#include <limits>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+
+namespace {
+using namespace hn_device_protocol;
+
+template<typename T>
+T number(std::istream &in) {
+  std::string word;
+  T value{};
+  if (in >> word) {
+    const auto end = word.data() + word.size();
+    const auto parsed = std::from_chars(word.data(), end, value);
+    if (parsed.ec == std::errc{} && parsed.ptr == end) return value;
+  }
+  throw std::invalid_argument("number");
+}
+
+void end_of_request(std::istream &in) {
+  if (!(in >> std::ws).eof()) throw std::invalid_argument("trailing input");
+}
+
+template<std::size_t N>
+void hex(const uint8_t (&bytes)[N]) {
+  constexpr char digits[] = "0123456789abcdef";
+  std::cout << '"';
+  for (auto b : bytes) std::cout << digits[b >> 4] << digits[b & 15];
+  std::cout << '"';
+}
+
+void payloads(const hn_frame *frames, unsigned count) {
+  std::cout << ",\"if12\":[";
+  for (unsigned i = 0; i < count; ++i) {
+    if (i) std::cout << ',';
+    hex(frames[i].data);
+  }
+  std::cout << ']';
+}
+
+class Bridge {
+public:
+  explicit Bridge(uint8_t board)
+  : profile_(profile(board)), id_{board, profile_.config, 123, 456, 1}, host_(profile_, id_) {}
+
+  void run(std::istream &in) {
+    std::string op;
+    in >> op;
+    std::cout << '{';
+    bool ok = false;
+    try {
+      const auto us = number<uint64_t>(in);
+      if (op == "boot") {
+        end_of_request(in);
+        ok = hn_control_bind(&c_, id_, us);
+      } else if (c_.rx.identity.generation != 1) {
+        throw std::invalid_argument("boot required");
+      } else if (op == "begin" || op == "cut") {
+        ok = command(in, us, op == "cut");
+      } else if (op == "reply") {
+        ok = reply(in, us);
+      } else {
+        end_of_request(in);
+        if (op == "send" || op == "brake") ok = send(us, op == "brake");
+        else if (op == "report") ok = report(us);
+        else if (op == "tick") {
+          hn_control_tick(&c_, us);
+          ok = c_.now_us == us;
+        } else throw std::invalid_argument("unknown request");
+      }
+    } catch (const std::invalid_argument &) {
+      // Parse a complete line before touching the controller.
+      std::cout << "\"error\":\"invalid request\",";
+    }
+    std::cout << "\"ok\":" << ok << ",\"stop\":" << c_.stop
+              << ",\"confirmed\":" << c_.confirmed << ",\"accepted\":" << c_.rx.accepted
+              << ",\"sent\":" << c_.motion.sent << ",\"answered\":" << c_.motion.answered
+              << ",\"failed_slot\":" << +c_.failed_slot << ",\"brake_sent\":" << c_.brake.sent
+              << ",\"brake_answered\":" << c_.brake.answered << ",\"brake_failed\":" << c_.brake_failed
+              << ",\"detail\":" << c_.detail << "}\n" << std::flush;
+  }
+
+private:
+  bool command(std::istream &in, uint64_t us, bool cut) {
+    Command cmd;
+    cmd.mode = cut ? Command::MODE_CUT : Command::MODE_ACTIVE;
+    const auto seq = cut ? last_seq_ + 1 : number<uint32_t>(in);
+    const auto issued = cut ? us : number<uint64_t>(in);
+    const auto expires = cut ? us : number<uint64_t>(in);
+    if (!cut) {
+      auto &t = cmd.targets;
+      for (const auto &axis : profile_.axes) {
+        const auto q = number<float>(in);
+        if (!std::isfinite(q)) throw std::invalid_argument("angle");
+        t.name.push_back(axis.name);
+        t.position.push_back(q);
+        t.velocity.push_back(0.f);
+        t.effort.push_back(0.f);
+        t.kp.push_back(25.f);
+        t.kd.push_back(.5f);
+      }
+    }
+    end_of_request(in);
+    hn_control_tick(&c_, us);
+    const auto now = us / 1000;
+    const auto beacon = host_.beacon();
+    // Host and MCU share the SIM epoch. Both endpoints are floored separately
+    // so conversion to milliseconds cannot extend the original grant.
+    const bool authorized = seq > last_seq_ && seq < std::numeric_limits<uint32_t>::max() &&
+        !c_.busy && beacon && reported_ && issued <= us && us < expires && expires - issued <= 80000 &&
+        (!last_seq_ || (host_.complete(now, 40) && host_.status().applied == last_seq_));
+    Batch batch;
+    unsigned count = 0;
+    bool accepted = false;
+    if (c_.stop == HN_RUN && (cut || authorized)) {
+      Timing timing{};
+      if (!cut) timing = Timing{issued / 1000, uint32_t(expires / 1000 - issued / 1000), now, *beacon};
+      if (encode_command(profile_, id_, seq, cmd, timing, batch) == Error::Ok) {
+        last_seq_ = seq;
+        reported_ = false;
+        accepted = true;
+        for (unsigned i = 0; i < batch.count; ++i) {
+          ++count;
+          if (hn_control_receive(&c_, &batch.frames[i], us) != HN_OK) {
+            accepted = false;
+            break;
+          }
+        }
+      }
+    }
+    std::cout << "\"deadline_ms\":" << batch.deadline_ms;
+    payloads(batch.frames.data(), count);
+    std::cout << ',';
+    return accepted && (cut ? c_.stop == HN_CUT : hn_control_begin(&c_, us));
+  }
+
+  bool send(uint64_t us, bool brake) {
+    std::cout << "\"tx\":{";
+    bool any = false;
+    for (unsigned leg = 0; leg < HN_LEGS; ++leg) {
+      hn_transmission tx{};
+      if (!(brake ? hn_control_brake : hn_control_take)(&c_, leg, us, &tx)) continue;
+      const auto i = tx.ticket.slot;
+      if (i >= HN_AXES || i / 3 != leg || profile_.axes[i].bus != tx.bus)
+        throw std::runtime_error("unexpected bus mapping");
+      tickets_[i] = tx.ticket;
+      if (any) std::cout << ',';
+      std::cout << '"' << +i << "\":";
+      hex(tx.bytes);
+      any = true;
+    }
+    std::cout << "},";
+    return any;
+  }
+
+  bool reply(std::istream &in, uint64_t us) {
+    const auto i = number<unsigned>(in);
+    std::string text;
+    if (!(in >> text) || i >= HN_AXES || text.size() % 2 || text.size() > HN_LEN * 2)
+      throw std::invalid_argument("reply");
+    end_of_request(in);
+    uint8_t bytes[HN_LEN]{};
+    for (std::size_t offset = 0; offset < text.size(); offset += 2) {
+      const char *p = text.data() + offset;
+      const auto result = std::from_chars(p, p + 2, bytes[offset / 2], 16);
+      if (result.ec != std::errc{} || result.ptr != p + 2) throw std::invalid_argument("hex");
+    }
+    // Local callback tickets do not add any bytes to the GO protocol.
+    return hn_control_reply(&c_, i / 3, tickets_[i], bytes, text.size() / 2, us);
+  }
+
+  bool report(uint64_t us) {
+    hn_frame frames[1 + HN_LEGS]{};
+    const auto now = us / 1000;
+    const bool have = hn_control_report(&c_, ++reports_, us, frames);
+    reported_ = have;
+    if (have) {
+      for (const auto &f : frames) {
+        const bool advanced = host_.ingest(f, now);
+        reported_ = reported_ && advanced;  // Still ingest every withdrawal in this tick.
+      }
+    }
+    const auto &s = host_.status();
+    const bool valid = reported_ && host_.complete(now, 40) && s.applied == c_.confirmed &&
+                       c_.confirmed == last_seq_ && c_.stop == HN_RUN;
+    std::cout << "\"valid\":" << valid << ",\"sample_ms\":" << host_.legs()[0].stamp.mcu_ms
+              << ",\"applied\":" << s.applied << ",\"faults\":" << host_.hazards().device_faults
+              << ",\"rejection\":" << +s.rejection;
+    auto values = [&](const char *key, double Joint::*field) {
+      std::cout << ",\"" << key << "\":[";
+      for (unsigned i = 0; i < HN_AXES; ++i) {
+        if (i) std::cout << ',';
+        std::cout << (valid ? host_.legs()[i / 3].joints[i % 3].*field : 0.);
+      }
+      std::cout << ']';
+    };
+    values("q", &Joint::position);
+    values("dq", &Joint::velocity);
+    values("tau", &Joint::effort);
+    payloads(frames, have ? HN_LEGS + 1 : 0);
+    std::cout << ',';
+    return reported_;
+  }
+
+  const Profile profile_;
+  const hn_identity id_;
+  Telemetry host_;
+  hn_control c_{};
+  std::array<hn_ticket, HN_AXES> tickets_{};
+  uint32_t last_seq_{}, reports_{};
+  bool reported_{};
+};
+}  // namespace
+
+int main(int argc, char **argv) {
+  try {
+    if (argc != 2 || (std::string(argv[1]) != "PCBA" && std::string(argv[1]) != "R7"))
+      throw std::invalid_argument("usage: loop_bridge PCBA|R7");
+    Bridge bridge(std::string(argv[1]) == "PCBA" ? HN_PCBA : HN_R7);
+    std::cout << std::boolalpha << std::setprecision(12);
+    for (std::string line; std::getline(std::cin, line);) {
+      std::istringstream request(line);
+      bridge.run(request);
+      if (!std::cout) return 1;
+    }
+  } catch (const std::exception &e) {
+    std::cerr << e.what() << '\n';
+    return 1;
+  }
+}
