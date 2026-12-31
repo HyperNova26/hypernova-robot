@@ -50,6 +50,11 @@ class SimDevices:
         self.power = BatteryState(present=True, percentage=0.8)
         self.fault.header.frame_id = self.power.header.frame_id = "trunk"
 
+    def latch_emergency(self):
+        # IF-07 motor codes are populated only from actual motor reports.
+        # A host or bus stop must not invent, replace or clear an axis code.
+        self.fault.emergency = True
+
     def publish(self, stamp):
         self.fault.header.stamp = self.power.header.stamp = stamp
         self.device.publish(self.fault)

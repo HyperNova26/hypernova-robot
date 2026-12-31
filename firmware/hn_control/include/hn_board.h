@@ -23,7 +23,8 @@ typedef struct {
     uint64_t requested_us;
     uint16_t brake_tc;  // Per-axis proof that the UART finished transmitting.
     bool catch_requested;
-    bool power_good;
+    bool power_monitored;  // Sticky. False only in SIM before the first sample.
+    bool power_good;       // Last accepted level, not proof of freshness.
     bool timer_fault, halt_seen, inhibit_seen;
 } hn_board;
 
@@ -44,8 +45,11 @@ uint8_t hn_board_protect(hn_board *b, uint32_t now, hn_transmission out[HN_LEGS]
 bool hn_board_boot(hn_board *b, hn_identity id, uint32_t now);
 bool hn_board_flushed(hn_board *b, hn_uart_id port, uint32_t now);
 bool hn_board_arm(hn_board *b, bool local_clear, uint32_t now);
-// A separate local, synchronous supply sample. Unknown at boot. Deassertion
-// is a hard interlock. No power observation can restart a stopped session.
+// Independent synchronous SIM rail sample, unknown at boot. The first good
+// sample commits this boot to sampling at intervals strictly < HN_POWER_FRESH_US.
+// A low level or expiry latches inhibit, including during motion and braking.
+// No late sample can restore authority. Never-sampled legacy comparisons may
+// run host commands but cannot enter local posture control.
 void hn_board_power(hn_board *b, bool good, uint32_t now);
 // Synchronous SIM event, separate from IF-12 CUT. Always retire host motion.
 // True only if local posture control took over at a confirmed group boundary.

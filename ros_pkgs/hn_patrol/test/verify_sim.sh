@@ -22,10 +22,17 @@ usage() {
     echo "       bash test/verify_sim.sh --m34 [complete|early|frame|scan|disconnect|crc]" >&2
     echo "       bash test/verify_sim.sh --m35 [handoff|complete|crc]" >&2
     echo "       bash test/verify_sim.sh --m36 [patrol|blocked|stall|missing|return|--serve [--port PORT]]" >&2
+    echo "       bash test/verify_sim.sh --m38" >&2
     echo "       bash test/verify_sim.sh --m27-1" >&2
     exit 2
 }
 milestone=m5
+contracts=0
+if [[ ${1:-} == --m38 ]]; then
+    (( $# == 1 )) || usage
+    contracts=1
+    set -- --m36 patrol
+fi
 if [[ ${1:-} == --m27 ]]; then
     shift
     exec bash "$(dirname "$0")/../../../tools/m27_sim/verify_sim.sh" "$@"
@@ -311,6 +318,9 @@ if ((stage >= 10)); then
         fi
         python3 -B -m pytest -p no:cacheprovider -q "${tests[@]}"
         export ROS_DOMAIN_ID=$base
+        if (( contracts )); then
+            python3 -B "$pkg/test/m38_guard_probe.py" | tee "$work/m38-guard.json"
+        fi
         data=${HN_DATA_DIR:-"$HOME/hypernova-data"}
         if [[ $milestone == m35 ]]; then
             python3 -B "$fw/m35_trial.py" --root "$work" --data "$data" \

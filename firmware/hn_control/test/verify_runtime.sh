@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# Offline M28–M31 and M37. No board, bootloader, CAN/serial endpoint or DDS.
+# Offline M28–M31 and M37–M38. No board, bootloader, CAN/serial endpoint or DDS.
 set -eo pipefail
 milestone=m28
 if [[ ${1:-} == --board ]]; then
@@ -15,9 +15,12 @@ elif [[ ${1:-} == --partial ]]; then
 elif [[ ${1:-} == --handover ]]; then
     milestone=m37
     shift
+elif [[ ${1:-} == --contracts ]]; then
+    milestone=m38
+    shift
 fi
 if [[ $# -gt 1 || ( $# == 1 && $1 != --arm ) ]]; then
-    echo "Usage: bash firmware/hn_control/test/verify_runtime.sh [--board|--fault-stop|--partial|--handover] [--arm]" >&2
+    echo "Usage: bash firmware/hn_control/test/verify_runtime.sh [--board|--fault-stop|--partial|--handover|--contracts] [--arm]" >&2
     exit 2
 fi
 here=$(cd "$(dirname "$0")" && pwd)
@@ -39,7 +42,7 @@ ln -s actor.npz "$assets/actor-4999.npz"
 export PYTHONPATH="$root/policies:$root/tools:$here:$root/ros_pkgs/hn_patrol/test:$root/ros_pkgs/hn_device/test:$assets/policies/route_walk:${PYTHONPATH:-}"
 export ASAN_OPTIONS=detect_leaks=0
 sha256sum "$build"/{native,sanitized}/{loop_bridge,vectors.bin,runtime.jsonl,board.jsonl,support.jsonl,partial.jsonl} > "$work/builds.sha256"
-if [[ $milestone == m37 ]]; then
+if [[ $milestone == m37 || $milestone == m38 ]]; then
     git -C "$root" archive 44c6847207db06d232d8eee19bccab473123f815 sim_scenes/pair360_map_v3/checksums.json |
         tar -x -C "$assets"
     export PYTHONPATH="$root/ros_pkgs/hn_patrol:$root/ros_pkgs/hn_gateway:$root/ros_pkgs/hn_gateway/test:$PYTHONPATH"
@@ -47,6 +50,18 @@ if [[ $milestone == m37 ]]; then
     "${trial[@]}" --bridge "$build/native/loop_bridge"
     "${trial[@]}" --bridge "$build/sanitized/loop_bridge" --replay
     echo "M37 native and ASan/UBSan evidence matched. See physical outcomes in $work/stops/summary.json"
+    if [[ $milestone == m38 ]]; then
+        python3 -B -m pytest -q -p no:cacheprovider "$here"/test_m35_*.py "$here"/test_m38_*.py \
+            "$root"/ros_pkgs/hn_gateway/test/test_m38_*.py "$root"/ros_pkgs/hn_patrol/test/test_m38_*.py
+        for trial in m38_contracts m38_faults; do
+            for variant in native sanitized; do
+                python3 -Bu "$here/$trial.py" --root "$assets" --data "${HN_DATA_DIR:-$HOME/hypernova-data}" \
+                    --bridge "$build/$variant/loop_bridge" --out "$work/$trial-$variant.json"
+            done
+            cmp "$work/$trial-native.json" "$work/$trial-sanitized.json"
+        done
+        echo "M38 contracts and fault evidence matched in $work"
+    fi
     exit 0
 fi
 if [[ $milestone == m31 ]]; then

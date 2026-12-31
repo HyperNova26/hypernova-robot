@@ -8,10 +8,11 @@ M1은 시뮬레이터가 보고한 상태를 읽고 **이동에 필요한 관측
 운용 제어권을 부여하지 않습니다. `/cmd_vel`, 관절 명령, MCU 프레임을 보내는 경로가 없습니다.
 ROS 상태 출력은 `/sim/guard/` 아래에만 둡니다. 실기와 같은 ROS 도메인에서 실행하지 마십시오.
 
-## M5에서만 사용하는 별도 실행 파일
+## 통합 SIM에서 사용하는 별도 실행 파일
 
 기본 빌드는 위의 읽기 전용 `guard_monitor`를 유지합니다.
 [M5 SIM 시험](../hn_patrol/README.md)에서 `-DHN_BUILD_M5=ON`으로 빌드하면 `guard_nav`가 추가됩니다.
+[M38 계약](../../docs/architecture/m38-hyper-contracts.md)에 따라 이 빌드의 감시기는 `GuardAssessment`도 발행합니다. 속도 판정기는 표시용 진단을 구독하지 않습니다.
 이 프로세스는 M3의 제어권 판정을 사용해 승인한 주행·수동 명령 또는 0을 SimNav의 `/cmd_vel`로 보냅니다.
 복구 명령은 격리합니다. 전용 localhost 도메인, 새 실행 ID, 예상한 발행자와 단일 SimNav 수신기가 필요합니다.
 M7에서는 같은 수신기가 `/sim/m5/decision`도 구독해야 합니다. [수신기](../hn_patrol/hn_patrol/guarded_sim_nav.py)가 실행·세대·원본 만료와 속도를 함께 검사합니다.
@@ -87,6 +88,7 @@ ros2 run hn_motion_guard guard_monitor
 | --- | --- |
 | `/sim/guard/robot_state` · `hn_interfaces/RobotState` | SIM 표시, 지도상 몸체 자세, 몸체 속도, 위치 상태, 배터리와 모터 상태를 제공합니다. 이전 값이 남아 있어도 해당 유효성이 VALID일 때만 사용합니다. |
 | `/sim/guard/diagnostics` · `diagnostic_msgs/DiagnosticArray` | 첫 상태의 `values`에 관측별 측정 시각(ns)·수신 경과(ms)·유효성, 판정 사유, 보류 최초 원인과 정지 여부를 담습니다. |
+| `/sim/guard/assessment` · `hn_sim_interfaces/GuardAssessment` | 통합 빌드 전용입니다. SIM 시각, 단조 평가 시각, 자동·수동 자격, 정지 확인, 보류와 비상정지를 전달합니다. |
 
 - `READY`와 `auto_eligible`·`teleop_eligible`은 M1의 공통 관측 조건만 표시합니다. 제어 세션·주행 허가·임무 승인·장애물 회피는 평가 범위 밖입니다. 출력 허가는 항상 꺼져 있습니다.
 - 준비 후 입력이 끊기거나 위험이 감지되면 보류합니다. 입력 복구와 정지 확인 후에도 `HELD`를 유지하고 `resume_eligible`만 켭니다. M1에는 재개 명령이 없습니다.

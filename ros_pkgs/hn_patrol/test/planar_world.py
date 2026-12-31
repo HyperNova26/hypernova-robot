@@ -54,6 +54,11 @@ class World:
         self.policy_input = (0., 0., 0.)
         self.turn = None
         self.top_up = None
+        if self.drive:
+            # Keep the three state streams serviced even when physics uses
+            # a full tick. This only polls pending callbacks, never extends a lease.
+            from state_service import top_up
+            self.top_up = top_up
         self.freshness = freshness
         self.last_lease = (0., 0, 0)
         if campus_inputs is None:
@@ -130,7 +135,7 @@ class World:
             if gait:
                 patrol.control_version = "M10-MuJoCo-Campus-v3"
         driver = freshness.observer(PatrolNav) if freshness else PatrolNav
-        self.driver = driver(self.node, patrol, run_id, live=live, latest_decision=bool(freshness),
+        self.driver = driver(self.node, patrol, run_id, live=live, latest_decision=bool(freshness or self.drive),
                              joint_stop=(lambda: (gait or self.drive).still) if gait or self.drive else None,
                              **({"path_builder": sensors.path} if self.drive else {}))
 
@@ -415,12 +420,11 @@ class World:
             d = self.driver
             self.step_done_ns = time.monotonic_ns()
             self.source_ms = d.source_times()
-            self.spins = 0
+        self.spins = 0
         while (remaining := end - time.monotonic()) > 0:
             rclpy.spin_once(self.node, timeout_sec=remaining)
-            if self.lease_trial:
-                self.spins += 1
-        if self.lease_trial and self.top_up:
+            self.spins += 1
+        if self.top_up:
             self.service = self.top_up(lambda: rclpy.spin_once(self.node, timeout_sec=0.), self.spins)
             self.spins += self.service["polls"]
         elif self.lease_trial and not self.spins:
@@ -434,13 +438,13 @@ class World:
         if d is None:
             return
         self.measured.append([t, self.x, self.y, self.yaw, d.motion.reason, d.diag.get("reason", ""),
-                              d.motion.generation, d.motion.mode, d.diag.get("stop_confirmed") == "true"])
+                              d.motion.generation, d.motion.mode, d.assessment.stop_confirmed])
 
     def sensor_stop_confirmed(self):
         """A motion stop can be measured even when M1 has latched a pose fault."""
         d, now = self.driver, ms()
         return bool(self.sensors and (not self.drive or self.drive.still) and d and not d.goal and not d.canceling and not d.motion.active
-                    and d.diag.get("stop_confirmed") == "true"
+                    and d.assessment.stop_confirmed
                     and all(0 <= now - stamp < 120 for stamp in d.source_times())
                     and not any(self.commands[-1][1:]))
 

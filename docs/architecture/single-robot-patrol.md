@@ -2,7 +2,7 @@
 
 # HYPER v1 한 대의 캠퍼스 순찰 시스템
 
-2027-01-01 · 설계 제안 v2 · ROS 2 Jazzy · 기준 [원격 main 44c6847](https://github.com/HyperNova26/hypernova-robot/tree/44c6847207db06d232d8eee19bccab473123f815)
+2027-01-01 · M38 실행 계약과 배치 설계 · ROS 2 Jazzy · 기준 [원격 main 44c6847](https://github.com/HyperNova26/hypernova-robot/tree/44c6847207db06d232d8eee19bccab473123f815)
 
 **기체 한 대, 임무 큐 하나, 이동 제어권 하나.** 운영자는 전정대 한 바퀴와 도서관 왕복을 예약한다.
 첫 순찰을 마친 로봇은 실제 정지를 확인한다. 잔량이 다음 순찰과 충전소 복귀 예상 소모량에 여유 10%p를 더한 값보다 적으면 충전 작업을 앞에 넣는다.
@@ -67,6 +67,8 @@ M3 시험은 `/sim/m3/` 아래에 별도 토픽을 사용한다.
 [M36 통합 순찰](./m36-integrated-patrol.md)은 그린 경로와 충전소 귀환 경로를 함께 승인한다.
 모의 스캔이 통로 폐쇄를 확인하면 해당 목표를 취소한다. 수동 조종 뒤에는 자세와 잔량을 재검사하고 최신 우회안 승인을 받아야 같은 필수점을 다시 시도한다.
 한 임무에서 남은 배터리와 통행 제한은 다음 예약에도 적용한다.
+[M37 고장 정지](./m37-fault-stop.md)는 마지막 정상 관측을 사용한 MCU 자세 유지와 전원·추가 고장에 따른 중단을 검증한다.
+[M38 인터페이스 계약](./m38-hyper-contracts.md)은 현재 통합 SIM에 적용할 기준이다. 배선·센서·정책별 수정 범위와 주행 자격·제어권·기체 지지를 구분한다.
 아래 네트워크 배포와 실물 장치 연동은 이후 통합 설계다.
 
 ## 1. 먼저 고정할 경계
@@ -78,7 +80,7 @@ M3 시험은 `/sim/m3/` 아래에 별도 토픽을 사용한다.
 
 | 현행 입력·출력 | 신규 시스템에서 지킬 의미 |
 | --- | --- |
-| 보행 입력 `/cmd_vel`, `geometry_msgs/Twist` | `trunk` 기준 전후·좌우 m/s, 회전 rad/s. 기존 수신부를 유지한다. 현행 SIM은 마지막 수신 후 기본 0.5초가 지나면 0을 사용한다. |
+| 보행 입력 `/cmd_vel`, `geometry_msgs/Twist` | `trunk` 기준 전후·좌우 m/s, 회전 rad/s. 기준 데모는 수신 후 기본 0.5초를 사용한다. 통합 SIM에서는 일치하는 `Motion`의 원래 기한을 적용하며 최대 80 ms다. |
 | `/locomotion/status`, `LocomotionStatus` | 변경 즉시와 기본 10 Hz, reliable·transient local·depth 1. 기본 `header.stamp`는 시스템 시각, `sim_time_s`는 별도다. `code`와 `severity`를 구분한다. |
 | `/localization/status`, `LocalizationStatus` | 현재 `header`와 `status`만 사용한다. `TRACKING`과 최신 위치·TF가 함께 있어야 Auto를 허용한다. SIM은 정답 위치로 항상 TRACKING을 발행하므로 유실 시험 입력을 별도로 만든다. |
 | `/odom`, `/localization/odometry`, `/tf`, `/tf_static` | `odom → trunk`의 몸체 속도로 정지를 확인한다. 지도상 몸체 위치는 같은 시각의 `pair360_map → odom → trunk`로 구한다. 위치추정 출력의 기준점은 `mlx_lidar`이므로 몸체 좌표로 바로 복사하지 않는다. |
@@ -107,7 +109,7 @@ flowchart TD
     GW -->|"정지 · 수동 입력 · 연결 상태"| G["hn_motion_guard · 제어권과 이동 허가"]
     P <-->|"실행 허가 요청 · 차단 사유 · 정지 확인"| G
     N -->|"속도 후보 /cmd_vel_nav"| G
-    G -->|"/cmd_vel 단독 발행"| L["보행 정책"]
+    G -->|"/cmd_vel과 Motion"| L["허가 대조 · 보행 정책"]
     L -->|"REAL 관절 목표 후보"| G
     L -->|"SIM 내부 적용"| X["시뮬레이터"]
     S["위치 · 몸체 속도 · 보행 상태"] --> G
@@ -181,9 +183,9 @@ M9는 이 방식으로 캠퍼스 비용지도를 대조한다. 우회로를 새�
 
 ### 속도 명령
 
-현행 SIM은 Nav2가 `/cmd_vel`로 직접 명령한다. 통합 launch에서는 주행과 복구 동작의 출력을 모두
-`/cmd_vel_nav`로 분리하고, 보행 정책이 받는 `/cmd_vel`에는 `hn_motion_guard` 하나만 연결한다.
-이 변경은 AI팀과 확인할 제안이다. 기존 데모 launch와 통합 launch를 함께 실행하지 않는다.
+기준 데모와 통합 SIM을 함께 실행하지 않는다. 통합 SIM은 Nav2 주행 후보를 `/cmd_vel_nav`로 받고 복구 출력을 `/cmd_vel_recovery`로 격리한다.
+`guard_monitor`가 발행한 `/sim/guard/assessment`와 유효한 제어권을 확인한 `hn_motion_guard`만 `/cmd_vel`을 발행한다.
+수신부는 `/sim/m5/decision`과 원래 속도·세대·기한을 대조한다. 화면용 진단은 허가 근거에서 제외한다.
 
 1. 운용 프로필에서는 승인된 임무 실행기만 Nav2 동작을 호출할 수 있게 접근을 제한한다. RViz 목표 도구와 임의 ROS 쓰기를 차단한다. 예상 밖 발행자나 목표가 있으면 이동을 허가하지 않는다.
 2. 전환 시 이전 출처를 먼저 닫고 입력 버퍼를 비운다. 기존 목표의 취소·정지와 새 소유자·새 입력을 확인하기 전에는 0만 출력한다. Teleop은 버튼을 놓았다가 다시 눌러야 한다.

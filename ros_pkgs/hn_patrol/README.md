@@ -2,7 +2,7 @@
 
 # hn_patrol · HYPER 한 대의 순찰과 충전
 
-[인수 조건](../../docs/architecture/patrol-acceptance.md)의 M5·M8~M20과 M24~M27, M32~M34에서 같은 승인 경로·실행 ID 규칙을 사용합니다.
+[인수 조건](../../docs/architecture/patrol-acceptance.md)의 M5·M8~M20과 M24~M27, M32~M36과 M38에서 같은 승인 경로·실행 ID 규칙을 사용합니다.
 실물 CAN, STM32와 모터에 연결하는 코드는 없습니다.
 
 | 실행 | 확인하는 동작 | 시험 경계 |
@@ -32,6 +32,7 @@
 | [M34 실물 연결 전 검증](../../docs/architecture/m34-hardware-readiness.md) | 단거리 순찰과 예외 6개, 임무별 저장소 복구 | `bash ros_pkgs/hn_patrol/test/verify_sim.sh --m34`로 실행합니다. 이전 기록까지 대조하려면 `bash tools/m34_sim/verify_sim.sh`를 사용합니다. |
 | [M35 정책 통합](../../docs/architecture/m35-policy-integration.md) | 12축 정책 교체와 허가·관측·관절 한계 검사 | `bash ros_pkgs/hn_patrol/test/verify_sim.sh --m35`로 자동·수동 인계, 선충전과 두 임무, 모터 오류를 검증합니다. |
 | [M36 12축 통합 순찰](../../docs/architecture/m36-integrated-patrol.md) | 경로 편집, 스캔 폐쇄 감지, 수동 개입과 우회, 연속 두 임무 | `bash ros_pkgs/hn_patrol/test/verify_sim.sh --m36`으로 다섯 가지 시험을 실행합니다. `--m36 --serve`는 승인 전 예제 두 개를 열며 기본 포트는 8836입니다. |
+| [M38 실행 계약](../../docs/architecture/m38-hyper-contracts.md) | 안전 판정 거부, 진단 분리와 기존 12축 통합 순찰 | `bash ros_pkgs/hn_patrol/test/verify_sim.sh --m38`로 빈 로컬 도메인에서 독립 판정과 `patrol`을 차례로 실행합니다. |
 | [MuJoCo 재생](test/physics_replay.py) | SIM의 최종 속도 명령을 4999 정책에 넣고 물리 응답과 관절 목표를 기록 | 합성 평지에서 정책은 물리 관측을 받습니다. Nav2에 물리 위치를 되돌려 재계획하는 시험은 별도입니다. |
 
 ## MOCK 로컬 관제 시작

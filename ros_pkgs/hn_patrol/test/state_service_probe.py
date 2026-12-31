@@ -18,7 +18,7 @@ from state_service import PROFILE, top_up
 
 
 MS, TICKS = 1_000_000, 20
-TOPICS = dict(diagnostics="/sim/guard/diagnostics", robot="/sim/guard/robot_state", motion="/sim/m5/decision")
+TOPICS = dict(diagnostics="/sim/guard/assessment", robot="/sim/guard/robot_state", motion="/sim/m5/decision")
 clock = time.monotonic_ns
 
 
@@ -106,9 +106,9 @@ def run(stack):
     from sim_console import check_empty_domain
     from sim_support import require_local_domain
     import rclpy
-    from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus, KeyValue
+    from hn_patrol.assessment import Assessment
     from hn_interfaces.msg import RobotState, RunTarget, Validity
-    from hn_sim_interfaces.msg import Motion
+    from hn_sim_interfaces.msg import GuardAssessment, Motion
     from hn_patrol.ros_nav import PatrolNav
 
     require_local_domain()
@@ -126,11 +126,12 @@ def run(stack):
     source, reader = node("m17_state_source"), node("m17_state_reader")
     # Use only the production callbacks and observation. Constructing a full
     # driver would also advertise a Request publisher and create a Nav2 client.
-    state = SimpleNamespace(run=1, robot=None, observed=0, motion=Motion(), diag={}, joint_stop=None)
+    state = SimpleNamespace(run=1, robot=None, observed=0, motion=Motion(), assessment=Assessment(),
+                            station_available=True, joint_stop=None)
     callbacks, latest, pubs = [], {}, {}
 
     def stamps():
-        return dict(robot=state.observed, diagnostics=int(state.diag.get("assessed_steady_ms", 0)),
+        return dict(robot=state.observed, diagnostics=state.assessment.assessed_steady_ms,
                     motion=state.motion.issued_ms)
 
     def receiver(key, handle):
@@ -138,12 +139,13 @@ def run(stack):
             rx = clock()
             handle(state, msg)
             end = clock()
-            seq = msg.seq if key == "motion" else msg.header.stamp.nanosec // (20*MS)
+            seq = (msg.seq if key == "motion" else msg.sim_time_ns // (20*MS) if key == "diagnostics"
+                   else msg.header.stamp.nanosec // (20*MS))
             latest[key] = seq
             callbacks.append(dict(source=key, seq=seq, received_ns=rx, end_ns=end, stamp_ms=stamps()[key]))
         return receive
 
-    for key, kind, handler, depth in (("diagnostics", DiagnosticArray, PatrolNav._health, 1),
+    for key, kind, handler, depth in (("diagnostics", GuardAssessment, PatrolNav._assessment, 1),
                                        ("robot", RobotState, PatrolNav._robot, 1),
                                        ("motion", Motion, PatrolNav._decision, 10)):
         pubs[key] = source.create_publisher(kind, TOPICS[key], depth)
@@ -163,15 +165,15 @@ def run(stack):
     def publish(seq):
         generated = clock()
         stamp = generated // MS
-        values = dict(reason="READY", stop_confirmed="true", assessed_steady_ms=str(stamp))
-        diag = DiagnosticArray(status=[DiagnosticStatus(values=[KeyValue(key=k, value=v) for k, v in values.items()])])
+        diag = GuardAssessment(version=1, assessed_steady_ms=stamp, auto_eligible=True,
+                               teleop_eligible=True, stop_confirmed=True, reason="READY")
         robot = RobotState(ready_to_walk=True, battery_ratio=.8)
         robot.run_target.value = RunTarget.SIM
         robot.pose_validity.value = robot.twist_validity.value = robot.battery_validity.value = Validity.VALID
         robot.header.frame_id = "pair360_map"
         robot.pose.orientation.w = 1.
         # Synthetic simulation time identifies the packet. All age tests use monotonic time.
-        diag.header.stamp.nanosec = robot.header.stamp.nanosec = seq * 20*MS
+        diag.sim_time_ns = robot.header.stamp.nanosec = seq * 20*MS
         motion = Motion(run_id=state.run, seq=seq, issued_ms=stamp, expires_ms=stamp, mode=Motion.NONE,
                         active=False, reason="IDLE")
         tx = dict(seq=seq, generated_ns=generated)

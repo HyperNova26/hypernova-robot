@@ -84,3 +84,34 @@ def test_pre_admission_veto_reports_last_group_and_no_faulty_motor(change):
     fault = history.observe("one", "R7", 7_140_000, cut, dict(observer, state="UNSAFE"))
     assert fault["fault"] == "POLICY_REFUSED" and fault["axes"] == [] and not fault["restart_allowed"]
     assert fault["support"] == "UNSAFE" and fault["accepted"] == fault["confirmed"] == 23
+
+
+class SplitReader(Reader):
+    def __init__(self, *decisions, **first):
+        super().__init__(*decisions)
+        self.first = dict(mode=1, retired=False, velocity=[-.32, 0., -.49], twist=[-.33, 0., -.5]) | first
+
+    def command_with_generation(self):
+        sample = super().command_with_generation()
+        if self.calls == 1:
+            self.sampled_decision.update(self.first)
+        return sample
+
+
+@pytest.mark.parametrize("vx", [-.33, 0.])
+def test_delayed_auto_pair_uses_only_the_new_complete_read_or_stop(vx):
+    reader = SplitReader((42, 121, 180, 0.), (43, 122, 200, vx))
+    assert sample_after(reader, 41) == ((vx, 0, 0), 122, 100, 200, 7)
+    assert reader.calls == 2 and reader.sampled_decision["seq"] == 43
+
+
+@pytest.mark.parametrize("fields", [dict(retired=True), dict(mode=2), dict(velocity=None),
+                                    dict(twist=[0., 0., 0.]), dict(twist=[.32, 0., 0.])])
+def test_zero_withdrawal_manual_or_reversal_never_waits_for_a_pair(fields):
+    reader = SplitReader((42, 121, 180, 0.), **fields)
+    assert sample_after(reader, 41)[0] == (0., 0, 0) and reader.calls == 1
+
+
+def test_incomplete_auto_pair_cannot_borrow_time_from_a_later_deadline():
+    reader = SplitReader((42, 120, 143, 0.))
+    assert sample_after(reader, 41)[0] == (0., 0, 0) and reader.calls == 1

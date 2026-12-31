@@ -44,8 +44,6 @@ static bool supplied(const hn_board *b)
 static void sync_ports(hn_board *b)
 {
     const hn_runtime *r = &b->runtime;
-    if ((b->support.active || r->control.stop == HN_HOST_STOP) && !r->inhibited && !supplied(b))
-        hn_runtime_interlock(&b->runtime, true, b->now_us);
     if (b->support.active) {
         if (r->inhibited || !hn_support_current(&b->support, b->now_us)) abort_support(b);
     }
@@ -76,6 +74,12 @@ static bool stamp(hn_board *b, uint32_t now)
         return false;
     }
     b->now_us += elapsed;
+    // Check the previous sample before any effect, including an RX completion
+    // (which bypasses poll) or a new sample arriving exactly at expiry.
+    if (b->power_monitored && !b->runtime.inhibited && !supplied(b)) {
+        hn_runtime_interlock(&b->runtime, true, b->now_us);
+        sync_ports(b);
+    }
     return true;
 }
 
@@ -147,11 +151,15 @@ void hn_board_watch(hn_board *b, uint32_t now)
 void hn_board_power(hn_board *b, bool good, uint32_t now)
 {
     if (!good) {
-        if (b) b->power_good = false;
         hn_board_interlock(b, true, now);
+        if (b) {
+            b->power_monitored = true;
+            b->power_good = false;
+        }
         return;
     }
     if (!poll(b, now) || b->runtime.inhibited) return;
+    b->power_monitored = true;
     b->power_good = true;
     b->power_us = b->now_us;
 }
@@ -202,6 +210,8 @@ bool hn_board_host_stop(hn_board *b, hn_identity id, uint32_t confirmed, uint32_
     // handover cannot renew walking, rebind, or upgrade a previous stop.
     hn_control_host_stop(c, b->now_us);
     hn_runtime_watch(r, b->now_us);
+    // Even legacy comparisons require independent power for a handover.
+    if (!supplied(b)) hn_runtime_interlock(r, true, b->now_us);
     sync_ports(b);
     if (boundary && !r->inhibited && hn_support_start(&b->support, c, b->now_us)) return true;
     request_catch(b);

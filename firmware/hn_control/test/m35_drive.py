@@ -8,12 +8,13 @@ import numpy as np
 from hn_patrol.control import STATE_VALID_MS, state_window
 from hn_policy.patrol import PatrolPolicy, check, compatible_window, matched_permit
 from hn_policy.session import KD, KP, SLOTS, _positions
-from m23_loop import emergency, exchange
+from m23_loop import brake_sweep, emergency, exchange
 from m23_world import require
 from m26_loop import Drive, StraightTrot, ZERO
 from m32_gait import SteeringTrot
 from m33_gait import OmniTrot
-from m35_observation import JOINTS, Observations, _feedback
+from m35_observation import JOINTS, Observations
+from m38_feedback import decode_feedback
 
 
 class Fixture:
@@ -69,8 +70,7 @@ class Supervisor:
         # position toward neutral using the existing M26 10-tick stop law.
         state = dict(command=ZERO)
         if seq > 1:
-            _feedback(report, seq, now)
-            state["dq"] = np.asarray(report["dq"], float)
+            state["dq"] = np.asarray(decode_feedback(report, seq, now).dq, float)
         return _positions(self.rest.act(state), list(range(12)))
 
     def prepare(self, drive):
@@ -152,6 +152,10 @@ class Supervisor:
         self.walked = True
 
 
+class _BoardStopped(ValueError):
+    """The MCU had already retired motion before this admission."""
+
+
 class PolicyDrive(Drive):
     """A recorded host window and a separate MCU clock, joined only by remaining TTL."""
     def _controller(self, root, policy):
@@ -181,6 +185,8 @@ class PolicyDrive(Drive):
         deadline = self.now + ttl*1000
         self.row["ttl_ms"] = ttl
         result = self.call("begin", self.now, self.seq, self.now, deadline, *position)
+        if self.monitored and result["stop"] in (2, 3):
+            raise _BoardStopped("INTERLOCK" if result["stop"] == 2 else "LINK_FAULT")
         require(result["ok"] and result["accepted"] == self.seq and
                 result["deadline_ms"] == deadline//1000 - 2, "IF-12 admission")
 
@@ -198,8 +204,13 @@ class PolicyDrive(Drive):
             # The MCU does not consume the refused target or any host pose.
             self.session.revoke()
             self.command, self.event, self.quiet = ZERO, self.now, 0
-            self.fault = "POLICY_REFUSED"
             self.evidence["refusal"] = str(exc)
+            if isinstance(exc, _BoardStopped):
+                # Never convert an earlier MCU stop into a new host CUT.
+                self.fault = str(exc)
+                self.halt = dict(self.call("evidence", self.now), reason=self.fault, us=self.now)
+                return
+            self.fault = "POLICY_REFUSED"
             if (self.monitored and self.awaiting_commit and "commit_ns" not in self.evidence
                     and str(exc) in ("REVOKED", "EXPIRED", "SHORT_LEASE", "STALE_SOURCE")):
                 result = self.call("host_stop", self.now, self.seq-1)
@@ -221,7 +232,7 @@ class PolicyDrive(Drive):
             end, _ = exchange(self.world, self.call, now+250, local=True)
             status = self.call("evidence", end)
         if not (status["local_active"] or status["inhibited"] or status["brake_sent"]):
-            end, _ = exchange(self.world, self.call, end+250, brake=True)
+            end = brake_sweep(self.world, self.call, end+250)
             status = self.call("evidence", end)
         self.halt.update(status)
 

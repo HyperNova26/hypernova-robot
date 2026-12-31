@@ -11,7 +11,7 @@
 #include <stdexcept>
 #include <string>
 
-#include <diagnostic_msgs/msg/diagnostic_array.hpp>
+#include <hn_sim_interfaces/msg/guard_assessment.hpp>
 #include <geometry_msgs/msg/twist_stamped.hpp>
 #include <rclcpp/rclcpp.hpp>
 
@@ -21,10 +21,10 @@ using hn_device::Motion;
 using hn_device::Request;
 using Twist = geometry_msgs::msg::Twist;
 using Candidate = geometry_msgs::msg::TwistStamped;
-using Health = diagnostic_msgs::msg::DiagnosticArray;
+using Health = hn_sim_interfaces::msg::GuardAssessment;
 using Info = rclcpp::MessageInfo;
 constexpr auto control = "/sim/m5/request";
-constexpr auto eligible = "/sim/guard/diagnostics";
+constexpr auto eligible = "/sim/guard/assessment";
 constexpr auto nav = "/cmd_vel_nav";
 constexpr auto final_topic = "/cmd_vel";
 constexpr auto decision = "/sim/m5/decision";
@@ -74,25 +74,23 @@ public:
     report_ = create_publisher<Motion>(decision, 10);
     health_ = create_subscription<Health>(eligible, 1, [this](const Health & d, const Info & info) {
       const auto now = now_ms();
-      const auto t = stamp(d.header.stamp);
-      bool valid = d.status.size() == 1 && t >= clock_ && writer(eligible, "guard_monitor", &info);
-      bool stopped = false, ready = false;
-      uint64_t assessed = 0;
-      if (valid) {
-        const auto & s = d.status[0];
-        valid = s.name == "hn_motion_guard/M1" && s.hardware_id == "SIM" &&
-          s.level == s.OK && s.message == "READY";
-        for (const auto & field : s.values) {
-          if (field.key == "stop_confirmed") stopped = field.value == "true";
-          if (field.key == "auto_eligible") ready = field.value == "true";
-          if (field.key == "assessed_steady_ms") assessed = number(field.value);
+      // The v1 monitor evaluates the same safety conditions for both modes.
+      // A repeated SIM tick cannot extend the original monotonic deadline.
+      const bool valid = d.version == Health::VERSION && d.sim_time_ns > 0 &&
+        d.sim_time_ns < (1ULL << 31) * 1'000'000'000 &&
+        d.sim_time_ns >= static_cast<uint64_t>(clock_) && d.assessed_steady_ms &&
+        d.assessed_steady_ms >= assessed_ms_ && d.assessed_steady_ms <= now &&
+        now - d.assessed_steady_ms < 120 && writer(eligible, "guard_monitor", &info);
+      if (!valid || d.held || d.estop_latched || !d.auto_eligible || !d.teleop_eligible) {
+        if (valid) {
+          clock_ = static_cast<int64_t>(d.sim_time_ns);
+          assessed_ms_ = d.assessed_steady_ms;
         }
-      }
-      if (!valid || !ready || !assessed)
         authority_.health(false, false, now);
-      else if (t > clock_) {
-        clock_ = t;
-        authority_.health(true, stopped, assessed, now);
+      } else if (d.sim_time_ns > static_cast<uint64_t>(clock_)) {
+        clock_ = static_cast<int64_t>(d.sim_time_ns);
+        assessed_ms_ = d.assessed_steady_ms;
+        authority_.health(true, d.stop_confirmed, assessed_ms_, now);
       }
       if (current_.active && !authority_.active_at(now)) publish();
     });
@@ -174,6 +172,7 @@ private:
   const uint32_t run_;
   hn_device::Authority authority_;
   int64_t clock_{}, last_nav_{};
+  uint64_t assessed_ms_{};
   uint32_t seq_{};
   bool automatic_{};
   Motion current_;

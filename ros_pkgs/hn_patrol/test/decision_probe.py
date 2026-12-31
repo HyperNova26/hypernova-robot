@@ -110,6 +110,7 @@ def run(stack):
     from rclpy.utilities import get_rmw_implementation_identifier
     from hn_interfaces.msg import RobotState, RunTarget, Validity
     from hn_sim_interfaces.msg import Motion
+    from hn_patrol.assessment import Assessment
     from hn_patrol.ros_nav import DECISION_DEPTH, LATEST_DEPTH, PatrolNav
 
     rclpy.init(args=[])
@@ -148,7 +149,7 @@ def run(stack):
     readers, sent, depths = {}, {}, {}
     for name, depth in (("history", DECISION_DEPTH), ("latest", LATEST_DEPTH)):
         reader = readers[name] = SimpleNamespace(node=node(name), run=1, motion=Motion(), decision_received_ns=0,
-                                                joint_stop=None, callbacks=[], executor=SingleThreadedExecutor())
+                                                station_available=True, joint_stop=None, callbacks=[], executor=SingleThreadedExecutor())
         sub = reader.node.create_subscription(Motion, TOPIC, receive(reader), depth)
         depths[name] = sub.qos_profile.depth
         reader.executor.add_node(reader.node)
@@ -187,7 +188,7 @@ def run(stack):
         # Keep both unrelated sources fresh even during complete Motion silence.
         PatrolNav._robot(reader, robot)
         stamp = clock()//MS
-        reader.diag = dict(reason="READY", stop_confirmed="true", assessed_steady_ms=str(stamp))
+        reader.assessment = Assessment(1, stamp, True, True, False, "READY")
         for _ in range(5):
             at = clock()
             obs = PatrolNav.observation(reader)

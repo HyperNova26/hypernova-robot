@@ -172,6 +172,8 @@ public:
       // Parse a complete line before touching the controller.
       std::cout << "\"error\":\"invalid request\",";
     }
+    // Older SIM traces have no cancelled transfers. Omit their zero mask.
+    if (c_.brake_cancelled) std::cout << "\"brake_cancelled\":" << c_.brake_cancelled << ',';
     std::cout << "\"ok\":" << ok << ",\"stop\":" << c_.stop
               << ",\"confirmed\":" << c_.confirmed << ",\"accepted\":" << c_.rx.accepted
               << ",\"sent\":" << c_.motion.sent << ",\"answered\":" << c_.motion.answered

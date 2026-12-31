@@ -130,7 +130,7 @@ class IntegratedRig(SensorRig):
             drive.step(cmd, world.lease_generation, terminal, ttl, world.speed_scale,
                        manual=bool(getattr(self, "omni", False) and world.manual and world.manual.generation))
         if drive.halt:
-            world.devices.fault.motor_fault_codes = [0]*11 + [drive.halt["stop"]]
+            world.devices.latch_emergency()
         self.twist, self.scan = self._plant.read(drive)
         before = world.x, world.y
         world.x, world.y, world.yaw = self.estimator.measure(t, self.twist, self.scan)

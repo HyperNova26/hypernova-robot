@@ -17,6 +17,9 @@
 #include <hn_interfaces/msg/localization_status.hpp>
 #include <hn_interfaces/msg/locomotion_status.hpp>
 #include <hn_interfaces/msg/robot_state.hpp>
+#ifdef HN_BUILD_M5
+#include <hn_sim_interfaces/msg/guard_assessment.hpp>
+#endif
 #include <nav_msgs/msg/odometry.hpp>
 #include <rclcpp/rclcpp.hpp>
 #include <rosgraph_msgs/msg/clock.hpp>
@@ -168,6 +171,9 @@ class Monitor final : public rclcpp::Node {
     robot_.run_target.value = hn_interfaces::msg::RunTarget::SIM;
     robot_.header.frame_id = "pair360_map";
     state_ = create_publisher<Robot>("/sim/guard/robot_state", 1);
+#ifdef HN_BUILD_M5
+    assessment_ = create_publisher<Assessment>("/sim/guard/assessment", 1);
+#endif
     diagnostics_ = create_publisher<Diagnostics>("/sim/guard/diagnostics", 1);
     timer_ = create_wall_timer(20ms, [this]() { tick(); });
   }
@@ -297,6 +303,19 @@ class Monitor final : public rclcpp::Node {
     robot_.not_ready_reason.code = d.auto_eligible ? "" : d.reason;
     robot_.not_ready_reason.message = robot_.not_ready_reason.code;
     state_->publish(robot_);
+#ifdef HN_BUILD_M5
+    Assessment assessment;
+    assessment.version = Assessment::VERSION;
+    assessment.sim_time_ns = time_ns;
+    assessment.assessed_steady_ms = now / ms;
+    assessment.auto_eligible = d.auto_eligible;
+    assessment.teleop_eligible = d.teleop_eligible;
+    assessment.stop_confirmed = d.stop_confirmed;
+    assessment.held = d.held;
+    assessment.estop_latched = d.estop_latched;
+    assessment.reason = d.reason;
+    assessment_->publish(assessment);
+#endif
 
     Diagnostics report;
     report.header = robot_.header;
@@ -349,6 +368,10 @@ class Monitor final : public rclcpp::Node {
   bool have_map_{}, have_mount_{};
   tf2::Transform map_odom_, odom_body_, trunk_lidar_;
   std::vector<rclcpp::SubscriptionBase::SharedPtr> subscriptions_;
+#ifdef HN_BUILD_M5
+  using Assessment = hn_sim_interfaces::msg::GuardAssessment;
+  rclcpp::Publisher<Assessment>::SharedPtr assessment_;
+#endif
   rclcpp::Publisher<Robot>::SharedPtr state_;
   rclcpp::Publisher<Diagnostics>::SharedPtr diagnostics_;
   rclcpp::TimerBase::SharedPtr timer_;

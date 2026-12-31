@@ -54,6 +54,12 @@ Cortex-M4 객체는 보드에 올릴 수 있는 이미지가 아닙니다. [M34 
 같은 수동 제어 세대에서 방향을 바꾸거나 다른 축을 함께 명령할 수 없습니다. 정지와 지지 확인 후 새 허가가 필요합니다.
 `bash ros_pkgs/hn_patrol/test/verify_sim.sh --m33`이 가상 보드의 원본 실행과 ASan·UBSan 재생을 대조합니다.
 
+## HYPER v1 실행 계약
+
+[M38 전용 계약](../docs/architecture/m38-hyper-contracts.md)은 보드 배선, IF-12 피드백, 보행 정책과 전원 감시의 변경 범위를 구분합니다.
+`bash firmware/hn_control/test/verify_runtime.sh --contracts`로 M37 15건과 배선 대조, 정책 교체, 전원·제동 고장 시험을 실행합니다.
+`--arm`은 Cortex-M4 CPU 에뮬레이션을 추가합니다. 실제 보드와 모터는 사용하지 않습니다.
+
 ## 보드별 기록
 
 target마다 가능하면 이만큼은 남깁니다.

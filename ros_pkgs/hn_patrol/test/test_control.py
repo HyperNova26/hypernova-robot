@@ -61,7 +61,7 @@ def adapters(monkeypatch):
         "sim_nav": ["SimNav"],
     }.items():
         monkeypatch.setitem(sys.modules, path, Fields(**dict.fromkeys(members, object)))
-    monkeypatch.setitem(sys.modules, "hn_sim_interfaces.msg", Fields(Motion=object, Request=Request))
+    monkeypatch.setitem(sys.modules, "hn_sim_interfaces.msg", Fields(GuardAssessment=object, Motion=object, Request=Request))
     driver = runpy.run_module("hn_patrol.ros_nav")["PatrolNav"]
     receiver = runpy.run_module("hn_patrol.guarded_sim_nav")["GuardedSimNav"]
     return driver, receiver
@@ -158,3 +158,32 @@ def test_commit_serializes_revocation_with_the_original_twist(adapters, monkeypa
             nav.commit_motion(snapshot, send)
         assert not calls
     assert snapshot["seq"] == 1 and snapshot["twist"] == snapshot["velocity"] == list(SPEED)
+
+
+def test_diagnostic_text_cannot_grant_renew_or_revoke_motion(adapters, monkeypatch):
+    from hn_patrol.assessment import Assessment
+    driver, _ = adapters
+    d = object.__new__(driver)
+    g = driver.observation.__globals__
+    monkeypatch.setitem(g, "ms", lambda: 1100)
+    monkeypatch.setitem(g, "RunTarget", Fields(SIM=1))
+    monkeypatch.setitem(g, "Validity", Fields(VALID=1))
+    monkeypatch.setitem(g, "Motion", Fields(AUTO=1, TELEOP=2))
+    v = Fields(value=1)
+    pos = Fields(x=0., y=0.)
+    twist = Fields(linear=pos, angular=Fields(z=0.))
+    d.robot = Fields(run_target=v, header=Fields(frame_id="pair360_map"), pose_validity=v,
+                     twist_validity=v, battery_validity=v, ready_to_walk=True, battery_ratio=.7,
+                     pose=Fields(position=pos, orientation=Fields(x=0., y=0., z=0., w=1.)), twist=twist)
+    d.motion = Fields(issued_ms=1050, twist=twist, mode=0)
+    d.joint_stop, d.station_available, d.observed, d.assessment = None, True, 1080, Assessment()
+    d._health(Fields(status=[Fields(values=[Fields(key=k, value=v) for k, v in
+                            dict(reason="READY", stop_confirmed="true", assessed_steady_ms="1100").items()])]))
+    assert not d.observation().safe and not d.observation().stopped
+    d._assessment(Fields(version=1, sim_time_ns=20_000_000, assessed_steady_ms=1000,
+                         auto_eligible=True, teleop_eligible=True, held=False, estop_latched=False,
+                         reason="표시용", stop_confirmed=True))
+    d._health(Fields(status=[]))
+    assert d.source_times() == (1080, 1000, 1050) and d.observation().stopped
+    monkeypatch.setitem(g, "ms", lambda: 1120)
+    assert not d.observation().safe

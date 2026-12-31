@@ -59,6 +59,16 @@ class VelocityLease:
         return self.issued <= received <= now and tuple(velocity) == self.velocity
 
 
+def _pending_auto_pair(decision):
+    # The compatible Twist and its Motion travel on independent DDS topics.
+    # Only poll for a matching pair during a same-direction AUTO update.
+    if decision.get("mode") != 1 or decision.get("retired") is not False:
+        return False
+    v, t = decision["velocity"], decision["twist"]
+    return bool(v and t and not v[1] and not t[1] and v[0] * t[0] > 0
+                and (v != t or decision["received_ms"] < decision["issued_ms"]))
+
+
 def sample_after(nav, consumed):
     """Wait briefly for a new SIM decision if the previous one was already used.
 
@@ -75,11 +85,16 @@ def sample_after(nav, consumed):
     # during inference. Prefer the new pair before starting the calculation.
     # In particular, do not race the scheduled zero on reaching a goal.
     first = nav.sampled_decision["seq"]
-    if first != consumed and sample[1] - sample[2] < 14:
-        return sample
-    until = sample[1] + 8
-    while (any(sample[0]) and nav.sampled_decision["seq"] == first
-           and sample[1] < min(until, sample[3]-23)):
+    late = first == consumed or sample[1] - sample[2] >= 14
+    until = min(sample[1] + 8, sample[3] - 23)
+    while sample[1] < min(until, sample[3] - 23):
+        if any(sample[0]):
+            if not late or nav.sampled_decision["seq"] != first:
+                break
+        elif not _pending_auto_pair(nav.sampled_decision):
+            break
+        # Discard the incomplete pair. Never mix fields, replay a previous
+        # command or hold the lock while a STOP might be arriving.
         time.sleep(.00025)
         sample = nav.command_with_generation()
     return sample

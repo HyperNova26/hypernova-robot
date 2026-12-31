@@ -9,12 +9,13 @@ from action_msgs.msg import GoalStatus
 from diagnostic_msgs.msg import DiagnosticArray
 from geometry_msgs.msg import PoseStamped
 from hn_interfaces.msg import RobotState, RunTarget, Validity
-from hn_sim_interfaces.msg import Motion, Request
+from hn_sim_interfaces.msg import GuardAssessment, Motion, Request
 from nav2_msgs.action import FollowPath
 from nav_msgs.msg import Path
 from rclpy.action import ActionClient
 
-from .control import keyboard
+from .assessment import Assessment
+from .control import STATE_VALID_MS, keyboard
 
 
 DECISION_DEPTH = 10
@@ -70,6 +71,8 @@ class PatrolNav:
         self.follow = ActionClient(node, FollowPath, "/follow_path")
         self.requests = node.create_publisher(Request, "/sim/m5/request", 32)
         self.diag, self.robot, self.motion = {}, None, Motion()
+        self.assessment = Assessment()
+        node.create_subscription(GuardAssessment, "/sim/guard/assessment", self._assessment, 1)
         node.create_subscription(DiagnosticArray, "/sim/guard/diagnostics", self._health, 1)
         node.create_subscription(RobotState, "/sim/guard/robot_state", self._robot, 1)
         # This reader only observes patrol state. The independent velocity
@@ -89,6 +92,9 @@ class PatrolNav:
         self.last_app = self.actions = self.canceled = self.feedback_count = 0
         self.events = []
 
+    def _assessment(self, msg):
+        self.assessment = self.assessment.receive(msg, ms())
+
     def _health(self, msg):
         self.diag = {v.key: v.value for v in msg.status[0].values} if len(msg.status) == 1 else {}
 
@@ -101,24 +107,23 @@ class PatrolNav:
             self.motion = msg
 
     def source_times(self):
-        return self.observed, int(self.diag.get("assessed_steady_ms", "0")), self.motion.issued_ms
+        return self.observed, self.assessment.assessed_steady_ms, self.motion.issued_ms
 
     def observation(self, connected=True, applied=None):
         from .engine import Observation
-        r, d, now = self.robot, self.diag, ms()
+        r, d, now = self.robot, self.assessment, ms()
         self.observation_ms = now
         if r is None:
             return None
         ok = (r.run_target.value == RunTarget.SIM and r.header.frame_id == "pair360_map"
               and r.pose_validity.value == r.twist_validity.value == r.battery_validity.value == Validity.VALID
-              and r.ready_to_walk and d.get("reason") == "READY" and now - self.observed < 120
-              and 0 <= now - int(d.get("assessed_steady_ms", "0")) < 120
-              and 0 <= now - self.motion.issued_ms < 120)
+              and r.ready_to_walk and d.current(now) and 0 <= now - self.observed < STATE_VALID_MS
+              and 0 < self.motion.issued_ms <= now and now - self.motion.issued_ms < STATE_VALID_MS)
         q, p = r.pose.orientation, r.pose.position
         yaw = math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y**2 + q.z**2))
         choice = self.motion.twist
-        fault = d.get("reason", "STATE_STALE")
-        stopped = ok and d.get("stop_confirmed") == "true"
+        fault = d.reason if not d.eligible and d.reason else "STATE_STALE"
+        stopped = ok and d.stop_confirmed
         if self.joint_stop is not None:
             stopped = stopped and self.joint_stop()
         return Observation(x=p.x, y=p.y, yaw=yaw, speed=math.hypot(r.twist.linear.x, r.twist.linear.y),

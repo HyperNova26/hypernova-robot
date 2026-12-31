@@ -122,6 +122,36 @@ def exchange(world, call, us, *, fault="", brake=False, latency=100, local=False
     return us - 10, result
 
 
+def brake_sweep(world, call, us):
+    """Service all eligible buses after local support aborts, even with bad replies."""
+    due = {i: us for i in range(0, 12, 3)}
+    while due:
+        us = min(due.values())
+        expected = {i for i, when in due.items() if when == us}
+        sent = call("brake", us)
+        tx = sent["tx"]
+        if not tx:
+            require(call("evidence", us)["inhibited"], "missing brake dispatch")
+            return us
+        require(sent["ok"] and set(map(int, tx)) == expected, "brake dispatch")
+        world.advance(us + 43)
+        replies = {int(k): world.exchange(int(k), frame) for k, frame in tx.items()}
+        for i, reply in replies.items():
+            result = call("reply", us + 100, i, reply)
+            bit = 1 << i
+            if result.get("brake_cancelled", 0) & bit:
+                require(call("evidence", us + 100)["inhibited"], "brake cancelled without inhibit")
+                return us + 100
+            valid = bool(result["brake_answered"] & bit)
+            failed = bool(result["brake_failed"] & bit)
+            require(valid != failed and result["ok"] is valid, "unaccounted brake reply")
+            del due[i]
+            if i % 3 != 2:
+                # A rejected frame drains only its own half-duplex port.
+                due[i + 1] = us + 100 + (250 if failed else 10)
+    return us + 100
+
+
 def emergency(world, call, us, reason, result, disconnected):
     require(result["stop"] and not call("send", us)["tx"], "FOC after stop")
     _, braking = exchange(world, call, us + 250, brake=True, fault="disconnect" if disconnected else "")

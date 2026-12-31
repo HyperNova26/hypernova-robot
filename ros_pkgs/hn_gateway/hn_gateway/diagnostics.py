@@ -41,23 +41,40 @@ def _diagnosis(row):
         # Physical support comes only from the separate SIM observer.
         motion = _uint(row["motion_state"], 3)
         faults = _uint(row["fault_axes"], ALL)
+        sent = _uint(row["brake_sent"], ALL)
+        failed = _uint(row["brake_failed"], ALL)
+        cancelled = _uint(row.get("brake_cancelled", 0), ALL)
+        completed = _uint(row["completed"], 2**32-1)
+        fault = {2: "INTERLOCK", 3: "LINK_FAULT", 14: "POLICY_REFUSED"}[stop]
         active = row["local_active"]
-        _check(row["reason"] == "POLICY_REFUSED" and slot == 255 and not detail
+        _check(row["reason"] in (fault, "POLICY_REFUSED") and slot == 255 and not detail
                and row["sent"] == row["answered"] == ALL and row["restart_allowed"] is False
                and row["support_confirmed"] is False and active is (motion in (1, 2))
-               and row["catch_requested"] is (not active) and not row["brake_failed"]
-               and row["brake_sent"] == answered and answered in (0, ALL))
+               and type(row["catch_requested"]) is bool and type(row["inhibited"]) is bool
+               and not answered & failed and not cancelled & (answered | failed)
+               and sent == (answered | failed | cancelled) and not failed & ~faults)
         if active:
-            _check(stop == 14 and not faults and not answered and row["inhibited"] is False
-                   and row["fresh_axes"] == ALL)
+            _check(stop == 14 and not faults and not sent and not row["inhibited"]
+                   and not row["catch_requested"] and row["fresh_axes"] == ALL)
+        elif stop == 2:
+            _check(motion == 3 and row["inhibited"] and not (sent or faults or completed))
+        elif motion == 0:
+            # Expiry before a local posture leaves the motion estimate unknown,
+            # even after a complete brake sweep on the still-powered buses.
+            _check(stop == 3 and not row["inhibited"] and not row["catch_requested"]
+                   and not (faults or completed) and answered == ALL)
         else:
-            _check(motion == 3 and type(row["inhibited"]) is bool and (row["inhibited"] or answered)
-                   and (stop != 2 or row["inhibited"]))
-        return dict(fault={2: "INTERLOCK", 3: "LINK_FAULT", 14: "POLICY_REFUSED"}[stop],
-                    axes=[], silent_legs=[], brake_axes=answered.bit_count(),
-                    local_support_rounds=_uint(row["completed"], 2**32-1),
+            _check(motion == 3 and (row["inhibited"] or (not cancelled and sent == ALL))
+                   and (row["catch_requested"] or (stop != 14 and not failed)))
+        info = dict(fault=fault, axes=[], silent_legs=[], brake_axes=answered.bit_count(),
+                    local_support_rounds=completed,
                     joint_motion=("UNKNOWN", "STABILIZING", "QUIET", "INHIBITED")[motion],
                     local_fault_axes=_axes(faults), catch_requested=row["catch_requested"])
+        if failed:
+            info["brake_failed_axes"] = _axes(failed)
+        if cancelled:
+            info["brake_cancelled_axes"] = _axes(cancelled)
+        return info
     if stop == 13:
         _check(slot == 255 and not detail and not answered and not row["brake_sent"]
                and not row["brake_failed"] and row["local_active"] is True)
@@ -139,6 +156,10 @@ class FaultHistory:
                 if "catch_requested" in self.current:
                     _check("catch_requested" in info and (not self.current["catch_requested"] or info["catch_requested"])
                            and self.current["local_support_rounds"] <= info["local_support_rounds"])
+                    if self.current["joint_motion"] == "INHIBITED":
+                        _check(all(self.current.get(k) == info.get(k) for k in (
+                            "joint_motion", "local_support_rounds", "brake_axes",
+                            "brake_failed_axes", "brake_cancelled_axes", "local_fault_axes")))
                 _check((previous == "PENDING" or degraded) and self.current["fault"] == info["fault"]
                        and self.current["axes"] == info["axes"]
                        and self.current["passive_model"] == observer["passive_model"])

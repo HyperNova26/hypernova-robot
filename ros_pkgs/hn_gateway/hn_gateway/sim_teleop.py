@@ -30,7 +30,7 @@ class SimTeleop:
             return "NOT_SEPARATED"
         if o.soc <= RESERVE:
             return "BATTERY_RESERVE"
-        if d.diag.get("teleop_eligible") != "true":
+        if not d.assessment.eligible:
             return "NAV2_NOT_READY"
         if not self.generation and (not o.still or d.motion.mode):
             return "WAIT_FOR_SAFE_STOP"

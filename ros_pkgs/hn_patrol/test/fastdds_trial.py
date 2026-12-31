@@ -9,7 +9,7 @@ MODES = {"sync": "SYNCHRONOUS", "async": "ASYNCHRONOUS"}
 RMW = "rmw_fastrtps_cpp"
 TOPICS = {"/cmd_vel": "hn_motion_guard", "/sim/m5/decision": "hn_motion_guard",
           "/sim/guard/robot_state": "guard_monitor", "/sim/guard/diagnostics": "guard_monitor",
-          "/sim/m5/request": "hn_patrol"}
+          "/sim/guard/assessment": "guard_monitor", "/sim/m5/request": "hn_patrol"}
 PROCESSES = {"host", "guard_monitor", "guard_nav", "filter_mask_server", "sim_nogo_server",
              "map_server", "costmap_filter_info_server", "planner_server", "controller_server",
              "behavior_server", "lifecycle_manager"}

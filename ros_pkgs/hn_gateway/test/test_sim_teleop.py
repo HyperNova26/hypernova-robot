@@ -20,7 +20,7 @@ class Rig:
                                       AUTO=1, TELEOP=2, issued_ms=0, expires_ms=0)
         self.driver = d = SimpleNamespace(
             patrol=patrol, live=True, gen=0, goal=None, canceling=False, cancel_unconfirmed=False,
-            motion=self.motion, diag={"reason": "READY", "teleop_eligible": "true"},
+            motion=self.motion, assessment=SimpleNamespace(eligible=True), diag={"reason": "READY", "teleop_eligible": "true"},
             handle=None, actions=0, canceled=0, events=[], revoke=Mock(),
             observation=lambda link, cmd: replace(self.obs, connected=link, command=cmd),
             follow=SimpleNamespace(server_is_ready=Mock(return_value=True)),
@@ -127,7 +127,7 @@ def test_no_manual_acquisition_if_not_ready(rig, fault):
     elif fault == "FAULT":
         rig.patrol.state["charge_id"] = 3
     else:
-        rig.driver.diag.clear()
+        rig.driver.assessment.eligible = False  # READY diagnostics cannot override the guard
     assert not rig.state()["teleop"]["ready"]
     with pytest.raises(ValueError):
         rig.prepare()
