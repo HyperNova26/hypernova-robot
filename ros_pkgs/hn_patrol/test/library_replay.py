@@ -29,7 +29,7 @@ def check_trace(result, trace):
     return warmup
 
 
-def replay(root, data, case):
+def replay(root, data, case, *, on_contact=None, before_tick=None):
     assets = validate_assets(root, data)
     if assets != json.loads((case / "assets.json").read_text()):
         raise ValueError("recording and replay use different assets")
@@ -45,7 +45,8 @@ def replay(root, data, case):
         from robustness_trial import Robustness, verify_trial
         verify_trial(result, trace)
         trial = Robustness(result["robustness"]["name"])
-    gait = Gait(root, data / SCENE, result["station"], comparison=True, trial=trial)
+    gait = Gait(root, data / SCENE, result["station"], comparison=True, trial=trial,
+                on_contact=on_contact)
     if trial and trial.plant != result["robustness"]["plant"]:
         raise ValueError("different friction, mass or inertia")
     if list(gait.io.joints) != result["joint_order"] or gait.audit.digest != result["audit"]["sha256"]:
@@ -53,6 +54,8 @@ def replay(root, data, case):
     for _ in range(warmup):
         gait.step((0., 0., 0.))
     for i, velocity in enumerate(trace["policy_input"]):
+        if before_tick is not None:
+            before_tick(i, gait)
         measured = gait.step(velocity)
         signals = dict(xyz=gait.pos, quat=gait.data.qpos[3:7], q=measured["joint_pos"],
                        dq=measured["joint_vel"], raw=gait.raw, target=gait.target)

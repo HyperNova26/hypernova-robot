@@ -65,10 +65,11 @@ def assemble(io, urdf, scene, start):
 
 
 class Gait:
-    def __init__(self, root, scene, station, *, comparison=False, trial=None):
+    def __init__(self, root, scene, station, *, comparison=False, trial=None, on_contact=None):
         if mj.__version__ != "3.12.0":
             raise ValueError("use the pinned M5 MuJoCo 3.12.0")
         self.comparison = comparison
+        self.on_contact = on_contact
         io = self.io = load_policy_io(root / "policies/urdf_v1/policy_io.yaml")
         urdf = root / io.urdf
         m = self.model = assemble(io, urdf, scene, station)
@@ -152,6 +153,8 @@ class Gait:
         for _ in range(STRIDE):
             d.ctrl[:] = self.motor(target, d.qpos[self.q], d.qvel[self.v])
             self.peak_torque = max(self.peak_torque, float(np.abs(d.ctrl).max()))
+            if self.on_contact is not None:
+                before = d.qpos.copy()
             mj.mj_step(m, d)
             self.audit.feedback(d.qpos[self.q], d.qvel[self.v])
             if d.ncon:
@@ -160,6 +163,8 @@ class Gait:
                 internal = (ids != 0).all(axis=1)
                 if internal.any():
                     self.self_contacts += 1
+                    if self.on_contact is not None:
+                        self.on_contact(self, before, np.flatnonzero(internal))
                     if self.trial and len(self.contact_examples) < 32:
                         # mj_step's contacts refer to the start of the substep.
                         for index in np.flatnonzero(internal)[:32-len(self.contact_examples)]:

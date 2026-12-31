@@ -43,6 +43,7 @@ class World:
         self.crossing_pending = False
         self.authorized = (0., 0., 0.)
         self.lease_generation = 0
+        self.lease_trial = None
         self.speed_scale = 1.
         self.grid_expired_during_step = False
         self.policy_input = (0., 0., 0.)
@@ -132,6 +133,19 @@ class World:
         """Only the guarded receiver can supply velocity. The model can veto it."""
         sample, now, issued, expires, self.lease_generation = self.nav.command_with_generation()
         self.last_lease = (now, issued, expires)
+        driver = self.driver
+        p = driver.patrol
+        intent = p.state["goal"]
+        eligible = (connected and phase == "NAV" and p.state["queue_state"] == "ARMED"
+                    and not p.storage_fault and not driver.canceling and intent and driver.goal
+                    and identity(intent) == identity(driver.goal))
+        if self.lease_trial:
+            active = (eligible and not veto and driver.motion.active and driver.motion.mode == driver.motion.AUTO
+                      and driver.gen == driver.motion.generation and (obs := driver.observation()) and obs.safe)
+            self.lease_trial.check(sample, now, issued, expires, self.lease_generation,
+                                   retired=self.nav.sampled_retired, zero_grant=self.nav.sampled_zero,
+                                   active_generation=driver.gen if active else 0,
+                                   goal_id=intent["id"] if active else None)
         vx, vy, wz = map(float, sample)
         if self.crossing:
             self.authorized = vx, vy, wz
@@ -144,7 +158,6 @@ class World:
             return 0., 0., 0.
         if not any((vx, vy, wz)):
             return vx, vy, wz
-        p = self.driver.patrol
         c, s = math.cos(self.yaw), math.sin(self.yaw)
         x = self.x + (vx * c - vy * s) / 50
         y = self.y + (vx * s + vy * c) / 50
@@ -154,14 +167,13 @@ class World:
             raise RuntimeError("nonzero guard input during charge")
         # A web request may replace the intent between ticks, before DDS has
         # delivered STOP to the receiver. The live rig accepts AUTO only.
-        intent = p.state["goal"]
-        if self.live and (not connected or phase != "NAV" or p.state["queue_state"] != "ARMED"
-                          or p.storage_fault or not intent or self.driver.canceling or not self.driver.goal
-                          or identity(intent) != identity(self.driver.goal)):
+        if self.live and not eligible:
             self.driver.revoke()
             return 0., 0., 0.
         if phase == "BRAKE":
             raise RuntimeError("nonzero guard input during charge braking")
+        if self.lease_trial and not self.lease_trial.may_move:
+            return 0., 0., 0.
         grid_fault = self.campus_monitor.guard.position_fault(x, y) if self.campus_monitor else ""
         if grid_fault:
             self.blocked_reason = grid_fault
@@ -276,6 +288,8 @@ class World:
             vx, vy, wz = 0., 0., 0.
         else:
             vx, vy, wz = self._move(phase, connected, veto=bool(fault))
+            if self.lease_trial and self.lease_trial.fault and not fault:
+                fault = self.blocked_reason = self.lease_trial.fault
         if self.gait:
             self.policy_input = vx, vy, wz
             physical_fault = self._physics(t, self.policy_input)
@@ -300,8 +314,20 @@ class World:
             self.driver.step(connected=connected, applied=(vx, vy, wz),
                              docked=self.docked, charging=self.charging, app_deadline_ms=app_deadline_ms,
                              nav_fault=fault)
+        if self.lease_trial:
+            d = self.driver
+            self.step_done_ns = time.monotonic_ns()
+            self.source_ms = (d.observed, int(d.diag.get("assessed_steady_ms", "0")), d.motion.issued_ms)
+            self.spins = 0
         while (remaining := end - time.monotonic()) > 0:
             rclpy.spin_once(self.node, timeout_sec=remaining)
+            if self.lease_trial:
+                self.spins += 1
+        if self.lease_trial and not self.spins:
+            # Even a late SIM tick must service pending state updates. Never
+            # wait for a message or extend any freshness or velocity deadline.
+            rclpy.spin_once(self.node, timeout_sec=0.)
+            self.spins = 1
         d = self.driver
         if d is None:
             return

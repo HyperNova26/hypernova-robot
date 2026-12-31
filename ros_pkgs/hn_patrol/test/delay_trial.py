@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""M13 only. Queue the two existing DDS inputs ahead of the unmodified receiver."""
+"""M13/M14 SIM. Queue the two existing DDS inputs ahead of the unmodified receiver."""
 from collections import deque
 from threading import Lock
 from time import monotonic_ns
@@ -55,6 +55,7 @@ def delayed_receiver(base, delay_ms, **kwargs):
             self.decisions = []
             self.twists = self.sampled_count = self.sampled_twists = 0
             self.sampled_retired = True
+            self._zero_grant = False
             self.dispatch_lock = Lock()
             super().__init__(**kwargs)
             # SimNav has its own executor and use_sim_time=False. A 50 Hz
@@ -66,12 +67,23 @@ def delayed_receiver(base, delay_ms, **kwargs):
                 raise
 
         def _on_motion(self, msg):
-            if not self.delivery.push("motion", msg):
-                super()._on_motion(msg)
+            # Also serialize direct callbacks before delay injection. The
+            # command and its zero/retired flags must describe one grant.
+            with self.dispatch_lock:
+                if not self.delivery.push("motion", msg):
+                    self._apply_motion(msg)
+
+        def _apply_motion(self, msg):
+            super()._on_motion(msg)
+            # Retirement clears lease.velocity. Keep the last admitted
+            # zero even if the plant missed it between two physics samples.
+            if not self.lease.retired:
+                self._zero_grant = self.lease.velocity == (0., 0., 0.)
 
         def _on_cmd(self, msg):
-            if not self.delivery.push("twist", msg):
-                super()._on_cmd(msg)
+            with self.dispatch_lock:
+                if not self.delivery.push("twist", msg):
+                    super()._on_cmd(msg)
 
         def command_with_generation(self):
             with self.dispatch_lock:
@@ -81,6 +93,7 @@ def delayed_receiver(base, delay_ms, **kwargs):
                 self.sampled_count = len(self.decisions)
                 self.sampled_twists = self.twists
                 self.sampled_retired = self.lease.retired
+                self.sampled_zero = self._zero_grant
                 return cmd
 
         def dispatch(self):
@@ -94,7 +107,7 @@ def delayed_receiver(base, delay_ms, **kwargs):
                     self.twists += 1
                     continue
                 delivered = monotonic_ns()
-                super()._on_motion(msg)
+                self._apply_motion(msg)
                 self.decisions.append(dict(
                     received_ns=received, due_ns=due, delivery_ns=delivered,
                     generation=msg.generation, seq=msg.seq, issued_ms=msg.issued_ms, expires_ms=msg.expires_ms,

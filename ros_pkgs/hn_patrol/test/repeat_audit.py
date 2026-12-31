@@ -94,6 +94,8 @@ def conditions(directory, result, mission, assets):
     if "robustness" in result:
         group["disturbance"] = result["robustness"]["conditions"]
         group["dispatch_ms"] = result["robustness"].get("dispatch_ms")
+    if "timing" in result:
+        group["timing"] = "M14"
     return group
 
 

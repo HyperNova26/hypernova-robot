@@ -28,6 +28,9 @@ class SimGateway(Gateway):
         if action in ("arm", "resume", "return"):
             if getattr(self.sim, "gait", None) is not None:
                 check(not self.sim.gait.fault, self.sim.gait.fault)
+            lease = getattr(self.sim, "lease_trial", None)
+            if lease:
+                check(not lease.fault, lease.fault)
             crossing = getattr(self.sim, "crossing", None)
             if crossing:
                 check(not crossing.blocked, "MOVING_OBSTACLE")
@@ -69,6 +72,9 @@ class SimGateway(Gateway):
                 observation = replace(observation, nav_fault=status["reason"])
         if getattr(world, "gait", None) is not None and world.gait.fault:
             observation = replace(observation, nav_fault=world.gait.fault)
+        lease = getattr(world, "lease_trial", None)
+        if lease and lease.fault and not observation.nav_fault:
+            observation = replace(observation, nav_fault=lease.fault)
         if getattr(world, "crossing", None) and world.crossing.blocked and not observation.nav_fault:
             observation = replace(observation, nav_fault="MOVING_OBSTACLE")
         return replace(observation, docked=world.docked, charging=world.charging,

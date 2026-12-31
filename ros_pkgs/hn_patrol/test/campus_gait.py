@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""M10–M13: one dedicated Jazzy domain, one headless HYPER and one campus mission.
+"""M10–M14: one dedicated Jazzy domain, one headless HYPER and one campus mission.
 
 The test client uses the gateway's normal ticket and command API in process.
 No HTTP listener, device adapter, CAN endpoint or physical power command.
@@ -52,9 +52,10 @@ class Client:
     def state(self):
         return self.gateway.handle("state", self.token)
 
-    def beat(self):
+    def beat(self, *, lightweight=False):
         self.seq += 1
-        self.gateway.handle("heartbeat", self.token, dict(seq=self.seq, ticket=self.state()["session"]["ticket"]))
+        ticket = self.gateway._heartbeat_ticket(self.token) if lightweight else self.state()["session"]["ticket"]
+        self.gateway.handle("heartbeat", self.token, dict(seq=self.seq, ticket=ticket))
 
     def command(self, action, **params):
         s = self.state()
@@ -71,7 +72,7 @@ def exercise(case, world, stack):
     patrol = driver.patrol
     client = Client(SimGateway(patrol, world))
     long_route = case == "library"
-    label = "M13" if gait.trial else milestone(case, world.tracking)
+    label = "M14" if world.lease_trial else "M13" if gait.trial else milestone(case, world.tracking)
     bias = Bias(world, stack) if case == "localization" else None
     crossing = Crossing() if case == "crossing" else None
     if case == "compound":
@@ -83,11 +84,19 @@ def exercise(case, world, stack):
     client.command("enqueue", route_id=saved["route_id"])
     client.command("arm")
     trace, phases = [], []
+    timing = None
+    if world.lease_trial:
+        from timing_trial import Timing
+        timing = Timing()
     run = injected = blocked = previous = None
     start = time.monotonic()
     for k in range(60000 if long_route else 5500):
+        if timing:
+            started = time.monotonic_ns()
         if k % 15 == 0:
-            client.beat()
+            client.beat(lightweight=bool(timing))
+        if timing:
+            entered = time.monotonic_ns()
         client.gateway.tick(.02)
         s = patrol.state
         run = run or s["run_id"]
@@ -121,6 +130,8 @@ def exercise(case, world, stack):
                           grid_age_ms=monitor.guard.age_ms, feedback=driver.feedback_count))
         if gait.trial:
             gait.trial.step(k, world, obs, trace[-1])
+        if timing:
+            timing.record(trace[-1], world, started, entered)
         if bias:
             bias.step(k, world, obs, trace[-1])
         if crossing:
@@ -149,6 +160,8 @@ def exercise(case, world, stack):
                 break
         terminal = blocked is not None or (run and not s["run_id"])
         if terminal and stopped:
+            if timing and blocked is not None and not timing.wait(k, client, world):
+                continue
             break
     if not run:
         raise RuntimeError("no SIM mission started")
@@ -158,6 +171,8 @@ def exercise(case, world, stack):
     if gait.trial:
         extra["robustness"] = gait.trial.evidence(world)
         extra["contact_examples"] = gait.contact_examples
+    if timing:
+        extra["timing"] = timing.evidence
     if bias:
         extra = bias.finish(client, world)
     if crossing:
@@ -201,12 +216,24 @@ def verify(result, trace, report, gait, campus, output):
     if blocked is not None:
         result["hold_observation_s"] = (len(trace)-1-blocked)*.02
         stop = result["crossing"]["stopped_step"] if case == "compound" else len(trace)-1
+        if result.get("timing", {}).get("probe_step") is not None:
+            stop = result["timing"]["probe_step"]
         result["settle_s"] = (stop-blocked)*.02
         result["drift_after_hold_m"] = float(np.linalg.norm(xyz[blocked:, :2]-xyz[blocked, :2], axis=1).max())
     write(output / "result.json", result)
     if case == "library" or (case == "patrol" and result["tracking"] == "margin"):
         from long_audit import audit_route
         result["route_audit"] = audit_route(result, arrays, report)
+        write(output / "result.json", result)
+    # Preserve timing and delivery evidence even if a later geometry gate
+    # rejects a completed trip. 'passed' stays false until all checks finish.
+    expect_expiry = False
+    if "robustness" in result:
+        result["disturbance_check"] = verify_trial(result, arrays)
+        expect_expiry = result["robustness"]["name"] == "delay120"
+        if "timing" in result:
+            from timing_trial import verify_timing
+            result["timing_check"] = verify_timing(result, arrays, report)
         write(output / "result.json", result)
     assert audit["complete"] and audit["feedback"]["samples"] == result["applied_v01_checked"]*16
     assert result["lidar_scans"] and result["lidar_points"] and result["contact_steps"]
@@ -231,11 +258,6 @@ def verify(result, trace, report, gait, campus, output):
     assert charge["kind"] == "PRE" and charge["separated_at"] and charge["final_soc"] >= charge["required_soc"]
     assert audit["outside_either_steps"] > 0, "4999 regression no longer reproduces"
     reason = result["last_reason"]
-    expect_expiry = False
-    if "robustness" in result:
-        result["disturbance_check"] = verify_trial(result, arrays)
-        expect_expiry = result["robustness"]["name"] == "delay120"
-        write(output / "result.json", result)
     if "route_audit" in result:
         # A failed trip can still prove stop and cancellation. Never convert
         # that observation into a successful arrival or a completed route.
@@ -245,7 +267,8 @@ def verify(result, trace, report, gait, campus, output):
             result["hold_stop_verified"] = True
             write(output / "result.json", result)
         if expect_expiry:
-            assert blocked is not None and reason == "NO_PROGRESS" and grid["ready"]
+            expected = "MOTION_LEASE_EXPIRED" if "timing" in result else "NO_PROGRESS"
+            assert blocked is not None and reason == expected and grid["ready"]
             assert result["route_audit"]["within_corridor"] and result["route_audit"]["order_ok"]
         else:
             assert result["route_audit"]["geometry_ok"], "incomplete or out-of-corridor patrol"
@@ -298,6 +321,8 @@ def verify(result, trace, report, gait, campus, output):
 
 def run(args):
     trial = Robustness(args.disturbance) if args.disturbance else None
+    if args.timing and (not trial or trial.name not in ("delay20", "delay120", "combined13", LIBRARY)):
+        raise ValueError("M14 requires a delayed campus SIM trial")
     if trial and (args.case != (LIBRARY if trial.name == LIBRARY else "patrol") or args.tracking != "margin"):
         raise ValueError("M13 requires the matching M12 SIM patrol")
     root, data, output = args.root.resolve(), args.data.expanduser().resolve(), args.work.resolve()
@@ -329,6 +354,9 @@ def run(args):
         world = World(stack, None, root / "ros_pkgs/hn_nav2_sim/config/nav2_params.yaml",
                       output, live=True, campus_inputs=inputs, gait=gait, crossing=crossing, forecast=forecast,
                       tracking=args.tracking)
+        if args.timing:
+            from lease_trial import LeaseTrial
+            world.lease_trial = LeaseTrial()
         try:
             world.ready()
             run_id, result, trace = exercise(args.case, world, stack)
@@ -346,7 +374,8 @@ def run(args):
     verify(result, trace, report, gait, inputs.campus, output)
     result["passed"] = True
     write(output / "result.json", result)
-    print("PASS", "M13" if trial else milestone(args.case, args.tracking), args.disturbance or args.case,
+    print("PASS", "M14" if args.timing else "M13" if trial else milestone(args.case, args.tracking),
+          args.disturbance or args.case,
           result["mission"]["status"], result["last_reason"],
           round(result["trajectory_m"], 3), "m, raw violations", result["audit"]["raw_outside_steps"],
           "of", gait.actor_steps, "actor steps", flush=True)
@@ -359,6 +388,7 @@ if __name__ == "__main__":
     parser.add_argument("--case", choices=M10 + M11 + ("compound",), required=True)
     parser.add_argument("--tracking", choices=("reference", "margin"), default="reference")
     parser.add_argument("--disturbance", choices=(*CASES, LIBRARY))
+    parser.add_argument("--timing", action="store_true")
     if not __debug__:
         parser.error("enable assertions")
     run(parser.parse_args())

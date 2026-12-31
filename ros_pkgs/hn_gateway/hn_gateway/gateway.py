@@ -112,17 +112,28 @@ class Gateway:
         return bool(self.token and isinstance(token, str) and token.isascii()
                     and secrets.compare_digest(token, self.token))
 
+    def _issue_ticket(self, token, now):
+        if not self._owns(token):
+            return None
+        ticket = secrets.token_urlsafe(12)
+        self.tickets[ticket] = now
+        if len(self.tickets) > 64:
+            self.tickets.popitem(last=False)
+        return ticket
+
+    def _heartbeat_ticket(self, token):
+        """In-process event-loop client only. Skip the UI snapshot, retain its ticket rules."""
+        now = self.clock()
+        self._expire(now)
+        with self.patrol.lock:
+            return self._issue_ticket(token, now)
+
     def handle(self, op, token="", body=None):
         now = self.clock()
         self._expire(now)
         if op == "state":
             state = self.snapshot()
-            ticket = None
-            if self._owns(token):
-                ticket = secrets.token_urlsafe(12)
-                self.tickets[ticket] = now
-                if len(self.tickets) > 64:
-                    self.tickets.popitem(last=False)
+            ticket = self._issue_ticket(token, now)
             state["session"] = {"owner": self.operator, "mine": bool(ticket), "ticket": ticket,
                                 "speed": self.speed, "manual": bool(self.motion)}
             return state

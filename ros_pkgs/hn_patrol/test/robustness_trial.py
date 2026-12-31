@@ -121,14 +121,14 @@ def verify_trial(result, trace):
             and np.array_equal(observed[1:], trace["omega"][:-1]+noise[1:]), "gyro feedback mismatch")
     checks = dict(gyro=GyroNoise(c.sigma_rad_s, c.seed).verify(noise, result["applied_v01_checked"]-n))
     if c.delay_ms:
-        checks["delivery"] = verify_delivery(evidence, trace, c.delay_ms)
+        checks["delivery"] = verify_delivery(evidence, trace, c.delay_ms, prompt="timing" in result)
     else:
         require(evidence["delay_after_step"] is None and "decisions" not in evidence
                 and "delivered" not in trace, "unexpected delivery injection")
     return checks
 
 
-def verify_delivery(evidence, trace, delay):
+def verify_delivery(evidence, trace, delay, *, prompt=False):
     start, k = evidence["start_ns"], evidence["delay_after_step"]
     decisions = evidence["decisions"]
     counts = trace["delivered"]
@@ -155,6 +155,17 @@ def verify_delivery(evidence, trace, delay):
         require(last_rx <= rx and rx + extra * 10**6 == due <= actual and actual >= last_time
                 and row["seq"] > previous, "invalid delayed packet order or timestamp")
         previous, last_time, last_rx = row["seq"], actual, rx
+        if prompt and not extra:
+            # M14 cancels as soon as the receiver retires the moving
+            # generation. The restored link must now carry STOP decisions.
+            require(not row["active"] and not any(row["velocity"]) and row["retired"]
+                    and row["generation"] == trace["lease_generation"][k]
+                    and start + 10**9 <= rx and 0 <= rx/1e6-row["issued_ms"] < 80,
+                    "motion or stale STOP after transport recovery")
+            # A new STOP can still wait behind the delayed backlog. Use
+            # the first fresh STOP already observed at the receiver.
+            if restored is None and lease[np.searchsorted(counts, index), 0] - row["issued_ms"] < 80:
+                restored = row
         if not (row["active"] and any(row["velocity"])):
             continue
         issued, expiry = row["issued_ms"], row["expires_ms"]

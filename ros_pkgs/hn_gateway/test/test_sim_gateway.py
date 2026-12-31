@@ -38,6 +38,42 @@ class SimGatewayTests(unittest.TestCase):
             action="arm", request_id="start-001", ticket=s["session"]["ticket"],
             params=dict(run_id=None, expected_queue_version=s["queue_version"])))
 
+    def test_internal_ticket_skips_snapshot_and_keeps_original_expiry(self):
+        self.app.snapshot = Mock(side_effect=AssertionError("unnecessary snapshot"))
+        self.now += .25
+        for invalid in ("", "other", "다른 탭", None):
+            self.assertIsNone(self.app._heartbeat_ticket(invalid))
+        self.assertFalse(self.app.tickets)
+        ticket = self.app._heartbeat_ticket(self.token)
+        self.assertEqual(self.app.tickets[ticket], 100.25)
+        self.assertEqual(self.app.lease, 101.5)
+        self.now += .5
+        beat = dict(seq=2, ticket=ticket)
+        self.app.handle("heartbeat", self.token, beat)
+        self.assertEqual(self.app.lease, 101.75)
+        with self.assertRaises(ValueError):
+            self.app.handle("heartbeat", self.token, beat)
+        self.now = self.app.lease
+        self.assertIsNone(self.app._heartbeat_ticket(self.token))
+        self.assertIsNone(self.app.token)
+        self.assertFalse(self.app.tickets)
+        self.app.snapshot.assert_not_called()
+
+    def test_internal_ticket_shares_state_capacity_and_command_invalidation(self):
+        browser = self.state()["session"]["ticket"]
+        for _ in range(64):
+            latest = self.app._heartbeat_ticket(self.token)
+        self.assertEqual(len(self.app.tickets), 64)
+        self.assertNotIn(browser, self.app.tickets)
+        self.assertIn(latest, self.app.tickets)
+        for op in ("_heartbeat_ticket", "heartbeat_ticket", "_issue_ticket"):
+            with self.assertRaises(ValueError):
+                self.app.handle(op, self.token, {})
+        self.arm()
+        self.assertFalse(self.app.tickets)
+        with self.assertRaises(ValueError):
+            self.app.handle("heartbeat", self.token, dict(seq=1, ticket=latest))
+
     def test_mock_and_standalone_world_cannot_drive_live_sim(self):
         with self.assertRaisesRegex(ValueError, "WRONG_ENVIRONMENT"):
             Gateway(self.p, self.world)
@@ -47,6 +83,17 @@ class SimGatewayTests(unittest.TestCase):
         for action in ("inject", "teleop"):
             with self.assertRaisesRegex(ValueError, "SIM_CONTROL_UNAVAILABLE"):
                 self.app.handle(action, self.token, {})
+
+    def test_latched_receiver_expiry_is_visible_and_blocks_reactivation(self):
+        self.d.motion = SimpleNamespace(mode=0, generation=1, reason="STOP", active=False,
+                                        issued_ms=100000, expires_ms=100000)
+        self.world.lease_trial = SimpleNamespace(fault="MOTION_LEASE_EXPIRED")
+        nav = self.state()["nav2"]
+        self.assertFalse(nav["ready"])
+        self.assertEqual(nav["reason"], self.world.lease_trial.fault)
+        for action in ("arm", "resume", "return"):
+            with self.assertRaisesRegex(ValueError, "MOTION_LEASE_EXPIRED"):
+                self.app._command("request", action, {})
 
     def test_heartbeat_preserves_screen_time_and_polls_never_renew(self):
         self.now += .25
