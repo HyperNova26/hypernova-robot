@@ -120,15 +120,23 @@ def verify_trial(result, trace):
     require(noise.shape == observed.shape == trace["omega"].shape == (n, 3)
             and np.array_equal(observed[1:], trace["omega"][:-1]+noise[1:]), "gyro feedback mismatch")
     checks = dict(gyro=GyroNoise(c.sigma_rad_s, c.seed).verify(noise, result["applied_v01_checked"]-n))
+    received = None
+    if "turn" in result:
+        from turn_trial import verify_turn
+        checks["turn"] = verify_turn(result, trace)
+        received = trace["turn_request"]
+    else:
+        require(not any(k in trace for k in ("turn_request", "turn_tick", "foot_mask")), "missing turn profile")
     if c.delay_ms:
-        checks["delivery"] = verify_delivery(evidence, trace, c.delay_ms, prompt="timing" in result)
+        checks["delivery"] = verify_delivery(evidence, trace, c.delay_ms, prompt="timing" in result,
+                                             received=received)
     else:
         require(evidence["delay_after_step"] is None and "decisions" not in evidence
                 and "delivered" not in trace, "unexpected delivery injection")
     return checks
 
 
-def verify_delivery(evidence, trace, delay, *, prompt=False):
+def verify_delivery(evidence, trace, delay, *, prompt=False, received=None):
     start, k = evidence["start_ns"], evidence["delay_after_step"]
     decisions = evidence["decisions"]
     counts = trace["delivered"]
@@ -175,7 +183,10 @@ def verify_delivery(evidence, trace, delay, *, prompt=False):
         if (not extra and row["retired"] and restored is None
                 and lease[np.searchsorted(counts, index), 0] < expiry):
             restored = row
-    used = np.flatnonzero(cmd.any(axis=1) & (counts > 0))
+    # M16 attenuates a granted turn only after the receiver. Match DDS against
+    # the original grant and separately require the exact applied command above.
+    received = cmd if received is None else received
+    used = np.flatnonzero(received.any(axis=1) & (counts > 0))
     check = dict(delivered=len(decisions), used_ticks=len(used))
     for i in used:
         decision = decisions[counts[i]-1]
@@ -183,7 +194,7 @@ def verify_delivery(evidence, trace, delay, *, prompt=False):
         require(decision["active"] and not decision["retired"] and decision["generation"] == trace["lease_generation"][i]
                 and (issued, expiry) == (decision["issued_ms"], decision["expires_ms"])
                 and decision["delivery_ns"]/1e6 <= now < expiry <= issued+80
-                and np.array_equal(np.asarray(decision["velocity"], np.float32), cmd[i]), "unmatched delayed velocity")
+                and np.array_equal(np.asarray(decision["velocity"], np.float32), received[i]), "unmatched delayed velocity")
     if delay == 20:
         require(len(used) > 20, "no sustained delayed motion")
         ages = lease[used, 0] - lease[used, 1]

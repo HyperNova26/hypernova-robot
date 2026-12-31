@@ -98,6 +98,8 @@ def conditions(directory, result, mission, assets):
         group["timing"] = "M14"
     if "settle" in result:
         group["settle"] = result["settle"]
+    if "turn" in result:
+        group["turn"] = result["turn"]
     return group
 
 

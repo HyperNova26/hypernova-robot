@@ -57,6 +57,10 @@ def replay(root, data, case, *, on_contact=None, before_tick=None):
         raise ValueError("different friction, mass or inertia")
     if list(gait.io.joints) != result["joint_order"] or gait.audit.digest != result["audit"]["sha256"]:
         raise ValueError("different joint order or limits")
+    if "turn" in result:
+        from turn_trial import support
+        if list(gait.io.foot_links) != result["turn"]["feet"]:
+            raise ValueError("different support foot order")
     for _ in range(warmup):
         gait.step((0., 0., 0.))
     for i, velocity in enumerate(trace["policy_input"]):
@@ -69,6 +73,8 @@ def replay(root, data, case, *, on_contact=None, before_tick=None):
         signals = dict(xyz=gait.pos, quat=gait.data.qpos[3:7], q=measured["joint_pos"],
                        dq=measured["joint_vel"], raw=gait.raw, target=gait.target,
                        velocity=measured["base_lin_vel_b"], joint_dwell=gait.still)
+        if "turn" in result:
+            signals["foot_mask"] = support(gait)
         if trial:
             signals.update(gyro_noise=trial.gyro.last, gyro_input=trial.gyro_input,
                            foot_contacts=trial.contacts, omega=measured["base_ang_vel_b"])

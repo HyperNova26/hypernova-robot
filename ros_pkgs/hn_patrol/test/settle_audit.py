@@ -118,13 +118,18 @@ def verify_settle(result, trace, report, wait_ticks):
                 max_drift_m=max((g["max_drift_m"] for g in goals.values() if g), default=None))
 
 
-def evaluate(directory, name, wait_ticks):
+def evaluate(directory, name, wait_ticks, *, check_turn=None):
     directory = Path(directory)
     row, base = evaluate_timing(directory, name, timing=True)
     result = json.loads((directory / "result.json").read_text())
     report = json.loads((directory / "mission.json").read_text())
     with np.load(directory / "trace.npz", allow_pickle=False) as saved:
-        row["settle"] = verify_settle(result, dict(saved), report, wait_ticks)
+        trace = dict(saved)
+    row["settle"] = verify_settle(result, trace, report, wait_ticks)
+    if check_turn is None:
+        require("turn" not in row["check"], "M16 recordings require turn_audit.py")
+    else:
+        check_turn(row, result, trace, report)
     if name != "delay120" and row["passed"] and not row["settle"]["arrivals_ok"]:
         row.update(status="failed", passed=False, error="missing stopped arrival within radius")
     if "settle_check" in result:
@@ -149,14 +154,14 @@ def _partial(directory):
     return None
 
 
-def summarize(directories, name, wait_ticks):
+def summarize(directories, name, wait_ticks, *, check_turn=None):
     """Keep every requested directory, including missing, failed and duplicate trials."""
     require(name in NAMES, "unknown M15 trial")
     cfg = _profile(wait_ticks)
     rows, groups, ids, traces = [], set(), set(), set()
     for directory in directories:
         try:
-            row, group = evaluate(directory, name, wait_ticks)
+            row, group = evaluate(directory, name, wait_ticks, check_turn=check_turn)
             row.update(directory=str(directory), group=group)
             json.dumps(row, allow_nan=False)
             groups.add(group)

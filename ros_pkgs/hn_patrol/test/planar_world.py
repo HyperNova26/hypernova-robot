@@ -47,6 +47,7 @@ class World:
         self.speed_scale = 1.
         self.grid_expired_during_step = False
         self.policy_input = (0., 0., 0.)
+        self.turn = None
         self.last_lease = (0., 0, 0)
         if campus_inputs is None:
             if patrol.mode != "SIM" or not patrol.map._synthetic:
@@ -291,6 +292,10 @@ class World:
             if self.lease_trial and self.lease_trial.fault and not fault:
                 fault = self.blocked_reason = self.lease_trial.fault
         if self.gait:
+            if self.turn:
+                goal = self.driver.patrol.state["goal"] if self.driver else None
+                returning = phase == "NAV" and bool(goal) and goal["name"] == "HOME"
+                vx, vy, wz = self.turn.apply((vx, vy, wz), returning, self.lease_generation if self.driver else 0)
             self.policy_input = vx, vy, wz
             physical_fault = self._physics(t, self.policy_input, phase)
             # A rejected proposal uses stand. A fault discovered only after

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""M10–M15: one dedicated Jazzy domain, one headless HYPER and one campus mission.
+"""M10–M16: one dedicated Jazzy domain, one headless HYPER and one campus mission.
 
 The test client uses the gateway's normal ticket and command API in process.
 No HTTP listener, device adapter, CAN endpoint or physical power command.
@@ -26,6 +26,7 @@ from hn_patrol.energy import Energy, RESERVE
 from hn_patrol.engine import length
 from robustness_trial import CASES, LIBRARY, Robustness, verify_trial
 from stand_transition import WAITS
+from turn_trial import PROFILE as TURN_PROFILE, TurnRamp, support
 
 
 M10 = ("strict", "patrol", "stale")
@@ -75,7 +76,7 @@ def exercise(case, world, stack):
     long_route = case == "library"
     label = "M14" if world.lease_trial else "M13" if gait.trial else milestone(case, world.tracking)
     if gait.settle:
-        label = "M15"
+        label = "M16" if world.turn else "M15"
     bias = Bias(world, stack) if case == "localization" else None
     crossing = Crossing() if case == "crossing" else None
     if case == "compound":
@@ -137,6 +138,8 @@ def exercise(case, world, stack):
             timing.record(trace[-1], world, started, entered)
         if gait.settle:
             trace[-1].update(settle_verify=gait.settle_verify, stand_blend=gait.stand_blend)
+        if world.turn:
+            trace[-1].update(turn_request=world.turn.request, turn_tick=world.turn.tick, foot_mask=support(gait))
         if bias:
             bias.step(k, world, obs, trace[-1])
         if crossing:
@@ -200,6 +203,8 @@ def exercise(case, world, stack):
                   projected_steps=gait.corrected, fault=gait.fault, nav_actions=driver.actions,
                   step_count=len(trace), last_reason=s["reason"], nav_canceling=driver.canceling,
                   injection_step=injected, held_step=blocked)
+    if world.turn:
+        extra["turn"] = TURN_PROFILE
     result.update(extra)
     result.update(tracking=world.tracking, forecast_per_planned_m=patrol.energy.per_m,
                   consumption_per_measured_m=world.meter.per_m,
@@ -334,6 +339,8 @@ def verify(result, trace, report, gait, campus, output):
 
 def run(args):
     trial = Robustness(args.disturbance) if args.disturbance else None
+    if args.turn and args.settle_wait != 5:
+        raise ValueError("M16 requires the five-tick SIM arrival trial")
     if args.settle_wait is not None and not args.timing:
         raise ValueError("M15 requires the guarded M14 timing trial")
     if args.timing and (not trial or trial.name not in ("delay20", "delay120", "combined13", LIBRARY)):
@@ -373,6 +380,10 @@ def run(args):
         if args.timing:
             from lease_trial import LeaseTrial
             world.lease_trial = LeaseTrial()
+        if args.turn:
+            if list(gait.io.foot_links) != TURN_PROFILE["feet"]:
+                raise ValueError("unexpected foot order")
+            world.turn = TurnRamp()
         try:
             world.ready()
             run_id, result, trace = exercise(args.case, world, stack)
@@ -391,7 +402,7 @@ def run(args):
     result["passed"] = True
     write(output / "result.json", result)
     label = "M14" if args.timing else "M13" if trial else milestone(args.case, args.tracking)
-    print("PASS", "M15" if gait.settle else label,
+    print("PASS", "M16" if args.turn else "M15" if gait.settle else label,
           args.disturbance or args.case,
           result["mission"]["status"], result["last_reason"],
           round(result["trajectory_m"], 3), "m, raw violations", result["audit"]["raw_outside_steps"],
@@ -407,6 +418,7 @@ if __name__ == "__main__":
     parser.add_argument("--disturbance", choices=(*CASES, LIBRARY))
     parser.add_argument("--timing", action="store_true")
     parser.add_argument("--settle-wait", type=int, choices=WAITS)
+    parser.add_argument("--turn", action="store_true")
     if not __debug__:
         parser.error("enable assertions")
     run(parser.parse_args())
