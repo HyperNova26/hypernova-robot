@@ -77,8 +77,14 @@ bool hn_support_prepare(hn_support *s, hn_control *c, uint64_t now)
         s->rate[i] = (int16_t)rate;
         const int limited = rate > 1000 ? 1000 : rate < -1000 ? -1000 : rate;
         const int damping = j && (rate > 55 || rate < -55) ? limited / 25 : 0;
+        // Preserve the anchor on entry. With valid local feedback, unload
+        // a compressed front thigh before its 1200 mrad limit. The correction
+        // is bounded and cannot override the measured or encoded pose guards.
+        const bool front_thigh = i == 1 || i == 4;
+        const int excess = j && front_thigh ? s->samples[i].q_mrad - 1110 : 0;
+        const int relief = excess > 60 ? 120 : excess > 0 ? 2 * excess : 0;
         const int q = s->anchor[i] + blend(nominal[i] - s->anchor[i], j, 6)
-                      + blend(lower[i%6], j > 18 ? j-18 : 0, 45) - damping;
+                      + blend(lower[i%6], j > 18 ? j-18 : 0, 45) - damping - relief;
         targets[i] = (hn_target){(int16_t)q, 0, 0, 2500, 500};
     }
     if (!hn_control_encode(c, targets, s->commands)) return false;

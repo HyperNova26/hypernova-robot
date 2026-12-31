@@ -14,7 +14,7 @@ from m23_world import PERIOD, require
 from m30_power import check_power
 
 
-def targets(anchor, velocity, rate, n):
+def targets(anchor, velocity, rate, n, position):
     """Recompute from the last verified IF-12 group and raw motor speeds."""
     nominal = (100, 800, -1500, -100, 800, -1500, 100, 1000, -1500, -100, 1000, -1500)
     lower = (-20, 55, -140, 20, 55, -140)
@@ -27,7 +27,8 @@ def targets(anchor, velocity, rate, n):
     for i, q in enumerate(anchor):
         rate[i] = int((rate[i]+velocity[i])/2)
         damping = int(max(-1000, min(1000, rate[i]))/25) if n and abs(rate[i]) > 55 else 0
-        result.append(q + ramp(nominal[i]-q, n, 6) + ramp(lower[i%6], n-18, 45) - damping)
+        relief = min(120, max(0, 2*(position[i]-1110))) if n and i in (1, 4) else 0
+        result.append(q + ramp(nominal[i]-q, n, 6) + ramp(lower[i%6], n-18, 45) - damping - relief)
     return result
 
 
@@ -47,6 +48,7 @@ def verify_local(rows, board, fault, trace):
             and command["us"] == event-PERIOD and report["valid"], "invalid support anchor")
     anchor = _targets(command, board)
     rate, velocity = [0]*12, [_nearest(v*1000) for v in report["dq"]]
+    position = [_nearest(v*1000) for v in report["q"]]
     wire = trace["deliveries"]
     wire = iter(wire[wire["us"] >= trip])
     tail = rows[hit+1:]
@@ -77,7 +79,8 @@ def verify_local(rows, board, fault, trace):
                     p["tx"].decode() == tx, "simulated motor delivery")
             raw = bytes.fromhex(p["rx"].decode())
             require(_crc_ok(raw), "bad motor-side CRC")
-            velocity[i] = _nearest(_feedback(raw, i, op == "brake")[1])
+            angle, speed, *_ = _feedback(raw, i, op == "brake")
+            position[i], velocity[i] = _nearest(angle), _nearest(speed)
             if failure == "local_rail":
                 continue
             reply = next(traffic, {})
@@ -88,7 +91,7 @@ def verify_local(rows, board, fault, trace):
                     reply["args"] == [i, raw.hex()] and bool(reply["ok"]) != bad, "local feedback")
 
     for n in range(250 if fault == "support" else 31):
-        q = targets(anchor, velocity, rate, n)
+        q = targets(anchor, velocity, rate, n, position)
         failure = fault if n == 30 else ""
         for axis in range(1 if failure == "local_rail" else 3):
             wave("support", trip+250+n*PERIOD+110*axis, axis, q, n, failure)

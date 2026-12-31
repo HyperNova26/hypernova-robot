@@ -96,18 +96,18 @@ class World:
             if self.expires:
                 self.expires = {i: t for i, t in self.expires.items() if t > until}
 
-    def exchange(self, slot, hex_tx):
+    def exchange(self, slot, hex_tx, *, error=0):
         """The sensor snapshot is taken on receipt, before another integration step."""
         d = self.data
         tx = bytes.fromhex(hex_tx)
         self.drives.accept(slot, tx, self.now)
-        if tx[2] >> 4:
+        if tx[2] >> 4 and not error:
             self.expires[slot] = self.now + self.drives.watchdog_us
         else:
             self.expires.pop(slot, None)
         q, dq = d.qpos[self.q[slot]], d.qvel[self.v[slot]]
         effort = d.actuator_force[self.a[slot]]
-        rx = self.drives.feedback(slot, q, dq, effort, self.now)
+        rx = self.drives.feedback(slot, q, dq, effort, self.now, error=error)
         self.wire.append((self.now, slot, hex_tx, rx.hex()))
         return rx.hex()
 

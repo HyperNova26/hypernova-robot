@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# Offline M28–M30. No board, bootloader, CAN/serial endpoint, DDS or live process.
+# Offline M28–M31. No board, bootloader, CAN/serial endpoint, DDS or live process.
 set -eo pipefail
 milestone=m28
 if [[ ${1:-} == --board ]]; then
@@ -9,9 +9,12 @@ if [[ ${1:-} == --board ]]; then
 elif [[ ${1:-} == --fault-stop ]]; then
     milestone=m30
     shift
+elif [[ ${1:-} == --partial ]]; then
+    milestone=m31
+    shift
 fi
 if [[ $# -gt 1 || ( $# == 1 && $1 != --arm ) ]]; then
-    echo "Usage: bash firmware/hn_control/test/verify_runtime.sh [--board|--fault-stop] [--arm]" >&2
+    echo "Usage: bash firmware/hn_control/test/verify_runtime.sh [--board|--fault-stop|--partial] [--arm]" >&2
     exit 2
 fi
 here=$(cd "$(dirname "$0")" && pwd)
@@ -32,7 +35,15 @@ source "$assets/install/local_setup.bash"
 ln -s actor.npz "$assets/actor-4999.npz"
 export PYTHONPATH="$root/policies:$root/tools:$here:$root/ros_pkgs/hn_patrol/test:$root/ros_pkgs/hn_device/test:$assets/policies/route_walk:${PYTHONPATH:-}"
 export ASAN_OPTIONS=detect_leaks=0
-sha256sum "$build"/{native,sanitized}/{loop_bridge,vectors.bin,runtime.jsonl,board.jsonl,support.jsonl} > "$work/builds.sha256"
+sha256sum "$build"/{native,sanitized}/{loop_bridge,vectors.bin,runtime.jsonl,board.jsonl,support.jsonl,partial.jsonl} > "$work/builds.sha256"
+if [[ $milestone == m31 ]]; then
+    trial=(python3 -Bu "$here/m31_partial.py" --root "$assets" --out "$work/partials")
+    "${trial[@]}" --bridge "$build/native/loop_bridge"
+    "${trial[@]}" --bridge "$build/sanitized/loop_bridge" --replay
+    python3 -Bu "$here/m31_verify.py" "$work/partials"
+    echo "M31 native and ASan/UBSan evidence matched. See physical outcomes in $work/partials/summary.json"
+    exit 0
+fi
 if [[ $milestone == m30 ]]; then
     trial=(python3 -Bu "$here/m30_stop.py" --root "$assets" --out "$work/stops")
     "${trial[@]}" --bridge "$build/native/loop_bridge"

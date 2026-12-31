@@ -53,6 +53,7 @@ for build in native sanitized; do
     "$build/test_uart"
     "$build/test_board" "$build/board.jsonl"
     "$build/test_support" "$build/support.jsonl"
+    "$build/test_partial" "$build/partial.jsonl"
     "$build/test_vectors" > "$build/vectors.bin"
     "$build/test_stop_monitor"
     "$build/host_replay" "$build/groups.jsonl" "${trace[@]}" | tee "$build/host.log"
@@ -63,6 +64,7 @@ cmp native/host.log sanitized/host.log
 cmp native/runtime.jsonl sanitized/runtime.jsonl
 cmp native/board.jsonl sanitized/board.jsonl
 cmp native/support.jsonl sanitized/support.jsonl
+cmp native/partial.jsonl sanitized/partial.jsonl
 cmp native/vectors.bin sanitized/vectors.bin
 python3 -B "$test_dir/audit.py" "$work/native" "$@"
 echo "M22 SIM passed. Native and ASan/UBSan results match."

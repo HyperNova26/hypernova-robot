@@ -79,7 +79,16 @@ public:
         end_of_request(in);
         service_until(us);
         if (op == "send" || op == "brake") ok = send(us, op == "brake");
-        else if (op == "report") ok = !frozen_ && report(us);
+        else if (op == "partial" || op == "protect") {
+          hn_board_watch(&board_, us);
+          ok = op == "partial" ? !frozen_ : send(us, true, false, true);
+          const auto p = hn_board_partial(&board_);
+          std::cout << "\"affected\":" << p.affected << ",\"motor_errors\":" << p.motor_errors
+                    << ",\"brake_timeout\":" << p.brake_timeout << ",\"brake_valid\":" << p.brake_valid
+                    << ",\"silent_legs\":" << +p.silent_legs << ",\"complete\":" << p.complete
+                    << ",\"catch_requested\":" << p.catch_requested << ",\"requested_us\":" << p.requested_us
+                    << ",\"inhibited\":" << runtime_.inhibited << ',';
+        } else if (op == "report") ok = !frozen_ && report(us);
         else if (op == "supply" || op == "rail_down") {
           // Independent, simulated local rail observation. Never infer it
           // from a CAN heartbeat, a motor acknowledgment or the stop oracle.
@@ -247,13 +256,16 @@ private:
                          hn_board_process(&board_, us) == HN_OK && hn_board_begin(&board_, us));
   }
 
-  bool send(uint64_t us, bool brake, bool support = false) {
+  bool send(uint64_t us, bool brake, bool support = false, bool protect = false) {
     std::cout << "\"tx\":{";
     bool any = false;
+    hn_transmission lanes[HN_LEGS]{};
+    const unsigned ready = protect && !frozen_ ? hn_board_protect(&board_, us, lanes) : 0;
     for (unsigned leg = 0; leg < HN_LEGS; ++leg) {
-      hn_transmission tx{};
+      auto &tx = lanes[leg];
       if (frozen_) continue;
-      const bool sent = support ? hn_board_support_take(&board_, port(leg), us, &tx)
+      const bool sent = protect ? (ready & (1u << leg)) != 0
+                          : support ? hn_board_support_take(&board_, port(leg), us, &tx)
                                 : hn_board_take(&board_, port(leg), brake, us, &tx);
       if (!sent) continue;
       const auto i = tx.ticket.slot;

@@ -39,9 +39,12 @@ static bool advance(hn_control *c, uint64_t us, unsigned arriving)
     c->now_us = us;
     if (c->stop != HN_RUN) {
         const hn_round *b = &c->brake;
+        const uint16_t pending = b->sent & ~(b->answered | c->brake_failed | c->brake_cancelled);
         for (unsigned i = 0; i < HN_AXES; ++i)
-            if ((b->sent & ~b->answered & bit(i)) && us - b->sent_us[i] >= HN_REPLY_US)
+            if ((pending & bit(i)) && us - b->sent_us[i] >= HN_REPLY_US) {
+                c->brake_timeout |= bit(i);
                 c->brake_failed |= bit(i);
+            }
         return true;
     }
     hn_tick(&c->rx, ms(us));
@@ -82,7 +85,13 @@ void hn_control_set_interlock(hn_control *c, bool asserted, uint64_t us)
     if (asserted) c->interlocked = true;
     if (c->rx.identity.generation) {
         if (!advance(c, us, HN_NO_AXIS)) return;
-        if (asserted) halt(c, HN_INTERLOCK, HN_NO_AXIS);
+        if (asserted) {
+            // The runtime drains outstanding UARTs on inhibit. Preserve
+            // completed deadlines, but never time out an interrupted window,
+            // even if the button is released before the next poll.
+            c->brake_cancelled |= c->brake.sent & ~(c->brake.answered | c->brake_failed);
+            halt(c, HN_INTERLOCK, HN_NO_AXIS);
+        }
     } else {
         if (!clock_valid(us) || us < c->now_us) return;
         c->now_us = us;
@@ -110,6 +119,7 @@ static bool bind_session(hn_control *c, hn_identity id, uint64_t us)
     c->detail = HN_MOTOR_OK;
     c->failed_slot = HN_NO_AXIS;
     c->brake_failed = c->motor_fault = c->confirmed = 0;
+    c->brake_timeout = c->brake_seen = c->brake_cancelled = c->motor_errors = 0;
     c->busy = false;
     c->motion = c->brake = (hn_round){0};
     memset(c->last_seq, 0, sizeof(c->last_seq));
@@ -269,7 +279,7 @@ bool hn_control_reply(hn_control *c, unsigned leg, hn_ticket ticket,
         halt(c, HN_MISMATCH, i < HN_AXES ? i : HN_NO_AXIS);
         return false;
     }
-    if (brake && (c->brake_failed & bit(i))) return false;
+    if (brake && ((c->brake_failed | c->brake_cancelled) & bit(i))) return false;
     if (r->answered & bit(i)) {
         if (brake) c->brake_failed |= bit(i);
         halt(c, HN_DUPLICATE, i);
@@ -284,6 +294,7 @@ bool hn_control_reply(hn_control *c, unsigned leg, hn_ticket ticket,
     hn_feedback_axis sample;
     hn_motor_result result = hn_motor_decode(mapping(c, i), ticket.mode, data, length, &sample);
     if (result != HN_MOTOR_OK) {
+        if (result == HN_MOTOR_FAULT) c->motor_errors |= bit(i);
         if (brake) c->brake_failed |= bit(i);
         else {
             c->detail = result;
@@ -316,7 +327,7 @@ bool hn_control_report(hn_control *c, uint32_t seq, uint64_t us, hn_frame out[1 
     m.body.status = (hn_status){.mcu_ms = ms(us), .accepted = c->rx.accepted,
         .applied = c->confirmed, .rejection = c->rx.rejection,
         .fault_bits = (c->stop == HN_RUN || c->stop == HN_CUT) &&
-                      !c->interlocked && !c->brake_failed ? 0u : 1u};
+                      !c->interlocked && !c->brake_failed && !c->brake_cancelled ? 0u : 1u};
     if (!hn_encode(&m, out)) return false;
     const bool valid = c->stop == HN_RUN && c->confirmed && !c->busy &&
                        c->motion.answered == HN_ALL_AXES;

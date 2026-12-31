@@ -9,11 +9,11 @@ uint32_t hn_m28_results[16];
 
 #define CHECK(x) do { if (!(x)) return __LINE__; } while (0)
 
-static void reply_bytes(uint8_t id, const uint8_t *position, uint8_t data[HN_MOTOR_RX_LEN])
+static void reply_bytes(uint8_t id, uint8_t mode, const uint8_t *position, uint8_t data[HN_MOTOR_RX_LEN])
 {
     data[0] = 0xfd;
     data[1] = 0xee;
-    data[2] = 0x10 | id;
+    data[2] = (mode << 4) | id;
     if (position) memcpy(&data[7], position, 4);
     else data[7] = 1 + id;
     data[11] = 30 + id;
@@ -25,6 +25,67 @@ static void reply_bytes(uint8_t id, const uint8_t *position, uint8_t data[HN_MOT
     }
     data[14] = (uint8_t)crc;
     data[15] = (uint8_t)(crc >> 8);
+}
+
+// Copy the first host hip wave just before the last leg would reply. That
+// port now stays silent, while the three healthy ports continue independently.
+static int silent_leg(hn_board b, const hn_uart_id port[HN_LEGS], uint32_t start)
+{
+    const uint32_t trip = start + HN_REPLY_US;
+    const hn_control *c = &b.runtime.control;
+    hn_board_watch(&b, trip-1);
+    CHECK(c->busy && c->motion.answered == 0x49 && !b.catch_requested);
+    hn_board_watch(&b, trip);
+    hn_partial state = hn_board_partial(&b);
+    CHECK(c->stop == HN_NO_REPLY && c->failed_slot == 9 && !b.support.active);
+    CHECK(state.catch_requested && state.requested_us == trip && state.affected == (1u << 9));
+    CHECK(!state.silent_legs && !state.complete && !state.brake_timeout);
+    for (unsigned leg = 0; leg < HN_LEGS; ++leg) CHECK(hn_board_flushed(&b, port[leg], trip));
+
+    // Poll twice per timeout. A silent lane requires another quiet interval
+    // after its explicit purge, even if the other lanes are already done.
+    unsigned missing = 0;
+    for (unsigned step = 0; step <= 10; ++step) {
+        const uint32_t now = trip + HN_REPLY_US + step * (HN_REPLY_US / 2);
+        if (step % 4 == 2) {
+            hn_board_watch(&b, now-1);
+            state = hn_board_partial(&b);
+            CHECK(state.brake_timeout == missing && !state.silent_legs && !state.complete);
+            CHECK(hn_board_flushed(&b, port[3], now));
+            missing |= 1u << (9 + step/4);
+        }
+        if (step % 8 == 0) CHECK(hn_board_service(&b, now));
+        hn_transmission tx[HN_LEGS];
+        const unsigned ports = step == 0 ? 15 : step <= 2 ? 7 : step % 4 == 0 ? 8 : 0;
+        CHECK(hn_board_protect(&b, now, tx) == ports);
+        for (unsigned leg = 0; leg < HN_LEGS; ++leg) {
+            if (!(ports & (1u << leg))) {
+                CHECK(!tx[leg].bus);
+                continue;
+            }
+            CHECK(tx[leg].ticket.slot == 3*leg + (leg == 3 ? step/4 : step));
+            CHECK(tx[leg].ticket.mode == HN_MOTOR_BRAKE && !tx[leg].ticket.seq);
+            CHECK(hn_board_irq(&b, port[leg], tx[leg].ticket, HN_UART_DMA_DONE, now+40) == HN_UART_OK);
+        }
+        for (unsigned leg = 0; leg < HN_LEGS; ++leg)
+            if (ports & (1u << leg))
+                CHECK(hn_board_irq(&b, port[leg], tx[leg].ticket, HN_UART_TC, now+43) == HN_UART_OK);
+        for (unsigned leg = 0; leg < 3; ++leg) {
+            if (!(ports & (1u << leg))) continue;
+            uint8_t rx[HN_MOTOR_RX_LEN] = {0};
+            reply_bytes((uint8_t)step, HN_MOTOR_BRAKE, NULL, rx);
+            CHECK(hn_board_rx(&b, port[leg], tx[leg].ticket, now+100, rx, sizeof rx, true,
+                              false, now+100) == HN_SERIAL_COMPLETE);
+        }
+        state = hn_board_partial(&b);
+        CHECK(state.brake_timeout == missing && !state.motor_errors);
+        CHECK(state.silent_legs == (step == 10 ? 8 : 0) && state.complete == (step == 10));
+        if (step >= 2) CHECK(state.brake_valid == 0x1ff);
+    }
+    CHECK(state.affected == 0xe00 && c->brake.sent == HN_ALL_AXES && c->brake_failed == 0xe00);
+    CHECK(c->stop == HN_NO_REPLY && c->rx.accepted == 1 && !c->confirmed && !c->rx.bound);
+    CHECK(!b.runtime.watchdog && !hn_board_arm(&b, true, (uint32_t)b.now_us));
+    return 0;
 }
 
 // Branch from the assembled host command before transmitting it. This motor
@@ -58,7 +119,11 @@ static int powered_stop(hn_board b, const hn_uart_id port[HN_LEGS], uint32_t sta
                 CHECK(hn_board_irq(&b, port[leg], tx[leg].ticket, HN_UART_TC, now+43) == HN_UART_OK);
             for (unsigned leg = 0; leg < HN_LEGS; ++leg) {
                 uint8_t rx[HN_MOTOR_RX_LEN] = {0};
-                reply_bytes((uint8_t)axis, &tx[leg].bytes[7], rx);
+                if (!round && !axis && leg == 3) {
+                    const int partial = silent_leg(b, port, start);
+                    if (partial) return partial;
+                }
+                reply_bytes((uint8_t)axis, HN_MOTOR_FOC, &tx[leg].bytes[7], rx);
                 CHECK(hn_board_rx(&b, port[leg], tx[leg].ticket, now+100, rx, sizeof rx, true,
                                   false, now+100) == HN_SERIAL_COMPLETE);
             }
@@ -94,7 +159,7 @@ static int scenario(hn_identity id, uint32_t *words)
     hn_ticket prior = {.identity = id, .seq = 1, .mode = HN_MOTOR_FOC};
     --prior.identity.mcu_boot;
     uint8_t old[HN_MOTOR_RX_LEN] = {0};
-    reply_bytes(0, NULL, old);
+    reply_bytes(0, HN_MOTOR_FOC, NULL, old);
     CHECK(hn_board_rx(&b, port[0], prior, t+150, old, sizeof old, true, false, t+150) == HN_SERIAL_STALE);
     CHECK(!hn_board_arm(&b, true, t+399) && !hn_board_arm(&b, false, t+400));
     CHECK(hn_board_arm(&b, true, t+400));
@@ -122,7 +187,7 @@ static int scenario(hn_identity id, uint32_t *words)
         hn_transmission tx[HN_LEGS];
         const uint32_t now = t + 400 + 110*axis;
         uint8_t rx[HN_MOTOR_RX_LEN] = {0};
-        reply_bytes((uint8_t)axis, NULL, rx);
+        reply_bytes((uint8_t)axis, HN_MOTOR_FOC, NULL, rx);
         for (unsigned leg = 0; leg < HN_LEGS; ++leg) {
             CHECK(hn_board_take(&b, port[leg], false, now, &tx[leg]));
             CHECK(tx[leg].ticket.slot == 3*leg+axis);

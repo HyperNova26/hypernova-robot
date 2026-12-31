@@ -37,6 +37,10 @@ MCU, 모터 컨트롤러, 센서 인터페이스처럼 보드에 올라가는 �
 저장소 루트에서 `bash firmware/hn_control/test/verify_runtime.sh --fault-stop --arm`을 실행합니다.
 실물 전원 감지와 지지 장치는 미검증입니다. 모의 정지 후 재출발은 허용하지 않습니다.
 
+[M31 부분 고장 대응](../docs/architecture/m31-partial-stop.md)은 축·다리별 제동 결과와 경사·요철의 정지 안정성을 대조합니다.
+저장소 루트에서 `bash firmware/hn_control/test/verify_runtime.sh --partial --arm`을 실행합니다.
+기본 기체는 부분 고장 시 제동 후에도 지지를 잃었습니다. 독립 지지 요청은 시뮬레이션에만 사용합니다.
+
 ## 보드별 기록
 
 target마다 가능하면 이만큼은 남깁니다.

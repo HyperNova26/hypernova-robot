@@ -69,8 +69,8 @@ def expiry(trace, event):
     return remaining
 
 
-def walking(root, call, load_kg, phase, catch=None):
-    drive = Drive(root, None, (0., 0.), call, load=load_kg, catch=catch)
+def walking(root, call, load_kg, phase, catch=None, *, scene=None):
+    drive = Drive(root, scene, (0., 0.), call, load=load_kg, catch=catch)
     # A payload can change the time needed for the initial 401-sample dwell.
     while not drive.still:
         require(not drive.fault and drive.now < START + 10000000, "initial stance timeout")

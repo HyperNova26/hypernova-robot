@@ -50,12 +50,15 @@ def local_round(world, call, start, number, seq, secondary):
     return None
 
 
-def trial(root, binary, board, kg, phase, fault):
+def trial(root, binary, board, kg, phase, fault, *, scene=None, terrain=None):
     require(fault in ("support", "local_crc", "local_rail"), "unknown secondary fault")
     rows = []
     with bridge(binary, board, rows) as call:
-        drive, ready = walking(root, call, kg, phase)
+        drive, ready = walking(root, call, kg, phase, scene=scene)
         w, event = drive.world, drive.now
+        if terrain is not None:
+            from m31_terrain import audit_terrain
+            ground = audit_terrain(w, terrain)
         require(call("supply", event)["ok"], "local supply observation")
         drive.begin_round(40, 1.)
         tx = call("send", event)["tx"]
@@ -110,7 +113,8 @@ def trial(root, binary, board, kg, phase, fault):
                 observer["state"] == ("SUPPORTED" if expected else "UNSAFE"), f"physical outcome {stats}")
     return dict(fault=fault, ready_us=ready, event_us=event, tripped_us=trip, stopped=stopped,
                 secondary_us=second, final=final, host_wire=wire, metrics=stats, observer=observer,
-                final_height_m=float(trace["pose"][-1, 2]), payload_kg=kg, phase_ms=phase*20), rows, trace
+                final_height_m=float(trace["pose"][-1, 2]), payload_kg=kg, phase_ms=phase*20,
+                **(dict(terrain=ground) if terrain is not None else {})), rows, trace
 
 
 def cases():

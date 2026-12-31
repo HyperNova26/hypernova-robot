@@ -9,10 +9,18 @@ static hn_identity identity(const hn_board *b)
     return b->runtime.control.rx.identity;
 }
 
+static void request_catch(hn_board *b)
+{
+    if (b->catch_requested) return;
+    b->catch_requested = true;
+    b->requested_us = b->now_us;
+}
+
 static void abort_support(hn_board *b)
 {
     hn_support *s = &b->support;
     if (!s->active) return;
+    request_catch(b);
     s->active = false;
     s->phase = b->runtime.inhibited ? HN_SUPPORT_INHIBITED : HN_SUPPORT_ABORTED;
     const hn_round *r = &s->round;
@@ -40,6 +48,10 @@ static void sync_ports(hn_board *b)
         if (!supplied(b)) hn_runtime_interlock(&b->runtime, true, b->now_us);
         if (r->inhibited || !hn_support_current(&b->support, b->now_us)) abort_support(b);
     }
+    // A request for independent mechanical support is not an acknowledgement
+    // of its presence or engagement. Never wait for the brake sweep to finish.
+    if (r->halted && (r->control.failed_slot < HN_AXES || r->control.brake_failed))
+        request_catch(b);
     if ((r->halted && !b->halt_seen) || (r->inhibited && !b->inhibit_seen)) {
         hn_fdcan_purge(&b->can);
         b->halt_seen = r->halted;
@@ -285,6 +297,45 @@ bool hn_board_take(hn_board *b, hn_uart_id port, bool brake, uint32_t now, hn_tr
     return true;
 }
 
+hn_partial hn_board_partial(const hn_board *b)
+{
+    hn_partial p = {0};
+    if (!b || !b->runtime.halted) return p;
+    const hn_control *c = &b->runtime.control;
+    const hn_support *s = &b->support;
+    p.motor_errors = c->motor_errors;
+    p.brake_timeout = c->brake_timeout;
+    p.brake_valid = c->brake.answered & ~c->brake_failed;
+    p.affected = c->brake_failed | s->timeout_mask;
+    if (c->failed_slot < HN_AXES) p.affected |= (uint16_t)(1u << c->failed_slot);
+    if (s->phase == HN_SUPPORT_ABORTED && s->failed_slot < HN_AXES) {
+        p.affected |= (uint16_t)(1u << s->failed_slot);
+        if (s->motor_fault) p.motor_errors |= (uint16_t)(1u << s->failed_slot);
+    }
+    for (unsigned leg = 0; leg < HN_LEGS; ++leg) {
+        const unsigned axes = 7u << (3*leg);
+        if ((p.brake_timeout & b->brake_tc & ~c->brake_seen & axes) == axes)
+            p.silent_legs |= (uint8_t)(1u << leg);
+    }
+    p.complete = c->brake.sent == HN_ALL_AXES &&
+                 (c->brake.answered | c->brake_failed) == HN_ALL_AXES;
+    p.catch_requested = b->catch_requested;
+    p.requested_us = b->requested_us;
+    return p;
+}
+
+uint8_t hn_board_protect(hn_board *b, uint32_t now, hn_transmission out[HN_LEGS])
+{
+    if (!out) return 0;
+    memset(out, 0, sizeof(*out) * HN_LEGS);
+    if (!poll(b, now) || !b->runtime.halted || b->runtime.inhibited || b->support.active) return 0;
+    uint8_t dispatched = 0;
+    for (unsigned leg = 0; leg < HN_LEGS; ++leg)
+        if (hn_board_take(b, hn_uart_route(identity(b), leg), true, now, &out[leg]))
+            dispatched |= (uint8_t)(1u << leg);
+    return dispatched;
+}
+
 bool hn_board_support_take(hn_board *b, hn_uart_id port, uint32_t now, hn_transmission *out)
 {
     if (out) *out = (hn_transmission){0};
@@ -341,6 +392,8 @@ hn_uart_result hn_board_irq(hn_board *b, hn_uart_id port, hn_ticket ticket,
     }
     const hn_uart_result result = !hn_same_identity(ticket.identity, identity(b)) || ticket.slot/3 == leg ?
         hn_uart_event(&b->uart[leg], port, ticket, irq, b->now_us) : HN_UART_FAULT;
+    if (result == HN_UART_OK && irq == HN_UART_TC && ticket.mode == HN_MOTOR_BRAKE)
+        b->brake_tc |= (uint16_t)(1u << ticket.slot);
     if (result == HN_UART_FAULT) fault(b, leg);
     return result;
 }
@@ -370,6 +423,11 @@ hn_serial_result hn_board_rx(hn_board *b, hn_uart_id port, hn_ticket ticket,
     }
     hn_uart *u = &b->uart[leg];
     const hn_serial *s = &b->runtime.bus[leg];
+    // A byte captured at the deadline proves activity, never success. The
+    // timer may already have retired this ticket into its drain at that tick.
+    if ((s->active || s->draining) && s->ticket.mode == HN_MOTOR_BRAKE && !old_boot && length &&
+        (b->brake_tc & (1u << s->ticket.slot)) && us >= s->sent_us && us - s->sent_us <= HN_REPLY_US)
+        b->runtime.control.brake_seen |= (uint16_t)(1u << s->ticket.slot);
     // Leave exact-deadline classification to the runtime. No response can
     // complete at or after that boundary, whatever its capture time.
     if (s->active && b->now_us - s->sent_us < HN_REPLY_US) {

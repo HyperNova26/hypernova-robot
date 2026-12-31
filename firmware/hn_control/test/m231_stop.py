@@ -58,9 +58,9 @@ class StopWorld(World):
         self.targets = []
         self.off_us = None
 
-    def exchange(self, slot, hex_tx):
+    def exchange(self, slot, hex_tx, *, error=0):
         require(self.off_us is None, "communication with unpowered drive")
-        reply = super().exchange(slot, hex_tx)
+        reply = super().exchange(slot, hex_tx, error=error)
         self.targets.append((self.now, self.drives.target))
         return reply
 

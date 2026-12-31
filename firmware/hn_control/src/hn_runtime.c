@@ -212,8 +212,10 @@ hn_serial_result hn_runtime_rx(hn_runtime *r, unsigned leg, hn_ticket captured, 
         if (!hn_control_reply(c, leg, s->ticket, s->bytes, sizeof s->bytes, us))
             result = HN_SERIAL_FAULT;
     } else if (result == HN_SERIAL_FAULT || result == HN_SERIAL_TIMEOUT) {
-        if (r->halted && slot < HN_AXES) c->brake_failed |= (uint16_t)(1u << slot);
+        // Let control account for an expired window before marking a failed
+        // reply. An RX callback can be the very first poll at the deadline.
         hn_control_io_fault(c, slot, us);
+        if (r->halted && slot < HN_AXES) c->brake_failed |= (uint16_t)(1u << slot);
     }
     sync_stop(r);
     if (r->halted && (result == HN_SERIAL_FAULT || result == HN_SERIAL_TIMEOUT))

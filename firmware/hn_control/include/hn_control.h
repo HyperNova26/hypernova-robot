@@ -51,6 +51,7 @@ typedef struct {
     hn_motor_result detail;
     uint8_t failed_slot;
     uint16_t motor_fault, brake_failed;
+    uint16_t motor_errors, brake_timeout, brake_seen, brake_cancelled;
     bool busy, interlocked;
     hn_round motion, brake;
     uint32_t last_seq[HN_AXES];

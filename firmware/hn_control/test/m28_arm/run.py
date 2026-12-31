@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Run M28 vectors, M29 peripherals and M30 local stop controls on Cortex-M4 Thumb and the host."""
+"""Run M28–M31 control and peripheral vectors on Cortex-M4 Thumb and the host."""
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -52,10 +52,11 @@ def run(native, compiler):
     cpu.mem_map(top - size, size, writable)
     cpu.reg_write(UC_ARM_REG_SP, top)
     cpu.reg_write(UC_ARM_REG_LR, end | 1)
-    # Each board executes three complete 12-axis rounds (original, mirrored
-    # host and local stop). A second local round is inhibited before DMA_DONE.
-    expected = {"hn_board_irq": 144, "hn_uart_event": 144, "hn_fdcan_push": 10, "hn_fdcan_deliver": 4,
-                "hn_support_start": 2, "hn_support_prepare": 4, "hn_support_reply": 24}
+    # Per board, three 12-axis rounds and a staggered brake sweep. The
+    # partial-failure branch shares the initial hip IRQs with the mirrored host.
+    expected = {"hn_board_irq": 192, "hn_uart_event": 192, "hn_fdcan_push": 10, "hn_fdcan_deliver": 4,
+                "hn_support_start": 2, "hn_support_prepare": 4, "hn_support_reply": 24,
+                "hn_board_protect": 22, "hn_board_partial": 30}
     visits = dict.fromkeys(expected, 0)
 
     def visit(_cpu, _address, _size, name):
