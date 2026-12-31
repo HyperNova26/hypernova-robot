@@ -7,6 +7,8 @@ import re
 import secrets
 import time
 
+from hn_patrol.control import keyboard
+
 
 RUN_ACTIONS = {"arm", "pause", "resume", "return", "cancel"}
 QUEUE_ACTIONS = RUN_ACTIONS | {"enqueue", "schedule", "unschedule", "reorder", "delete"}
@@ -184,6 +186,10 @@ class Gateway:
                 v = [body.get(key) for key in ("vx", "vy", "wz")]
                 check(all(type(x) in (float, int) and math.isfinite(x) for x in v)
                       and math.hypot(*v[:2]) <= 1 and abs(v[2]) <= 1.5, "속도 범위를 확인하세요.")
+                if "keys" in body:
+                    pressed, candidate = keyboard(body["keys"], deadman=body["pressed"])
+                    check(pressed and candidate == tuple(v), "조종 키와 속도가 일치하지 않습니다.")
+                    v = candidate
                 check(self.sim.teleop(*v, True), "자동 실행을 보류한 뒤 정지와 가상 화면을 확인하세요.")
                 self.motion = stamp + DEADMAN
             except (ValueError, TypeError, OverflowError):

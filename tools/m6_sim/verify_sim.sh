@@ -34,9 +34,7 @@ if ((${#paths[@]})); then
 fi
 if ((ros)); then
     source /opt/ros/jazzy/setup.bash
-    export ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST ROS_LOG_DIR="$work/ros-log"
-    export ROS_DOMAIN_ID="${ROS_DOMAIN_ID:-96}" RMW_IMPLEMENTATION=rmw_fastrtps_cpp
-    unset ROS_STATIC_PEERS ROS_LOCALHOST_ONLY ROS_DISCOVERY_SERVER
+    export ROS_LOG_DIR="$work/ros-log" ROS_HOME="$work/ros-home" ROS_DOMAIN_ID="${ROS_DOMAIN_ID:-96}"
     if [[ ! $ROS_DOMAIN_ID =~ ^[1-9][0-9]?$ ]]; then
         echo "Use a dedicated ROS_DOMAIN_ID from 1 to 99." >&2
         exit 2
@@ -46,6 +44,7 @@ if ((ros)); then
               "$root/ros_pkgs/hn_motion_guard" "$root/ros_pkgs/hn_device")
     colcon build --base-paths "${packages[@]}" --packages-up-to hn_device
     source "$work/install/local_setup.bash"
+    . "$root/tools/fastdds_sim.sh"
     export HN_M6_INTERFACES_PREFIX="$work/install/hn_interfaces"
 fi
 export PYTHONPATH="$root/tools:$root/ros_pkgs/hn_patrol:${PYTHONPATH:-}"

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "hn_device/sim.hpp"
+#include "hn_device/joint_control.hpp"
 
 #include <gtest/gtest.h>
 
@@ -249,6 +249,261 @@ TEST(SimTargets, VelocityEffortAndGainsUseTheirOwnLimits) {
   check(&Targets::effort, -23.7f, 23.7f);
   check(&Targets::kp, 0.0f, 25.0f);
   check(&Targets::kd, 0.0f, 0.5f);
+}
+
+TEST(SimTargets, EveryFrontMilliradianPairMatchesTheTeamEnvelope) {
+  for (int leg : {0, 1}) {
+    auto s = standing();
+    auto & q = s.command.targets.position;
+    int ok = 0;
+    for (int h = -150; h <= 300; ++h) {
+      q[3 * leg] = (leg ? -h : h) / 1000.f;
+      for (int t = 250; t <= 1200; ++t) {
+        q[3 * leg + 1] = t / 1000.f;
+        const bool expected = 20 * t + 33 * std::max(h, 0) <= 28000;
+        ASSERT_EQ(valid_targets(s), expected) << leg << " " << h << " " << t;
+        ok += expected;
+      }
+    }
+    EXPECT_EQ(ok, 402297);
+  }
+}
+
+TEST(SimTargets, OutwardFloatStepCannotHideBehindExactMilliradianEdge) {
+  for (int leg : {0, 1}) {
+    for (int h : {160, 180, 200}) {
+      auto s = standing();
+      auto & q = s.command.targets.position;
+      q[3 * leg] = (leg ? -h : h) / 1000.f;
+      auto & t = q[3 * leg + 1];
+      t = (1400 - 33 * h / 20) / 1000.f;
+      ASSERT_TRUE(valid_targets(s));
+      t = std::nextafter(t, infinity);
+      EXPECT_FALSE(valid_targets(s));
+    }
+  }
+}
+
+TEST(JointControl, AutoAndTeleopShareOneSingleUsePreparationPath) {
+  namespace protocol = hn_device_protocol;
+  const auto id = identity(12, 3);
+  const auto profile = protocol::profile(id.board);
+  const JointContext ctx{id, 1020, true, true, protocol::Beacon{id, 200, 1010}};
+  protocol::Batch batches[2];
+  for (int i : {0, 1}) {
+    Grants grants;
+    auto s = standing();
+    s.grant = grant();
+    s.grant.mode = i ? Motion::TELEOP : Motion::AUTO;
+    s.grant.twist.linear.x = .45;
+    s.sampled_ms = 1012;
+    ASSERT_TRUE(grants.observe(s.grant, 12, 1002));
+    ASSERT_EQ(prepare_joint_batch(profile, grants, ctx, s, batches[i]), JointResult::Ready);
+    EXPECT_EQ(batches[i].count, HN_LEGS);
+    EXPECT_EQ(batches[i].source_ms, 1012u);
+    EXPECT_EQ(batches[i].host_expiry_ms, 1080u);
+    auto stale = batches[i];
+    EXPECT_EQ(prepare_joint_batch(profile, grants, ctx, s, stale), JointResult::Unauthorized);
+    EXPECT_EQ(stale.count, 0u);
+    EXPECT_FALSE(grants.live(1020));
+  }
+  for (unsigned i = 0; i < HN_LEGS; ++i)
+    EXPECT_EQ(pack(batches[0].frames[i]), pack(batches[1].frames[i]));
+}
+
+TEST(JointControl, NoBatchForMissingProofExpiredMotionOrInvalidTargets) {
+  namespace protocol = hn_device_protocol;
+  const auto id = identity(12, 3);
+  const auto profile = protocol::profile(id.board);
+  for (int fault = 0; fault < 11; ++fault) {
+    SCOPED_TRACE(fault);
+    JointContext ctx{id, 1020, true, true, protocol::Beacon{id, 200, 1010}};
+    auto s = standing();
+    s.grant = grant();
+    s.sampled_ms = 1012;
+    Grants grants;
+    if (fault) ASSERT_TRUE(grants.observe(s.grant, 12, 1002));
+    auto expected = JointResult::Unauthorized;
+    switch (fault) {
+      case 1: ctx.moving = false; break;
+      case 2: ctx.now_ms = 1080; break;
+      case 3: s.grant.mode = Motion::TELEOP; break;
+      case 4: s.command.targets.position[0] = .301f; break;
+      case 5: s.sampled_ms = 1021; break;
+      case 6: ++ctx.identity.generation; break;
+      case 7: ctx.feedback_ok = false; expected = JointResult::FeedbackLost; break;
+      case 8: ctx.beacon.reset(); expected = JointResult::FeedbackLost; break;
+      case 9: ctx.beacon->received_ms = 910; expected = JointResult::EncodeRejected; break;
+      case 10: ++ctx.identity.host_boot; break;
+    }
+    protocol::Batch batch;
+    batch.count = HN_LEGS;
+    EXPECT_EQ(prepare_joint_batch(profile, grants, ctx, s, batch), expected);
+    EXPECT_EQ(batch.count, 0u);
+    EXPECT_FALSE(grants.live(1020));
+  }
+}
+
+class EarlyJointTest : public ::testing::Test {
+protected:
+  const hn_identity id = identity(12, 3);
+  JointContext ctx{id, 1020, false, true, hn_device_protocol::Beacon{id, 200, 1010}};
+  JointSample sample = standing();
+  Grants grants;
+  EarlyJoint early;
+
+  void SetUp() override {
+    sample.grant = grant();
+    sample.sampled_ms = 1019;
+  }
+};
+
+TEST_F(EarlyJointTest, FirstReplyWaitsForIndependentObservationAndKeepsOriginalDeadline) {
+  ASSERT_TRUE(early.hold(sample, grants, ctx));
+  ASSERT_TRUE(early.pending());
+  EXPECT_EQ(grants.last_observed_seq(), 0u);
+  EXPECT_FALSE(grants.live(ctx.now_ms));
+  ctx.now_ms += 4;
+  const auto observed = sample.grant;
+  ASSERT_TRUE(grants.observe(observed, 12, ctx.now_ms));
+  ctx.moving = true;
+  auto reply = early.take(observed, ctx.now_ms);
+  ASSERT_TRUE(reply.has_value());
+  EXPECT_EQ(*reply, sample);
+  EXPECT_FALSE(early.pending());
+  EXPECT_FALSE(early.take(observed, ctx.now_ms));
+  hn_device_protocol::Batch batch;
+  const auto profile = hn_device_protocol::profile(id.board);
+  ASSERT_EQ(prepare_joint_batch(profile, grants, ctx, *reply, batch), JointResult::Ready);
+  EXPECT_EQ(batch.source_ms, 1019u);
+  EXPECT_EQ(batch.host_expiry_ms, 1080u);
+  EXPECT_EQ(batch.count, HN_LEGS);
+  EXPECT_FALSE(early.hold(sample, grants, ctx));  // Already consumed.
+  EXPECT_EQ(prepare_joint_batch(profile, grants, ctx, *reply, batch), JointResult::Unauthorized);
+  EXPECT_EQ(batch.count, 0u);
+}
+
+TEST_F(EarlyJointTest, EchoingEmbeddedGrantCannotAuthorizeTheResponse) {
+  ASSERT_TRUE(early.hold(sample, grants, ctx));
+  auto reply = early.take(sample.grant, ctx.now_ms);
+  ASSERT_TRUE(reply.has_value());
+  ctx.moving = true;
+  hn_device_protocol::Batch batch;
+  EXPECT_EQ(prepare_joint_batch(hn_device_protocol::profile(id.board), grants, ctx, *reply, batch),
+            JointResult::Unauthorized);
+  EXPECT_EQ(batch.count, 0u);
+  EXPECT_FALSE(grants.live(ctx.now_ms));
+}
+
+TEST_F(EarlyJointTest, ExclusiveDeadlineIsEarlierOfFiveMillisecondsAndGrantExpiry) {
+  ASSERT_TRUE(early.hold(sample, grants, ctx));
+  EXPECT_TRUE(early.expired(ctx.now_ms - 1));
+  EXPECT_FALSE(early.take(sample.grant, ctx.now_ms - 1));
+  for (const auto expiry : {1023u, 1025u, 1080u}) {
+    sample.grant.expires_ms = expiry;
+    const auto limit = std::min(1025u, expiry);
+    ASSERT_TRUE(early.hold(sample, grants, ctx));
+    EXPECT_FALSE(early.expired(limit - 1));
+    EXPECT_TRUE(early.expired(limit));
+    EXPECT_FALSE(early.take(sample.grant, limit));
+    EXPECT_FALSE(early.pending());
+    EXPECT_FALSE(early.expired(limit + 1));
+  }
+}
+
+TEST_F(EarlyJointTest, DelayedMotionObservationDoesNotBypassFeedbackRecheck) {
+  ASSERT_TRUE(early.hold(sample, grants, ctx));
+  ++ctx.now_ms;
+  ASSERT_TRUE(grants.observe(sample.grant, 12, ctx.now_ms));
+  auto reply = early.take(sample.grant, ctx.now_ms);
+  ASSERT_TRUE(reply.has_value());
+  ctx.moving = true;
+  ctx.feedback_ok = false;
+  hn_device_protocol::Batch batch;
+  EXPECT_EQ(prepare_joint_batch(hn_device_protocol::profile(id.board), grants, ctx, *reply, batch),
+            JointResult::FeedbackLost);
+  EXPECT_EQ(batch.count, 0u);
+  EXPECT_FALSE(grants.live(ctx.now_ms));
+}
+
+TEST_F(EarlyJointTest, NeverRefreshesAnExistingWatchdogOrWaitsForOlderSequence) {
+  auto previous = sample.grant;
+  --previous.seq;
+  previous.expires_ms = 1022;
+  ASSERT_TRUE(grants.observe(previous, 12, 1001));
+  ctx.moving = true;
+  for (auto seq : {previous.seq - 1, previous.seq}) {
+    auto old = sample;
+    old.grant.seq = seq;
+    EXPECT_FALSE(early.hold(old, grants, ctx));
+  }
+  ASSERT_TRUE(early.hold(sample, grants, ctx));
+  EXPECT_EQ(grants.last_observed_seq(), previous.seq);
+  ctx.now_ms = previous.expires_ms;
+  EXPECT_FALSE(grants.live(ctx.now_ms));
+  EXPECT_FALSE(grants.observe(sample.grant, 12, ctx.now_ms));
+  early.clear();
+  EXPECT_FALSE(early.hold(sample, grants, ctx));
+  EXPECT_FALSE(early.pending());
+}
+
+TEST_F(EarlyJointTest, RejectsInvalidInputWithoutSavingOrAdvancingAuthority) {
+  for (int fault = 0; fault < 12; ++fault) {
+    SCOPED_TRACE(fault);
+    auto s = sample;
+    auto c = ctx;
+    switch (fault) {
+      case 0: ++s.grant.run_id; break;
+      case 1: ++s.grant.generation; break;
+      case 2: s.grant.active = false; break;
+      case 3: s.grant.issued_ms = c.now_ms + 1; break;
+      case 4: s.grant.expires_ms = c.now_ms; break;
+      case 5: s.sampled_ms = s.grant.issued_ms - 1; break;
+      case 6: s.sampled_ms = c.now_ms + 1; break;
+      case 7: c.feedback_ok = false; break;
+      case 8: c.beacon.reset(); break;
+      case 9: s.command.targets.position[0] = .301f; break;
+      case 10: s.command.targets.position[0] = .2006f;
+               s.command.targets.position[1] = 1.06855f; break;
+      case 11: c.moving = true; break;  // No live previous grant.
+    }
+    EXPECT_FALSE(early.hold(s, grants, c));
+    EXPECT_FALSE(early.pending());
+    EXPECT_EQ(grants.last_observed_seq(), 0u);
+  }
+}
+
+TEST_F(EarlyJointTest, DuplicateOrReplacementCancelsTheOnlyPendingReply) {
+  for (int offset : {0, 1}) {
+    ASSERT_TRUE(early.hold(sample, grants, ctx));
+    auto next = sample;
+    next.grant.seq += offset;
+    EXPECT_FALSE(early.hold(next, grants, ctx));
+    EXPECT_FALSE(early.pending());
+    EXPECT_FALSE(early.take(sample.grant, ctx.now_ms));
+  }
+}
+
+TEST_F(EarlyJointTest, ChangedGrantAndExplicitStopCannotLeaveAnExecutableReply) {
+  for (int fault = 0; fault < 6; ++fault) {
+    ASSERT_TRUE(early.hold(sample, grants, ctx));
+    auto m = sample.grant;
+    switch (fault) {
+      case 0: ++m.seq; break;
+      case 1: ++m.generation; break;
+      case 2: --m.expires_ms; break;
+      case 3: m.twist.linear.x = .1; break;
+      case 4: m.mode = Motion::TELEOP; break;
+      case 5: m.active = false; m.mode = Motion::NONE; break;
+    }
+    EXPECT_FALSE(early.take(m, ctx.now_ms + 1));
+    EXPECT_FALSE(early.take(sample.grant, ctx.now_ms + 2));
+    EXPECT_FALSE(early.pending());
+  }
+  ASSERT_TRUE(early.hold(sample, grants, ctx));
+  early.clear();  // STOP or rebind.
+  EXPECT_FALSE(early.pending());
+  EXPECT_FALSE(early.take(sample.grant, ctx.now_ms + 1));
 }
 
 }  // namespace

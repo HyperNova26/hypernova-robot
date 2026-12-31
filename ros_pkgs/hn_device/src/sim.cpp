@@ -89,9 +89,18 @@ bool valid_targets(const JointSample & sample) {
     const auto outward = (leg == 0 ? 1 : -1) * angles[3 * leg];
     const auto hip = std::max(0.0f, outward);
     const auto thigh = angles[3 * leg + 1];
-    if (thigh + limits::slope * hip > limits::intercept ||
-        std::round(thigh * 1000.) + double(limits::slope) * std::round(hip * 1000.) >
-        std::round(limits::intercept * 1000.)) return false;
+    // The wire is in integer milliradians. Use the profile's exact decimal
+    // coefficients there instead of evaluating the boundary twice in float32.
+    constexpr auto scale = 1000;
+    constexpr auto slope = static_cast<int>(limits::slope * scale + .5);
+    constexpr auto intercept = static_cast<int>(limits::intercept * scale + .5);
+    static_assert(slope / 1000. == limits::slope && intercept / 1000. == limits::intercept);
+    const auto h = std::lround(hip * 1000.), t = std::lround(thigh * 1000.);
+    if (scale * t + slope * h > scale * intercept) return false;
+    // Only an exact float32 representation of BOTH grid coordinates is
+    // covered by the integer test alone. Never round an unsafe proposal in.
+    const bool on_grid = hip == static_cast<float>(h / 1000.) && thigh == static_cast<float>(t / 1000.);
+    if (!on_grid && thigh + limits::slope * hip > limits::intercept) return false;
   }
   return true;
 }

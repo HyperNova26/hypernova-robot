@@ -33,16 +33,15 @@ fi
 git -C "$root" archive "$revision" "${paths[@]}" | tar -x -C "$work"
 cd "$work"
 source /opt/ros/jazzy/setup.bash
-export ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST ROS_LOG_DIR="$work/ros-log"
-unset ROS_STATIC_PEERS ROS_LOCALHOST_ONLY
+export ROS_LOG_DIR="$work/ros-log" ROS_HOME="$work/ros-home"
 export CMAKE_BUILD_PARALLEL_LEVEL="${CMAKE_BUILD_PARALLEL_LEVEL:-4}"
 export PYTHONDONTWRITEBYTECODE=1
-# Writer checks require a matching discovery and received-message GID.
-export RMW_IMPLEMENTATION=rmw_fastrtps_cpp
 packages=(ros_pkgs/hn_interfaces "$root/ros_pkgs/hn_motion_guard"
           "$root/ros_pkgs/hn_device_protocol" "$root/ros_pkgs/hn_sim_interfaces" "$pkg")
 colcon build --base-paths "${packages[@]}" --packages-up-to hn_device
 source "$work/install/local_setup.bash"
+# Writer checks require a matching discovery and received-message GID.
+. "$root/tools/fastdds_sim.sh"
 tests=(hn_device_protocol hn_device)
 if [[ $stage == M3 ]]; then tests+=(hn_motion_guard); fi
 colcon test --base-paths "${packages[@]}" --packages-select "${tests[@]}" \

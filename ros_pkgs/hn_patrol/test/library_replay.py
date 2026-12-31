@@ -59,6 +59,14 @@ def replay(root, data, case, *, on_contact=None, before_tick=None):
         trace = dict(saved)
     warmup = check_trace(result, trace)
     refine = _refined(result, trace)
+    if "fastdds" in result or (case / "resources.json").exists():
+        import fastdds_audit
+        if not refine or "fastdds" not in result:
+            raise ValueError("missing M18 SIM profile")
+        fastdds_audit.runtime(result["fastdds"])
+        timings = fastdds_audit.timing(result, trace)
+        samples = json.loads((case / "resources.json").read_text())
+        fastdds_audit.resources(dict(latency=timings), samples)
     geometry = audit_route(result, trace, mission)
     trial = None
     if "robustness" in result:
@@ -114,6 +122,8 @@ def replay(root, data, case, *, on_contact=None, before_tick=None):
     extra = dict(settle=result["settle"], verify_windows=arrival.windows) if arrival else {}
     if refine:
         extra["refine"] = result["refine"]
+    if "fastdds" in result:
+        extra["fastdds"] = result["fastdds"]
     return dict(replay_match=True, warmup_steps=warmup, mission_steps=result["step_count"],
                 physics_steps=gait.audit.substeps, recorded_passed=result["passed"],
                 self_contact_steps=gait.self_contacts, contact_examples=gait.contact_examples,

@@ -29,7 +29,7 @@ string(JSON kp GET "${config}" reference_control kp_Nm_per_rad)
 string(JSON kd GET "${config}" reference_control kd_Nm_s_per_rad)
 configure_file(src/limits.hpp.in limits.hpp @ONLY)
 
-add_library(sim_model STATIC src/sim.cpp src/authority.cpp)
+add_library(sim_model STATIC src/sim.cpp src/authority.cpp src/joint_control.cpp)
 target_include_directories(sim_model PUBLIC include PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 target_compile_features(sim_model PUBLIC cxx_std_17)
 target_compile_options(sim_model PRIVATE -Wall -Wextra -Wpedantic)

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "hn_device/grants.hpp"
+#include "hn_device/joint_control.hpp"
 
 #include <hn_device_protocol/telemetry.hpp>
 #include <hn_interfaces/msg/device_fault.hpp>
@@ -32,7 +32,7 @@ public:
         const auto now = now_ms();
         // A late observation between watchdog ticks must not hide a gap.
         check_ack(now);
-        if (moving_ && !feedback_ok(now)) revoke("FEEDBACK_LOST");
+        if ((moving_ || early_.pending()) && !feedback_ok(now)) revoke("FEEDBACK_LOST");
         telemetry_.ingest(unpack(f), now);
         // A partly received new group may use the previous complete sample.
         // An explicit invalid bit supersedes it immediately, even without a fault code.
@@ -49,7 +49,7 @@ public:
           last_ack_ = s.applied;
           ack_until_ = now + 65;
         }
-        else if (moving_ && !feedback_ok(now)) revoke("FEEDBACK_LOST");
+        else if ((moving_ || early_.pending()) && !feedback_ok(now)) revoke("FEEDBACK_LOST");
       });
     bind_ = create_subscription<Request>("/sim/m3/bind", 10,
       [this](const Request & r, const Info & info) {
@@ -60,6 +60,7 @@ public:
             r.generation <= id_.generation || moving_) return;
         id_ = identity(run_, r.generation);
         grants_.clear();
+        early_.clear();
         telemetry_ = protocol::Telemetry(profile_, id_);
         complete_ = {};
         last_status_ = 0;
@@ -77,19 +78,28 @@ public:
         if (!sole_writer(*this, "/sim/m3/cmd_vel", "motion_authority", info))
           return revoke("WRITER");
         if (!m.active) {
-          if (moving_ || m.mode == Motion::NONE) revoke("WITHDRAWN");
+          if (moving_ || early_.pending() || m.mode == Motion::NONE) revoke("WITHDRAWN");
           return;
         }
         const auto now = now_ms();
         if (!feedback_ok(now)) return revoke("FEEDBACK_LOST");
         if (!grants_.observe(m, run_, now)) return revoke("INVALID_GRANT");
         moving_ = true;
+        if (early_.pending()) {
+          if (!sole_writer(*this, "/sim/m3/joint_cmd", "motion_authority", early_source_))
+            return revoke("WRITER");
+          auto reply = early_.take(m, now_ms());
+          if (!reply) return reject_joint();
+          command(*reply);
+          if (!revoked_)
+            RCLCPP_INFO_STREAM(get_logger(), "joint reply matched independent grant seq=" << m.seq);
+        }
       });
     commands_ = create_subscription<JointSample>("/sim/m3/joint_cmd", 1,
       [this](const JointSample & sample, const Info & info) {
         if (!sole_writer(*this, "/sim/m3/joint_cmd", "motion_authority", info))
           return revoke("WRITER");
-        command(sample);
+        command(sample, &info);
       });
     watchdog_ = create_wall_timer(5ms, [this] { tick(); });
   }
@@ -110,6 +120,7 @@ private:
   void revoke(const std::string & why) {
     if (revoked_) return;
     grants_.clear();
+    early_.clear();
     moving_ = false;
     revoked_ = true;
     reason_ = why;
@@ -120,27 +131,47 @@ private:
       tx_->publish(pack(batch.frames[0]));
   }
 
-  void command(const JointSample & sample) {
+  void reject_joint() {
+    ++rejected_;
+    revoke("UNAUTHORIZED_JOINT");
+  }
+
+  void command(const JointSample & sample, const Info * source = nullptr) {
     const auto now = now_ms();
     check_ack(now);
     if (revoked_) return;
     if (count_publishers("/sim/m3/tx") != 1) return revoke("TX_WRITER");
     const auto & grant = sample.grant;
-    if (!moving_ || grant.generation != id_.generation ||
-        !grants_.consume(sample, now) || !valid_targets(sample)) {
-      ++rejected_;
-      return revoke("UNAUTHORIZED_JOINT");
+    const JointContext context{id_, now, moving_, feedback_ok(now), telemetry_.beacon()};
+    if (early_.pending()) return reject_joint();
+    if (grant.seq > grants_.last_observed_seq()) {
+      if (!source || !early_.hold(sample, grants_, context)) return reject_joint();
+      early_source_ = *source;
+      return;
     }
-    const auto beacon = telemetry_.beacon();
-    if (!feedback_ok(now) || !beacon) return revoke("FEEDBACK_LOST");
-    // Use the original policy time. Neither queueing nor approval refreshes the deadline.
-    const auto ttl = static_cast<uint32_t>(grant.expires_ms - sample.sampled_ms);
-    protocol::Timing timing{sample.sampled_ms, ttl, now, *beacon};
+    // A rejection clears grants before returning. Snapshot the prior watchdog state.
+    const bool grant_live = grants_.live(now);
     protocol::Batch batch;
-    if (protocol::encode_command(profile_, id_, grant.seq, sample.command, timing, batch)
-        != protocol::Error::Ok) {
-      ++rejected_;
-      return revoke("ENCODE_REJECTED");
+    switch (prepare_joint_batch(profile_, grants_, context, sample, batch)) {
+      case JointResult::Unauthorized:
+        reject_joint();
+        RCLCPP_WARN_STREAM(get_logger(), "UNAUTHORIZED_JOINT now_ms=" << now
+          << " seq=" << grant.seq << " last_observed_seq=" << grants_.last_observed_seq()
+          << " generation=" << grant.generation << " bound_generation=" << context.identity.generation
+          << " issued_ms=" << grant.issued_ms << " sampled_ms=" << sample.sampled_ms
+          << " expires_ms=" << grant.expires_ms << " moving=" << context.moving
+          << " grant_live=" << grant_live << " feedback_ok=" << context.feedback_ok
+          << " motion_valid=" << valid_motion(grant, context.identity.host_boot, now)
+          << " sample_time_valid=" << (grant.issued_ms <= sample.sampled_ms && sample.sampled_ms <= now)
+          << " targets_valid=" << valid_targets(sample));
+        return;
+      case JointResult::FeedbackLost:
+        return revoke("FEEDBACK_LOST");
+      case JointResult::EncodeRejected:
+        ++rejected_;
+        return revoke("ENCODE_REJECTED");
+      case JointResult::Ready:
+        break;
     }
     // Rejections seen while idle (e.g. an old session replay) are not a
     // response to this generation's first command. Wait for a new STATUS.
@@ -157,6 +188,8 @@ private:
     const auto & hazard = telemetry_.hazards();
     const bool healthy = feedback_ok(now);
     check_ack(now);
+    if (early_.expired(now)) reject_joint();
+    if (early_.pending() && !healthy) revoke("FEEDBACK_LOST");
     if (moving_) {
       if (!grants_.live(now)) revoke("EXPIRED");
       else if (!healthy) revoke("FEEDBACK_LOST");
@@ -214,6 +247,8 @@ private:
   protocol::Telemetry telemetry_;
   protocol::Sample complete_{};
   Grants grants_;
+  EarlyJoint early_;
+  Info early_source_;
   bool revoked_{}, moving_{}, hazard_sent_{}, estop_sent_{};
   uint64_t ack_until_{};
   uint32_t last_ack_{};

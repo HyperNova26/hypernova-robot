@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""M10–M17: one dedicated Jazzy domain, one headless HYPER and one campus mission.
+"""M10–M18: one dedicated Jazzy domain, one headless HYPER and one campus mission.
 
 The test client uses the gateway's normal ticket and command API in process.
 No HTTP listener, device adapter, CAN endpoint or physical power command.
@@ -77,6 +77,8 @@ def exercise(case, world, stack):
     label = "M14" if world.lease_trial else "M13" if gait.trial else milestone(case, world.tracking)
     if gait.settle:
         label = "M17" if gait.refine else "M16" if world.turn else "M15"
+    if world.fastdds:
+        label = "M18"
     bias = Bias(world, stack) if case == "localization" else None
     crossing = Crossing() if case == "crossing" else None
     if case == "compound":
@@ -345,6 +347,13 @@ def verify(result, trace, report, gait, campus, output):
 
 def run(args):
     trial = Robustness(args.disturbance) if args.disturbance else None
+    if args.fastdds:
+        import os
+        from fastdds_trial import check_environment, capture
+        from fastdds_resources import Monitor
+        if not args.refine:
+            raise ValueError("M18 requires M17 and the original M16 turn checks")
+        check_environment(args.fastdds, os.environ)
     if args.refine and not args.turn:
         raise ValueError("M17 requires the M16 SIM turn trial")
     if args.turn and args.settle_wait != 5:
@@ -385,6 +394,7 @@ def run(args):
         world = World(stack, None, root / "ros_pkgs/hn_nav2_sim/config/nav2_params.yaml",
                       output, live=True, campus_inputs=inputs, gait=gait, crossing=crossing, forecast=forecast,
                       tracking=args.tracking)
+        world.fastdds = args.fastdds
         if args.timing:
             from lease_trial import LeaseTrial
             world.lease_trial = LeaseTrial()
@@ -397,7 +407,17 @@ def run(args):
             world.top_up = top_up
         try:
             world.ready()
-            run_id, result, trace = exercise(args.case, world, stack)
+            if args.fastdds:
+                runtime = capture(args.fastdds, world)
+                monitor = Monitor(world.procs)
+                monitor.start()
+            try:
+                run_id, result, trace = exercise(args.case, world, stack)
+            finally:
+                if args.fastdds:
+                    resources = monitor.stop()
+            if args.fastdds:
+                result["fastdds"] = runtime
         finally:
             # Always withdraw ownership, even if a check in the test client fails.
             world.driver.revoke()
@@ -408,12 +428,16 @@ def run(args):
             else:
                 raise RuntimeError("campus shutdown stop unconfirmed")
         report = world.driver.patrol.report(run_id)
+    if args.fastdds:
+        write(output / "resources.json", resources)
     result["shutdown_stop_confirmed"] = True
     verify(result, trace, report, gait, inputs.campus, output)
     result["passed"] = True
     write(output / "result.json", result)
     label = "M14" if args.timing else "M13" if trial else milestone(args.case, args.tracking)
-    print("PASS", "M17" if args.refine else "M16" if args.turn else "M15" if gait.settle else label,
+    if gait.settle:
+        label = "M17" if args.refine else "M16" if args.turn else "M15"
+    print("PASS", "M18" if args.fastdds else label,
           args.disturbance or args.case,
           result["mission"]["status"], result["last_reason"],
           round(result["trajectory_m"], 3), "m, raw violations", result["audit"]["raw_outside_steps"],
@@ -431,6 +455,7 @@ if __name__ == "__main__":
     parser.add_argument("--settle-wait", type=int, choices=WAITS)
     parser.add_argument("--turn", action="store_true")
     parser.add_argument("--refine", action="store_true")
+    parser.add_argument("--fastdds", choices=("sync", "async"))
     if not __debug__:
         parser.error("enable assertions")
     run(parser.parse_args())

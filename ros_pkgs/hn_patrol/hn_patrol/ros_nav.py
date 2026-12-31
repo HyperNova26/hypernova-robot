@@ -14,6 +14,8 @@ from nav2_msgs.action import FollowPath
 from nav_msgs.msg import Path
 from rclpy.action import ActionClient
 
+from .control import keyboard
+
 
 def ms():
     return time.monotonic_ns() // 1_000_000
@@ -118,6 +120,16 @@ class PatrolNav:
                       kind=kind, deadman=pressed)
         msg.twist.linear.x, msg.twist.linear.y, msg.twist.angular.z = vx, vy, wz
         self.requests.publish(msg)
+
+    def teleop_keys(self, keys, *, deadman, generation, issued_ms, speed=None):
+        """Submit an input sample to M3 without acquiring, refreshing APP or re-dating it."""
+        if type(generation) is not int or generation != self.gen or generation <= 0:
+            return False
+        if type(issued_ms) is not int or not 0 < issued_ms < 2**64:
+            raise ValueError("invalid keyboard timestamp")
+        pressed, (vx, vy, wz) = keyboard(keys, deadman=deadman, speed=speed)
+        self.request(Request.TELEOP, pressed=pressed, vx=vx, vy=vy, wz=wz, issued_ms=issued_ms)
+        return True
 
     def acquire(self, mode):
         obs = self.observation()

@@ -16,6 +16,7 @@ import time
 
 import rclpy
 from hn_sim_interfaces.msg import Motion, Request
+from hn_patrol.ros_nav import ms
 from planar_world import World, require_local_domain
 
 
@@ -47,19 +48,30 @@ def run(world, patrol, fault_only):
             patrol.command("pause", "pause")
             world.wait(lambda: not d.canceling and d.observation().stopped and d.motion.mode == Motion.NONE)
             assert any(x["event"] == "canceled" for x in d.events)
-            d.acquire(Motion.TELEOP)
-            for pressed, count in ((True, 7), (False, 3), (True, 12)):
-                for _ in range(count):
-                    d.request(Request.APP)
-                    d.request(Request.TELEOP, pressed=pressed, vx=-.20)
-                    world.step()
-                if count == 7:
-                    assert not d.motion.active and d.motion.reason == "WAIT_RELEASE"
-            assert d.motion.active and d.motion.mode == Motion.TELEOP and world.nav.command()[0] < 0
-            d.request(Request.TELEOP, pressed=False)
-            world.wait(lambda: d.motion.reason == "DEADMAN_RELEASED" and d.observation().stopped)
-            world.step()  # Persist the same qualified stop before requesting a rejoin.
-            assert patrol.snapshot()["queue_state"] == "HELD"
+            manual = []
+            for key, direction in (("S", -1), ("W", 1)):
+                d.acquire(Motion.TELEOP)
+                generation = d.gen
+                assert not d.teleop_keys(key, deadman=True, generation=generation-1, issued_ms=ms())
+                first = len(world.commands)
+                for pressed, count in ((True, 7), (False, 3), (True, 12)):
+                    for _ in range(count):
+                        d.request(Request.APP)
+                        assert d.teleop_keys(key if pressed else (), deadman=pressed, generation=generation,
+                                             issued_ms=ms(), speed=.20)
+                        world.step()
+                    if count == 7:
+                        assert not d.motion.active and d.motion.reason == "WAIT_RELEASE"
+                        assert not any(any(row[1:]) for row in world.commands[first:])
+                assert d.motion.active and d.motion.mode == Motion.TELEOP and world.nav.command()[0]*direction > 0
+                applied = [row[1] for row in world.commands[first:] if any(row[1:])]
+                assert applied and all(math.isclose(v, .20*direction, abs_tol=1e-6) for v in applied)
+                d.teleop_keys((), deadman=False, generation=generation, issued_ms=ms())
+                world.wait(lambda: d.motion.reason == "DEADMAN_RELEASED" and d.observation().stopped)
+                world.step()  # Persist the same qualified stop before requesting another owner.
+                assert patrol.snapshot()["queue_state"] == "HELD" and not any(world.commands[-1][1:])
+                manual.append(dict(key=key, generation=generation, vx=applied[0], samples=len(applied),
+                                   stopped=True, release=d.motion.reason))
             patrol.command("resume", "resume")
             print("PASS FollowPath cancellation, manual release/press, stop and resume", flush=True)
         elif inspected == ["W1", "W2"] and snapshot["phase"] == "IDLE" and d.observation().stopped:
@@ -75,7 +87,7 @@ def run(world, patrol, fault_only):
     assert completed["run"]["status"] == "SUCCEEDED" and not completed["missed"]
     assert .10 <= completed["run"]["final_soc"] < charges[0]["final_soc"]
     print("PASS simulated BMS, pre-charge, separation and reserve", flush=True)
-    report = dict(patrol=completed, commands=world.commands.copy(), measured=world.measured.copy(), inspected=inspected,
+    report = dict(patrol=completed, manual=manual, commands=world.commands.copy(), measured=world.measured.copy(), inspected=inspected,
                   goals=success, recovery_messages=len(world.spin_commands), sole_writer="hn_motion_guard",
                   events=d.events.copy(), plant="SimNav planar kinematics", map="synthetic")
     print("PASS W1, W2 and return with Nav2", flush=True)

@@ -44,6 +44,7 @@ builtin source "$@"
 def invoke(tmp_path, *args, domain=91, fail_domain=0, audit_status=0):
     tools = tmp_path / "bin"
     tools.mkdir()
+    (tmp_path / "repo").symlink_to(SCRIPT.parents[3], target_is_directory=True)
     for tool in ("dirname", "mktemp", "mkdir", "grep", "tail"):
         (tools / tool).symlink_to(shutil.which(tool))
     env = dict(PATH=str(tools), HOME=str(tmp_path), TMPDIR=str(tmp_path),

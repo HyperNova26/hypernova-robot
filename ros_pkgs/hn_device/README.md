@@ -11,6 +11,10 @@ M3에서는 HYPER v1 한 대의 제어권을 한 프로세스가 결정합니다
 허가와 유효 기한을 다시 확인합니다. 모든 구동 관련 토픽은 `/sim/m3/` 아래에 있습니다.
 실물 CAN·시리얼·모터와 연결하는 코드가 없습니다.
 
+[M18 제어 API](../../docs/architecture/m18-control-api.md)의 `prepare_joint_batch()`가 AUTO와 TELEOP의 관절 목표를 같은 규칙으로 검사합니다.
+[펌웨어팀 인계표](../../docs/architecture/m18-joint-ranges.md)와 [12축 JSON](../../docs/architecture/m18-joint-ranges.json)은 SIM 목표각과 미확정 실물 값을 구분합니다.
+C++ 시험은 앞다리의 정수 mrad 조합 857,802쌍과 경계 밖 입력, 허가 재사용과 만료를 확인합니다.
+
 ## 실행 방법
 
 저장소 루트에서 아래 두 명령 중 하나를 실행합니다. 두 번째 명령은 첫 번째 시험을 모두 포함합니다.

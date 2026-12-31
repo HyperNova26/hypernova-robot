@@ -197,6 +197,29 @@ class GatewayTest(unittest.TestCase):
             self.move(4)
         self.assertFalse(self.request("state")["robot"]["camera_fresh"])
 
+    def test_w_uses_keypad_speed_and_conflicting_keys_withdraw_manual_control(self):
+        def sample(seq, keys, vx=.45):
+            return self.request("teleop", seq=seq, ticket=self.ticket(), keys=keys,
+                                vx=vx, vy=0., wz=0., pressed=True)
+
+        with self.assertRaises(ValueError):
+            sample(1, "W")
+        self.move(2, False)
+        sample(3, "KeyW")
+        self.app.tick(.05)
+        self.assertEqual(self.sim.command, (.45, 0., 0.))
+        with self.assertRaises(ValueError):
+            sample(4, ["W", "S"])
+        self.app.tick(.05)
+        self.assertEqual(self.sim.command, (0., 0., 0.))
+        with self.assertRaises(ValueError):
+            sample(5, "W")
+        self.app.tick(.5)
+        self.move(6, False)
+        with self.assertRaises(ValueError):
+            sample(7, "ArrowUp", vx=-.35)
+        self.assertIsNone(self.sim.manual)
+
     def test_delayed_manual_packets_keep_their_original_deadline(self):
         self.move(1, False)
         ticket = self.ticket()

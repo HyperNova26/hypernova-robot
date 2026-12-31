@@ -7,6 +7,7 @@ import numpy as np
 from hn_sim_interfaces.msg import Motion
 from sim_nav import SimNav
 
+from .control import policy_input
 from .velocity_lease import VelocityLease
 
 
@@ -60,6 +61,6 @@ class GuardedSimNav(SimNav):
         # renews the deadline, even if it contains exactly the old velocity.
         with self._lock:
             now = time.monotonic_ns() / 1_000_000
-            valid = not self._closed and self.lease.permits(self._cmd, self._cmd_wall * 1000, now)
-            command = self._cmd.astype(np.float32) if valid else np.zeros(3, dtype=np.float32)
+            velocity = policy_input(self.lease, self._cmd, self._cmd_wall * 1000, now, closed=self._closed)
+            command = np.asarray(velocity, dtype=np.float32)
             return command, now, self.lease.issued, self.lease.expires, self.lease.generation

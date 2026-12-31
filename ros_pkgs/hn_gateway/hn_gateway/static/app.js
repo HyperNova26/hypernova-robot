@@ -1084,11 +1084,13 @@ document.querySelector("aside").addEventListener("click", async (e) => {
     await command(op, { event_id: id, note: $("note").value });
 });
 
-async function manual(v) {
+async function manual(button) {
   if (grid?.mode !== "MOCK") throw Error("웹 수동 조종은 MOCK에서만 지원합니다.");
+  const v = button?.dataset.v.split(",").map(Number);
   return api("teleop", {
     seq: ++inputSeq,
     ticket: frameTicket,
+    keys: button?.dataset.key,
     pressed: !!v,
     vx: v?.[0] ?? 0,
     vy: v?.[1] ?? 0,
@@ -1113,7 +1115,13 @@ $("enable").onclick = async () => {
   render();
 };
 function press(b) {
-  if (activeKey || !b || !ready || tab !== "manual" || !current() || document.hidden) return;
+  if (!b || !ready || tab !== "manual" || !current() || document.hidden) return;
+  if (activeKey && activeKey !== b) {
+    resetManual(true);
+    toast("한 번에 한 방향만 입력하세요. 키를 놓고 조종 준비를 다시 누르세요.");
+    return;
+  }
+  if (activeKey) return;
   activeKey = b;
   b.classList.add("held");
   sendMove();
@@ -1128,7 +1136,7 @@ async function sendMove() {
   const button = activeKey;
   if (!button) return;
   try {
-    await manual(button.dataset.v.split(",").map(Number));
+    await manual(button);
   } catch (e) {
     if (activeKey === button) {
       resetManual(true);
@@ -1148,13 +1156,13 @@ for (const b of all("[data-v]")) {
     b.addEventListener(ev, () => release(b));
 }
 function key(e) {
-  if (grid?.mode !== "MOCK" || tab !== "manual" || $("modal").open || e.target.matches("input,select,textarea")) return;
-  const b = all("[data-key]").find((el) => el.dataset.key === e.code);
+  if (grid?.mode !== "MOCK" || tab !== "manual") return;
+  const b = all("[data-key]").find((el) => el.dataset.key === e.code || el.dataset.alias === e.code);
   if (!b) return;
+  if (e.type === "keyup") return release(b);
+  if ($("modal").open || e.target.matches("input,select,textarea") || e.ctrlKey || e.altKey || e.metaKey) return;
   e.preventDefault();
-  if (e.repeat) return;
-  if (e.type === "keydown") press(b);
-  else release(b);
+  if (!e.repeat) press(b);
 }
 window.addEventListener("keydown", key);
 window.addEventListener("keyup", key);

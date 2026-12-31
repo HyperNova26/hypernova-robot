@@ -97,7 +97,11 @@ def check_refine(row, result, trace, mission):
 
 
 def summarize(directories, name):
-    batch = settle_audit.summarize(directories, name, 5, check_turn=check_refine)
+    def original(row, result, trace, mission):
+        require("fastdds" not in result, "M18 recordings require fastdds_audit.py")
+        check_refine(row, result, trace, mission)
+
+    batch = settle_audit.summarize(directories, name, 5, check_turn=original)
     batch.update(turn=turn_audit.PROFILE, refine=PROFILE)
     return batch
 

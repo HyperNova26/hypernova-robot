@@ -15,9 +15,8 @@ git -C "$root" archive "$revision" ros_pkgs/hn_nav2_sim/config/nav2_params.yaml 
     tools/map/sim_nogo_mask.py | tar -x -C "$work"
 source /opt/ros/jazzy/setup.bash
 export PYTHONDONTWRITEBYTECODE=1 OPENBLAS_NUM_THREADS=1
-export ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-12} ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST
-export RMW_IMPLEMENTATION=rmw_fastrtps_cpp ROS_HOME="$work/ros-home" ROS_LOG_DIR="$work/ros-log"
-unset ROS_STATIC_PEERS ROS_LOCALHOST_ONLY ROS_DISCOVERY_SERVER FASTRTPS_DEFAULT_PROFILES_FILE FASTDDS_DEFAULT_PROFILES_FILE
+export ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-12} ROS_HOME="$work/ros-home" ROS_LOG_DIR="$work/ros-log"
+. "$root/tools/fastdds_sim.sh"
 if [[ -n ${HN_NAV2_PREFIX:-} ]]; then
     prefix=$(cd "$HN_NAV2_PREFIX" && pwd)
     export AMENT_PREFIX_PATH="$prefix:$AMENT_PREFIX_PATH"

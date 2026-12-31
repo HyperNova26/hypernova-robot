@@ -17,6 +17,8 @@ public:
     policy_until_ = 0;
   }
   bool live(std::uint64_t now) const { return now < policy_until_; }
+  // Run-wide high-water mark, not proof that a grant is still pending.
+  std::uint32_t last_observed_seq() const { return highest_; }
 
   bool observe(const Motion & m, std::uint32_t run, std::uint64_t now) {
     if (!valid_motion(m, run, now) || m.seq <= highest_ || m.generation < generation_ ||

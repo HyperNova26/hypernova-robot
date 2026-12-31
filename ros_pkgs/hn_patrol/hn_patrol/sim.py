@@ -3,6 +3,7 @@
 import math
 import time
 
+from .control import forward, move, stop
 from .engine import Observation
 from .queue import require
 
@@ -83,12 +84,16 @@ class Simulator:
             self.manual = None
             self.released = True
             return True
-        if (not self._can_drive() or not self.released or (not self.manual and not self._observe().still)
-                or not all(math.isfinite(v) for v in (vx, vy, wz)) or math.hypot(vx, vy) > 1 or abs(wz) > 1.5):
+        try:
+            candidate = move(vx, vy, wz)
+        except ValueError:
+            candidate = None
+        if (pressed is not True or candidate is None or not self._can_drive() or not self.released
+                or (not self.manual and not self._observe().still)):
             self.manual = None
             self.released = False
             return False
-        self.manual = ((vx, vy, wz), time.monotonic() + .2)
+        self.manual = (candidate, time.monotonic() + .2)
         return True
 
     def _auto(self, goal, dt):
@@ -101,14 +106,14 @@ class Simulator:
             if goal["yaw"] is not None:
                 angle = math.remainder(goal["yaw"] - self.yaw, math.tau)
                 if abs(angle) > .001:
-                    return 0., 0., max(-1.5, min(1.5, angle / dt))
+                    return move(wz=max(-1.5, min(1.5, angle / dt)))
             self.patrol.arrive(goal["id"], goal["run_id"], goal["attempt"])
-            return 0., 0., 0.
+            return stop()
         x, y = path[self.cursor]
         angle = math.remainder(math.atan2(y-self.y, x-self.x) - self.yaw, math.tau)
         if abs(angle) > .001:
-            return 0., 0., max(-1.5, min(1.5, angle / dt))
-        return min(.5, math.hypot(x-self.x, y-self.y) / dt), 0., 0.
+            return move(wz=max(-1.5, min(1.5, angle / dt)))
+        return forward(min(.5, math.hypot(x-self.x, y-self.y) / dt))
 
     def _charger(self, phase, dt):
         self.charging = False

@@ -10,6 +10,7 @@ usage() {
     echo "       bash test/verify_sim.sh --gait-settle [library|combined13|delay20|delay120 [5|10|25 [1-9]]]" >&2
     echo "       bash test/verify_sim.sh --gait-turn [library|combined13|delay20|delay120 [1-9]]" >&2
     echo "       bash test/verify_sim.sh --gait-refine [library|combined13|delay20|delay120 [1-9]]" >&2
+    echo "       bash test/verify_sim.sh --gait-fastdds [delay20|combined13|delay120|library [1-4]]" >&2
     exit 2
 }
 milestone=m5
@@ -22,6 +23,14 @@ case "${1:-}" in
   --mock|--physics|"") (( $# <= 1 )) || usage ;;
   --web) (( $# == 1 )) || usage; milestone=m8 ;;
   --gait) (( $# == 1 )) || usage; milestone=m10; trials=(strict patrol stale) ;;
+  --gait-fastdds)
+    milestone=m18
+    audit=fastdds
+    trials=("${2-delay20}")
+    pairs=${3-2}
+    [[ $# -le 3 && ${trials[0]} =~ ^(delay20|combined13|delay120|library)$ && $pairs =~ ^[1-4]$ ]] || usage
+    wait_ticks=5
+    repeats=$((2*pairs)) ;;
   --gait-settle|--gait-turn|--gait-refine)
     trials=("${2-library}")
     if [[ $1 != --gait-settle ]]; then
@@ -94,13 +103,13 @@ if [[ ! $base =~ ^[1-9][0-9]?$ ]] || ((base > 96)); then
     exit 2
 fi
 declare -A runs=([compound]=1 [patrol]=5 [library]=3)
-if [[ $milestone =~ ^m1[2-7]$ ]]; then
+if [[ $milestone =~ ^m1[2-8]$ ]]; then
     needed=${#trials[@]}
     if [[ $milestone == m12 ]]; then
         if (( $# == 3 )); then runs[$2]=$3; fi
         needed=0
         for trial in "${trials[@]}"; do needed=$((needed + runs[$trial])); done
-    elif [[ $milestone == m1[5-7] ]]; then
+    elif [[ $milestone == m1[5-8] ]]; then
         needed=$repeats
     fi
     if ((base + needed - 1 > 99)); then
@@ -115,19 +124,18 @@ nav=ros_pkgs/hn_nav2_sim/config/nav2_params.yaml
 paths=(ros_pkgs/hn_interfaces ros_pkgs/hn_robot_state policies/route_walk "$nav")
 if [[ ${1:-} == --physics ]]; then
     paths+=(policies/urdf_v1 tools/map/synthetic_hfield_scene.py description/hn_v1_hyper)
-elif [[ $milestone =~ ^m1[0-7]$ ]]; then
+elif [[ $milestone =~ ^m1[0-8]$ ]]; then
     paths+=(policies/urdf_v1 description/hn_v1_hyper sim_scenes/pair360_map_v3/checksums.json)
 fi
 git -C "$root" archive "$revision" "${paths[@]}" | tar -x -C "$work"
 cd "$work"
 source /opt/ros/jazzy/setup.bash
-export ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST ROS_LOG_DIR="$work/ros-log" ROS_HOME="$work/ros-home"
-unset ROS_STATIC_PEERS ROS_LOCALHOST_ONLY ROS_DISCOVERY_SERVER FASTDDS_DEFAULT_PROFILES_FILE FASTRTPS_DEFAULT_PROFILES_FILE
-export RMW_IMPLEMENTATION=rmw_fastrtps_cpp
+export ROS_LOG_DIR="$work/ros-log" ROS_HOME="$work/ros-home"
 export CMAKE_BUILD_PARALLEL_LEVEL="${CMAKE_BUILD_PARALLEL_LEVEL:-4}"
 packages=(ros_pkgs/hn_interfaces "$root/ros_pkgs/hn_sim_interfaces" "$root/ros_pkgs/hn_motion_guard" "$pkg" "$gateway")
 PYTHONDONTWRITEBYTECODE= colcon build --base-paths "${packages[@]}" --packages-up-to hn_patrol hn_gateway --cmake-args --no-warn-unused-cli -DHN_BUILD_M5=ON
 source "$work/install/local_setup.bash"
+. "$root/tools/fastdds_sim.sh"
 export PYTHONPATH="$work/policies/route_walk:$work/ros_pkgs/hn_robot_state:$PYTHONPATH"
 # A separate Jazzy prefix is useful on a host with only the base ROS installation.
 if [[ -n ${HN_NAV2_PREFIX:-} ]]; then
@@ -139,10 +147,14 @@ export_actor() {
     "${HN_ACTOR_PYTHON:-python3}" -B policies/route_walk/export_actor.py policies/urdf_v1/policy_io.yaml \
         policies/urdf_v1/pretrained/hn_hyperv1_rough_lidar_model_4999.pt "$work/actor.npz"
 }
-if [[ $milestone =~ ^m1[0-7]$ ]]; then
+if [[ $milestone =~ ^m1[0-8]$ ]]; then
     export MUJOCO_GL=disable OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
     export PYTHONPATH="$pkg/test:$gateway/test:$PYTHONPATH"
     export_actor
+    if [[ $milestone == m18 ]]; then
+        # Reverse the first mode of every other pair.
+        modes=(sync async async sync)
+    fi
     failed=0
     for trial in "${trials[@]}"; do
         count=1
@@ -150,39 +162,52 @@ if [[ $milestone =~ ^m1[0-7]$ ]]; then
         if [[ $milestone == m12 ]]; then
             args=(--case "$trial" --tracking margin)
             count=${runs[$trial]}
-        elif [[ $milestone =~ ^m1[3-7]$ ]]; then
+        elif [[ $milestone =~ ^m1[3-8]$ ]]; then
             route=patrol
             if [[ $trial == library ]]; then route=library; fi
             args=(--case "$route" --tracking margin --disturbance "$trial")
             if [[ $milestone != m13 ]]; then args+=(--timing); fi
-            if [[ $milestone == m1[5-7] ]]; then
+            if [[ $milestone == m1[5-8] ]]; then
                 args+=(--settle-wait "$wait_ticks")
-                if [[ $milestone == m1[67] ]]; then args+=(--turn); fi
-                if [[ $milestone == m17 ]]; then args+=(--refine); fi
+                if [[ $milestone == m1[6-8] ]]; then args+=(--turn); fi
+                if [[ $milestone == m1[78] ]]; then args+=(--refine); fi
                 count=$repeats
             fi
         fi
         records=()
         for ((i=1; i<=count; i++)); do
             out="$work/$trial"
-            if ((count > 1)) || [[ $milestone == m1[5-7] ]]; then out="$out-$i"; fi
+            run_args=("${args[@]}")
+            if [[ $milestone == m18 ]]; then
+                mode=${modes[(i-1)%4]}
+                pair=$(((i+1)/2))
+                out="$out-$mode-$pair"
+                run_args+=(--fastdds "$mode")
+                if [[ $mode == sync ]]; then
+                    export RMW_FASTRTPS_PUBLICATION_MODE=SYNCHRONOUS
+                else
+                    export RMW_FASTRTPS_PUBLICATION_MODE=ASYNCHRONOUS
+                fi
+            elif ((count > 1)) || [[ $milestone == m1[5-7] ]]; then
+                out="$out-$i"
+            fi
             mkdir "$out"
             records+=("$out")
             export ROS_DOMAIN_ID=$base ROS_LOG_DIR="$out/ros-log" ROS_HOME="$out/ros-home"
             base=$((base+1))
             if python3 -Bu "$pkg/test/campus_gait.py" --root "$work" --work "$out" \
-                --data "${HN_DATA_DIR:-$HOME/hypernova-data}" "${args[@]}" >"$out/log" 2>&1 &&
+                --data "${HN_DATA_DIR:-$HOME/hypernova-data}" "${run_args[@]}" >"$out/log" 2>&1 &&
                 grep '^PASS' "$out/log"; then
                 echo "${milestone^^} report: $out/result.json"
             else
                 status=$?
                 tail -40 "$out/log" >&2
-                if ((status >= 128)) || [[ ! $milestone =~ ^m1[2-7]$ ]]; then exit "$status"; fi
+                if ((status >= 128)) || [[ ! $milestone =~ ^m1[2-8]$ ]]; then exit "$status"; fi
                 # Preserve the whole preselected batch, including holds and incomplete logs.
                 failed=1
             fi
         done
-        if [[ $milestone == m1[67] ]]; then
+        if [[ $milestone == m1[6-8] ]]; then
             python3 -B "$pkg/test/${audit}_audit.py" --name "$trial" "${records[@]}" >"$work/$audit.json" || failed=1
             echo "${milestone^^} report: $work/$audit.json"
         elif [[ $milestone == m15 ]]; then
