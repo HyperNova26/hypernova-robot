@@ -22,6 +22,7 @@ const fmt = (sec) => (sec ? kst(sec).slice(5).replace("T", " ") : "—");
 const percent = (v) => (Number.isFinite(v) ? (v * 100).toFixed(1) + "%" : "미확인");
 const days = "월화수목금토일".split("");
 const labels = {
+  BOARD_DIAGNOSTIC: "가상 보드 진단",
   CAMERA_EXPIRED: "모의 영상 만료 · 새 영상과 조종 준비가 필요합니다.",
   DETOUR_REVIEW: "우회 경로 승인 대기",
   REJOIN_ALIGNMENT: "승인 통로에 가까이 붙여 기체 방향을 맞춘 뒤 재개하세요.",
@@ -653,14 +654,35 @@ function renderCampus(n) {
 const supportedStance = (p) => p?.feedback_axes === 12 && !p.fault && p.stopped === true &&
   ["STANDING", "SUPPORTED"].includes(p.state);
 const measuredStop = (n) => n.motion_stopped === true && supportedStance(n.physics);
-function renderPhysics(p, observation) {
+function diagnosticText(d) {
+  if (!d?.simulation_only || d.restart_allowed !== false || d.hardware_support !== "UNKNOWN")
+    return "진단 무효 · 실물 지지 미확인 · 재출발 금지";
+  const stamp = "마지막 정상 IF-12 " + (Number.isSafeInteger(d.last_valid_ms) ? d.last_valid_ms + " ms" : "미확인");
+  const lock = "실물 지지 미확인 · 재출발 금지";
+  if (d.source === "CAN_LOST")
+    return [d.board, "CAN 단절", stamp, "축·제동·지지 미확인", lock].join(" · ");
+  const source = d.source === "RECONCILED_LOG" ? "복구 후 보드 기록 대조" : "가상 보드";
+  const fault = { MOTOR_CRC: "응답 CRC 오류", BRAKE_TIMEOUT: "제동 응답 시간 초과",
+    MOTOR_ERROR: "모터 오류", CAN_BUS_OFF: "CAN 단절" }[d.fault];
+  const support = { PENDING: "지지 관측 중", SUPPORTED: "모의 지지 확인", UNSAFE: "모의 지지 실패",
+    TIMEOUT: "관측 시간 초과", INVALID: "관측 무효" }[d.support];
+  const brakes = d.fault === "CAN_BUS_OFF" ? "제동 미요청 · 로컬 지지 " + d.local_support_rounds + "주기" :
+    "제동 응답 " + d.brake_axes + "/12축";
+  return [source + " " + d.board, stamp, fault || "고장 미확인", d.axes?.join(" · "),
+    d.silent_legs?.length && "다리 전체 무응답 " + d.silent_legs.join(", "), brakes,
+    support || "지지 미확인", "발·몸통 접촉은 SIM 전용", lock].filter(Boolean).join(" · ");
+}
+function renderPhysics(p, observation, diagnostic) {
+  $("physics-diagnostic").hidden = !diagnostic || p?.simulation_only !== true;
+  text("physics-diagnostic", diagnostic ? diagnosticText(diagnostic) : "");
   $("physics").hidden = p?.simulation_only !== true;
   if ($("physics").hidden) return;
-  const complete = p.feedback_axes === 12;
+  const lost = diagnostic?.source === "CAN_LOST";
+  const complete = !lost && p.feedback_axes === 12;
   const fault = p.fault || p.state === "FAULT" || !complete;
   const supported = supportedStance(p);
   text("physics-model", systemSim() ? "MuJoCo · SIM · 조향 보행 시험" : "MuJoCo · SIM");
-  const observed = fault && observation?.source === "SIM_OBSERVER" &&
+  const observed = !lost && fault && observation?.source === "SIM_OBSERVER" &&
     observation.restart_allowed === false && p.terminal && p.stopped === false;
   const assessment = observed && ({
     PENDING: "지지 관측 중", SUPPORTED: "모의 지지 확인", UNSAFE: "지지 실패",
@@ -672,8 +694,8 @@ function renderPhysics(p, observation) {
   text("physics-speed", measured(p.speed_mps, "m/s"));
   text("physics-height", measured(p.height_m, "m"));
   text("physics-joint", measured(p.max_joint_speed, "rad/s"));
-  text("physics-axes", `${p.board} · ${count(p.feedback_axes, "")}/12축`);
-  text("physics-seq", observed ? `수락 ${observation.accepted} · 12축 확인 ${observation.confirmed}` : count(p.seq, ""));
+  text("physics-axes", lost ? "CAN 단절 · 미확인" : `${p.board} · ${count(p.feedback_axes, "")}/12축`);
+  text("physics-seq", lost ? "미확인" : observed ? `수락 ${observation.accepted} · 12축 확인 ${observation.confirmed}` : count(p.seq, ""));
   $("physics-brake").hidden = !observed;
   text("physics-brake", observed ?
     `제동 응답 ${observation.brake_axes}/12 · 가상 관절 지지 장치 ${observation.passive_model ? "적용" : "없음"}` : "");
@@ -681,7 +703,7 @@ function renderPhysics(p, observation) {
 function renderNav(s) {
   const n = s?.nav2;
   if (inCampus()) renderCampus(n);
-  renderPhysics(n?.physics, n?.stop_observation);
+  renderPhysics(n?.physics, n?.stop_observation, n?.diagnostics);
   if (n && inCampus()) text("campus-model", systemSim()
     ? "SIM 전용 조향 보행 정책과 IF-12·GO 12축 모의 펌웨어를 사용합니다. 지도는 센서 추정 위치를 표시합니다."
     : n.physics?.simulation_only === true
@@ -1055,6 +1077,8 @@ function evidenceLabel(value) {
 }
 function brief(event) {
   const d = event.detail || {};
+  if (event.kind === "BOARD_DIAGNOSTIC")
+    return event.run_id === d.run_id ? diagnosticText(d) : "실행 불일치 · 진단 무효";
   if (event.kind === "NAV2" && d.identity)
     return [navEvents[d.event] ?? d.event, label(d.name), navIdentity(d)].join(" · ");
   return [

@@ -17,6 +17,7 @@ from hn_patrol.inspection import verify_inspection
 from hn_patrol.perception import Perception
 from hn_patrol.route import BODY_RADIUS, CampusMap
 from m25_audit import check_estimates
+from m34_http_trial import EXCEPTIONS, HOLDS
 from sensor_plant import dock_prior
 from sensor_replay import _motion, _resume, check
 
@@ -199,7 +200,11 @@ def check_reports(trial, campus, folder):
 def check_web(trial, runs):
     case, samples = trial["case"], trial["samples"]
     names = ["ready", "moving"]
-    if case in ("mid", "blocked"):
+    if case == "early":
+        names += ["paused", "reverse", "end"]
+    elif case in HOLDS:
+        names += ["held", "held-still", "held-final"]
+    elif case in ("mid", "blocked"):
         if case == "mid":
             names += ["brake", "charger"]
         names += ["held", "held-final"]
@@ -236,7 +241,11 @@ def check_web(trial, runs):
             check(s["queue"] == s["phase"] == "HELD", "unexpected restart")
     check(clocks == sorted(clocks), "operator clock rollback")
     final, pending = trial["final"], trial["pending"]
-    if case in FAULTS:
+    if case in EXCEPTIONS:
+        check(final["phase"] == final["queue"] == "HELD" and not any(final["command"])
+              and final["motion_stopped"] and not final["nav"]["active"]
+              and final["reason"] == trial["reports"][0]["run"]["reason"], "invalid final hold")
+    elif case in FAULTS:
         check([j["status"] for j in pending] == ["HELD", "PENDING"] and final["reason"] == FAULTS[case]
               and pending[1] == trial["queue"][1] and pending[0]["id"] == trial["queue"][0]["id"]
               and final["now"] >= pending[1]["scheduled_at"] and not any(final["command"]),
@@ -288,7 +297,7 @@ def handoff(row, before, owners, seen, attempt, manual_generation):
         if any(cmd):
             check(gen in owners and owners[gen][0] == [intent["goal"], intent["run"], attempt]
                   and bool(row["charge_id"]) == (owners[gen][1] == "CHARGER")
-                  and (not cmd[0] or (cmd[0] < 0) == (owners[gen][1] in ("HOME", "CHARGER"))),
+                  and (not cmd[0] or (cmd[0] < 0) == (owners[gen][1] in ("HOME", "CHARGER", "EARLY_RETURN"))),
                   "unapproved goal or direction")
     if any(cmd):
         now, _, expires = row["lease"]
@@ -321,7 +330,12 @@ def verify(folder, root, data, binary):
     entry_u, entry_v = campus.world_to_pixel((x+.15, y))
     trial = json.loads((folder/"m32.json").read_text())
     case = trial["case"]
-    runs, owners, poses, pack = check_reports(trial, campus, folder)
+    if case in EXCEPTIONS:
+        from m34_checks import evidence
+        runs, owners, poses = evidence(trial, campus, folder)
+        pack = Pack(case, runs, None)
+    else:
+        runs, owners, poses, pack = check_reports(trial, campus, folder)
     polls = check_web(trial, runs)
     crc = case == "crc"
     manual_gen = trial["samples"][3]["nav"]["generation"] if case == "handoff" else None
@@ -333,6 +347,7 @@ def verify(folder, root, data, binary):
     sensor = PhysicalSensors(campus, case)
     previous = campus.station
     prior = gap = observed = stop = resumed = None
+    frozen = lost = reconnected = short_lease = None
     moved = slower = reverse = scans = last_time = last_gen = manual = 0
     max_yaw = max_wz = 0.
     recent = deque(maxlen=STATE_VALID_MS//CONTROL_MS)
@@ -369,6 +384,21 @@ def verify(folder, root, data, binary):
                 check(manual and prior["stopped"] and prior["intent"]["phase"] == "HELD"
                       and not prior["manual"] and intent["queue"] == "ARMED", "unsafe manual release")
                 resumed = step
+            if case == "early" and intent and intent["attempt"] == 2 and not resumed:
+                check(prior["stopped"] and prior["intent"]["phase"] == "HELD" and
+                      prior["reason"] == "PAUSED" and intent["queue"] == "ARMED", "moving reversal")
+                resumed = step
+            if case == "disconnect" and intent and intent["run"]:
+                if not intent["connected"] and not lost:
+                    lost = step
+                elif lost and intent["connected"] and not reconnected:
+                    reconnected = step
+                if row["limit_ms"] and not any(cmd):
+                    check(not short_lease and row["terminal"] and any(row["authorized"])
+                          and row["limit_ms"] <= min(row["lease"][2], intent["deadline_ms"])
+                          and intent["deadline_ms"]-math.ceil(row["window_ns"]/1e6) < 23,
+                          "spurious expiry before owner loss")
+                    short_lease = step
             before = estimator.status(t)
             check(row["step"] == step and before == row["before"], "missing tick or changed decision")
             handoff(row, before, owners, seen, 2 if resumed else 1, manual_gen)
@@ -385,18 +415,29 @@ def verify(folder, root, data, binary):
             check(not row["stopped"] or (drive.still and row["guard_stopped"]), "false stop report")
             # HTTP gets M1 pose via DDS, up to one state validity window behind the local plant.
             recent.append(row)
+            if case == "scan" and runs[0] in active:
+                from m34_checks import scan_pose
+                frozen = scan_pose(row, recent, frozen)
             for s in polls.pop(step, ()):
+                if case == "scan":
+                    check(row["m1_pose"] == dict(xy=s["xy"], validity=s["pose_validity"])
+                          and (frozen is None or (s["sensor_fresh"] is False and not s["nav"]["active"]
+                               and not s["teleop"]["ready"] and s["phase"] == "HELD")),
+                          "invalid pose displayed as usable")
                 check(s["nav"]["clock_s"] == t and s["physics"] == row["physics"] and s["sensors"] == row["sensors"]
                       and s["stop_observation"] == drive.stop_observation()
                       and s.get("station_available", True) == row.get("station_available", True),
                       "operator feedback not from this trial")
-                check(any(s["xy"] == a["estimated"][:2] for a in recent)
+                check(((frozen is not None and s["xy"] == frozen) or any(s["xy"] == a["estimated"][:2] for a in recent))
                       and any(abs(s["soc"]-a["soc"]) < 1.e-7 for a in recent)
                       and s["command"] == cmd and (not s["motion_stopped"] or drive.still),
                       "operator observation not from this trial")
             if drive.event and stop is None:
                 stop = step
-                check(crc or (not any(cmd) and active == runs and (not intent["run"] or
+                exception_stop = ((case == "frame" and intent["phase"] == "HELD" and not intent["connected"])
+                                  or (case == "scan" and before["reason"] == "SCAN_STALE" and before["latched"])
+                                  or (case == "disconnect" and step in (short_lease, lost)))
+                check(crc or (not any(cmd) and active == runs and (not intent["run"] or exception_stop or
                       (case in ("stall", "blocked", "mid") and intent["phase"] == "HELD"
                        and (case == "blocked" or pack.separated)))), "premature terminal stop")
             twist, scan = sensor.read(drive)
@@ -409,7 +450,8 @@ def verify(folder, root, data, binary):
             status = estimator.status(t)
             check(row["estimated"] == pose and row["sensors"] == status, "sensor localization mismatch")
             if status["latched"]:
-                check(case == "crossing" and status["reason"] == "OBSTACLE_BLOCKED" and not resumed,
+                check(not resumed and ((case == "crossing" and status["reason"] == "OBSTACLE_BLOCKED")
+                                       or (case == "scan" and status["reason"] == "SCAN_STALE")),
                       "wrong sensor fault")
                 observed = observed or step
             pack.tick(row, prior, math.dist(campus.station, sensor.pose[:2]))
@@ -458,9 +500,17 @@ def verify(folder, root, data, binary):
         check(slower and observed and resumed and gap is not None, "missing crossing or recovery")
     if case == "handoff":
         check(manual and resumed, "missing manual interruption")
+    if case == "scan":
+        check(observed and stop in (observed, observed+1) and not reverse, "unconfirmed scan expiry")
+    if case == "disconnect":
+        check(lost and reconnected and stop <= lost < reconnected and not reverse
+              and bool(short_lease) == (trial["final"]["reason"] == "MOTION_LEASE_EXPIRED"),
+              "operator link did not lapse or restart was not exercised")
+    if case == "early":
+        check(resumed and reverse, "no controlled change of direction")
     endpoint = math.dist(campus.station, previous)
-    check(case in ("crc", "blocked") or (reverse and endpoint <= .2), "failed physical return")
-    check(case in FAULTS or (max_wz >= .05 and max_yaw >= .04), "no physical yaw response")
+    check(case in ("crc", "blocked", *HOLDS) or (reverse and endpoint <= .2), "failed physical return")
+    check(case in (*FAULTS, *HOLDS) or (max_wz >= .05 and max_yaw >= .04), "no physical yaw response")
     rms = math.sqrt(sum(x*x for x in errors)/step)
     check(rms <= .10 and max(errors) <= .15, "excessive localization error")
     run = trial["reports"][-1]["run"]
@@ -469,6 +519,8 @@ def verify(folder, root, data, binary):
                 scans=scans, moving_steps=moved, stride_reduced_steps=slower, reverse_steps=reverse,
                 manual_steps=manual, charged_steps=pack.charged, final_soc=pack.soc, resumed_step=resumed,
                 injected_step=pack.injected,
+                **(dict(disconnected_step=lost, reconnected_step=reconnected, expired_step=short_lease)
+                   if case == "disconnect" else {}),
                 max_yaw_rad=max_yaw, max_command_wz=max_wz, stop_step=stop, detected_step=observed,
                 min_gap_m=gap, endpoint_m=endpoint, rms_position_m=rms, max_position_m=max(errors),
                 wire=counts, metrics=stats, observer=outcome, matched_poses=poses)

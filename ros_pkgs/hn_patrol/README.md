@@ -2,7 +2,7 @@
 
 # hn_patrol · HYPER 한 대의 순찰과 충전
 
-[인수 조건](../../docs/architecture/patrol-acceptance.md)의 M5·M8~M20과 M24~M27, M32~M33에서 같은 승인 경로·실행 ID 규칙을 사용합니다.
+[인수 조건](../../docs/architecture/patrol-acceptance.md)의 M5·M8~M20과 M24~M27, M32~M34에서 같은 승인 경로·실행 ID 규칙을 사용합니다.
 실물 CAN, STM32와 모터에 연결하는 코드는 없습니다.
 
 | 실행 | 확인하는 동작 | 시험 경계 |
@@ -29,6 +29,7 @@
 | [M27.1 고장 시 지지](../../docs/architecture/m27-1-fault-support.md) | 모터 제동과 가상 수동 지지 장치를 비교 | `--m27-1`은 독립 지지 여부와 재출발 금지를 별도로 검사합니다. |
 | [M32 전체 시스템 통합](../../docs/architecture/m32-system-integration.md) | 두 예약 임무와 충전, 중도 복귀·통행 차단, 횡단과 수동 인계, 모터 CRC | `--m32`는 단거리 시험 경로 두 개와 12축 SIM을 연결합니다. 실물 구동과 원본 정책은 미승인입니다. |
 | [M33 순찰 운용](../../docs/architecture/m33-patrol-operations.md) | 우회·재위치 추정·경로 재승인, 모의 카메라와 6방향 보행 | `bash ros_pkgs/hn_patrol/test/verify_sim.sh --m33`으로 네 가지 관제 시험과 별도 통로·보행 시험을 실행합니다. |
+| [M34 실물 연결 전 검증](../../docs/architecture/m34-hardware-readiness.md) | 단거리 순찰과 예외 6개, 임무별 저장소 복구 | `bash ros_pkgs/hn_patrol/test/verify_sim.sh --m34`로 실행합니다. 이전 기록까지 대조하려면 `bash tools/m34_sim/verify_sim.sh`를 사용합니다. |
 | [MuJoCo 재생](test/physics_replay.py) | SIM의 최종 속도 명령을 4999 정책에 넣고 물리 응답과 관절 목표를 기록 | 합성 평지에서 정책은 물리 관측을 받습니다. Nav2에 물리 위치를 되돌려 재계획하는 시험은 별도입니다. |
 
 ## MOCK 로컬 관제 시작

@@ -2,6 +2,7 @@
 """Sensor and physical-plant web SIM adapters. No physical devices."""
 from dataclasses import replace
 
+from .diagnostics import publish_fault
 from .gateway import check
 from .sim_gateway import SimGateway
 
@@ -71,6 +72,12 @@ class PhysicsGateway(SensorGateway):
         if world.sensors.case == "crc_support":
             patrol.control_version += "+M27.1-Catch"
         patrol.sim_firmware = "hn_control-R7-SIM"
+        self._diagnostics = None
+
+    def tick(self, dt):
+        super().tick(dt)
+        if self.sim.drive.halt:
+            self._diagnostics = publish_fault(self.patrol, self.sim.drive, self._diagnostics)
 
     def _observation(self, connected):
         o = super()._observation(connected)
@@ -82,6 +89,8 @@ class PhysicsGateway(SensorGateway):
         nav["physics"] = self.sim.drive.status()
         if self.sim.drive.halt:
             nav["stop_observation"] = self.sim.drive.stop_observation()
+            if self._diagnostics:
+                nav["diagnostics"] = self._diagnostics.current
         if self.sim.drive.event is not None:
             nav.update(ready=False, reason=self.sim.drive.fault or "SIM_RESTART_REQUIRED")
         return state
@@ -111,6 +120,8 @@ class SystemGateway(PhysicsGateway):
     def snapshot(self):
         state = super().snapshot()
         state["nav2"]["system_sim"] = True
+        if getattr(self.driver, "robot", None) is not None:
+            state["robot"]["pose_validity"] = self.driver.robot.pose_validity.value
         state["teleop"]["forward_only"] = True
         if not state["robot"]["station_available"]:
             state["nav2"].update(ready=False, reason="INTERVENTION")

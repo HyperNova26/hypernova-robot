@@ -42,11 +42,12 @@ class Request(BaseHTTPRequestHandler):
         try:
             host = self.headers.get("Host")
             origin = self.headers.get("Origin")
-            if host not in self.server.hosts or (origin and origin != "http://" + host):
+            if host not in self.server.hosts or (origin and origin != self.server.scheme + "://" + host):
                 raise PermissionError("로컬 화면에서만 사용할 수 있습니다.")
+            session = self.server.credentials(self.connection, self.headers.get("X-HN-Session", ""))
             path = urlsplit(self.path).path
             if self.command == "POST":
-                if not path.startswith("/api/") or path[5:] not in POST:
+                if not path.startswith("/api/") or path[5:] not in self.server.post_actions:
                     raise LookupError
                 # Browsers cannot submit cross-origin forms or simple requests.
                 if self.headers.get_content_type() != "application/json" or not origin:
@@ -68,8 +69,7 @@ class Request(BaseHTTPRequestHandler):
                 op, body = "report", unquote(path[12:])
             else:
                 raise LookupError
-            token = self.headers.get("X-HN-Session", "")
-            result = self.server.call(op, token, body)
+            result = self.server.call(op, session, body)
             self.send_body(result)
         except PermissionError as exc:
             self.send_body(encode({"error": str(exc)}), code=403)
@@ -86,6 +86,8 @@ class Request(BaseHTTPRequestHandler):
 class Server(ThreadingHTTPServer):
     daemon_threads = True
     response_timeout = 4.
+    scheme = "http"
+    post_actions = POST
 
     def __init__(self, gateway, campus, port, synthetic):
         self.gateway = gateway
@@ -96,9 +98,12 @@ class Server(ThreadingHTTPServer):
         super().__init__(("127.0.0.1", port), Request)
         self.hosts = {f"{name}:{self.server_port}" for name in ("127.0.0.1", "localhost")}
 
+    def credentials(self, connection, token):
+        return token
+
     def call(self, op, token, body):
         action = body.get("action") if op == "command" and isinstance(body, dict) else None
-        if action == "stop":
+        if action == "stop" or op == "revoke":
             priority = 0
         elif op == "release" or action in ("pause", "cancel") or (
                 op == "teleop" and isinstance(body, dict) and body.get("pressed") is False):

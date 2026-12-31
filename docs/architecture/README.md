@@ -4,11 +4,11 @@
 
 ## 문서 안내
 
-- [펌웨어와 시스템 SW의 완료 기준](./firmware-system-acceptance.md) — M31 기준 재평가, 통합 시험과 실물 승인 경계
+- [펌웨어와 시스템 SW의 완료 기준](./firmware-system-acceptance.md) — M31 재평가와 M34 누적 인수 결과, 실물 승인 경계
 - [HYPER v1 한 대의 캠퍼스 순찰 시스템](./single-robot-patrol.md) — Jetson의 네 프로세스, 이동 권한, ROS 2 호환 기준과 실행 환경
 - [장치 연동과 비상정지](./device-integration.md) — `hn_device`, CAN FD 계약, 보드별 차이, MCU 독립 감시와 차단 확인
 - [임무 큐와 충전·복구 규칙](./patrol-execution.md) — 예약, 충전 우선순위, 보류와 재개
-- [개발 순서와 인수 조건](./patrol-acceptance.md) — M1~M33 산출물, F01~F20의 구현 순서와 회귀 시험
+- [개발 순서와 인수 조건](./patrol-acceptance.md) — M1~M34 산출물, F01~F20의 구현 순서와 회귀 시험
 - [M7 시뮬레이션 회귀 시험](./m7-simulation.md) — M1~M6 점검에서 재현한 11개 결함과 수정 후 판정
 - [M8 웹 관제와 Nav2](./m8-web-nav2.md) — 임무 등록부터 자동 순찰, 단절 시 정지와 실행별 결과 확인까지
 - [M9 캠퍼스 v3와 Nav2](./m9-campus-nav2.md) — 두 금지층을 포함한 캠퍼스 웹 순찰, 비용지도 감시와 정지 확인
@@ -38,6 +38,7 @@
 - [M31 부분 고장 대응과 정지 안정성](./m31-partial-stop.md) — 축·다리별 고장 구분, 독립 제동, 경사·요철과 기체 지지
 - [M32 전체 시스템 통합](./m32-system-integration.md) — 한 번 기동한 기체의 연속 임무, 충전, 수동 전환과 고장 기록 재생
 - [M33 순찰 운용 검증](./m33-patrol-operations.md) — 승인 통로 우회·재위치 추정, 모의 카메라·6방향 조종, 관제 화면과 인계서
+- [M34 실물 연결 전 검증](./m34-hardware-readiness.md) — 수신 전용 장치 시험, 보드 진단, 운영자 권한과 실행별 인수 결과
 - [HyperNova SW 아키텍처 이해하기](./software-architecture-overview.md) — SW팀의
   역할, 주요 데이터 경계와 정상·고장 시나리오를 설명하는 입문 문서
 - [관절 운용 한계](./hyper-joint-limits.md) — M3 차단 기준 v0.1과 실기 확인 항목
@@ -81,6 +82,7 @@ flowchart TD
     V30 --> V31["M31 · 부분 고장 대응과 경사·요철 정지"]
     V31 --> V32["M32 · 단일 기체 임무·충전·보행 통합"]
     V32 --> V33["M33 · 우회·조종·관제와 인계"]
+    V33 --> V34["M34 · 장치 수신·권한·진단과 통합 재검사"]
 ~~~
 
 M4와 M5는 병행한다. M6에서 두 경로의 결과를 대조하고 [실물 안전 지침](../operations/safety.md)에 따라 단계적으로 시험한다.

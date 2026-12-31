@@ -21,7 +21,9 @@ class Operator(CampusOperator):
         nav, robot = state["nav2"], state["robot"]
         row = dict(summary(state), name=name, now=state["now"], attempt=state["attempt"], sensors=nav["sensors"],
                    physics=nav["physics"], motion_stopped=nav["motion_stopped"],
-                   stop_observation=nav.get("stop_observation"), soc=robot["soc"],
+                   stop_observation=nav.get("stop_observation"), diagnostics=nav.get("diagnostics"),
+                   pose_validity=robot.get("pose_validity"), sensor_fresh=robot.get("sensor_fresh"),
+                   soc=robot["soc"],
                    docked=robot["docked"], charging=robot["charging"], teleop=state["teleop"],
                    station_available=robot["station_available"])
         self.result["samples"].append(row)
@@ -258,14 +260,18 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--url", required=True)
     cli.add_argument("--map", type=Path, required=True)
-    cli.add_argument("--case", choices=CASES, required=True)
+    from m34_http_trial import EXCEPTIONS, exception_trial
+    cli.add_argument("--case", choices=(*CASES, *EXCEPTIONS), required=True)
     cli.add_argument("--output", type=Path, required=True)
     args = cli.parse_args()
     if not __debug__:
         cli.error("enable assertions")
     op = Operator(args.url)
     try:
-        op.run(args.map, args.case)
+        if args.case in EXCEPTIONS:
+            exception_trial(op, args.map, args.case)
+        else:
+            op.run(args.map, args.case)
     finally:
         try:
             if op.token:

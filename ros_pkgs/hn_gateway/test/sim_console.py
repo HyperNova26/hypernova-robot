@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Local M8/M9/M24/M25/M26/M32/M33 web console and Nav2 trial in a fresh workspace."""
+"""Local M8/M9/M24/M25/M26/M32/M33/M34 web console and Nav2 trial in a fresh workspace."""
 import argparse
 from contextlib import ExitStack
 import json
@@ -90,7 +90,7 @@ def run(args, stack):
             stream = None if args.serve else stack.enter_context((args.work / "ticks.jsonl").open("x"))
             sensors = SensorRig(campus, args.m25, stream)
         world = World(stack, None, args.nav2, args.work, live=True, campus_inputs=inputs, sensors=sensors,
-                      corridor=bool(args.m33))
+                      corridor=bool(args.m33), persist=bool(args.m34))
         patrol = world.driver.patrol
         if args.m24 or args.m25 or args.m26 or args.m32 or args.m33:
             world.devices.power.percentage = .109 if args.m32 in ("complete", "stall") else .55
@@ -225,6 +225,7 @@ if __name__ == "__main__":
     parser.add_argument("--m25", choices=("patrol", "crossing", "localization", "scan", "frame"))
     parser.add_argument("--m26", choices=("patrol", "crossing", "scan", "crc", "crc_support", "soak"))
     parser.add_argument("--m32", choices=("complete", "stall", "crossing", "handoff", "crc", "mid", "blocked"))
+    parser.add_argument("--m34", choices=("complete", "early", "frame", "scan", "disconnect", "crc"))
     parser.add_argument("--m33", choices=("pilot", "freeze", "disconnect", "corridor"))
     parser.add_argument("--root", type=Path)
     parser.add_argument("--bridge", type=Path)
@@ -235,6 +236,11 @@ if __name__ == "__main__":
     parser.add_argument("--serve", action="store_true")
     parser.add_argument("--port", type=int, default=8796)
     args = parser.parse_args()
+    if args.m34:
+        if args.m32 or args.serve:
+            parser.error("M34 requires a dedicated recorded trial")
+        # Exercise the same plant, policy, firmware and operator API in every case.
+        args.m32 = args.m34
     if args.m33 and (not args.campus or args.m24 or args.m25 or args.m26 or args.m32
                      or not args.root or not args.bridge or (args.serve and args.m33 not in ("pilot", "corridor"))):
         parser.error("M33 requires a separate v3 campus SIM, root and bridge. Serve pilot or corridor only.")

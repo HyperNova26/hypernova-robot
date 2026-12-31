@@ -138,3 +138,38 @@ test("M32 release while a frame is pending cannot produce a delayed press", asyn
   assert.ok(requests.length >= 1);
   assert.ok(requests.every(request => request.pressed === false));
 });
+
+test("M34 measured body data, M1 age and HTTP latency remain distinct", async () => {
+  const { fixture, run, byId } = consoleUI();
+  Object.assign(fixture.robot, { yaw: Math.PI / 2, soc: .55, speed: .123, angular_speed: -.64 });
+  fixture.observation = { sim_ns: 11220000000, age_ms: 19 };
+  await run("performance.now = (() => { let n = 0; return () => n++ === 0 ? 100 : 137; })(); refresh()");
+  assert.equal(byId("heading").textContent, "90°");
+  assert.equal(byId("speed").textContent, "0.12 m/s");
+  assert.equal(byId("nav-turn").textContent, "-0.64 rad/s");
+  assert.equal(byId("battery").textContent, "55.0%");
+  assert.equal(byId("latency").textContent, "37 ms");
+  assert.equal(byId("observation").textContent, "M1 관측 11.22 s · 수신 후 19 ms");
+  fixture.robot.sensor_fresh = false;
+  run("render()");
+  for (const id of ["heading", "speed", "nav-turn"]) assert.equal(byId(id).textContent, "미확인");
+});
+
+if (process.env.HN_M34_PILOT) test("M34 recorded M1 heading, age and round trip in the console", async () => {
+  const { fixture, run, byId } = consoleUI();
+  const { polls, passed, mode, case: scenario } = JSON.parse(readFileSync(process.env.HN_M34_PILOT, "utf8"));
+  assert.ok(passed && mode === "SIM" && scenario === "pilot" && polls.length);
+  for (const p of polls) {
+    fixture.robot.yaw = p.pose[2];
+    fixture.observation = p.observation;
+    const ms = (p.end - p.start) / 1e6;
+    assert.ok(ms > 0 && p.observation.frame === "pair360_map");
+    await run(`performance.now = (() => { let n = 0; return () => n++ === 0 ? 0 : ${ms}; })(); refresh()`);
+    const o = p.observation;
+    assert.equal(byId("observation").textContent,
+      `M1 관측 ${(o.sim_ns / 1e9).toFixed(2)} s · 수신 후 ${o.snapshot_ms - o.received_ms} ms`);
+    assert.equal(byId("latency").textContent, Math.round(ms) + " ms");
+    assert.equal(byId("heading").textContent, Math.round(p.pose[2] * 180 / Math.PI) + "°");
+  }
+  console.log("M34 verified pilot polls", polls.length);
+});

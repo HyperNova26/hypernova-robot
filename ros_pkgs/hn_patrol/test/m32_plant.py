@@ -49,5 +49,9 @@ class SystemRig(IntegratedRig):
         return result
 
     def record(self, world, intent, before):
+        if self.case == "scan" and world.driver and world.driver.robot is not None:
+            robot = world.driver.robot
+            point = robot.pose.position
+            self.decision["m1_pose"] = dict(validity=robot.pose_validity.value, xy=[point.x, point.y])
         self.decision.update(soc=world.devices.power.percentage, docked=world.docked, charging=world.charging)
         super().record(world, intent, before)

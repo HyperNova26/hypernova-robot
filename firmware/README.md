@@ -2,6 +2,12 @@
 
 MCU, 모터 컨트롤러, 센서 인터페이스처럼 보드에 올라가는 저수준 소프트웨어를 둡니다.
 
+## M34 수신 전용 시험
+
+[STM32 UART DMA 수신부](./hn_control/m34_bench/hn_bench_rx.c)는 가상 캡처만 처리합니다.
+[수신 전용 절차](../ros_pkgs/hn_device/BENCH.md)에서 PCBA와 R7 설정, 관측 만료와 송신 0건을 대조합니다.
+Cortex-M4 객체는 보드에 올릴 수 있는 이미지가 아닙니다. [M34 인수 결과](../docs/architecture/m34-hardware-readiness.md)에 고장 시 지지 실패와 남은 실물 시험을 정리했습니다.
+
 ## 시뮬레이션 통신 계약
 
 [hn_link](./hn_link/README.md)는 M2에서 Jetson과 STM32가 공유하는 IF-12 프레임과 모의 수신기를 정의합니다.

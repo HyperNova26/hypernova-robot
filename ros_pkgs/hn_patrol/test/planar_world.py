@@ -28,7 +28,7 @@ from hn_patrol.energy import Energy, RESERVE
 
 class World:
     def __init__(self, stack, patrol, config, scratch, *, live=False, campus_inputs=None, gait=None, crossing=None,
-                 forecast=None, tracking="reference", freshness=None, sensors=None, corridor=False):
+                 forecast=None, tracking="reference", freshness=None, sensors=None, corridor=False, persist=False):
         require_local_domain()
         if sensors and (not live or not campus_inputs or gait or crossing):
             raise ValueError("sensor trials require the isolated planar campus SIM")
@@ -119,7 +119,11 @@ class World:
                 self.step(False, connected=False)
             if corridor:
                 from hn_patrol.corridor import CorridorPatrol as Patrol
-            patrol = Patrol(":memory:", campus_inputs.campus, mode="SIM", web_nav2=True,
+            # Never share a test database with another run or a deployed service.
+            database = scratch/"patrol.db" if persist else ":memory:"
+            if persist:
+                database.touch(exist_ok=False)
+            patrol = Patrol(database, campus_inputs.campus, mode="SIM", web_nav2=True,
                             nav2_costmap=self.campus_monitor.guard.grid, energy=forecast or self.meter)
             stack.callback(patrol.close)
             patrol.campus_status = self.campus_monitor.status

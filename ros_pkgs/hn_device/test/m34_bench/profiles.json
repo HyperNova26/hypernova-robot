@@ -1,0 +1,4 @@
+{
+  "PCBA": {"board": "81", "config": "50434201", "ports": ["USART2", "USART3", "UART4", "UART5"]},
+  "R7": {"board": "82", "config": "52370001", "ports": ["UART4", "USART1", "USART3", "UART5"]}
+}
