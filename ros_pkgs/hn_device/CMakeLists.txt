@@ -29,8 +29,18 @@ string(JSON kp GET "${config}" reference_control kp_Nm_per_rad)
 string(JSON kd GET "${config}" reference_control kd_Nm_s_per_rad)
 configure_file(src/limits.hpp.in limits.hpp @ONLY)
 
-add_library(sim_model STATIC src/sim.cpp src/authority.cpp src/joint_control.cpp)
-target_include_directories(sim_model PUBLIC include PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+# Build the MCU-side check as portable C, independently of the ROS float checks.
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+set(guard_dir "${CMAKE_CURRENT_SOURCE_DIR}/../../firmware/hn_control")
+set(tools_dir "${CMAKE_CURRENT_SOURCE_DIR}/../../tools")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+  "${tools_dir}/generate_hn_sim_limits.py" "${tools_dir}/m18_joint_ranges.py")
+execute_process(COMMAND "${Python3_EXECUTABLE}" -B "${tools_dir}/generate_hn_sim_limits.py"
+  "${CMAKE_CURRENT_BINARY_DIR}/hn_sim_limits.h" COMMAND_ERROR_IS_FATAL ANY)
+add_library(sim_model STATIC src/sim.cpp src/authority.cpp src/joint_control.cpp
+  "${guard_dir}/src/hn_sim_guard.c")
+target_include_directories(sim_model PUBLIC include "${guard_dir}/include" PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+target_compile_features(sim_model PRIVATE c_std_11)
 target_compile_features(sim_model PUBLIC cxx_std_17)
 target_compile_options(sim_model PRIVATE -Wall -Wextra -Wpedantic)
 ament_target_dependencies(sim_model ${deps})

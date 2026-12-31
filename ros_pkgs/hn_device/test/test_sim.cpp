@@ -2,6 +2,8 @@
 #include "hn_device/joint_control.hpp"
 
 #include <gtest/gtest.h>
+#include <hn_receiver.h>
+#include <hn_sim_guard.h>
 
 #include <algorithm>
 #include <cmath>
@@ -40,6 +42,70 @@ Motion grant() {
   m.issued_ms = 1000;
   m.expires_ms = 1080;
   return m;
+}
+
+std::array<hn_target, HN_AXES> standing_wire() {
+  std::array<hn_target, HN_AXES> axes{};
+  const auto t = standing().command.targets;
+  for (unsigned i = 0; i < HN_AXES; ++i) {
+    axes[i].q_mrad = std::lround(t.position[i] * 1000.);
+    axes[i].kp_centi = 2500;
+    axes[i].kd_milli = 500;
+  }
+  return axes;
+}
+
+TEST(McuLimits, ValidCrcDoesNotAuthorizeAnUnsafeBatch) {
+  namespace protocol = hn_device_protocol;
+  const auto id = identity(12, 3);
+  const protocol::Timing timing{1012, 68, 1020, {id, 200, 1010}};
+  hn_receiver rx{};
+  ASSERT_TRUE(hn_bind_checked(&rx, id, 200, hn_sim_targets_valid));
+  for (unsigned seq : {1u, 2u}) {
+    auto s = standing();
+    s.command.targets.position[0] = .300f;
+    s.command.targets.position[1] = seq == 1 ? .905f : .906f;
+    ASSERT_EQ(valid_targets(s), seq == 1);
+    // Direct encoder fixture bypasses the host check, even for the invalid proposal.
+    protocol::Batch batch;
+    ASSERT_EQ(protocol::encode_command(protocol::profile(id.board), id, seq,
+              s.command, timing, batch), protocol::Error::Ok);
+    ASSERT_EQ(batch.count, HN_LEGS);
+    for (unsigned i = 0; i < batch.count; ++i) {
+      const auto result = hn_receive(&rx, &batch.frames[i], 210 + 5 * seq + i);
+      ASSERT_EQ(result, seq == 2 && i == HN_LEGS - 1 ? HN_BLOCKED : HN_OK);
+    }
+    ASSERT_EQ(hn_apply(&rx, 214 + 5 * seq), seq == 1);
+    EXPECT_EQ(rx.accepted, 1u);
+    EXPECT_EQ(rx.applied, 1u);
+    EXPECT_EQ(rx.output[1].q_mrad, seq == 1 ? 905 : 0);
+  }
+  EXPECT_FALSE(rx.bound || rx.active || rx.ready);
+}
+
+TEST(McuLimits, AllSlotsCheckSignedFieldsAndGainsBeforeAcceptance) {
+  EXPECT_FALSE(hn_sim_targets_valid(nullptr));
+  for (unsigned i = 0; i < HN_AXES; ++i) {
+    SCOPED_TRACE(i);
+    auto axes = standing_wire();
+    auto & v = axes[i];
+    for (const int sign : {-1, 1}) {
+      v.dq_mrad_s = sign * 30000;
+      v.tau_mNm = sign * 23700;
+      EXPECT_TRUE(hn_sim_targets_valid(axes.data()));
+      v.dq_mrad_s += sign;
+      EXPECT_FALSE(hn_sim_targets_valid(axes.data()));
+      v.dq_mrad_s = 0;
+      v.tau_mNm += sign;
+      EXPECT_FALSE(hn_sim_targets_valid(axes.data()));
+      v.tau_mNm = 0;
+    }
+    ++v.kp_centi;
+    EXPECT_FALSE(hn_sim_targets_valid(axes.data()));
+    --v.kp_centi;
+    ++v.kd_milli;
+    EXPECT_FALSE(hn_sim_targets_valid(axes.data()));
+  }
 }
 
 TEST(SimWire, IdentityAndEveryByteSurviveTheRosEnvelope) {
@@ -193,6 +259,11 @@ TEST(SimTargets, V01CommandIntervalsIncludeEndpointsOnly) {
     for (unsigned side : {0u, 1u}) {
       q = bounds[i][side];
       EXPECT_TRUE(valid_targets(s));
+      auto axes = standing_wire();
+      axes[i].q_mrad = std::lround(q * 1000.);
+      EXPECT_TRUE(hn_sim_targets_valid(axes.data()));
+      axes[i].q_mrad += side ? 1 : -1;
+      EXPECT_FALSE(hn_sim_targets_valid(axes.data()));
       q = std::nextafter(q, side ? infinity : -infinity);
       EXPECT_FALSE(valid_targets(s));
     }
@@ -254,13 +325,17 @@ TEST(SimTargets, VelocityEffortAndGainsUseTheirOwnLimits) {
 TEST(SimTargets, EveryFrontMilliradianPairMatchesTheTeamEnvelope) {
   for (int leg : {0, 1}) {
     auto s = standing();
+    auto axes = standing_wire();
     auto & q = s.command.targets.position;
     int ok = 0;
     for (int h = -150; h <= 300; ++h) {
+      axes[3 * leg].q_mrad = leg ? -h : h;
       q[3 * leg] = (leg ? -h : h) / 1000.f;
       for (int t = 250; t <= 1200; ++t) {
+        axes[3 * leg + 1].q_mrad = t;
         q[3 * leg + 1] = t / 1000.f;
         const bool expected = 20 * t + 33 * std::max(h, 0) <= 28000;
+        ASSERT_EQ(hn_sim_targets_valid(axes.data()), expected) << leg << " " << h << " " << t;
         ASSERT_EQ(valid_targets(s), expected) << leg << " " << h << " " << t;
         ok += expected;
       }

@@ -28,7 +28,12 @@ if command -v arm-none-eabi-gcc >/dev/null; then
             -Wall -Wextra -Wpedantic -Werror -I"$root/firmware/hn_link/include" \
             -c "$root/firmware/hn_link/src/$unit.c" -o "$unit.o"
     done
-    echo "Cortex-M4 compile passed (objects only)"
+    python3 -B "$root/tools/generate_hn_sim_limits.py" "$work/hn_sim_limits.h"
+    arm-none-eabi-gcc -mcpu=cortex-m4 -mthumb -std=c11 -Os -ffreestanding \
+        -Wall -Wextra -Wpedantic -Werror -I"$root/firmware/hn_link/include" \
+        -I"$root/firmware/hn_control/include" -I"$work" \
+        -c "$root/firmware/hn_control/src/hn_sim_guard.c" -o hn_sim_guard.o
+    echo "Cortex-M4 compile passed (IF-12 and SIM guard objects only)"
 else
     echo "SKIP Cortex-M4 compile (arm-none-eabi-gcc unavailable)"
 fi

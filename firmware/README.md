@@ -7,6 +7,10 @@ MCU, 모터 컨트롤러, 센서 인터페이스처럼 보드에 올라가는 �
 [hn_link](./hn_link/README.md)는 M2에서 Jetson과 STM32가 공유하는 IF-12 프레임과 모의 수신기를 정의합니다.
 실기 통신과 플래시 기능은 없으며 [검증 스크립트](../ros_pkgs/hn_device_protocol/test/verify_sim.sh)에서 PC 실행과 Cortex-M4 컴파일을 확인합니다.
 
+[hn_control의 C11 검사기](./hn_control/src/hn_sim_guard.c)는 M3 가상 MCU가 수락할 12축 목표를 검증합니다.
+[생성기](../tools/generate_hn_sim_limits.py)가 M18에서 고정한 SIM v0.1을 읽어 빌드 디렉터리에 정수 한계표를 만듭니다.
+실물용 보정값과 보드 드라이버는 포함하지 않습니다. [펌웨어와 시스템 SW의 완료 기준](../docs/architecture/firmware-system-acceptance.md)에서 통합 순서와 남은 시험을 확인할 수 있습니다.
+
 ## 보드별 기록
 
 target마다 가능하면 이만큼은 남깁니다.

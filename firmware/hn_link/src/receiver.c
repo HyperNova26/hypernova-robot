@@ -14,18 +14,42 @@ void hn_block(hn_receiver *rx)
 {
     rx->bound = rx->ready = rx->active = false;
     rx->next_part = 0;
+    memset(rx->pending, 0, sizeof(rx->pending));
+    memset(rx->queued, 0, sizeof(rx->queued));
     memset(rx->output, 0, sizeof(rx->output));
 }
 
-bool hn_bind(hn_receiver *rx, hn_identity id, uint32_t now_ms)
+static bool bind_session(hn_receiver *rx, hn_identity id, uint32_t now_ms,
+                         hn_target_validator validator)
 {
     hn_block(rx);
+    // A device receiver must never fall back to transport-only validation.
+    if (rx->validator && !validator) {
+        rx->rejection = HN_BLOCKED;
+        return false;
+    }
     if (!hn_lookup_axis(id.board, id.config, 0) ||
         !id.host_boot || !id.mcu_boot || id.generation <= rx->identity.generation) {
         return false;
     }
-    *rx = (hn_receiver){.identity = id, .now_ms = now_ms, .bound = true};
+    *rx = (hn_receiver){.identity = id, .now_ms = now_ms, .bound = true, .validator = validator};
     return true;
+}
+
+bool hn_bind(hn_receiver *rx, hn_identity id, uint32_t now_ms)
+{
+    return bind_session(rx, id, now_ms, NULL);
+}
+
+bool hn_bind_checked(hn_receiver *rx, hn_identity id, uint32_t now_ms,
+                     hn_target_validator validator)
+{
+    if (!validator) {
+        hn_block(rx);
+        rx->rejection = HN_BLOCKED;
+        return false;
+    }
+    return bind_session(rx, id, now_ms, validator);
 }
 
 static hn_result reject(hn_receiver *rx, hn_result reason)
@@ -81,6 +105,10 @@ static hn_result command(hn_receiver *rx, const hn_message *msg)
         rx->next_part = 0;
         if (hn_group_crc(rx->pending) != rx->group_crc) {
             return reject(rx, HN_MIXED);
+        }
+        if (rx->validator && !rx->validator(rx->pending)) {
+            hn_block(rx);
+            return reject(rx, HN_BLOCKED);
         }
         memcpy(rx->queued, rx->pending, sizeof(rx->queued));
         rx->accepted = msg->seq;

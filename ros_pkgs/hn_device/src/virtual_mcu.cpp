@@ -8,6 +8,7 @@
 #include <stdexcept>
 
 #include <hn_receiver.h>
+#include <hn_sim_guard.h>
 #include <std_msgs/msg/string.hpp>
 
 namespace hn_device {
@@ -21,7 +22,8 @@ using Info = rclcpp::MessageInfo;
 class VirtualMcu final : public rclcpp::Node {
 public:
   VirtualMcu() : Node("virtual_mcu"), run_(run_id(*this)) {
-    if (!hn_bind(&rx_, identity(run_, 1), 1000)) throw std::runtime_error("invalid SIM identity");
+    if (!hn_bind_checked(&rx_, identity(run_, 1), 1000, hn_sim_targets_valid))
+      throw std::runtime_error("invalid SIM identity");
     const auto wire = rclcpp::QoS(64).reliable();
     feedback_ = create_publisher<Frame>("/sim/m3/rx", wire);
     reports_ = create_publisher<Report>("/sim/m3/mcu", 10);
@@ -60,7 +62,7 @@ private:
     }
     // Only the local test supervisor can establish a new session. No wire command can.
     reverse_count_ = 0;
-    if (!hn_bind(&rx_, identity(run_, r.generation), uptime())) {
+    if (!hn_bind_checked(&rx_, identity(run_, r.generation), uptime(), hn_sim_targets_valid)) {
       ++rejected_;
       reason_ = "BIND_FAILED";
       return;
@@ -113,9 +115,11 @@ private:
   }
 
   void deliver(const hn_frame & frame) {
+    const bool was_bound = rx_.bound;
     const auto result = hn_receive(&rx_, &frame, uptime());
     if (result != HN_OK) {
       reject(result);
+      if (was_bound && result == HN_BLOCKED) reason_ = "TARGET_LIMIT";
       return;
     }
     hn_message m{};

@@ -72,6 +72,54 @@ TEST_F(Receiver, SeparatesAssemblyAcceptanceAndApplication) {
   for (int i = 0; i < HN_AXES; ++i) EXPECT_EQ(rx.output[i].q_mrad, 40+i);
 }
 
+TEST_F(Receiver, CheckedBindRequiresValidatorAndClosesExistingOutputsOnFailure) {
+  deliver(group(1));
+  ASSERT_TRUE(hn_apply(&rx, 100));
+  deliver(group(2));
+  auto next = session;
+  ++next.generation;
+  EXPECT_FALSE(hn_bind_checked(&rx, next, 100, nullptr));
+  EXPECT_FALSE(rx.bound || rx.active || rx.ready);
+  EXPECT_EQ(rx.rejection, HN_BLOCKED);
+  EXPECT_FALSE(hn_apply(&rx, 100));
+  EXPECT_EQ(rx.accepted, 2u);
+  EXPECT_EQ(rx.applied, 1u);
+}
+
+TEST_F(Receiver, CheckedTargetsRunAfterGroupCrcAndBeforeAcceptance) {
+  const auto validate = [](const hn_target *axes) { return axes[HN_AXES - 1].q_mrad <= 51; };
+  rx = {};
+  ASSERT_TRUE(hn_bind_checked(&rx, session, 100, validate));
+  deliver(group(1));
+  ASSERT_TRUE(hn_apply(&rx, 100));
+  deliver(group(2));
+  auto damaged = group(3);
+  ++damaged.back().body.cmd.axes[2].q_mrad;  // Re-encode each frame, keep stale group CRC.
+  for (const auto & part : damaged)
+    ASSERT_EQ(send(part), part.part == HN_LEGS - 1 ? HN_MIXED : HN_OK);
+  ASSERT_TRUE(rx.bound && rx.ready && rx.active);
+  for (const auto & part : group(4))
+    ASSERT_EQ(send(part), part.part == HN_LEGS - 1 ? HN_BLOCKED : HN_OK);
+  EXPECT_EQ(rx.rejection, HN_BLOCKED);
+  EXPECT_FALSE(rx.bound || rx.ready || rx.active);
+  EXPECT_EQ(rx.accepted, 2u);
+  EXPECT_EQ(rx.applied, 1u);
+  EXPECT_FALSE(hn_apply(&rx, 101));
+  EXPECT_EQ(send(group(5)[0], 102), HN_BLOCKED);
+  EXPECT_FALSE(hn_bind_checked(&rx, session, 103, validate));
+  auto next = session;
+  ++next.generation;
+  EXPECT_FALSE(hn_bind(&rx, next, 104));  // Cannot downgrade to a protocol-only session.
+  EXPECT_FALSE(rx.bound || rx.active || rx.ready);
+  ASSERT_TRUE(hn_bind_checked(&rx, next, 104, [](const hn_target *) { return false; }));
+  for (auto part : group(1)) {
+    part.identity = next;
+    ASSERT_EQ(send(part, 105), part.part == HN_LEGS - 1 ? HN_BLOCKED : HN_OK);
+  }
+  EXPECT_EQ(rx.accepted, 0u);
+  EXPECT_FALSE(rx.bound);
+}
+
 TEST_F(Receiver, EveryPermutationExcept0123FailsAndDoesNotRevive) {
   const auto batch = group(7, 120);
   std::array<int, 4> order{0, 1, 2, 3};
