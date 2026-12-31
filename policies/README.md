@@ -14,7 +14,11 @@ ROS 2 inference node와 배포용 wrapper는 [`ros_pkgs/`](../ros_pkgs/)에 두�
 
 dataset, checkpoint, model weight, 실행 log는 여기에 커밋하지 않습니다. 외부 Git 저장소를 통째로 써야 할 때만 submodule로 commit을 고정하고, 나머지는 어디에 있고 어떻게 재현하는지만 적어 둡니다.
 
-세부 디렉터리는 첫 policy를 구현할 때 만듭니다. 빈 학습 구조를 미리 깔아 두지 않습니다.
+## SIM 정책 교체
+
+[M21 실행 절차](../docs/architecture/m21-policy.md)에서 모델을 변경할 때 필요한 시험을 확인할 수 있습니다.
+[모델 등록](./hn_policy/catalog.py)은 기체·센서 명세와 가중치를 대조하고 [실행 세션](./hn_policy/session.py)은 원래 이동 허가와 새 관측을 검사합니다.
+HYPER v1에서 Go2 대체 기체의 정책을 직접 사용할 수 없습니다. 모델이 낸 목표를 그대로 승인하거나 실물에 보내는 기능은 제공하지 않습니다.
 
 ## HYPER 관절 한계 인계
 

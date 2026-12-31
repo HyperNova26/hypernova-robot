@@ -8,9 +8,13 @@ if [[ ${1:-} == "--bench" ]]; then
     stage=M4
     base=${ROS_DOMAIN_ID:-51}
     shift
+elif [[ ${1:-} == "--policy" && $# == 1 ]]; then
+    stage=M21
+    base=${ROS_DOMAIN_ID:-40}
+    shift
 fi
 if [[ $# -gt 1 || ( $# -eq 1 && "$1" != "--physics" ) ]]; then
-    echo "Usage: bash test/verify_sim.sh [--bench] [--physics]" >&2
+    echo "Usage: bash test/verify_sim.sh [--bench] [--physics] | --policy" >&2
     exit 2
 fi
 pkg=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -27,8 +31,11 @@ fi
 work=$(mktemp -d "${TMPDIR:-/tmp}/hn-${stage,,}.XXXXXXXX")
 echo "$stage build and reports: $work"
 paths=(ros_pkgs/hn_interfaces)
-if [[ ${1:-} == "--physics" ]]; then
+if [[ ${1:-} == "--physics" || $stage == M21 ]]; then
     paths+=(policies/route_walk tools/map/synthetic_hfield_scene.py policies/urdf_v1 description/hn_v1_hyper)
+fi
+if [[ $stage == M21 ]]; then
+    paths+=(policies/urdf_v0 description/hn_v0_go2/hypernova_go2.urdf)
 fi
 git -C "$root" archive "$revision" "${paths[@]}" | tar -x -C "$work"
 cd "$work"
@@ -43,14 +50,38 @@ source "$work/install/local_setup.bash"
 # Writer checks require a matching discovery and received-message GID.
 . "$root/tools/fastdds_sim.sh"
 tests=(hn_device_protocol hn_device)
-if [[ $stage == M3 ]]; then tests+=(hn_motion_guard); fi
+if [[ $stage != M4 ]]; then tests+=(hn_motion_guard); fi
 colcon test --base-paths "${packages[@]}" --packages-select "${tests[@]}" \
     --return-code-on-test-failure
 colcon test-result --verbose
 
-if [[ ${1:-} == "--physics" ]]; then
+if [[ ${1:-} == "--physics" || $stage == M21 ]]; then
     export MUJOCO_GL=disable OPENBLAS_NUM_THREADS=1
     python3 -B tools/map/synthetic_hfield_scene.py --kind flat --out "$work/flat"
+    if [[ $stage == M21 ]]; then
+        export HN_M21_ASSETS="$work" PYTHONPATH="$root/policies:$root/tools:${PYTHONPATH:-}"
+        for model in urdf_v0/pretrained/hn_go2v0_rough_model_3849 urdf_v1/pretrained/hn_hyperv1_rough_lidar_model_4999; do
+            "${HN_ACTOR_PYTHON:-python3}" -B policies/route_walk/export_actor.py \
+                "policies/${model%%/*}/policy_io.yaml" "policies/$model.pt" "actor-${model##*_}.npz"
+        done
+        python3 -B -m pytest -q -p no:cacheprovider "$root/policies/hn_policy/test"
+        python3 -B "$pkg/test/policy_physics.py" --root "$work" --output "$work/physics.json"
+        cases=(switch missing nan limit delay error killed recorded)
+        failed=0
+        for i in "${!cases[@]}"; do
+            export ROS_DOMAIN_ID=$((base + i))
+            out="$work/reports/${cases[i]}"
+            mkdir -p "$out"
+            echo "M21 ${cases[i]} (domain $ROS_DOMAIN_ID)"
+            if ! python3 -B "$pkg/test/policy_graph.py" "${cases[i]}" --output "$out" >"$out/log" 2>&1; then
+                cat "$out/log" >&2
+                failed=$((failed + 1))
+            fi
+        done
+        echo "M21 graph: ${#cases[@]} scenarios, $failed failures"
+        test "$failed" -eq 0
+        exit
+    fi
     "${HN_ACTOR_PYTHON:-python3}" -B policies/route_walk/export_actor.py policies/urdf_v1/policy_io.yaml \
         policies/urdf_v1/pretrained/hn_hyperv1_rough_lidar_model_4999.pt "$work/actor.npz"
     python3 -B "$root/ros_pkgs/hn_device_protocol/test/physics_trace.py" --root "$work" --out "$work/trace.txt"

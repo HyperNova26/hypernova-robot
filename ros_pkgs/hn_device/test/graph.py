@@ -26,7 +26,9 @@ def ms():
 
 
 class Graph:
-    def __init__(self, stack, trace):
+    def __init__(self, stack, trace, *, policy_case=None, policy_log=None):
+        if (policy_case is None) != (policy_log is None) or (policy_case is not None and trace):
+            raise ValueError("select either an M3 trace or an M21 policy case and log")
         self.run = secrets.randbelow(2 ** 31 - 1) + 1
         self.node = rclpy.create_node("m3_supervisor")
         stack.callback(self.node.destroy_node)
@@ -52,8 +54,13 @@ class Graph:
         self.inject = self.node.create_publisher(String, "/sim/m3/inject", 10)
 
         def start(pkg, name, *args):
-            path = Path(get_package_prefix(pkg)) / "lib" / pkg / name
-            child = subprocess.Popen([str(path), "--ros-args", *args])
+            if name == "fake_walk" and policy_case is not None:
+                command = [sys.executable, "-B", str(Path(__file__).with_name("policy_node.py")),
+                           "--run-id", str(self.run), "--case", policy_case, "--log", str(policy_log)]
+            else:
+                path = Path(get_package_prefix(pkg)) / "lib" / pkg / name
+                command = [str(path), "--ros-args", *args]
+            child = subprocess.Popen(command)
             self.processes[name] = child
             stack.callback(terminate, child)
             return child
@@ -69,7 +76,7 @@ class Graph:
             start("hn_device", name, *args)
         self.wait(lambda: self.device.ready and self.sim.diag.get("stop_confirmed") == "true"
                   and self.sim.diag.get("reason") == "READY" and self.motion.seq > 0
-                  and self.bind.get_subscription_count() == 2
+                  and self.bind.get_subscription_count() == (3 if policy_case is not None else 2)
                   and self.request.get_subscription_count() == 1
                   and self.inject.get_subscription_count() == 1
                   and self.walk.stamp_ms and self.mcu.stamp_ms, 6)
