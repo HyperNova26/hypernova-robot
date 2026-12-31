@@ -54,7 +54,16 @@ const labels = {
   NAV2: "Nav2",
   UNSAFE_POSITION: "통행 제한 구역",
   BATTERY_RESERVE: "잔량 예비분 보호",
-  SIM_CONTROL_UNAVAILABLE: "웹 수동 조종과 고장 주입은 MOCK에서만 지원합니다.",
+  SIM_CONTROL_UNAVAILABLE: "이 실행에서 잠긴 모의 제어입니다.",
+  MANUAL_NOT_HELD: "자동 실행을 보류하고 인계가 끝날 때까지 기다리세요.",
+  TELEOP_PENDING: "새 조종권 확인 중",
+  TELEOP_READY: "수동 조종 가능",
+  TELEOP_ACTIVE: "수동 이동 중",
+  DEADMAN_RELEASED: "입력 해제 · 다시 준비하세요.",
+  TELEOP_EXPIRED: "수동 입력 만료 · 다시 준비하세요.",
+  TELEOP_GENERATION: "이전 조종권 만료 · 다시 준비하세요.",
+  TELEOP_REJECTED: "수동 입력이 거부됐습니다.",
+  TELEOP_KEYS: "조종 방향과 입력이 일치하지 않습니다.",
   WAIT_NAV: "경로 명령 대기",
   WAIT_PERMIT: "임무 허가 대기",
   WAIT_APP: "웹 응답 대기",
@@ -192,6 +201,9 @@ let frameTicket = null,
   heartbeatBusy = false,
   lastGood = 0;
 const inSim = () => grid?.mode === "SIM";
+const simManual = () => inSim() && state?.teleop?.enabled === true;
+const supportsManual = () => grid?.mode === "MOCK" || simManual();
+let preparing = false, manualGeneration = 0, manualEpoch = 0, sending = false;
 const inCampus = () => inSim() && grid.synthetic === false && grid.sim_nogo === true;
 const current = () => state?.session.mine && token && lastGood && performance.now() - lastGood < 900;
 function configureMode(meta) {
@@ -282,6 +294,10 @@ async function refresh() {
   } else if (incoming.length) eventCursor = incoming.at(-1).id;
   state.events = [...allEvents.values()].sort((a, b) => a.id - b.id);
   frameTicket = state.session.ticket;
+  // A lost release response must not leave an idle grant owned by this tab.
+  // Retry only while the server still reports a grant the UI has abandoned.
+  if (state.session.mine && state.teleop?.generation && !preparing && !ready && !manualGeneration)
+    manual(null, false, state.teleop.generation).catch(() => {});
   text("latency", Math.round(lastGood - start) + " ms");
   text("link", inSim() ? "웹 연결" : "로컬 연결");
   $("link").classList.remove("bad");
@@ -296,10 +312,16 @@ function disconnected(message) {
     "통신 중단 · 마지막 관측입니다. 현재 움직임과 정지는 미확인입니다.");
   $("warning").hidden = false;
   if (inSim()) renderNav(null);
+  if (simManual()) {
+    $("view").hidden = true;
+    text("manual-badge", "연결 끊김");
+    $("manual-badge").classList.remove("good");
+    text("manual-state", "관측이 복구될 때까지 조종할 수 없습니다.");
+  }
   for (const id of ["control", "still", "speed", "heading", "battery", "dock", "latency"])
     text(id, "미확인");
   $("session").disabled = !token;
-  resetManual();
+  resetManual(true);
   lockControls(false);
   draw();
 }
@@ -309,7 +331,7 @@ async function poll() {
   } catch (e) {
     disconnected(e.message);
   }
-  setTimeout(poll, inSim() ? 150 : tab === "manual" ? 65 : 240);
+  setTimeout(poll, tab === "manual" && supportsManual() ? 60 : inSim() ? 150 : 240);
 }
 setInterval(async () => {
   if (lastGood && performance.now() - lastGood >= 900) disconnected();
@@ -325,6 +347,7 @@ setInterval(async () => {
 }, 500);
 $("session").onclick = async () => {
   if (token) {
+    resetManual(true);
     if (!(await ask("조종권 반납", "<p>진행 중인 자동 임무와 수동 입력이 보류됩니다.</p>", "반납"))) return;
     await api("release", {});
     token = "";
@@ -358,6 +381,7 @@ async function command(action, params = {}, op = "command") {
   if (["pause", "stop", "return", "cancel", "resume", "arm"].includes(action) || op === "inject")
     resetManual();
   awaiting++;
+  $("add-job").disabled = true;
   try {
     let result;
     try {
@@ -376,6 +400,7 @@ async function command(action, params = {}, op = "command") {
     return result;
   } finally {
     awaiting--;
+    $("add-job").disabled = !!awaiting || !current() || !$("route").value;
   }
 }
 $("stop").onclick = () => command("stop");
@@ -428,14 +453,16 @@ function lockControls(enabled) {
   for (const b of all("[data-control]")) b.disabled = !enabled;
   $("stop").disabled = !token; // Allow the last known owner to request a stop even with a late view.
   $("scenario").disabled = !enabled || grid?.mode !== "MOCK";
-  $("enable").disabled = !enabled || grid?.mode !== "MOCK";
-  $("add-job").disabled = !enabled || !$("route").value;
-  for (const b of all("[data-v]")) b.disabled = !enabled || !ready || grid?.mode !== "MOCK";
+  $("enable").disabled = !enabled || !supportsManual() || preparing ||
+    (simManual() && (!state.teleop.ready || ready || !!state.teleop.generation));
+  $("add-job").disabled = !enabled || !!awaiting || !$("route").value;
+  for (const b of all("[data-v]")) b.disabled = !enabled || !ready || !supportsManual();
 }
 function show(name) {
   if (tab === "manual" && name !== tab) resetManual(true);
   if (name !== "history") unplay();
   tab = name;
+  map.setPerspective(name === "manual" && simManual());
   for (const b of all("nav button")) {
     const active = b.dataset.tab === name;
     b.setAttribute("aria-pressed", active);
@@ -601,7 +628,8 @@ function render() {
     r.fault && label(r.fault),
     !inSim() && s.reason === "ESTOP" && !r.estop_latched
       ? "가상 비상정지 해제 · 운용 보류 중"
-      : s.reason && s.reason !== "SCHEDULED" && label(s.reason),
+      : simManual() && s.teleop.generation ? "자동 순찰 보류 · 수동 조종권 사용 중" :
+        s.reason && s.reason !== "SCHEDULED" && label(s.reason),
     alert && "미확인 이상 사건 · 기록에서 확인하세요.",
   ].filter(Boolean);
   text("warning", [...new Set(msg)].join(" · "));
@@ -637,9 +665,7 @@ function render() {
   const displayedRun = s.goal?.kind === "RETURN" ? s.goal.id : s.run_id;
   if (first || (tab === "jobs" && lastRun !== displayedRun)) map.layout();
   lastRun = displayedRun;
-  if (ready && (!r.camera_fresh || !r.safe || s.queue_state === "ARMED")) resetManual(true);
-  text("camera", `지도 기반 가상 전방 · ${r.camera_fresh ? "갱신 중" : "만료"} · 실제 영상 없음`);
-  text("manual-state", ready ? "버튼 또는 화살표 키를 누르세요." : "조종 준비를 눌러 새 입력을 허용하세요.");
+  renderManual(s, r);
   lockControls(current());
   for (const b of all("[data-command]")) {
     const a = b.dataset.command;
@@ -864,7 +890,7 @@ function isCampusRun(run) {
   // The state listing carries SQLite JSON text. The report API decodes it.
   try {
     const p = typeof run.provenance === "string" ? JSON.parse(run.provenance) : run.provenance;
-    return p?.control === "M9-Web-Campus-v3";
+    return ["M9-Web-Campus-v3", "M24-Web-Campus-v3"].includes(p?.control);
   } catch {
     return false;
   }
@@ -1086,12 +1112,43 @@ document.querySelector("aside").addEventListener("click", async (e) => {
     await command(op, { event_id: id, note: $("note").value });
 });
 
-async function manual(button) {
-  if (grid?.mode !== "MOCK") throw Error("웹 수동 조종은 MOCK에서만 지원합니다.");
+function renderManual(s, r) {
+  const sim = simManual(), m = s.teleop;
+  if (!sim && document.body.dataset.teleop === "true") {
+    resetManual();
+    map.setPerspective(false);
+  }
+  document.body.dataset.teleop = String(sim);
+  $("manual-tools").hidden = !supportsManual();
+  $("manual-badge").hidden = !sim;
+  $("sim-restriction").hidden = sim;
+  $("perspective").hidden = !sim || !["manual", "jobs"].includes(tab);
+  text("manual-tab", sim ? "3D 조종" : inSim() ? "주행 상태" : "조종");
+  if (sim) {
+    if (ready && (!m.ready || !m.fresh || m.generation !== manualGeneration || !r.sensor_fresh)) resetManual(true);
+    const canPress = ready && m.fresh;
+    text("manual-guide", "자동 실행을 보류하고 정지를 확인하세요. 키를 놓으면 조종권이 해제됩니다.");
+    text("manual-badge", m.active ? "이동 중" : canPress ? "입력 대기" : preparing ? "준비 중" : "입력 잠김");
+    $("manual-badge").classList.toggle("good", canPress);
+    text("camera", "지도 기반 모의 시점 · 기체와 장애물 높이는 예시입니다.");
+    $("view").hidden = !r.sensor_fresh || !lastGood;
+    text("manual-state", !current() ? "조종권을 요청하세요." : preparing ? label("TELEOP_PENDING") :
+      canPress ? `제어 세대 ${m.generation} · ${m.active ? "키를 놓으면 정지합니다." : "버튼 또는 방향키를 누르세요."}` :
+      m.ready ? "조종 준비를 눌러 새 입력을 허용하세요." : label(m.reason));
+  } else {
+    if (ready && (!r.camera_fresh || !r.safe || s.queue_state === "ARMED")) resetManual(true);
+    text("camera", `지도 기반 가상 전방 · ${r.camera_fresh ? "갱신 중" : "만료"} · 실제 영상 없음`);
+    text("manual-state", ready ? "버튼 또는 화살표 키를 누르세요." : "조종 준비를 눌러 새 입력을 허용하세요.");
+  }
+}
+
+async function manual(button, prepare = false, generation = manualGeneration) {
+  if (!supportsManual()) throw Error(label("SIM_CONTROL_UNAVAILABLE"));
   const v = button?.dataset.v.split(",").map(Number);
   return api("teleop", {
     seq: ++inputSeq,
     ticket: frameTicket,
+    ...(simManual() ? { prepare, generation } : {}),
     keys: button?.dataset.key,
     pressed: !!v,
     vx: v?.[0] ?? 0,
@@ -1100,21 +1157,59 @@ async function manual(button) {
   });
 }
 function resetManual(notify = false) {
-  const wasActive = ready || activeKey;
+  const wasActive = ready || activeKey || preparing || manualGeneration;
+  ++manualEpoch;
   activeKey?.classList.remove("held");
   activeKey = null;
-  ready = false;
+  ready = preparing = false;
   for (const b of all("[data-v]")) b.disabled = true;
   if (notify && wasActive && token) manual(null).catch(() => {});
+  manualGeneration = 0;
 }
 $("enable").onclick = async () => {
-  if (grid?.mode !== "MOCK") return;
-  if (!state.robot.camera_fresh || !state.robot.safe || !state.robot.stopped || state.queue_state === "ARMED")
-    throw Error("자동 실행을 보류하고 가상 화면과 안정 정지를 확인하세요.");
-  await refresh();
-  await manual(null);
-  ready = true;
-  render();
+  if (!supportsManual() || preparing || !current()) return;
+  if (!simManual() && (!state.robot.camera_fresh || !state.robot.safe || !state.robot.stopped ||
+      state.queue_state === "ARMED")) throw Error("자동 실행을 보류하고 가상 화면과 안정 정지를 확인하세요.");
+  const epoch = ++manualEpoch;
+  const valid = () => epoch === manualEpoch && tab === "manual" && current() && !document.hidden;
+  preparing = true;
+  lockControls(true);
+  try {
+    await refresh();
+    if (!valid()) return;
+    const sim = simManual();
+    if (sim && !state.teleop.ready) throw Error(label(state.teleop.reason));
+    const response = await manual(null, sim);
+    if (!valid()) return;
+    if (sim) {
+      if (!Number.isSafeInteger(response.generation) || response.generation <= 0) throw Error(label("TELEOP_GENERATION"));
+      manualGeneration = response.generation;
+      // Acquisition retires all previous frame tickets. Send a new APP
+      // heartbeat before accepting any key, then wait for guard confirmation.
+      frameTicket = null;
+      await refresh();
+      if (!valid()) return;
+      await api("heartbeat", { seq: ++heartbeat, ticket: frameTicket });
+      const until = performance.now() + 650;
+      while (valid() && performance.now() < until) {
+        await refresh();
+        if (!valid()) return;
+        if (state.teleop?.generation !== manualGeneration) throw Error(label(state.teleop?.reason));
+        if (state.teleop.fresh) break;
+        await new Promise((resolve) => setTimeout(resolve, 30));
+      }
+      if (!state.teleop?.fresh || state.teleop.generation !== manualGeneration) throw Error(label("TELEOP_EXPIRED"));
+    }
+    if (valid()) ready = true;
+  } catch (e) {
+    if (epoch === manualEpoch) toast(e.message);
+  } finally {
+    if (epoch === manualEpoch) {
+      if (!ready) resetManual(true);
+      preparing = false;
+      render();
+    }
+  }
 };
 function press(b) {
   if (!b || !ready || tab !== "manual" || !current() || document.hidden) return;
@@ -1130,20 +1225,26 @@ function press(b) {
 }
 function release(b) {
   if (!activeKey || (b && b !== activeKey)) return;
+  if (simManual()) return resetManual(true);
   activeKey.classList.remove("held");
   activeKey = null;
   manual(null).catch(() => resetManual());
 }
 async function sendMove() {
   const button = activeKey;
-  if (!button) return;
+  if (!button || sending) return;
+  if (!current() || document.hidden || !ready) return resetManual(true);
+  const epoch = manualEpoch;
+  sending = true;
   try {
     await manual(button);
   } catch (e) {
-    if (activeKey === button) {
+    if (epoch === manualEpoch && activeKey === button) {
       resetManual(true);
       toast(e.message);
     }
+  } finally {
+    sending = false;
   }
 }
 setInterval(sendMove, 50);
@@ -1158,7 +1259,7 @@ for (const b of all("[data-v]")) {
     b.addEventListener(ev, () => release(b));
 }
 function key(e) {
-  if (grid?.mode !== "MOCK" || tab !== "manual") return;
+  if (!supportsManual() || tab !== "manual") return;
   const b = all("[data-key]").find((el) => el.dataset.key === e.code || el.dataset.alias === e.code);
   if (!b) return;
   if (e.type === "keyup") return release(b);

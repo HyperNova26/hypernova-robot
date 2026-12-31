@@ -73,6 +73,7 @@ class Gateway:
         self.token = self.operator = None
         self.lease = self.motion = 0
         self.press_ready = False
+        self._manual = None  # A dedicated campus SIM may install a guarded adapter.
         self.tickets = OrderedDict()
         self.replies = OrderedDict()
 
@@ -136,6 +137,8 @@ class Gateway:
         if op == "state":
             state = self.snapshot()
             ticket = self._issue_ticket(token, now)
+            if ticket and self._manual and state["teleop"]["fresh"]:
+                self._manual.acknowledge(ticket)
             state["session"] = {"owner": self.operator, "mine": bool(ticket), "ticket": ticket,
                                 "speed": self.speed, "manual": bool(self.motion)}
             return state
@@ -160,7 +163,7 @@ class Gateway:
         if op == "release":
             self._disconnect()
             return {}
-        if self.mode != "MOCK" and op in ("teleop", "inject"):
+        if self.mode != "MOCK" and (op == "inject" or (op == "teleop" and self._manual is None)):
             raise ValueError("SIM_CONTROL_UNAVAILABLE")
         if op in ("heartbeat", "teleop"):
             seq = body.get("seq")
@@ -172,10 +175,14 @@ class Gateway:
             self.heartbeat_seq = seq
             # A delayed heartbeat cannot extend the session by its queueing delay.
             self.lease = max(self.lease, stamp + LEASE)
+            if self._manual:
+                self._manual.heartbeat(stamp)
             return {}
         if op == "teleop":
             check(seq > self.input_seq, "이미 처리한 조종 입력입니다.")
             self.input_seq = seq
+            if self._manual:
+                return self._manual.handle(body, stamp, now)
             if body.get("pressed") is False:
                 self._zero()
                 self.press_ready = stamp is not None and now < stamp + DEADMAN

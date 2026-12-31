@@ -57,6 +57,7 @@ class World:
         elif not live or patrol is not None:
             raise ValueError("campus SIM requires a fresh live graph before creating Patrol")
         self.live = live
+        self.manual = None
         run_id = secrets.randbelow(2**31 - 1) + 1
         self.node = rclpy.create_node("hn_patrol")
         stack.callback(self.node.destroy_node)
@@ -160,6 +161,8 @@ class World:
                 raise ValueError("invalid crossing speed scale")
             vx, vy, wz = (v * self.speed_scale for v in (vx, vy, wz))
         if veto:
+            if self.manual and self.manual.generation:
+                self.manual.withdraw(self.blocked_reason or "NAV2_NOT_READY")
             return 0., 0., 0.
         if not any((vx, vy, wz)):
             return vx, vy, wz
@@ -171,10 +174,18 @@ class World:
             self.driver.revoke()
             raise RuntimeError("nonzero guard input during charge")
         # A web request may replace the intent between ticks, before DDS has
-        # delivered STOP to the receiver. The live rig accepts AUTO only.
-        if self.live and not eligible:
-            self.driver.revoke()
+        # delivered STOP to the receiver. Manual input can only veto or
+        # accept the existing guarded sample, never supply another velocity.
+        if self.live and self.manual and eligible and not self.manual.permits_auto(self.lease_generation, now):
             return 0., 0., 0.
+        if self.live and not eligible:
+            if not (connected and self.manual and self.manual.permits(
+                    self.lease_generation, now, (vx, vy, wz))):
+                # The two DDS readers can observe the first grant on different
+                # ticks. Veto the unmatched sample without closing a fresh owner.
+                if not (connected and self.manual and self.manual.generation):
+                    self.driver.revoke()
+                return 0., 0., 0.
         if phase == "BRAKE":
             raise RuntimeError("nonzero guard input during charge braking")
         if self.lease_trial and not self.lease_trial.may_move:
@@ -194,7 +205,10 @@ class World:
                 self.devices.power.percentage = max(0., self.devices.power.percentage - cost)
             return vx, vy, wz
         goal = self.driver.goal
-        self.driver.revoke()
+        if self.manual and self.manual.generation:
+            self.manual.withdraw(self.blocked_reason)
+        else:
+            self.driver.revoke()
         if goal:
             p.arrive(*identity(goal), success=False, failure_reason=self.blocked_reason)
         return 0., 0., 0.

@@ -926,3 +926,84 @@ dialog::backdrop {
     margin: 14mm;
   }
 }
+
+/* M24. The map and perspective share a frame, never two command surfaces. */
+#scene {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: auto;
+  background: #d4dfe3;
+}
+#scene-offline {
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: white;
+  font-weight: 700;
+  background: #102c32cd;
+}
+#mapbox.perspective .zoom {
+  display: none;
+}
+#mapbox.perspective .map-controls button:not(#perspective) {
+  color: var(--ink);
+  background: none;
+}
+#manual-badge {
+  color: #3a5864;
+  background: #e8f0f4;
+}
+#manual-badge.good {
+  color: #076c5e;
+  background: #d8f5eb;
+}
+body[data-teleop="true"] #manual-state {
+  padding: 10px 12px;
+  border-left: 3px solid #0c8474;
+  background: #edf6f4;
+  font-weight: 600;
+  margin: 12px 0 6px;
+}
+body[data-teleop="true"] #view {
+  max-height: 175px;
+  width: auto;
+  max-width: 100%;
+  margin: 10px auto 5px;
+}
+body[data-teleop="true"] #manual-tools {
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 20px;
+  padding-bottom: 12px;
+}
+body[data-teleop="true"] #manual-tools .keypad {
+  margin: 12px 0;
+}
+body[data-teleop="true"] #manual-tools .keypad button {
+  min-height: 60px;
+}
+@media (min-width: 831px) and (max-width: 980px) {
+  body[data-teleop="true"] .map-head {
+    top: 75px;
+  }
+}
+@media (max-width: 830px) {
+  body[data-teleop="true"] .map-head {
+    top: 57px;
+  }
+  body[data-teleop="true"] .map-controls button {
+    padding-inline: 8px;
+  }
+  body[data-teleop="true"] #mapbox.perspective .map-head {
+    visibility: hidden;
+  }
+  body[data-teleop="true"] #mapbox.perspective .legend {
+    bottom: 30px;
+  }
+  body[data-teleop="true"] #mapbox.perspective #coords {
+    bottom: 103px;
+    padding: 6px 8px;
+    right: 8px;
+  }
+}

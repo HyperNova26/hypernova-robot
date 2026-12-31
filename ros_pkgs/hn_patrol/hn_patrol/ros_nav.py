@@ -144,6 +144,17 @@ class PatrolNav:
         self.request(Request.TELEOP, pressed=pressed, vx=vx, vy=vy, wz=wz, issued_ms=issued_ms)
         return True
 
+    def acquire_manual(self):
+        self.acquire(Motion.TELEOP)
+
+    def manual_app(self, generation, issued_ms):
+        """Keep the browser ticket timestamp even when the queue has no Nav2 goal."""
+        if generation != self.gen or issued_ms < self.started or issued_ms <= self.last_app:
+            return False
+        self.request(Request.APP, issued_ms=issued_ms)
+        self.last_app = issued_ms
+        return True
+
     def acquire(self, mode):
         obs = self.observation()
         if mode not in (Motion.AUTO, Motion.TELEOP):

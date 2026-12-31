@@ -13,6 +13,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 STATIC = Path(__file__).with_name("static")
 ASSETS = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
+          "/scene.js": ("scene.js", "text/javascript"),
           "/map.js": ("map.js", "text/javascript"), "/style.css": ("style.css", "text/css")}
 POST = {"claim", "heartbeat", "release", "teleop", "command", "inject"}
 

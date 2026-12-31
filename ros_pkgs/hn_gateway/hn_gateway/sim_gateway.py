@@ -12,7 +12,7 @@ class SimGateway(Gateway):
     mode = "SIM"
     period = .02
 
-    def __init__(self, patrol, world):
+    def __init__(self, patrol, world, *, teleop=False):
         version = "M8-Web-Nav2" if patrol.map._synthetic else "M9-Web-Campus-v3"
         if getattr(world, "gait", None) is not None:
             version = "M10-MuJoCo-Campus-v3"
@@ -22,10 +22,23 @@ class SimGateway(Gateway):
                    and world.campus_monitor.inputs.campus is patrol.map)), "WRONG_ENVIRONMENT")
         super().__init__(patrol, world)
         self.driver = world.driver
+        if teleop:
+            from .sim_teleop import SimTeleop
+            check(teleop is True and version == "M9-Web-Campus-v3" and not world.lease_trial
+                  and not getattr(world, "manual", None), "WRONG_ENVIRONMENT")
+            self._manual = world.manual = SimTeleop(self)
+
+    def _expire(self, now):
+        if self._manual and self.motion and now >= self.motion:
+            self._manual.withdraw("TELEOP_EXPIRED")
+        super()._expire(now)
+        if self._manual:
+            self._manual.poll(now)
 
     def _command(self, request_id, action, params):
         pending_version = None
         if action in ("arm", "resume", "return"):
+            check(not self._manual or not self._manual.generation, "WAIT_FOR_SAFE_STOP")
             if getattr(self.sim, "gait", None) is not None:
                 check(not self.sim.gait.fault, self.sim.gait.fault)
             lease = getattr(self.sim, "lease_trial", None)
@@ -53,6 +66,9 @@ class SimGateway(Gateway):
         return result
 
     def _zero(self):
+        if self._manual and self._manual.generation:
+            self._manual.withdraw("DISCONNECTED" if not self.token else "STOP")
+            return
         # A canceled *queued* job must not revoke a different active job.
         # An idle arm/resume has no velocity to revoke. Injecting STOP then
         # would invalidate the guard's measured stop just before ACQUIRE.
@@ -134,4 +150,6 @@ class SimGateway(Gateway):
         if self.patrol.campus_status:
             nav["campus"] = self.patrol.campus_status()
             nav["ready"] = nav["ready"] and nav["campus"]["ready"]
+        if self._manual:
+            state["teleop"] = self._manual.snapshot(o)
         return dict(state, robot=robot, nav2=nav, injection="")

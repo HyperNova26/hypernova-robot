@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
+import * as scene from "/scene.js";
+
 // Map coordinates are metres. Bearings are positive counter-clockwise in pair360_map.
 const $ = (id) => document.getElementById(id);
 const plot = $("map"),
@@ -9,6 +11,7 @@ const xy = (p) => (Array.isArray(p) ? p : [p.x, p.y]);
 export const credit = "PAIR360 · Kim et al., IEEE RA-L 2024 · ODbL 1.0 · 팀 촬영본 2026-11-15";
 let grid,
   campus,
+  perspective = false,
   midY,
   minZoom = 1,
   world,
@@ -34,8 +37,13 @@ export async function setup(pick) {
   $("attribution").textContent = grid.synthetic
     ? `${grid.mode} · 합성 지도`
     : credit;
-  for (const id of ["fit", "track", "full"]) $(id).onclick = () => layout(id);
+  $("perspective").onclick = () => setPerspective(!perspective);
+  for (const id of ["fit", "track", "full"]) $(id).onclick = () => {
+    setPerspective(false);
+    layout(id);
+  };
   $("tilt").onclick = () => {
+    setPerspective(false);
     pitch = pitch === 1 ? 0.58 : 1;
     $("tilt").setAttribute("aria-pressed", pitch !== 1);
     if (campus) layout(mode);
@@ -54,6 +62,15 @@ export async function setup(pick) {
     layout(mode);
   }).observe(plot);
   return grid;
+}
+
+export function setPerspective(enabled) {
+  perspective = enabled;
+  $("mapbox").classList.toggle("perspective", enabled);
+  if (campus) $("mapname").textContent = enabled ? "캠퍼스 v3 · 3D 모의 시점" : "캠퍼스 v3 · 평면 SIM";
+  $("perspective").setAttribute("aria-pressed", enabled);
+  if (!enabled) scene.hide();
+  draw();
 }
 
 export function layout(next = "fit") {
@@ -262,6 +279,8 @@ function draw() {
   const pos = replay ? (track.length ? xy(track.at(-1)) : null) : [r.x, r.y];
   const valid = pos?.every(Number.isFinite) && (replay || (!stale && r.sensor_fresh));
   if (valid && mode === "track") center = pos;
+  if (perspective) scene.update(img, grid, world, visibility);
+  if (!$("manual").hidden && valid && (grid.mode === "MOCK" || world.teleop?.enabled === true)) view(r);
   const [x0, y0] = grid.origin;
   const size = zoom * grid.resolution;
   ctx.clearRect(0, 0, W, H);
@@ -309,5 +328,4 @@ function draw() {
   } else {
     $("coords").textContent = replay ? "기록 위치 없음" : "현재 위치 미확인";
   }
-  if (grid.mode === "MOCK" && !$("manual").hidden) view(r);
 }

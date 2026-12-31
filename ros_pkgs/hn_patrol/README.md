@@ -2,7 +2,7 @@
 
 # hn_patrol · HYPER 한 대의 순찰과 충전
 
-[인수 조건](../../docs/architecture/patrol-acceptance.md)의 M5·M8~M20에서 같은 승인 경로·실행 ID 규칙을 사용합니다.
+[인수 조건](../../docs/architecture/patrol-acceptance.md)의 M5·M8~M20과 M24에서 같은 승인 경로·실행 ID 규칙을 사용합니다.
 실물 CAN, STM32와 모터에 연결하는 코드는 없습니다.
 
 | 실행 | 확인하는 동작 | 시험 경계 |
@@ -22,6 +22,7 @@
 | [M18 Fast DDS와 제어 API](../../docs/architecture/m18-fastdds.md) | 동기·비동기 발행의 자원·지연 측정과 제어권 인계 | 각 주행의 RMW·QoS·정지 기록을 확인하고, 자동 주행과 수동 조종의 유효한 입력만 같은 함수로 전달합니다. |
 | [M19 상태 지연과 허가 만료](../../docs/architecture/m19-freshness.md) | 보행 입력 직전에 상태 시각과 원래 허가 기한을 확인 | 순찰 상태 수신이 끊기거나 허가가 만료되면 해당 주기에 0을 적용하고 목표를 취소합니다. |
 | [M20 연속 순찰과 자동 충전](../../docs/architecture/m20-queue.md) | 예약 두 건과 두 번째 출발 전 충전을 한 번의 기동으로 실행 | 첫 복귀·정지 이후에만 다음 항목을 선택합니다. 충전 정체 시 분리 후에도 후속 예약은 대기합니다. |
+| [M24 웹 관제와 3D 수동 조종](../../docs/architecture/m24-web-patrol.md) | 전정대 순찰 중 수동 인계와 재개, 사전 충전 후 도서관 왕복, 정체 시 보류 | M9 평면 SIM 전용입니다. 3D 모의 시점과 50 Hz 입력 기록을 사용합니다. |
 | [MuJoCo 재생](test/physics_replay.py) | SIM의 최종 속도 명령을 4999 정책에 넣고 물리 응답과 관절 목표를 기록 | 합성 평지에서 정책은 물리 관측을 받습니다. Nav2에 물리 위치를 되돌려 재계획하는 시험은 별도입니다. |
 
 ## MOCK 로컬 관제 시작
@@ -111,6 +112,7 @@ ROS_DOMAIN_ID=12 bash ros_pkgs/hn_patrol/test/verify_campus.sh
 - `--gait-fastdds delay20 2`는 [SIM 공통 설정](../../tools/fastdds_sim.sh)에서 발행 방식을 동기·비동기·비동기·동기 순서로 바꾸며 네 번 실행합니다. `delay20`, `combined13`, `delay120`, `library` 중 한 조건과 1~4쌍을 지정합니다. [M18 재현 절차](../../docs/architecture/m18-fastdds.md#재현)와 [기록 검사기](test/fastdds_audit.py)를 참고하세요.
 - `--gait-fresh`는 복합 조건 두 쌍이 기본입니다. M18의 네 조건 외에 `gap`은 순찰 상태 수신만 중단하고 `edge`는 명령을 읽은 뒤 적용하기 전에 허가를 만료시킵니다. [재현 절차](../../docs/architecture/m19-freshness.md#재현)와 [기록 검사기](test/freshness_audit.py)를 참고하세요.
 - `--gait-queue`는 연속 순찰과 충전 정체를 각각 한 번 실행합니다. `complete`나 `stall` 하나와 반복 수 1~4를 지정할 수도 있습니다. [재현 절차](../../docs/architecture/m20-queue.md#재현)와 [임무·충전 기록 검사기](test/queue_audit.py)를 참고하세요.
+- `--m24 complete`는 캠퍼스 평면 SIM에서 두 임무와 사전 충전을 웹으로 실행합니다. `--m24 handoff`, `--m24 stall`, `--m24 --serve`는 각각 수동 인계, 충전 정체, 브라우저 조작용입니다. [M24 재현 절차](../../docs/architecture/m24-web-patrol.md#3-재현)를 참고하세요.
 - [검증 스크립트](test/verify_sim.sh)는 임시 빌드 위치를 출력합니다. `patrol.json`에는 정상·중단 실행, 점검, 충전, 실제 수신한 명령과 측정 궤적을 담습니다. `tilt.json`, `collapse.json`은 독립된 고장 주입 기록입니다. 차단·목표 취소·정지 확인 시각을 구별합니다. `guard_exit.json`은 명령 발행기를 강제 종료한 뒤 수신기가 읽은 속도와 원본 허가 시각을 담습니다.
 - `physics.json`의 `verdict`는 재생 결과이며 `m3_target_check`는 팀 한계 대조 결과입니다. 명령 재생과 계측에 성공해도 한계 위반이 있으면 정책 승인은 보류합니다. `hardware_approved`와 `navigation_approved`는 모두 거짓입니다.
 

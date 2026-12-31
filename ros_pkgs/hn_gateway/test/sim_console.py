@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Local M8/M9 web console and Nav2 trial. Launched by verify_sim.sh in a fresh workspace."""
+"""Local M8/M9/M24 web console and Nav2 trial. Launched by verify_sim.sh in a fresh workspace."""
 import argparse
 from contextlib import ExitStack
+import json
 from pathlib import Path
 import signal
 import subprocess
@@ -19,6 +20,28 @@ from hn_patrol.engine import Patrol
 from hn_patrol.route import CampusMap
 from planar_world import World
 from sim_support import require_local_domain, terminate
+
+
+class RecordedGateway(SimGateway):
+    """Observe the applied 50 Hz input, not just intermittent browser polls."""
+
+    def __init__(self, patrol, world, stream):
+        super().__init__(patrol, world, teleop=True)
+        self.stream = stream
+
+    def tick(self, dt):
+        world, state = self.sim, self.patrol.state
+        row = {k: state[k] for k in ("phase", "queue_state", "run_id", "item", "charge_id", "reason")}
+        row.update(graph=self.driver.run, manual=self._manual.generation, owner=bool(self.token),
+                   generation=self.driver.gen, goal=self.driver.goal and self.driver.goal["id"],
+                   canceling=self.driver.canceling, deadline_ms=int(self.lease * 1000),
+                   manual_until_ms=int(self.motion * 1000))
+        super().tick(dt)
+        row.update(step=world.steps, xy=[world.x, world.y], yaw=world.yaw, soc=world.devices.power.percentage,
+                   velocity=world.commands[-1][1:], lease=world.last_lease, applied=world.lease_generation,
+                   charging=world.charging, docked=world.docked, blocked=world.blocked_reason,
+                   stopped=self.driver.diag.get("stop_confirmed") == "true")
+        self.stream.write(json.dumps(row, separators=(",", ":"), allow_nan=False) + "\n")
 
 
 def check_empty_domain():
@@ -40,10 +63,13 @@ def run(args, stack):
     check_empty_domain()
     if args.campus:
         from campus_runtime import CampusInputs
-        inputs = CampusInputs.prepare(args.map, args.terrain, args.work, fault_trial=not args.serve)
+        inputs = CampusInputs.prepare(args.map, args.terrain, args.work, fault_trial=not args.serve and not args.m24)
         campus = inputs.campus
         world = World(stack, None, args.nav2, args.work, live=True, campus_inputs=inputs)
         patrol = world.driver.patrol
+        if args.m24:
+            world.devices.power.percentage = .55
+            world.charge_stalled = args.case == "stall"
     else:
         campus = CampusMap.synthetic()
         patrol = Patrol(":memory:", campus, mode="SIM", web_nav2=True)
@@ -58,7 +84,15 @@ def run(args, stack):
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *_: stopped.set())
     world.ready()
-    gateway = SimGateway(patrol, world)
+    if args.m24:
+        if args.serve:
+            gateway = SimGateway(patrol, world, teleop=True)
+        else:
+            stream = stack.enter_context((args.work / "ticks.jsonl").open("x", encoding="utf8"))
+            gateway = RecordedGateway(patrol, world, stream)
+        patrol.control_version = "M24-Web-Campus-v3"
+    else:
+        gateway = SimGateway(patrol, world)
     server = Server(gateway, campus, args.port if args.serve else 0, synthetic=not args.campus)
     stack.callback(server.server_close)
     url = f"http://127.0.0.1:{server.server_port}"
@@ -68,12 +102,15 @@ def run(args, stack):
         output = "campus_trial.json" if args.campus else "web_trial.json"
         extra = (["--map", inputs.directory, "--terrain", inputs.directory / "sim_nogo.yaml"]
                  if args.campus else [])
+        if args.m24:
+            script, output = "m24_http_trial.py", "m24.json"
+            extra = ["--map", inputs.directory, "--case", args.case]
         trial = subprocess.Popen([sys.executable, "-B", Path(__file__).with_name(script),
                                   "--url", url, "--output", args.work / output, *extra])
         stack.callback(terminate, trial)
         def watch():
             try:
-                trial.wait(timeout=170 if args.campus else 105)
+                trial.wait(timeout=1300 if args.m24 else 170 if args.campus else 105)
             finally:
                 stopped.set()
         threading.Thread(target=watch, daemon=True).start()
@@ -99,11 +136,15 @@ if __name__ == "__main__":
     parser.add_argument("--work", type=Path, required=True)
     data = Path.home() / "hypernova-data"
     parser.add_argument("--campus", action="store_true")
+    parser.add_argument("--m24", action="store_true")
+    parser.add_argument("--case", choices=("complete", "stall", "handoff"))
     parser.add_argument("--map", type=Path, default=data / "nav2_v3")
     parser.add_argument("--terrain", type=Path, default=data / "pair360_map_v3/derived/nav2_sim_nogo/sim_nogo.yaml")
     parser.add_argument("--serve", action="store_true")
     parser.add_argument("--port", type=int, default=8796)
     args = parser.parse_args()
+    if (args.m24 and (not args.campus or bool(args.case) == args.serve)) or (args.case and not args.m24):
+        parser.error("M24 requires campus SIM and either --serve or a test case")
     if not __debug__ or not 0 <= args.port <= 65535:
         parser.error("enable assertions and choose a valid loopback port")
     with ExitStack() as stack:
