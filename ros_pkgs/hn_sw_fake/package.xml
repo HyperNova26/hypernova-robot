@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright 2026 HYPERNOVA contributors -->
+<package format="3">
+  <name>hn_sw_fake</name>
+  <version>0.1.0</version>
+  <description>SW 연결 시험용 가짜 입력 노드와 시험 launch. 아직 없는 노드(제어권, 장치연동 상태, 로봇상태관리, AICV)의 출력을 정상 값으로 대신 냅니다. 실기·시연용이 아닙니다</description>
+  <maintainer email="hyper.robotics.khu@gmail.com">HYPERNOVA</maintainer>
+  <license>Apache-2.0</license>
+
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>launch</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
+  <exec_depend>hn_interfaces</exec_depend>
+  <exec_depend>hn_safety</exec_depend>
+  <exec_depend>hn_map</exec_depend>
+  <exec_depend>hn_mission</exec_depend>
+
+  <test_depend>python3-pytest</test_depend>
+
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
+</package>
