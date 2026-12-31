@@ -150,7 +150,25 @@ function render(scene, r) {
   line([[-.19, 1.39], [0, 1.60], [.19, 1.39]], "#fff", 6);
   line([[-.19, 1.39], [0, 1.60], [.19, 1.39]], "#00776b", 3);
   const [sx, sy] = local(scene.grid.station);
-  if (sy > -3 && sy < 13) line(circle(.34, sx, sy), "#976825", 2, "#f8dd96a0");
+  if (sy > -3 && sy < 13) {
+    line(circle(.34, sx, sy), "#976825", 2, "#f8dd96a0");
+    const [u, v] = project(sx, sy, .012);
+    const offset = (sx > 0 ? 1 : -1) * ratio;
+    ctx.beginPath();
+    ctx.moveTo(u, v);
+    ctx.lineTo(u + offset * 82, v + 25*ratio);
+    ctx.strokeStyle = "#855524";
+    ctx.lineWidth = 1.5*ratio;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.roundRect(u + offset*106 - 29*ratio, v + 13*ratio, 58*ratio, 24*ratio, 6*ratio);
+    ctx.fillStyle = "#765022";
+    ctx.fill();
+    ctx.fillStyle = "white";
+    ctx.textAlign = "center";
+    ctx.font = `bold ${12*ratio}px system-ui`;
+    ctx.fillText("충전소", u + offset*106, v + 29*ratio);
+  }
   const [tx, ty] = project(0, 3, .04);
   ctx.beginPath();
   ctx.roundRect(tx - 22 * ratio, ty - 13 * ratio, 44 * ratio, 23 * ratio, 6 * ratio);
@@ -185,10 +203,15 @@ function drawRobot(line, project, px) {
   for (const front of [1, -1]) {
     for (const side of [-1, 1]) {
       const phase = stride + (front * side > 0 ? 0 : Math.PI);
-      const swing = sample.moving ? .10 * Math.sin(phase) : 0;
+      const { vx, vy, wz } = sample.robot;
+      const sideStep = Math.abs(vy) > .01;
+      const turning = !sideStep && !vx && Math.abs(wz) > .01;
+      const travel = sample.moving ? .10 * Math.sin(phase) : 0;
+      const swing = sideStep ? 0 : turning ? side*Math.sign(wz)*travel : travel;
+      const lateral = sideStep ? -Math.sign(vy)*travel : turning ? -front*Math.sign(wz)*travel : 0;
       const lift = sample.moving ? .07 * Math.max(0, Math.cos(phase)) : 0;
       const hip = [side*.26, front*.25, .48], knee = [side*.33, front*.25 - .18 + swing/2, .24 + lift];
-      const foot = [side*.36, front*.25 + swing, .035 + lift];
+      const foot = [side*.36 + lateral, front*.25 + swing, .035 + lift];
       line([hip, knee], "#102939", px * .115);
       line([hip, knee], "#566c79", px * .068);
       line([knee, foot], "#102939", px * .073);

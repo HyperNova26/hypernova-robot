@@ -18,7 +18,7 @@ ACTIONS = {
     "schedule": {"route_id", "scheduled_at", "weekdays"}, "unschedule": {"schedule_id"},
     "reorder": {"ids"}, "cancel": {"item_id", "run_id"},
     "ack": {"event_id", "note"},
-    "arm": {"run_id"}, "pause": {"run_id"}, "resume": {"run_id"}, "stop": set(), "return": {"run_id"},
+    "arm": {"run_id"}, "pause": {"run_id"}, "resume": {"run_id", "detour_token"}, "stop": set(), "return": {"run_id"},
 }
 FAULTS = {"clear", "tilt", "collapse", "stale", "obstacle", "low_battery", "incident", "undock_failure",
           "estop", "reset_estop", "dock_failure", "charge_stalled", "station_unavailable", "bms"}
@@ -51,7 +51,7 @@ def validate(action, params):
         elif key in ("ids", "weekdays"):
             check(isinstance(value, list) and all(type(n) is int and 0 <= n < 2**63 for n in value),
                   "순서 또는 요일 오류")
-        elif key in ("name", "token", "note"):
+        elif key in ("name", "token", "note", "detour_token"):
             check(isinstance(value, str), "문자열이 필요합니다.")
         elif key == "points":
             check(isinstance(value, list) and all(isinstance(p, dict) for p in value), "지점 형식 오류")
@@ -76,6 +76,10 @@ class Gateway:
         self._manual = None  # A dedicated campus SIM may install a guarded adapter.
         self.tickets = OrderedDict()
         self.replies = OrderedDict()
+        # SQLite event numbers are local to a store. A restarted console
+        # must never merge new rows into another run's browser cache.
+        self.event_stream = secrets.token_hex(12)
+        self.ack_version = 0
 
     def _zero(self):
         self.motion = 0
@@ -136,6 +140,7 @@ class Gateway:
         self._expire(now)
         if op == "state":
             state = self.snapshot()
+            state.update(event_stream=self.event_stream, ack_version=self.ack_version)
             ticket = self._issue_ticket(token, now)
             if ticket and self._manual and state["teleop"]["fresh"]:
                 self._manual.acknowledge(ticket)
@@ -228,6 +233,10 @@ class Gateway:
             reply = {}
         else:
             reply = self._command(request_id, action, params)
+            if action == "ack":
+                # In-place updates do not advance the event tail. Notify
+                # observers even when an old row has left the 100-row window.
+                self.ack_version += 1
         # A failed run/version/ID check must not disturb the current owner.
         # No motion tick can run between the command and this invalidation.
         if action in {"stop", "pause", "cancel", "return", "resume", "arm"} or op == "inject":

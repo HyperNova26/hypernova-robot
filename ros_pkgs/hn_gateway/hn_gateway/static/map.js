@@ -239,7 +239,32 @@ function robot(x, y, yaw, live) {
     }
   ctx.restore();
 }
+// Draw the received optical sample synchronously. Only a rendered frame can
+// supply the exposure number for a subsequent manual input.
+const sensor = document.createElement("canvas");
+function exposure(frame) {
+  const target = $("view");
+  delete target.dataset.step;
+  const ctx = target.getContext("2d");
+  ctx.clearRect(0, 0, target.width, target.height);
+  if (!frame.fresh || frame.width !== 160 || frame.height !== 78 || !Number.isSafeInteger(frame.step)) return;
+  const rgb = atob(frame.rgb);
+  if (rgb.length !== 3 * frame.width * frame.height) return;
+  sensor.width = frame.width;
+  sensor.height = frame.height;
+  const source = sensor.getContext("2d"), pixels = source.createImageData(frame.width, frame.height);
+  for (let i = 0, j = 0; i < rgb.length; i += 3, j += 4) {
+    pixels.data[j] = rgb.charCodeAt(i);
+    pixels.data[j+1] = rgb.charCodeAt(i+1);
+    pixels.data[j+2] = rgb.charCodeAt(i+2);
+    pixels.data[j+3] = 255;
+  }
+  source.putImageData(pixels, 0, 0);
+  ctx.drawImage(sensor, 0, 0, target.width, target.height);
+  target.dataset.step = String(frame.step);
+}
 function view(r) {
+  if (world.camera) return exposure(world.camera);
   const canvas = $("view"),
     c = canvas.getContext("2d");
   c.fillStyle = "#cad7d8";
@@ -312,6 +337,17 @@ function draw() {
     routeLine(seg.path, "#3c60cd", 3.5, [9, 6]);
   }
   routeLine(track, "#008371", 4);
+  if (visibility.review) {
+    routeLine(visibility.review.original, "#315bc3", 3, [7, 5]);
+    routeLine(visibility.review.path, "#b64d0c", 4);
+  }
+  for (const [x, y, radius] of visibility.exclusions || []) {
+    const [a, b] = screen([x, y]);
+    ctx.beginPath();
+    ctx.ellipse(a, b, zoom * radius, zoom * radius * pitch, 0, 0, 2 * Math.PI);
+    ctx.fillStyle = "#be3b3b";
+    ctx.fill();
+  }
   const labels = [];
   pin(...grid.station, "충전소", true, labels);
   for (const seg of segments)

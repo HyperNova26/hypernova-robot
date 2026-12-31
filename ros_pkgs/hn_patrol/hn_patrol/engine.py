@@ -9,6 +9,7 @@ import time
 import uuid
 
 from .energy import Energy, RESERVE, decision, fraction
+from .handoff import unfinished
 from .inspection import classify_panel, evidence_id
 from .queue import Queue, decode_route, require
 from .store import encode
@@ -779,7 +780,9 @@ class Patrol(Queue):
             for sample in samples:
                 sample["command"] = json.loads(sample["command"])
             trajectory = [[r["x"], r["y"]] for r in samples]
-            return dict(run=run, segments=segments, visits=visits, missed=missed, events=events, samples=samples,
-                        trajectory=trajectory, distance_m=length(trajectory), route_evidence=source,
-                        revision=route["revision"] if route else None,
-                        charges=self.rows("SELECT * FROM charges WHERE run_id=? ORDER BY item_id", run_id))
+            result = dict(run=run, segments=segments, visits=visits, missed=missed, events=events, samples=samples,
+                          trajectory=trajectory, distance_m=length(trajectory), route_evidence=source,
+                          revision=route["revision"] if route else None,
+                          charges=self.rows("SELECT * FROM charges WHERE run_id=? ORDER BY item_id", run_id))
+            result["unfinished"] = unfinished(result)
+            return result

@@ -6,8 +6,8 @@ from m32_routes import closed_approach, route, strip_path
 
 
 class SystemRig(IntegratedRig):
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs, policy=SteeringTrot())
+    def __init__(self, *args, policy=None, **kwargs):
+        super().__init__(*args, **kwargs, policy=policy if policy is not None else SteeringTrot())
         self.closure = self.closed_cell = None
         self.routes = [route(self.campus, i) for i in range(2)]
         self.panels = {(p["x"], p["y"]): level for (p,), level in zip(self.routes, (220, 40))}

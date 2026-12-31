@@ -28,7 +28,7 @@ from hn_patrol.energy import Energy, RESERVE
 
 class World:
     def __init__(self, stack, patrol, config, scratch, *, live=False, campus_inputs=None, gait=None, crossing=None,
-                 forecast=None, tracking="reference", freshness=None, sensors=None):
+                 forecast=None, tracking="reference", freshness=None, sensors=None, corridor=False):
         require_local_domain()
         if sensors and (not live or not campus_inputs or gait or crossing):
             raise ValueError("sensor trials require the isolated planar campus SIM")
@@ -117,6 +117,8 @@ class World:
                 if self.campus_monitor.guard.latched or time.monotonic() > deadline:
                     raise RuntimeError(f"Campus SIM startup blocked: {self.campus_monitor.status()}")
                 self.step(False, connected=False)
+            if corridor:
+                from hn_patrol.corridor import CorridorPatrol as Patrol
             patrol = Patrol(":memory:", campus_inputs.campus, mode="SIM", web_nav2=True,
                             nav2_costmap=self.campus_monitor.guard.grid, energy=forecast or self.meter)
             stack.callback(patrol.close)
@@ -221,6 +223,8 @@ class World:
             self.blocked_reason = grid_fault
         elif self.live and (not p.map.free(x, y) or not p.map._clear((self.x, self.y), (x, y))):
             self.blocked_reason = "UNSAFE_POSITION"
+        elif hasattr(p, "step_allowed") and not p.step_allowed((self.x, self.y), (x, y)):
+            self.blocked_reason = "INTERVENTION"
         elif self.live and self.devices.power.percentage - cost < RESERVE:
             self.blocked_reason = "BATTERY_RESERVE"
         else:

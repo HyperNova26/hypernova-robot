@@ -1069,3 +1069,15 @@ body[data-teleop="true"] #manual-tools .keypad button {
     right: 8px;
   }
 }
+#review {
+  padding: 12px 14px;
+  background: #fff5e6;
+  color: #813e0b;
+  border-left: 3px solid #c9671c;
+  margin: 10px 0;
+}
+#review small {
+  display: block;
+  margin-top: 5px;
+  color: inherit;
+}

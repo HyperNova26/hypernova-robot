@@ -109,10 +109,15 @@
               <div><small>필요 잔량</small><strong id="required">—</strong></div>
             </div>
             <p id="energy"></p>
+            <aside id="review" hidden>
+              <strong id="review-title"></strong>
+              <small id="review-distance"></small>
+              <small>파란 점선은 기존 동선, 주황 실선은 제안 경로입니다.</small>
+            </aside>
             <div class="rows">
               <button class="primary" data-command="arm" data-control>자동 실행 켜기</button
               ><button data-command="pause" data-control>일시정지</button
-              ><button data-command="resume" data-control>재개</button>
+              ><button id="resume" data-command="resume" data-control>재개</button>
             </div>
             <div class="rows">
               <button data-command="return" data-control>조기 귀환</button
@@ -214,6 +219,7 @@
                 <dt id="nav-stop-label">실측 정지</dt><dd id="nav-stop">—</dd>
                 <dt>모의 시각</dt><dd id="nav-time">—</dd>
               </dl>
+              <p class="help" id="observation" hidden></p>
               <p class="help">적용 명령은 전후·좌우 속도(m/s)와 회전속도(rad/s) 순서입니다.</p>
               <div id="campus-details" hidden>
                 <h2>캠퍼스 v3 · Nav2 비용지도</h2>

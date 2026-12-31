@@ -52,19 +52,24 @@ def digest(table):
     return hashlib.sha256(json.dumps(table, sort_keys=True).encode()).hexdigest()
 
 
-def inputs(root):
+def inputs(root, *, m33=False):
     extracted = files(root, EXTRACT)
     if digest(extracted) != REFERENCE:
         raise ValueError("M32_INTERFACE_MISMATCH")
-    sources = files(ROOT, SOURCES)
-    if any(pattern not in sources for pattern in SOURCES if "*" not in pattern):
+    patterns = SOURCES
+    if m33:
+        patterns += ("ros_pkgs/hn_patrol/test/m33*.py", "ros_pkgs/hn_gateway/test/m33*.py",
+                     "ros_pkgs/hn_patrol/hn_patrol/corridor.py", "firmware/hn_control/test/m33_gait.py",
+                     "ros_pkgs/hn_gateway/hn_gateway/video_gateway.py")
+    sources = files(ROOT, patterns)
+    if any(pattern not in sources for pattern in patterns if "*" not in pattern):
         raise ValueError("M32_SOURCE_MISSING")
     return dict(reference="44c6847207db06d232d8eee19bccab473123f815", extracted=extracted,
-                sources=sources, board="R7", policy="SteeringTrot", dds=DDS)
+                sources=sources, board="R7", policy="OmniTrot" if m33 else "SteeringTrot", dds=DDS)
 
 
-def bundle(root, build):
-    manifest = inputs(root)
+def bundle(root, build, *, m33=False):
+    manifest = inputs(root, m33=m33)
     if json.loads((root/"m32-inputs.json").read_text()) != manifest:
         raise ValueError("M32_BUILD_INPUT_CHANGED")
     motor = files(build, GO)
@@ -74,11 +79,11 @@ def bundle(root, build):
                 bridges={mode: sha(build/mode/"loop_bridge") for mode in ("native", "sanitized")})
 
 
-def admit(root, nav, binary, folder):
+def admit(root, nav, binary, folder, *, m33=False):
     if (nav.resolve() != (root/NAV).resolve() or binary.name != "loop_bridge" or binary.parent.name != "native"
             or any(os.getenv(key) != value for key, value in DDS.items())):
         raise ValueError("M32_SIM_CONFIGURATION")
-    record = bundle(root, binary.parent.parent)
+    record = bundle(root, binary.parent.parent, m33=m33)
     if record != json.loads((root/"m32-build.json").read_text()):
         raise ValueError("M32_BUILD_MISMATCH")
     with (folder/"bundle.json").open("x") as f:
@@ -86,9 +91,9 @@ def admit(root, nav, binary, folder):
         f.write("\n")
 
 
-def replay_bundle(root, binary, folder):
+def replay_bundle(root, binary, folder, *, m33=False):
     record = json.loads((folder/"bundle.json").read_text())
-    if (record != bundle(root, binary.parent.parent) or sha(binary) != record["bridges"]["sanitized"]):
+    if (record != bundle(root, binary.parent.parent, m33=m33) or sha(binary) != record["bridges"]["sanitized"]):
         raise ValueError("M32_REPLAY_MISMATCH")
 
 
@@ -96,9 +101,10 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("root", type=Path)
     cli.add_argument("--build", type=Path)
+    cli.add_argument("--m33", action="store_true")
     args = cli.parse_args()
     target = args.root/("m32-build.json" if args.build else "m32-inputs.json")
-    result = bundle(args.root, args.build) if args.build else inputs(args.root)
+    result = bundle(args.root, args.build, m33=args.m33) if args.build else inputs(args.root, m33=args.m33)
     with target.open("x") as f:
         json.dump(result, f, sort_keys=True, indent=2)
         f.write("\n")

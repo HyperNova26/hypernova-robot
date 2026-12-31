@@ -44,6 +44,10 @@ MCU, 모터 컨트롤러, 센서 인터페이스처럼 보드에 올라가는 �
 [M32 전체 시스템 통합](../docs/architecture/m32-system-integration.md)은 같은 R7 가상 보드에서 관제부터 12축 모의 피드백까지 대조합니다.
 `bash ros_pkgs/hn_patrol/test/verify_sim.sh --m32`로 실행합니다. STM32에 이미지를 쓰거나 모터를 연결하는 단계는 없습니다.
 
+[M33 순찰 운용](../docs/architecture/m33-patrol-operations.md)에서는 SIM 전용 6방향 보행을 사용합니다.
+같은 수동 제어 세대에서 방향을 바꾸거나 다른 축을 함께 명령할 수 없습니다. 정지와 지지 확인 후 새 허가가 필요합니다.
+`bash ros_pkgs/hn_patrol/test/verify_sim.sh --m33`이 가상 보드의 원본 실행과 ASan·UBSan 재생을 대조합니다.
+
 ## 보드별 기록
 
 target마다 가능하면 이만큼은 남깁니다.

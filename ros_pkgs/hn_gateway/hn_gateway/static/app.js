@@ -22,6 +22,14 @@ const fmt = (sec) => (sec ? kst(sec).slice(5).replace("T", " ") : "—");
 const percent = (v) => (Number.isFinite(v) ? (v * 100).toFixed(1) + "%" : "미확인");
 const days = "월화수목금토일".split("");
 const labels = {
+  CAMERA_EXPIRED: "모의 영상 만료 · 새 영상과 조종 준비가 필요합니다.",
+  DETOUR_REVIEW: "우회 경로 승인 대기",
+  REJOIN_ALIGNMENT: "승인 통로에 가까이 붙여 기체 방향을 맞춘 뒤 재개하세요.",
+  REJOIN_REVIEW: "재합류 경로 승인 대기",
+  RELOCALIZED_REVIEW: "위치 복구 후 경로 승인 대기",
+  DETOUR_APPROVAL_REQUIRED: "현재 경로를 비교하고 재승인하세요.",
+  DETOUR_CHANGED: "경로가 변경됐습니다. 다시 확인하세요.",
+  WAIT_FOR_CLEARANCE: "장애물 해소와 정지를 기다리는 중입니다.",
   IDLE: "대기",
   NONE: "제어권 없음",
   READY: "준비 완료",
@@ -187,6 +195,10 @@ const labels = {
   STOP_UNCONFIRMED: "정지 미확인",
   ARRIVAL_MISMATCH: "도착 위치 또는 방향 불일치",
   INSPECTION_UNKNOWN: "점검 미확인",
+  INSPECTION_EVIDENCE: "점검 증거 불일치",
+  UNCONFIRMED: "미확인",
+  UNVISITED: "미방문",
+  RETURN_SUBSTITUTED: "계획 귀환 구간 대체",
   INSPECTION_REJECTED: "점검 결과 미채택",
   INSPECTION_TIMEOUT: "점검 기한 만료",
   CAPTURE_TIME: "촬영 시각 오류",
@@ -220,8 +232,48 @@ let pollId = 0,
   ready = false,
   toastTimer,
   awaiting = 0;
-const allEvents = new Map();
-let eventCursor = 0;
+// The live tail is only the last 100 events. Keep a separate, contiguous
+// cursor for recovery. A delayed page cannot undo a committed acknowledgement.
+function eventFeed() {
+  const rows = new Map();
+  let stream, version, cursor = 0, loading = null, missing = false;
+  function merge(events) {
+    for (const e of events) if (e.ack_by || !rows.get(e.id)?.ack_by) rows.set(e.id, e);
+  }
+  function read(snapshot, load) {
+    if (stream !== snapshot.event_stream) {
+      stream = snapshot.event_stream;
+      rows.clear();
+      cursor = 0;
+      loading = null;
+      if (replay) unplay();
+    }
+    if (version !== snapshot.ack_version) {
+      version = snapshot.ack_version;
+      cursor = 0;
+      loading = null;
+    }
+    const tail = snapshot.events;
+    merge(tail);
+    missing = !!tail.length && tail[0].id > cursor + 1;
+    if (missing) {
+      if (!loading) {
+        const request = load(cursor);
+        loading = request;
+        request.then((page) => {
+          if (loading !== request) return;
+          merge(page);
+          if (page.length) cursor = page.at(-1).id;
+        }).catch(() => {}).finally(() => {
+          if (loading === request) loading = null; // Retry on the next poll.
+        });
+      }
+    } else if (tail.length) cursor = tail.at(-1).id;
+    return [...rows.values()].sort((a, b) => a.id - b.id);
+  }
+  return { read, merge, recovering: () => missing };
+}
+const feed = eventFeed();
 let frameTicket = null,
   sessionId = 0,
   heartbeatBusy = false,
@@ -231,7 +283,7 @@ const systemSim = () => inSim() && state?.nav2?.system_sim === true;
 const physicsEnded = () => !!(state?.nav2?.physics?.terminal || state?.nav2?.physics?.fault);
 const simManual = () => inSim() && state?.teleop?.enabled === true;
 const supportsManual = () => grid?.mode === "MOCK" || simManual();
-const forwardOnly = () => simManual() && (systemSim() || state.teleop.forward_only === true);
+const forwardOnly = () => simManual() && (systemSim() ? state.teleop.forward_only !== false : state.teleop.forward_only === true);
 const allowedButton = (b) => !forwardOnly() || b.dataset.alias === "KeyW";
 let preparing = false, manualGeneration = 0, manualEpoch = 0, sending = false;
 const inCampus = () => inSim() && grid.synthetic === false && grid.sim_nogo === true;
@@ -311,18 +363,7 @@ async function refresh() {
     resetManual();
     toast("조종권이 만료되었습니다. 다시 요청하세요.");
   }
-  const incoming = state.events;
-  for (const event of incoming) allEvents.set(event.id, event);
-  if (incoming.length && incoming[0].id > eventCursor + 1) {
-    // Recover pages missed during a disconnect without delaying heartbeat and control.
-    api("events?after=" + eventCursor)
-      .then((events) => {
-        for (const event of events) if (!allEvents.has(event.id)) allEvents.set(event.id, event);
-        if (events.length) eventCursor = Math.max(eventCursor, events.at(-1).id);
-      })
-      .catch(() => {});
-  } else if (incoming.length) eventCursor = incoming.at(-1).id;
-  state.events = [...allEvents.values()].sort((a, b) => a.id - b.id);
+  state.events = feed.read(state, (cursor) => api("events?after=" + cursor));
   frameTicket = state.session.ticket;
   // A lost release response must not leave an idle grant owned by this tab.
   // Retry only while the server still reports a grant the UI has abandoned.
@@ -342,6 +383,7 @@ function disconnected(message) {
     "통신 중단 · 마지막 관측입니다. 현재 움직임과 정지는 미확인입니다.");
   $("warning").hidden = false;
   if (inSim()) renderNav(null);
+  $("observation").hidden = true;
   if (simManual()) {
     $("view").hidden = true;
     text("manual-badge", "연결 끊김");
@@ -421,9 +463,11 @@ async function command(action, params = {}, op = "command") {
       result = await api(op, data); // An uncertain response always reuses the original ID.
     }
     if (action === "ack") {
+      const stream = state.event_stream;
       const page = await api("events?after=" + (params.event_id - 1));
-      for (const event of page) allEvents.set(event.id, event);
-      if (replay?.run.id === page[0]?.run_id) await openRun(replay.run.id, page[0].at);
+      if (state.event_stream !== stream) return;
+      feed.merge(page);
+      if (replay && replay.run.id === page[0]?.run_id) await openRun(replay.run.id, page[0].at);
     }
     await refresh();
     toast("요청이 반영되었습니다.");
@@ -448,6 +492,15 @@ for (const b of all("[data-command]"))
       ))
     )
       return;
+    const proposal = action === "resume" && state.detour;
+    if (proposal) {
+      const { token, name, remaining_m, sequence } = proposal;
+      if (!(await ask("경로 확인 후 재개", `<p>${esc(name)} · 남은 거리 ${remaining_m.toFixed(2)} m</p>
+        <p>지도에 표시된 기존 동선과 제안 경로를 확인하세요. 필수점 순서는 유지됩니다.</p>
+        <p>검토 번호 ${sequence} · ${esc(token.slice(0, 10))}</p>`, "승인하고 재개"))) return;
+      if (state.detour?.token !== token || state.run_id !== run_id) throw Error(label("DETOUR_CHANGED"));
+      return command(action, { run_id, expected_queue_version, detour_token: token });
+    }
     await command(action, { run_id, expected_queue_version });
   };
 $("scenario").onclick = async () => {
@@ -545,6 +598,8 @@ function draw() {
     replay: replaying,
     stale: !lastGood,
     segments: replaying ? replay.segments : segments,
+    review: !replaying && !editing ? state.detour : null,
+    exclusions: replaying || editing ? [] : state.exclusions || [],
     track: replaying ? replay.samples.slice(0, Number($("scrub").value) + 1) : state.trajectory,
   });
 }
@@ -635,7 +690,8 @@ function renderNav(s) {
   const sensor = n?.sensors;
   $("sensor-summary").hidden = $("sensor-details").hidden = !sensor;
   if (sensor) {
-    text("sensor-summary", "실시간 · " + label(sensor.mode));
+    const recorded = replay && tab === "history" && replay.run.provenance.map_version === grid.version;
+    text("sensor-summary", (recorded ? "기록 위치 · 현재 센서 " : "실시간 · ") + label(sensor.mode));
     $("sensor-summary").classList.toggle("bad", !sensor.ready || sensor.latched);
     text("actual", "추정 궤적");
     text("range", "3 m 감지 범위");
@@ -681,6 +737,10 @@ function renderNav(s) {
     ? s.robot.command.map((value) => value.toFixed(2)).join(" / ") : "미확인");
   text("nav-stop", $("still").textContent);
   text("nav-time", measured(n.clock_s, "s"));
+  const observation = s.observation;
+  $("observation").hidden = !observation;
+  if (observation) text("observation",
+    `M1 관측 ${(observation.sim_ns / 1e9).toFixed(2)} s · 수신 후 ${observation.age_ms} ms`);
   text("nav-summary", `FollowPath 전송 ${n.actions}건 · 취소 완료 ${n.canceled}건`);
   if (tab !== "manual") return;
   html(
@@ -718,8 +778,15 @@ function render() {
   text("heading", r.sensor_fresh && Number.isFinite(r.yaw) ? Math.round((r.yaw * 180) / Math.PI) + "°" : "미확인");
   text("battery", percent(r.soc));
   text("dock", r.charging ? "충전 중" : r.docked ? "안착" : r.docked === false ? "분리" : "미확인");
-  const alert = s.events.find(pendingAlert);
+  const alert = s.events.findLast(pendingAlert);
   const msg = [
+    alert && [
+      replay ? "기록 재생 중 · 현재 경보" : "현재 경보",
+      "#" + alert.id, alert.detail?.name,
+      alert.kind === "UNKNOWN" ? "점검 판정 보류" : "미확인 이상 사건",
+      fmt(alert.at) + " KST", "기록에서 확인하세요.",
+    ].filter(Boolean).join(" · "),
+    feed.recovering() && "누락된 사건 이력을 다시 받는 중입니다.",
     inSim() && s.nav2.physics?.fault && "기체 SIM · " + label(s.nav2.physics.fault),
     inSim() && !s.nav2.connected && "ROS 2 · Nav2 연결 대기",
     inCampus() && !s.nav2.campus?.ready && (s.nav2.campus?.reason && s.nav2.campus.reason !== "READY"
@@ -736,10 +803,18 @@ function render() {
       ? "가상 비상정지 해제 · 운용 보류 중"
       : simManual() && s.teleop.generation ? "자동 순찰 보류 · 수동 조종권 사용 중" :
         s.reason && s.reason !== "SCHEDULED" && label(s.reason),
-    alert && (alert.kind === "UNKNOWN" ? "점검 판정 보류 · 기록에서 확인하세요." : "미확인 이상 사건 · 기록에서 확인하세요."),
   ].filter(Boolean);
-  text("warning", [...new Set(msg)].join(" · "));
+  const warning = [...new Set(msg)].join(" · ");
+  if ($("warning").textContent !== warning) text("warning", warning);
   $("warning").hidden = !msg.length;
+  const proposal = s.detour;
+  $("review").hidden = !proposal;
+  if (proposal) {
+    const kind = { DETOUR: "우회", REJOIN: "재합류", RELOCALIZED: "재위치 추정" }[proposal.kind];
+    text("review-title", `${kind} · ${proposal.name}까지`);
+    text("review-distance", s.alignment_required ? label("REJOIN_ALIGNMENT") : `필수점 순서 유지 · 귀환 포함 ${proposal.remaining_m.toFixed(2)} m`);
+  }
+  text("resume", proposal ? "경로 재승인" : "재개");
   text("title", active?.name || "순찰 대기");
   text("queue-state", label(s.queue_state));
   text(
@@ -783,7 +858,7 @@ function render() {
       (blocked && ["arm", "resume", "return"].includes(a)) ||
       (s.phase === "STOPPING" && ["pause", "resume", "return", "cancel"].includes(a)) ||
       (a === "arm" && (s.run_id || s.queue_state === "ARMED")) ||
-      (a === "resume" && (!s.run_id || s.queue_state !== "HELD")) ||
+      (a === "resume" && (!s.run_id || s.queue_state !== "HELD" || s.alignment_required)) ||
       (["return", "cancel"].includes(a) && !s.run_id)
     )
       b.disabled = true;
@@ -998,7 +1073,7 @@ function brief(event) {
     .filter(Boolean)
     .join(" · ");
 }
-const systemRun = (p) => p?.mode === "SIM" && p.control === "M32-MuJoCo-Campus-v3";
+const systemRun = (p) => p?.mode === "SIM" && ["M32-MuJoCo-Campus-v3", "M33-MuJoCo-Campus-v3"].includes(p.control);
 const physicsRun = (p) => p?.mode === "SIM" && (String(p.control).startsWith("M26-") ||
   (systemRun(p) && p.joint_feedback === "IF12_GO_SIM_12"));
 function isCampusRun(run) {
@@ -1006,7 +1081,7 @@ function isCampusRun(run) {
   try {
     const p = typeof run.provenance === "string" ? JSON.parse(run.provenance) : run.provenance;
     return systemRun(p) || physicsRun(p) ||
-      ["M9-Web-Campus-v3", "M24-Web-Campus-v3", "M25-Sensor-Campus-v3"].includes(p?.control);
+      ["M9-Web-Campus-v3", "M24-Web-Campus-v3", "M25-Sensor-Campus-v3", "M33-Corridor-Campus-v3"].includes(p?.control);
   } catch {
     return false;
   }
@@ -1034,7 +1109,7 @@ function renderHistory() {
     events
       .map((e) =>
         item(
-          label(e.kind) + " · " + fmt(e.at),
+          "#" + e.id + " · " + label(e.kind) + " · " + fmt(e.at),
           brief(e) + (e.ack_by ? ` · ${e.ack_by} 확인 · ${e.note || ""}` : ""),
           (e.run_id ? btn("jump", e.id, "시점 보기", true) : "") +
             (!e.ack_by ? btn("ack", e.id, "확인 메모") : ""),
@@ -1120,7 +1195,10 @@ function reportText(data) {
     ${panelEvidence(data)}
     <h2>미점검 지점</h2>${lines(missingRoute ? ["실행 당시 경로를 확인할 수 없습니다."] : data.missed.length ? data.missed : ["없음"])}
     <h2>충전 이력</h2>${lines((data.charges || []).map((c) => [c.kind === "PRE" ? "사전 충전" : "중도 충전", "시작 " + fmt(c.started_at), c.ended_at ? "종료 " + fmt(c.ended_at) : "종료 미확인", percent(c.initial_soc) + " → " + percent(c.final_soc), c.separated_at ? "분리 " + fmt(c.separated_at) : "분리 미확인"].join(" · ")))}
-    <h2 class="event-start">운용 사건</h2>${lines(data.events.map((e) => [fmt(e.at), label(e.kind), brief(e), e.ack_by, e.note].filter(Boolean).join(" · ")))}
+    ${data.unfinished?.length ? '<h2>미완료 사유</h2><div class="unfinished">' +
+      lines(data.unfinished.map((p) => [p.name, label(p.status), label(p.reason), p.event_id && "#" + p.event_id]
+        .filter(Boolean).join(" · "))) + "</div>" : ""}
+    <h2 class="event-start">운용 사건</h2>${lines(data.events.map((e) => ["#" + e.id, fmt(e.at), label(e.kind), brief(e), e.ack_by, e.note].filter(Boolean).join(" · ")))}
     <h2>실행 정보</h2>
     <small>실행 ID　${esc(r.id)}<br>기체　${esc(r.provenance.robot)} · ${esc(r.provenance.mode)} · ${esc(r.provenance.control)}
     ${systemRun(r.provenance) ? "<br>관절 응답　" + esc(r.provenance.joint_feedback || "미확인") : ""}
@@ -1131,8 +1209,9 @@ function reportText(data) {
       campus ? "" : $("attribution").textContent)}</small>`;
 }
 async function openRun(id, at) {
+  const stream = state.event_stream;
   const data = await api("report/" + encodeURIComponent(id));
-  if (tab !== "history") return;
+  if (tab !== "history" || state.event_stream !== stream) return;
   if (data.run.provenance.mode !== grid.mode) throw Error("실행 환경이 다른 기록입니다.");
   unplay();
   replay = data;
@@ -1295,8 +1374,11 @@ function renderManual(s, r) {
       : "자동 실행을 보류하고 정지를 확인하세요. 키를 놓으면 조종권이 해제됩니다.");
     text("manual-badge", m.active ? "이동 중" : canPress ? "입력 대기" : preparing ? "준비 중" : "입력 잠김");
     $("manual-badge").classList.toggle("good", canPress);
-    text("camera", "지도 기반 모의 시점 · 기체와 장애물 높이는 예시입니다.");
-    $("view").hidden = !r.sensor_fresh || !lastGood;
+    const frame = s.camera;
+    text("camera", frame ? (frame.fresh
+      ? `모의 전방 영상 · ${(frame.sim_ms/1000).toFixed(2)} s · 촬영 후 ${frame.age_ms} ms`
+      : label("CAMERA_EXPIRED")) : "지도 기반 모의 시점 · 기체와 장애물 높이는 예시입니다.");
+    $("view").hidden = !r.sensor_fresh || !lastGood || (frame && !frame.fresh);
     const prompt = forwardOnly() ? "W 키나 전진 버튼을 누르세요." : "버튼 또는 방향키를 누르세요.";
     text("manual-state", !current() ? "조종권을 요청하세요." : preparing ? label("TELEOP_PENDING") :
       canPress ? `제어 세대 ${m.generation} · ${m.active ? "키를 놓으면 정지합니다." : prompt}` :
@@ -1312,10 +1394,14 @@ async function manual(button, prepare = false, generation = manualGeneration) {
   if (!supportsManual()) throw Error(label("SIM_CONTROL_UNAVAILABLE"));
   if (button && !allowedButton(button)) throw Error(label("UNSUPPORTED_MOTION"));
   const v = button?.dataset.v.split(",").map(Number);
+  const exposure = state.camera && (button || prepare) ? Number($("view").dataset.step) : null;
+  if (state.camera && (button || prepare) && ($("view").hidden || !state.camera.fresh ||
+      exposure !== state.camera.step)) throw Error(label("CAMERA_EXPIRED"));
   return api("teleop", {
     seq: ++inputSeq,
     ticket: frameTicket,
     ...(simManual() ? { prepare, generation } : {}),
+    ...(exposure ? { frame_step: exposure } : {}),
     keys: button && forwardOnly() ? "KeyW" : button?.dataset.key,
     pressed: !!v,
     vx: v?.[0] ?? 0,

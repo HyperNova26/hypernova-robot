@@ -111,7 +111,8 @@ class IntegratedRig(SensorRig):
         terminal = self.terminal(d, intent, fault)
         self.decision = dict(window_ns=now, source_ms=stamps, limit_ms=limit, ttl_ms=ttl, terminal=terminal,
                              authority=d.motion.reason if d else None, candidate=world.candidate)
-        drive.step(cmd, world.lease_generation, terminal, ttl, world.speed_scale)
+        drive.step(cmd, world.lease_generation, terminal, ttl, world.speed_scale,
+                   manual=bool(getattr(self, "omni", False) and world.manual and world.manual.generation))
         if drive.halt:
             world.devices.fault.motor_fault_codes = [0]*11 + [drive.halt["stop"]]
         self.twist, self.scan = self._plant.read(drive)

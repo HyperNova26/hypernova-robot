@@ -72,6 +72,7 @@ class Drive:
         self.now = START - 2000
         self.session = Session(1, clock=lambda: self.now // 1000)
         self.allow_turn = bool(getattr(policy, "allow_turn", False))
+        self.allow_lateral = bool(getattr(policy, "allow_lateral", False))
         self.session.install(StraightTrot() if policy is None else policy, 1, stopped=True, assessed_ms=self.now // 1000)
         require(call("boot", self.now)["ok"], "boot")
         self.report = call("report", self.now)
@@ -82,6 +83,8 @@ class Drive:
         self.support_failure = ""
         self.last_sample = self.last_grid = START
         self.quiet = self.seq = self.generation = self.direction = 0
+        self.manual_key = None
+        self.manual_closed = False
         self.command = ZERO
         self.state = "STANDING"
 
@@ -134,18 +137,31 @@ class Drive:
         return ("crc" if self.crc and self.first is not None and now-self.first == 1_200_000
                 and any(self.command) else "")
 
-    def _command(self, command, generation, terminal):
+    def _command(self, command, generation, terminal, *, manual=False):
         if self.halt or self.event is not None:
             require(not any(command), "motion after terminal hold")
             return ZERO
+        if self.manual_key is not None and not manual:
+            self.manual_closed = True
         if any(command):
             vx, vy, wz = command
             sign = (1 if vx > 0. else -1) if vx else 0
-            if ((not vx and not self.allow_turn) or vy or abs(wz) > 1. or generation <= 0
+            if vy:
+                sign = 2 if vy > 0. else -2
+            key = tuple(np.sign(command)) if manual else None
+            # Auto may correct the sign of yaw while following a path. A
+            # manual grant owns just one signed axis until the key is lifted.
+            owner_changed = self.manual_closed or key != self.manual_key
+            if ((not vx and not self.allow_turn) or (vy and (not self.allow_lateral or vx or wz))
+                    or abs(wz) > 1. or generation <= 0
+                    or (manual and sum(bool(value) for value in command) != 1)
+                    or (generation == self.generation and owner_changed)
+                    or (generation == self.generation and (abs(self.direction) == 2) != bool(vy))
                     or (generation == self.generation and self.direction and sign and self.direction != sign)
                     or (generation != self.generation and (generation < self.generation or not self.still))):
                 self.fault = "UNSUPPORTED_MOTION"
             elif not terminal and not self.fault:
+                self.manual_closed, self.manual_key = False, key
                 if generation != self.generation or sign:
                     self.generation, self.direction = generation, sign
                 if self.first is None:
@@ -175,10 +191,10 @@ class Drive:
         require(result["ok"] and result["accepted"] == self.seq and
                 result["deadline_ms"] == grant.expires_ms - 2, "IF-12 admission")
 
-    def step(self, command, generation, terminal, ttl_ms, stride_scale):
+    def step(self, command, generation, terminal, ttl_ms, stride_scale, *, manual=False):
         w, now = self.world, self.now
         offset = len(w.samples)
-        self.command = self._command(command, generation, terminal)
+        self.command = self._command(command, generation, terminal, manual=manual)
         if not self.halt:
             self.begin_round(ttl_ms, stride_scale)
             fault = self._motor_fault(now)

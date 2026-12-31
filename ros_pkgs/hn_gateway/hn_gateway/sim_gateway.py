@@ -26,7 +26,7 @@ class SimGateway(Gateway):
             from .sim_teleop import SimTeleop
             check(teleop is True and version == "M9-Web-Campus-v3" and not world.lease_trial
                   and not getattr(world, "manual", None), "WRONG_ENVIRONMENT")
-            self._manual = world.manual = SimTeleop(self)
+            self._manual = world.manual = getattr(self, "manual_type", SimTeleop)(self)
 
     def _expire(self, now):
         if self._manual and self.motion and now >= self.motion:
