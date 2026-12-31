@@ -79,6 +79,15 @@ bool Telemetry::ingest(const hn_frame & frame, std::uint64_t now_ms) {
     auto & leg = legs_[msg.part];
     for (unsigned i = 0; i < 3; ++i)
       hazards_.joint_faults[msg.part * 3 + i] |= fb.axes[i].fault;
+    // A CUT or fault can withdraw validity in the measurement's own MCU tick.
+    // Only clear bits. A frozen clock cannot refresh or restore a measurement.
+    if (msg.seq <= withdrawn_[msg.part]) return false;
+    if (leg.stamp.seq && msg.seq > leg.stamp.seq && fb.mcu_ms == leg.stamp.mcu_ms) {
+      if (fb.valid != 7) withdrawn_[msg.part] = msg.seq;
+      for (unsigned i = 0; i < 3; ++i)
+        if (!(fb.valid & (1u << i))) leg.joints[i].valid = false;
+      return false;
+    }
     if (!advance(leg.stamp, fb.mcu_ms)) return false;
     for (unsigned i = 0; i < 3; ++i) {
       const auto & a = fb.axes[i];

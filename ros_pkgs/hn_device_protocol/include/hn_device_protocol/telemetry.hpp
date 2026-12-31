@@ -71,6 +71,7 @@ private:
   Sample anchor_{};
   Hazards hazards_{};
   std::array<Leg, HN_LEGS> legs_{};
+  std::array<std::uint32_t, HN_LEGS> withdrawn_{};
   Status status_{};
   Imu imu_{};
 };

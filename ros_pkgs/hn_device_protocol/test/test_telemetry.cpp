@@ -78,6 +78,45 @@ TEST_F(TelemetryTest, EachExplicitInvalidBitOverridesAPreviousCompleteGroup) {
   }
 }
 
+TEST_F(TelemetryTest, NewerSameTickFeedbackCanOnlyWithdrawValidity) {
+  for (unsigned leg = 0; leg < HN_LEGS; ++leg)
+    ASSERT_TRUE(rx.ingest(frame(feedback(leg, 8, 25)), 100));
+  ASSERT_TRUE(rx.complete(100, 20));
+  auto lost = feedback(2, 9, 25);
+  lost.body.fb.valid = 5;
+  for (auto & axis : lost.body.fb.axes) axis.q_mrad = 700;
+  EXPECT_FALSE(rx.ingest(frame(lost), 102));
+  EXPECT_EQ(rx.invalid_axis(), 7u);
+  EXPECT_FALSE(rx.complete(102, 20));
+  const auto & leg = rx.legs()[2];
+  EXPECT_TRUE(leg.joints[0].valid);
+  EXPECT_FALSE(leg.joints[1].valid);
+  EXPECT_TRUE(leg.joints[2].valid);
+  for (const auto & joint : leg.joints) EXPECT_DOUBLE_EQ(joint.position, 0.);
+  EXPECT_FALSE(rx.ingest(frame(feedback(2, 10, 25)), 103));
+  EXPECT_FALSE(rx.ingest(frame(feedback(2, 9, 26)), 103));  // Cannot reuse the withdrawal.
+  EXPECT_EQ(rx.invalid_axis(), 7u);
+  EXPECT_EQ(leg.stamp.seq, 8u);
+  EXPECT_EQ(leg.stamp.mcu_ms, 25u);
+  EXPECT_EQ(leg.stamp.received_ms, 100u);
+  EXPECT_FALSE(rx.fresh(leg.stamp, 120, 20));
+  ASSERT_TRUE(rx.ingest(frame(feedback(2, 11, 26)), 104));
+  EXPECT_FALSE(rx.invalid_axis());
+}
+
+TEST_F(TelemetryTest, ForeignOrStaleInvalidationsDoNotWithdrawCurrentFeedback) {
+  for (unsigned leg = 0; leg < HN_LEGS; ++leg)
+    ASSERT_TRUE(rx.ingest(frame(feedback(leg, 8, 25)), 100));
+  auto foreign = feedback(1, 9, 25);
+  ++foreign.identity.generation;
+  for (auto m : {feedback(1, 7, 25), feedback(1, 8, 25), feedback(1, 9, 24), foreign}) {
+    m.body.fb.valid = 0;
+    EXPECT_FALSE(rx.ingest(frame(m), 101));
+    EXPECT_FALSE(rx.invalid_axis());
+    EXPECT_TRUE(rx.complete(101, 20));
+  }
+}
+
 TEST_F(TelemetryTest, DistinguishesFalseZeroAndUnknownForEveryStatusSignal) {
   EXPECT_FALSE(rx.beacon().has_value());
   auto m = status(1, 10);

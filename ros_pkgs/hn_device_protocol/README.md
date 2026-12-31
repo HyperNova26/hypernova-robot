@@ -55,6 +55,7 @@ bash ros_pkgs/hn_device_protocol/test/verify_sim.sh --physics
 - `can_retry`는 원본 기한·세션과 네 프레임 전체를 다시 검사합니다. 재시도는 원래 바이트를 그대로 사용합니다. 이미 수신기가 관측해 폐기한 순번을 다시 수락하지 않습니다.
 - [역방향 변환](./include/hn_device_protocol/telemetry.hpp)은 원본 MCU 시각, 호스트 단조 수신 시각과 순번을 보관합니다. `fresh`는 수신 경과 시간과 같은 세션에서 확인한 MCU 시간 진행을 함께 검사합니다. `complete`는 동일 순번·측정 시각의 12축이 모두 최신이고 정상인지 확인합니다. 한 다리 관측은 개별 조회할 수 있습니다.
 - `ingest`의 반환값은 측정값 갱신 여부입니다. 같은 밀리초에 들어온 비상정지·고장과 응답 순번 모순은 별도 `hazards()`에 유지합니다. 이런 상태에서는 `beacon()`을 제공하지 않습니다. 정상 측정만으로 기록을 지울 수 없습니다.
+- [M22](../../docs/architecture/m22-motor-bus.md)에서는 같은 MCU 밀리초에 더 큰 순번의 FB가 축을 무효화해도 즉시 반영합니다. 이때 `ingest`는 false이며 기존 측정 시각과 값은 유지합니다. `invalid_axis()`와 `complete()`로 유효성을 확인합니다.
 - MCU 측에서는 [수신기](../../firmware/hn_link/include/hn_receiver.h)가 전송과 수락·적용을 구분합니다. 양쪽 부팅 ID가 바뀌거나 시계가 역행하면 이전 세션을 사용할 수 없습니다.
 
 ## 시험 범위와 다음 단계

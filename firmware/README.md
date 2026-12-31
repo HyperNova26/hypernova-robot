@@ -11,6 +11,10 @@ MCU, 모터 컨트롤러, 센서 인터페이스처럼 보드에 올라가는 �
 [생성기](../tools/generate_hn_sim_limits.py)가 M18에서 고정한 SIM v0.1을 읽어 빌드 디렉터리에 정수 한계표를 만듭니다.
 실물용 보정값과 보드 드라이버는 포함하지 않습니다. [펌웨어와 시스템 SW의 완료 기준](../docs/architecture/firmware-system-acceptance.md)에서 통합 순서와 남은 시험을 확인할 수 있습니다.
 
+[M22 가상 4버스](../docs/architecture/m22-motor-bus.md)는 [C11 제어 코어](./hn_control/include/hn_control.h)와 독립 가상 모터를 연결합니다.
+저장소 루트에서 `bash firmware/hn_control/test/verify_sim.sh --physics`로 PCBA와 R7의 모터 송수신과 고장 차단을 재현합니다.
+기준판의 GO 코덱과 벡터를 임시 경로에만 추출합니다. 보드 이미지, UART 드라이버와 모터 구동 기능은 포함하지 않습니다.
+
 ## 보드별 기록
 
 target마다 가능하면 이만큼은 남깁니다.
