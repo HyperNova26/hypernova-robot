@@ -123,7 +123,7 @@ class Simulator:
             self.charging = self.fault != "charge_stalled" and self.connected
             if self.charging:
                 self.soc = min(1., self.soc + .05 * dt)
-        elif phase in ("UNDOCK", "STOPPING") and self.fault != "undock_failure":
+        elif phase in ("UNDOCK", "STOPPING", "HELD") and self.fault != "undock_failure":
             self.docked = False
 
     def _step(self, dt):

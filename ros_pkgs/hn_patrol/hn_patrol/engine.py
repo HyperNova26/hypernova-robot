@@ -136,6 +136,8 @@ class Patrol(Queue):
             return
         if s["goal"]:
             self.event("REVOKE", goal_id=s["goal"]["id"], reason=reason)
+        if s["charge_id"] and s["phase"] == "CHARGING":
+            self.event("CHARGE_END_REQUESTED", charge_id=s["charge_id"], reason=reason)
         s.update(queue_state="HELD", phase="HELD", reason=reason, goal=None, obstacle_since=None)
         self.write("UPDATE queue_items SET status='HELD',reason=? WHERE status='RUNNING'", reason)
         self.write("UPDATE runs SET status='HELD',reason=? WHERE id=?", reason, s["run_id"])
@@ -144,8 +146,6 @@ class Patrol(Queue):
 
     def _cancel(self, reason):
         s = self.state
-        if s["charge_id"] and s["phase"] == "CHARGING":
-            self.event("CHARGE_END_REQUESTED", charge_id=s["charge_id"], reason=reason)
         self._hold(reason)
         if s["item"]:
             s.update(phase="STOPPING", cancel_reason=reason)
@@ -184,8 +184,7 @@ class Patrol(Queue):
                     "WAIT_FOR_SAFE_STOP")
             self._check_route()
             require(self.obs.pack == s["pack"], "PACK_CHANGED")
-            if not s["charge_id"]:
-                require(self.obs.docked is False and self.obs.charging is False, "NOT_SEPARATED")
+            require(self.obs.docked is False and self.obs.charging is False, "NOT_SEPARATED")
             if action == "return":
                 require(not s["charge_id"], "CHARGE_ACTIVE")
                 require(not s["early"], "ALREADY_RETURNING")
@@ -195,6 +194,13 @@ class Patrol(Queue):
                 self._return_estimate(s["return_path"])
             elif not s["charge_id"] and not s["early"]:
                 self._next_path()  # Reject rejoining an unrelated corridor before rearming.
+            elif s["charge_id"]:
+                # The prior contact cycle remains in the event log. A new
+                # attempt must establish its own dock, current and release.
+                prior = self.one("SELECT * FROM charges WHERE item_id=?", s["charge_id"])
+                self.event("CHARGE_RETRY", previous=prior, attempt=s["attempt"]+1)
+                self.write("""UPDATE charges SET docked_at=NULL,started_at=NULL,ended_at=NULL,
+                              separated_at=NULL,final_soc=NULL WHERE item_id=?""", s["charge_id"])
             s.update(queue_state="ARMED", reason="", phase="PREPARE", attempt=s["attempt"] + 1, goal=None)
             self.write("UPDATE queue_items SET status='RUNNING',reason='' WHERE id=?", s["charge_id"] or s["item"])
             self.write("UPDATE runs SET status='RUNNING',attempt=?,reason='' WHERE id=?", s["attempt"], s["run_id"])
@@ -257,7 +263,7 @@ class Patrol(Queue):
         normal = status == "SUCCEEDED"
         if s["charge_id"]:
             self.write("UPDATE queue_items SET status='CANCELED',reason=? WHERE id=?", reason, s["charge_id"])
-            self.write("UPDATE charges SET separated_at=?,final_soc=? WHERE item_id=?",
+            self.write("UPDATE charges SET separated_at=?,final_soc=? WHERE item_id=? AND separated_at IS NULL",
                        self.clock(), o.soc, s["charge_id"])
         self.write("UPDATE queue_items SET status=?,reason=? WHERE id=?", status, reason, s["item"])
         self.write("UPDATE runs SET status=?,ended_at=?,reason=?,final_soc=? WHERE id=?",
@@ -361,6 +367,9 @@ class Patrol(Queue):
 
     def _charge_end_feedback(self, cid, now):
         """Record the first confirmed stop time. Return True if current reappears."""
+        if self.obs.docked is True:
+            self.write("""UPDATE charges SET separated_at=NULL,final_soc=NULL
+                          WHERE item_id=? AND separated_at IS NOT NULL""", cid)
         if self.obs.charging is False:
             change = self.db.execute("""UPDATE charges SET ended_at=?
                                         WHERE item_id=? AND started_at IS NOT NULL AND ended_at IS NULL""",
@@ -368,12 +377,24 @@ class Patrol(Queue):
             if change.rowcount:
                 self.event("CHARGE_ENDED", charge_id=cid, soc=self.obs.soc)
         elif self.obs.charging is True:
-            change = self.db.execute("UPDATE charges SET ended_at=NULL WHERE item_id=? AND ended_at IS NOT NULL",
+            change = self.db.execute("""UPDATE charges SET ended_at=NULL,separated_at=NULL,final_soc=NULL
+                                        WHERE item_id=? AND ended_at IS NOT NULL""",
                                      (cid,))
             if change.rowcount:
                 self.event("CHARGE_RESTARTED", charge_id=cid, soc=self.obs.soc)
                 return True
         return False
+
+    def _held_charge_feedback(self, cid, now):
+        """Observe a de-energized, open contact without completing or resuming the job."""
+        o = self.obs
+        self._charge_end_feedback(cid, now)
+        if o.docked is False and o.charging is False and o.still:
+            released = self.db.execute("""UPDATE charges SET separated_at=?,final_soc=?
+                                          WHERE item_id=? AND ended_at IS NOT NULL AND separated_at IS NULL""",
+                                       (now, o.soc, cid))
+            if released.rowcount:
+                self.event("CHARGE_RELEASED_HELD", charge_id=cid, soc=o.soc)
 
     def _charge(self):
         s, o, now = self.state, self.obs, self.clock()
@@ -531,12 +552,16 @@ class Patrol(Queue):
     def _advance(self):
         s, o = self.state, self.obs
         if s.get("cancel_reason"):
-            if s["charge_id"] and not o.state_block and o.pack == s["pack"]:
+            if s["charge_id"]:
+                if o.state_block or o.pack != s["pack"]:
+                    return
                 self._charge_end_feedback(s["charge_id"], self.clock())
             if o.still and not o.state_block and o.docked is False and o.charging is False:
                 self._finish("CANCELED", s["cancel_reason"])
             return
         if s["queue_state"] != "ARMED":
+            if s["charge_id"] and not o.state_block and o.pack == s["pack"]:
+                self._held_charge_feedback(s["charge_id"], self.clock())
             return
         if o.block or o.control in ("ERROR", "ESTOP", "TELEOP", "PAUSED"):
             return self._hold(o.block or o.control)
@@ -551,8 +576,7 @@ class Patrol(Queue):
         self._check_route()
         if s["phase"] not in ("DOCK", "CHARGING", "UNDOCK") and (
                 o.docked is not False or o.charging is not False):
-            if not (s["charge_id"] and s["phase"] == "PREPARE" and o.still):
-                return self._hold("NOT_SEPARATED")
+            return self._hold("NOT_SEPARATED")
         if s["phase"] in ("VERIFY", "INSPECT"):
             return self._verify()
         if s["phase"] in ("NAV", "PREPARE", "BRAKE", "WAIT_CLEAR") and o.obstacle:

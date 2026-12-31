@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""M10–M19: one dedicated Jazzy domain, one headless HYPER and one campus mission.
+"""M10–M20: one dedicated Jazzy domain, one headless HYPER and one campus queue.
 
 The test client uses the gateway's normal ticket and command API in process.
 No HTTP listener, device adapter, CAN endpoint or physical power command.
@@ -69,7 +69,7 @@ class Client:
             request_id=uuid4().hex, action=action, params=params, ticket=s["session"]["ticket"]))
 
 
-def exercise(case, world, stack):
+def exercise(case, world, stack, queue=None):
     driver, gait, monitor = world.driver, world.gait, world.campus_monitor
     patrol = driver.patrol
     client = Client(SimGateway(patrol, world))
@@ -84,10 +84,14 @@ def exercise(case, world, stack):
     if case == "compound":
         from compound_trial import Compound
         crossing = Compound()
-    saved = client.command("save", name=f"{label} {case}",
-                           points=patrol.map.demo_points()[1 if long_route else 0])
-    client.command("approve", **saved)
-    client.command("enqueue", route_id=saved["route_id"])
+    if queue:
+        label = "M20"
+        queue.enqueue(client, world)
+    else:
+        saved = client.command("save", name=f"{label} {case}",
+                               points=patrol.map.demo_points()[1 if long_route else 0])
+        client.command("approve", **saved)
+        client.command("enqueue", route_id=saved["route_id"])
     client.command("arm")
     trace, phases = [], []
     timing = None
@@ -96,7 +100,7 @@ def exercise(case, world, stack):
         timing = Timing()
     run = injected = blocked = previous = None
     start = time.monotonic()
-    for k in range(60000 if long_route else 5500):
+    for k in range(60000 if long_route else 11000 if queue else 5500):
         if timing:
             started = time.monotonic_ns()
         if k % 15 == 0:
@@ -146,6 +150,8 @@ def exercise(case, world, stack):
             trace[-1].update({f"service_{key}": value for key, value in world.service.items()})
         if world.freshness:
             world.freshness.record(k, trace[-1], gait.trial.injection)
+        if queue:
+            queue.record(trace[-1], world)
         if bias:
             bias.step(k, world, obs, trace[-1])
         if crossing:
@@ -173,6 +179,8 @@ def exercise(case, world, stack):
             if k - blocked > 350:
                 break
         terminal = blocked is not None or (run and not s["run_id"])
+        if queue:
+            terminal = queue.done(s, k, blocked)
         if terminal and stopped:
             if timing and blocked is not None and not timing.wait(k, client, world):
                 continue
@@ -217,6 +225,8 @@ def exercise(case, world, stack):
         extra["refine"] = dict(geometry=GEOMETRY, service=PROFILE)
     if world.freshness:
         extra["freshness"] = world.freshness.evidence(world)
+    if queue:
+        extra["queue"] = queue.evidence()
     result.update(extra)
     result.update(tracking=world.tracking, forecast_per_planned_m=patrol.energy.per_m,
                   consumption_per_measured_m=world.meter.per_m,
@@ -227,7 +237,8 @@ def exercise(case, world, stack):
 def verify(result, trace, report, gait, campus, output):
     case, blocked = result["case"], result["held_step"]
     audit, grid = result["audit"], result["campus"]
-    result["mission"] = report["run"]
+    if "queue" not in result:
+        result["mission"] = report["run"]
     write(output / "mission.json", report)
     arrays = {key: np.array([sample[key] for sample in trace]) for key in trace[0]}
     np.savez_compressed(output / "trace.npz", **arrays)
@@ -245,6 +256,11 @@ def verify(result, trace, report, gait, campus, output):
         result["settle_s"] = (stop-blocked)*.02
         result["drift_after_hold_m"] = float(np.linalg.norm(xyz[blocked:, :2]-xyz[blocked, :2], axis=1).max())
     write(output / "result.json", result)
+    if "queue" in result:
+        from queue_audit import verify as verify_queue
+        assert all(campus.free(*p) for p in xyz[:, :2].tolist()), "outside campus corridor"
+        result["queue_check"] = verify_queue(result, arrays, report, output)
+        return
     if case == "library" or (case == "patrol" and result["tracking"] == "margin"):
         from long_audit import audit_route
         result["route_audit"] = audit_route(result, arrays, report)
@@ -358,6 +374,12 @@ def verify(result, trace, report, gait, campus, output):
 
 def run(args):
     trial = Robustness(args.disturbance) if args.disturbance else None
+    queue = None
+    if args.queue_case:
+        from queue_trial import QueueTrial
+        if (args.disturbance, args.fastdds, args.freshness) != ("combined13", "sync", "latest"):
+            raise ValueError("M20 requires the synchronous M19 combined profile")
+        queue = QueueTrial(args.queue_case)
     freshness = None
     if args.freshness:
         from freshness_trial import Freshness
@@ -423,6 +445,8 @@ def run(args):
         if args.refine:
             from state_service import top_up
             world.top_up = top_up
+        if queue:
+            queue.configure(world)
         try:
             world.ready()
             if args.fastdds:
@@ -430,7 +454,7 @@ def run(args):
                 monitor = Monitor(world.procs)
                 monitor.start()
             try:
-                run_id, result, trace = exercise(args.case, world, stack)
+                run_id, result, trace = exercise(args.case, world, stack, queue)
             finally:
                 if args.fastdds:
                     resources = monitor.stop()
@@ -445,13 +469,16 @@ def run(args):
                     break
             else:
                 raise RuntimeError("campus shutdown stop unconfirmed")
-        report = world.driver.patrol.report(run_id)
+        report = queue.report(world.driver.patrol) if queue else world.driver.patrol.report(run_id)
     if args.fastdds:
         write(output / "resources.json", resources)
     result["shutdown_stop_confirmed"] = True
     verify(result, trace, report, gait, inputs.campus, output)
     result["passed"] = True
     write(output / "result.json", result)
+    if queue:
+        print("PASS M20", queue.case, result["queue_check"]["status"], round(result["trajectory_m"], 3), "m")
+        return
     label = "M14" if args.timing else "M13" if trial else milestone(args.case, args.tracking)
     if gait.settle:
         label = "M17" if args.refine else "M16" if args.turn else "M15"
@@ -475,6 +502,7 @@ if __name__ == "__main__":
     parser.add_argument("--refine", action="store_true")
     parser.add_argument("--fastdds", choices=("sync", "async"))
     parser.add_argument("--freshness", choices=("latest", "gap", "edge"))
+    parser.add_argument("--queue-case", choices=("complete", "stall"))
     if not __debug__:
         parser.error("enable assertions")
     run(parser.parse_args())

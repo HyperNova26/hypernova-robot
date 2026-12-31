@@ -606,3 +606,115 @@ def test_other_modes_do_not_create_a_database(tmp_path, mode):
     with pytest.raises(ValueError, match="SIMULATION_ONLY"):
         Patrol(db, CampusMap.synthetic(), mode=mode)
     assert not db.exists()
+
+
+def _stalled_with_current(system):
+    p, sim = system
+    sim.soc = .105
+    start(p)
+    until(sim, lambda s: s["phase"] == "CHARGING")
+    run = p.state["run_id"]
+    # Model current feedback with no gain at the battery. The ordinary
+    # charge_stalled MOCK fixture instead reports no current at all.
+    first = replace(p.obs, charging=True, docked=True)
+    sim.now += .1
+    p.tick(first)
+    sim.now += 5.1
+    assert p.tick(first) is None and p.state["reason"] == "CHARGE_STALLED"
+    return p, sim, run
+
+
+@pytest.mark.parametrize("bad", [
+    dict(pack="another"), dict(safe=False), dict(connected=False), dict(soc=None), dict(charging=None),
+])
+def test_held_charge_records_only_live_same_pack_feedback(system, bad):
+    p, sim, run = _stalled_with_current(system)
+    off = replace(p.obs, charging=False, docked=False)
+    sim.now += .1
+    p.tick(replace(off, **bad))
+    c, = p.report(run)["charges"]
+    assert c["started_at"] and c["ended_at"] is c["separated_at"] is c["final_soc"] is None
+    sim.now += .1
+    p.tick(replace(off, stopped=False))
+    c, = p.report(run)["charges"]
+    assert c["ended_at"] == sim.now and c["separated_at"] is None
+    for _ in range(3):
+        sim.now += .1
+        assert p.tick(off) is None
+    m = p.report(run)
+    c, = m["charges"]
+    assert c["ended_at"] < c["separated_at"] < sim.now and c["final_soc"] == off.soc
+    assert [e["kind"] for e in m["events"]][-4:] == [
+        "CHARGE_END_REQUESTED", "HELD", "CHARGE_ENDED", "CHARGE_RELEASED_HELD"]
+    assert m["run"]["status"] == "HELD" and not p.state["goal"]
+    assert p.state["queue_state"] == "HELD" and p.state["reason"] == "CHARGE_STALLED"
+
+
+@pytest.mark.parametrize("signal", [dict(docked=True), dict(charging=True)])
+def test_contact_or_current_return_requires_a_new_release_before_retry(system, signal):
+    p, sim, run = _stalled_with_current(system)
+    off = replace(p.obs, charging=False, docked=False)
+    p.tick(off)
+    assert p.report(run)["charges"][0]["separated_at"]
+    p.tick(replace(off, **signal))
+    c, = p.report(run)["charges"]
+    assert c["separated_at"] is c["final_soc"] is None
+    assert bool(c["ended_at"]) == ("docked" in signal)
+    with pytest.raises(ValueError, match="NOT_SEPARATED"):
+        p.command("early", "resume")
+    sim.now += .1
+    p.tick(off)
+    p.command("later", "resume")
+    c, = p.report(run)["charges"]
+    assert all(c[k] is None for k in ("started_at", "docked_at", "ended_at", "separated_at", "final_soc"))
+    assert p.state["attempt"] == 2 and p.state["phase"] == "PREPARE"
+    # Return from the manually injected observations to the same open contact.
+    sim.docked, sim.charging = off.docked, off.charging
+    until(sim, lambda s: s["phase"] == "IDLE")
+    m = p.report(run)
+    assert m["run"]["status"] == "SUCCEEDED" and len(m["charges"]) == 1
+    assert [e["kind"] for e in m["events"]].count("SEPARATED") == 1
+
+
+def test_cancel_charge_cannot_accept_detachment_of_another_pack(system):
+    p, sim, run = _stalled_with_current(system)
+    p.command("stop", "stop")
+    off = replace(p.obs, charging=False, docked=False)
+    p.tick(replace(off, pack="wrong"))
+    assert p.state["phase"] == "STOPPING" and not p.report(run)["charges"][0]["ended_at"]
+    p.tick(off)
+    assert p.report(run)["run"]["status"] == "CANCELED"
+    assert [e["kind"] for e in p.report(run)["events"]].count("CHARGE_END_REQUESTED") == 1
+
+
+def test_recontact_while_stopping_invalidates_previous_held_release(system):
+    p, sim, run = _stalled_with_current(system)
+    off = replace(p.obs, charging=False, docked=False)
+    p.tick(off)
+    first = p.report(run)["charges"][0]["separated_at"]
+    p.command("stop", "stop")
+    sim.now += .1
+    p.tick(replace(off, docked=True))
+    c, = p.report(run)["charges"]
+    assert c["ended_at"] and c["separated_at"] is c["final_soc"] is None
+    sim.now += .1
+    p.tick(replace(off, soc=.103))
+    m = p.report(run)
+    c, = m["charges"]
+    assert c["separated_at"] == sim.now > first
+    assert c["final_soc"] == m["run"]["final_soc"] == .103
+
+
+@pytest.mark.parametrize("signal", [dict(docked=True), dict(charging=True), dict(charging=None)])
+def test_retry_rechecks_separation_before_requesting_a_new_dock(system, signal):
+    p, sim, run = _stalled_with_current(system)
+    off = replace(p.obs, charging=False, docked=False)
+    p.tick(off)
+    old, = p.report(run)["charges"]
+    p.command("retry", "resume")
+    sim.now += .1
+    assert p.tick(replace(off, **signal)) is None
+    assert p.state["phase"] == "HELD" and p.state["reason"] == "NOT_SEPARATED"
+    events = p.report(run)["events"]
+    assert [e["detail"] for e in events if e["kind"] == "CHARGE_RETRY"] == [dict(previous=old, attempt=2)]
+    assert not [e for e in events if e["kind"] == "SEPARATED"]

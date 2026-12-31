@@ -94,6 +94,7 @@ class World:
         self.solitary = False
         self.undock_ticks = 0
         self.docked = self.charging = False
+        self.charge_stalled = False
         self.blocked_reason = ""
         self.fault = None
         if campus_inputs:
@@ -212,7 +213,8 @@ class World:
                 elif self.docked:
                     self.charging = True
                     power = self.devices.power
-                    power.percentage = min(1., power.percentage + .01)
+                    if not self.charge_stalled:
+                        power.percentage = min(1., power.percentage + .01)
                 return
         if self.docked:
             self.undock_ticks += 1

@@ -119,6 +119,8 @@ const labels = {
   CHARGE_TARGET_REACHED: "충전 목표량 도달",
   CHARGE_END_REQUESTED: "충전 종료 요청",
   CHARGE_ENDED: "충전 종료 확인",
+  CHARGE_RELEASED_HELD: "충전기 분리 확인 · 임무 보류 유지",
+  CHARGE_RETRY: "운영자 승인 후 충전 재시도",
   CHARGE_RESTARTED: "종료 확인 후 충전 재감지",
   SEPARATED: "충전기 분리 완료",
   FINISHED: "실행 종료",
