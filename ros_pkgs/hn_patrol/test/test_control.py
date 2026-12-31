@@ -120,3 +120,41 @@ def test_revoke_cannot_be_reversed_by_new_twist_or_same_owner():
     lease.observe(decision(seq=2, mode=0, active=False), 1002)
     lease.observe(decision(seq=3, mode=2, issued_ms=1003), 1003)
     assert control.policy_input(lease, SPEED, 1003, 1004, closed=False) == control.stop()
+
+
+@pytest.mark.parametrize("event", ["live", "newer", "withdraw", "zero", "replaced", "closed"])
+def test_commit_serializes_revocation_with_the_original_twist(adapters, monkeypatch, event):
+    _, receiver = adapters
+    nav = object.__new__(receiver)
+    nav._lock, nav._closed = Lock(), False
+    nav._cmd, nav._cmd_wall = np.array(SPEED), 1.001
+    nav.lease = VelocityLease(41)
+    monkeypatch.setitem(receiver.command_with_generation.__globals__, "time",
+                        Fields(monotonic_ns=lambda: 1003_000_000))
+    nav.lease.observe(decision(), 1001)
+    nav.command_with_generation()
+    snapshot = nav.sampled_decision
+    msg = decision(seq=2, issued_ms=1002, expires_ms=1070)
+    if event == "zero":
+        msg.twist.linear.x = 0.
+    if event == "replaced":
+        msg.generation += 1
+    if event == "withdraw":
+        msg.active = False
+    nav._closed = event == "closed"
+    if event != "live":
+        nav.lease.observe(msg, 1003)
+    calls = []
+
+    def send(*values):
+        assert nav._lock.locked()
+        calls.append(values)
+
+    if event in ("live", "newer"):
+        nav.commit_motion(snapshot, send)
+        assert calls == [(1003_000_000, 1, 1080, SPEED) if event == "live" else (1003_000_000, 2, 1070, SPEED)]
+    else:
+        with pytest.raises(ValueError, match="REVOKED"):
+            nav.commit_motion(snapshot, send)
+        assert not calls
+    assert snapshot["seq"] == 1 and snapshot["twist"] == snapshot["velocity"] == list(SPEED)

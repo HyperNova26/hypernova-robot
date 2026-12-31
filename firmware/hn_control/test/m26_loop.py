@@ -70,10 +70,9 @@ class Drive:
                       CatchWorld(root, spec, scene=scene, station=station, catch=catch))
         self.call, self.crc, self.record = call, crc, record
         self.now = START - 2000
-        self.session = Session(1, clock=lambda: self.now // 1000)
+        self.session = self._controller(root, policy)
         self.allow_turn = bool(getattr(policy, "allow_turn", False))
         self.allow_lateral = bool(getattr(policy, "allow_lateral", False))
-        self.session.install(StraightTrot() if policy is None else policy, 1, stopped=True, assessed_ms=self.now // 1000)
         require(call("boot", self.now)["ok"], "boot")
         self.report = call("report", self.now)
         require(self.report["ok"] and not self.report["valid"], "invalid boot feedback")
@@ -87,6 +86,11 @@ class Drive:
         self.manual_closed = False
         self.command = ZERO
         self.state = "STANDING"
+
+    def _controller(self, root, policy):
+        session = Session(1, clock=lambda: self.now // 1000)
+        session.install(StraightTrot() if policy is None else policy, 1, stopped=True, assessed_ms=self.now // 1000)
+        return session
 
     @property
     def still(self):
@@ -197,6 +201,7 @@ class Drive:
         self.command = self._command(command, generation, terminal, manual=manual)
         if not self.halt:
             self.begin_round(ttl_ms, stride_scale)
+        if not self.halt:
             fault = self._motor_fault(now)
             end, reply = exchange(w, self.call, now, fault=fault)
             if reply["stop"]:
@@ -211,7 +216,7 @@ class Drive:
                 self.report = self.call("report", end)
                 require(self.report["ok"] and self.report["valid"] and
                         self.report["applied"] == self.seq, "host feedback")
-        else:
+        elif self.event != now:
             require(not self.call("send", now)["tx"], "motion after firmware stop")
         self.now += PERIOD
         w.advance(self.now)

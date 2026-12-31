@@ -279,7 +279,7 @@ def check_web(trial, runs):
     return polls
 
 
-def handoff(row, before, owners, seen, attempt, manual_generation):
+def handoff(row, before, owners, seen, attempt, manual_generation, *, m35=False):
     """Check command ownership, source timestamps and the original application lease."""
     intent, cmd, gen = row["intent"], row["applied"], row["generation"]
     if row["manual"] and any(cmd):
@@ -302,13 +302,18 @@ def handoff(row, before, owners, seen, attempt, manual_generation):
     if any(cmd):
         now, _, expires = row["lease"]
         use, limit = row["window_ns"], row["limit_ms"]
+        if m35:
+            from m35_replay import budget
+            ttl = budget(row)
+        else:
+            ttl = min(40, limit - math.ceil(use/1.e6))
         check(not row["terminal"] and not row["charging"] and not row["docked"] and not (row["manual"] and row["charge_id"])
               and now <= use/1.e6 and state_window(row["source_ms"], use)
               and limit <= min(expires, intent["deadline_ms"])
-              and 23 <= row["ttl_ms"] == min(40, limit - math.ceil(use/1.e6)), "invalid handoff")
+              and 23 <= row["ttl_ms"] == ttl, "invalid handoff")
 
 
-def verify(folder, root, data, binary):
+def verify(folder, root, data, binary, *, m35=False):
     from campus_runtime import HASHES, SOURCE
     from gait_assets import SCENE
     from integrated_plant import PhysicalSensors, source
@@ -324,7 +329,12 @@ def verify(folder, root, data, binary):
     check((directory/"SOURCE_COMMIT").read_text().strip() == SOURCE and all(
         hashlib.sha256((directory/name).read_bytes()).hexdigest() == digest for name, digest in HASHES.items()),
         "unexpected campus map")
-    check(json.loads((folder/"source.json").read_text()) == source(root, data), "model or simulation version")
+    recorded_source = json.loads((folder/"source.json").read_text())
+    if m35:
+        from m35_replay import PolicyReplay
+        from m35_drive import PolicyDrive
+        replay = PolicyReplay(recorded_source.pop("guard_run_id"))
+    check(recorded_source == source(root, data), "model or simulation version")
     campus = CampusMap.load(directory, sim_nogo_yaml=directory/"sim_nogo.yaml")
     x, y = campus.station
     entry_u, entry_v = campus.world_to_pixel((x+.15, y))
@@ -352,7 +362,10 @@ def verify(folder, root, data, binary):
     max_yaw = max_wz = 0.
     recent = deque(maxlen=STATE_VALID_MS//CONTROL_MS)
     with bridge(binary, BOARD, instrumented) as call, (folder/"ticks.jsonl").open() as f:
-        drive = Drive(root, data/SCENE, campus.station, call, crc=crc, policy=SteeringTrot())
+        if m35:
+            drive = PolicyDrive(root, data/SCENE, campus.station, call, crc=crc)
+        else:
+            drive = Drive(root, data/SCENE, campus.station, call, crc=crc, policy=SteeringTrot())
         for step, line in enumerate(f, 1):
             row = json.loads(line)
             intent, cmd, t = row["intent"], row["applied"], step/50
@@ -401,7 +414,7 @@ def verify(folder, root, data, binary):
                     short_lease = step
             before = estimator.status(t)
             check(row["step"] == step and before == row["before"], "missing tick or changed decision")
-            handoff(row, before, owners, seen, 2 if resumed else 1, manual_gen)
+            handoff(row, before, owners, seen, 2 if resumed else 1, manual_gen, m35=m35)
             if any(cmd):
                 check(not stop and (not observed or resumed), "motion during hold")
                 moved += 1
@@ -409,7 +422,10 @@ def verify(folder, root, data, binary):
                 reverse += int(cmd[0] < 0)
                 manual += int(bool(row["manual"]))
                 max_wz = max(max_wz, abs(cmd[2]))
-            drive.step(tuple(cmd), row["generation"], row["terminal"], row["ttl_ms"], before["speed_scale"])
+            if m35:
+                replay.cycle(drive, row, before)
+            else:
+                drive.step(tuple(cmd), row["generation"], row["terminal"], row["ttl_ms"], before["speed_scale"])
             check(drive.status() == row["physics"] and list(drive.command) == cmd, "changed firmware or support")
             check(row.get("stop_observation") == drive.stop_observation(), "changed stop observation")
             check(not row["stopped"] or (drive.still and row["guard_stopped"]), "false stop report")
@@ -515,6 +531,7 @@ def verify(folder, root, data, binary):
     check(rms <= .10 and max(errors) <= .15, "excessive localization error")
     run = trial["reports"][-1]["run"]
     return dict(simulation_only=True, hardware_approved=False, policy_approved=False, robots=1, case=case,
+                **(dict(policy=replay.summary(case, moved)) if m35 else {}),
                 board=BOARD, run_ids=runs, outcome=run["status"], fault=run["reason"], steps=step,
                 scans=scans, moving_steps=moved, stride_reduced_steps=slower, reverse_steps=reverse,
                 manual_steps=manual, charged_steps=pack.charged, final_soc=pack.soc, resumed_step=resumed,
@@ -532,9 +549,10 @@ if __name__ == "__main__":
     cli.add_argument("--root", type=Path, required=True)
     cli.add_argument("--data", type=Path, default=Path.home()/"hypernova-data")
     cli.add_argument("--bridge", type=Path, required=True)
+    cli.add_argument("--m35", action="store_true")
     args = cli.parse_args()
     from m32_bundle import replay_bundle
-    replay_bundle(args.root, args.bridge, args.folder)
-    result = verify(args.folder, args.root, args.data, args.bridge)
+    replay_bundle(args.root, args.bridge, args.folder, m35=args.m35)
+    result = verify(args.folder, args.root, args.data, args.bridge, m35=args.m35)
     (args.folder/"audit.json").write_text(json.dumps(result, indent=2, allow_nan=False) + "\n")
-    print("PASS M32 record/replay", result["case"], result["outcome"], result["observer"]["state"])
+    print("PASS", "M35" if args.m35 else "M32", "record/replay", result["case"], result["outcome"], result["observer"]["state"])

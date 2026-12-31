@@ -77,4 +77,24 @@ class GuardedSimNav(SimNav):
             now = time.monotonic_ns() / 1_000_000
             velocity = policy_input(self.lease, self._cmd, self._cmd_wall * 1000, now, closed=self._closed)
             command = np.asarray(velocity, dtype=np.float32)
+            # M35 consumes the exact decision paired with this Twist, never
+            # the potentially newer sample on the patrol's other subscription.
+            lease = self.lease
+            self.sampled_decision = dict(run_id=lease.run_id, generation=lease.generation, mode=lease.mode,
+                                         seq=lease.seq, issued_ms=lease.issued, expires_ms=lease.expires,
+                                         velocity=list(lease.velocity) if lease.velocity is not None else None,
+                                         twist=list(map(float, self._cmd)), received_ms=max(0., self._cmd_wall * 1000),
+                                         retired=lease.retired or self._closed)
             return command, now, self.lease.issued, self.lease.expires, self.lease.generation
+
+    def commit_motion(self, sample, commit):
+        """Serialize revocation with admission to the local SIM bridge."""
+        with self._lock:
+            lease = self.lease
+            if (self._closed or lease.retired or lease.velocity is None or
+                    (lease.run_id, lease.generation, lease.mode) !=
+                    (sample["run_id"], sample["generation"], sample["mode"]) or
+                    lease.seq < sample["seq"] or not any(lease.velocity)):
+                raise ValueError("REVOKED")
+            # A later decision can shorten the window but cannot renew it.
+            commit(time.monotonic_ns(), lease.seq, lease.expires, lease.velocity)

@@ -56,14 +56,20 @@ class PhysicalSensors(SensorPlant):
 
 
 class IntegratedRig(SensorRig):
-    def __init__(self, stack, campus, case, work, root, data, binary, *, record, policy=None):
+    def __init__(self, stack, campus, case, work, root, data, binary, *, record, policy=None, m35=False):
         self.work, self.case, self.campus = work, case, campus
         self.source = source(root, data)
         self.stream = stack.enter_context((work/"ticks.jsonl").open("x")) if record else None
         self.rows = [] if record else deque(maxlen=1)
         call = stack.enter_context(bridge(binary, BOARD, self.rows))
-        self.drive = Drive(root, data/SCENE, campus.station, call, crc=case in ("crc", "crc_support"),
-                           catch=Catch() if case == "crc_support" else None, record=record, policy=policy)
+        self.m35 = m35
+        if m35:
+            from m35_drive import PolicyDrive
+            self.drive = PolicyDrive(root, data/SCENE, campus.station, call, crc=case == "crc", record=record,
+                                     policy=policy)
+        else:
+            self.drive = Drive(root, data/SCENE, campus.station, call, crc=case in ("crc", "crc_support"),
+                               catch=Catch() if case == "crc_support" else None, record=record, policy=policy)
         from lidar_memory import HeightfieldRaycaster
         w = self.drive.world
         self.ground, = HeightfieldRaycaster.from_mujoco(w.model, w.data).fields
@@ -111,8 +117,18 @@ class IntegratedRig(SensorRig):
         terminal = self.terminal(d, intent, fault)
         self.decision = dict(window_ns=now, source_ms=stamps, limit_ms=limit, ttl_ms=ttl, terminal=terminal,
                              authority=d.motion.reason if d else None, candidate=world.candidate)
-        drive.step(cmd, world.lease_generation, terminal, ttl, world.speed_scale,
-                   manual=bool(getattr(self, "omni", False) and world.manual and world.manual.generation))
+        if self.m35:
+            manual = world.manual
+            row = dict(self.decision, intent=intent, lease=world.last_lease, generation=world.lease_generation,
+                       authorized=list(world.authorized), manual=manual.generation if manual else 0,
+                       manual_until_ms=int(manual.app.motion * 1000) if manual else 0)
+            self.decision["policy"] = drive.cycle(
+                row, cmd, world.speed_scale, run_id=d.run if d else None,
+                receiver=world.nav.sampled_decision if d else None, commit=world.nav.commit_motion)
+            self.decision["ttl_ms"] = row["ttl_ms"]
+        else:
+            drive.step(cmd, world.lease_generation, terminal, ttl, world.speed_scale,
+                       manual=bool(getattr(self, "omni", False) and world.manual and world.manual.generation))
         if drive.halt:
             world.devices.fault.motor_fault_codes = [0]*11 + [drive.halt["stop"]]
         self.twist, self.scan = self._plant.read(drive)
