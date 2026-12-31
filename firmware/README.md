@@ -25,6 +25,10 @@ MCU, 모터 컨트롤러, 센서 인터페이스처럼 보드에 올라가는 �
 모터 송신 시 보드·설정·호스트와 MCU의 부팅 ID·세대를 로컬 티켓에 고정합니다. 이전 부팅의 콜백은 현재 구동이나 제동 응답에 포함하지 않습니다.
 감시기가 지지를 확인한 뒤 다시 움직이면 이번 관측으로는 재출발할 수 없습니다. GO와 IF-12의 통신 형식은 유지합니다.
 
+[M28 MCU 런타임](../docs/architecture/m28-mcu-runtime.md)은 [C11 이벤트 처리](./hn_control/include/hn_runtime.h)와 [버스별 수신](./hn_control/include/hn_serial.h)을 물리 시험에 연결합니다.
+저장소 루트에서 `bash firmware/hn_control/test/verify_runtime.sh --arm`으로 두 보드 설정, 제어 루프 정지와 Cortex-M4 CPU 에뮬레이션을 검증합니다.
+`--arm`을 생략하면 PC와 MuJoCo 시험을 실행합니다. STM32 주변장치와 실제 워치독은 검증하지 않았습니다.
+
 ## 보드별 기록
 
 target마다 가능하면 이만큼은 남깁니다.

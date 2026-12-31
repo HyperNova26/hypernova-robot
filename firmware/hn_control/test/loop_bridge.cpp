@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // M23 SIM only. One controller per process. Python owns the physics clock and
 // the remote ends of the four simulated buses. No ROS node, sockets or HAL.
-#include "hn_control.h"
+#include "hn_runtime.h"
 #include "hn_device_protocol/telemetry.hpp"
 #include "stop_bridge.hpp"
 
@@ -65,7 +65,8 @@ public:
       const auto us = number<uint64_t>(in);
       if (op == "boot") {
         end_of_request(in);
-        ok = hn_control_bind(&c_, id_, us);
+        ok = hn_runtime_boot(&runtime_, id_, us);
+        if (ok) next_service_ = us + HN_SERVICE_US;
       } else if (c_.rx.identity.generation != 1) {
         throw std::invalid_argument("boot required");
       } else if (op == "begin" || op == "cut") {
@@ -76,16 +77,36 @@ public:
         ok = observer_.assess(in, us, c_);
       } else {
         end_of_request(in);
+        service_until(us);
         if (op == "send" || op == "brake") ok = send(us, op == "brake");
-        else if (op == "report") ok = report(us);
+        else if (op == "report") ok = !frozen_ && report(us);
         else if (op == "interlock" || op == "release") {
-          hn_control_set_interlock(&c_, op == "interlock", us);
+          hn_runtime_interlock(&runtime_, op == "interlock", us);
           ok = c_.stop == HN_INTERLOCK && c_.interlocked == (op == "interlock");
+        } else if (op == "freeze") {
+          // Test injection only. The independent timer still runs.
+          ok = !frozen_ && c_.stop == HN_RUN && runtime_.armed;
+          if (ok) frozen_ = true;
+        } else if (op == "wake") {
+          // Resume diagnostics only after the independent inhibit. The late
+          // service must not earn a feed or restore motion authority.
+          ok = frozen_ && runtime_.watchdog && !hn_runtime_service(&runtime_, us);
+          if (ok) frozen_ = false;
         } else if (op == "tick") {
-          hn_control_tick(&c_, us);
+          hn_runtime_watch(&runtime_, us);
           ok = c_.now_us == us;
         } else throw std::invalid_argument("unknown request");
       }
+      // In-memory transport has no outstanding hardware FIFO after cancellation.
+      // Record an explicit completion, never a second automatic authorization.
+      for (unsigned leg = 0; leg < HN_LEGS && !runtime_.inhibited; ++leg) {
+        const auto &bus = runtime_.bus[leg];
+        if (bus.draining && !bus.flushed && !hn_runtime_flushed(&runtime_, leg, us))
+          throw std::runtime_error("purge completion");
+      }
+      if (frozen_ || runtime_.watchdog)
+        std::cout << "\"watchdog\":" << runtime_.watchdog << ",\"tripped_us\":" << runtime_.tripped_us
+                  << ",\"serviced_us\":" << runtime_.serviced_us << ',';
     } catch (const std::invalid_argument &) {
       // Parse a complete line before touching the controller.
       std::cout << "\"error\":\"invalid request\",";
@@ -99,6 +120,27 @@ public:
   }
 
 private:
+  void service_until(uint64_t us) {
+    if (us < runtime_.now_us || us / 1000 > UINT32_MAX) {
+      hn_runtime_watch(&runtime_, us);
+      throw std::invalid_argument("clock");
+    }
+    if (frozen_ || runtime_.watchdog) {
+      hn_runtime_watch(&runtime_, us);
+      return;
+    }
+    while (next_service_ <= us) {
+      if (!hn_runtime_service(&runtime_, next_service_)) throw std::runtime_error("foreground");
+      if (!startup_checked_) {
+        // The isolated fixture grants exactly one startup on its first service.
+        startup_checked_ = true;
+        if (!runtime_.halted && !hn_runtime_arm(&runtime_, true, next_service_))
+          throw std::runtime_error("startup");
+      }
+      next_service_ += HN_SERVICE_US;
+    }
+  }
+
   bool command(std::istream &in, uint64_t us, bool cut) {
     Command cmd;
     cmd.mode = cut ? Command::MODE_CUT : Command::MODE_ACTIVE;
@@ -119,7 +161,8 @@ private:
       }
     }
     end_of_request(in);
-    hn_control_tick(&c_, us);
+    service_until(us);
+    hn_runtime_watch(&runtime_, us);
     const auto now = us / 1000;
     const auto beacon = host_.beacon();
     // Host and MCU share the SIM epoch. Both endpoints are floored separately
@@ -130,7 +173,7 @@ private:
     Batch batch;
     unsigned count = 0;
     bool accepted = false;
-    if (c_.stop == HN_RUN && (cut || authorized)) {
+    if (!frozen_ && c_.stop == HN_RUN && (cut || authorized)) {
       Timing timing{};
       if (!cut) timing = Timing{issued / 1000, uint32_t(expires / 1000 - issued / 1000), now, *beacon};
       if (encode_command(profile_, id_, seq, cmd, timing, batch) == Error::Ok) {
@@ -139,7 +182,7 @@ private:
         accepted = true;
         for (unsigned i = 0; i < batch.count; ++i) {
           ++count;
-          if (hn_control_receive(&c_, &batch.frames[i], us) != HN_OK) {
+          if (hn_runtime_receive(&runtime_, &batch.frames[i], us) != HN_OK) {
             accepted = false;
             break;
           }
@@ -149,7 +192,7 @@ private:
     std::cout << "\"deadline_ms\":" << batch.deadline_ms;
     payloads(batch.frames.data(), count);
     std::cout << ',';
-    return accepted && (cut ? c_.stop == HN_CUT : hn_control_begin(&c_, us));
+    return accepted && (cut ? c_.stop == HN_CUT : hn_runtime_begin(&runtime_, us));
   }
 
   bool send(uint64_t us, bool brake) {
@@ -157,7 +200,7 @@ private:
     bool any = false;
     for (unsigned leg = 0; leg < HN_LEGS; ++leg) {
       hn_transmission tx{};
-      if (!(brake ? hn_control_brake : hn_control_take)(&c_, leg, us, &tx)) continue;
+      if (frozen_ || !hn_runtime_take(&runtime_, leg, brake, us, &tx)) continue;
       const auto i = tx.ticket.slot;
       if (i >= HN_AXES || i / 3 != leg || profile_.axes[i].bus != tx.bus)
         throw std::runtime_error("unexpected bus mapping");
@@ -184,13 +227,15 @@ private:
       if (result.ec != std::errc{} || result.ptr != p + 2) throw std::invalid_argument("hex");
     }
     // Local callback tickets do not add any bytes to the GO protocol.
-    return hn_control_reply(&c_, i / 3, tickets_[i], bytes, text.size() / 2, us);
+    service_until(us);
+    return !frozen_ && hn_runtime_rx(&runtime_, i / 3, tickets_[i], us, bytes, text.size() / 2,
+                                     true, false, us) == HN_SERIAL_COMPLETE;
   }
 
   bool report(uint64_t us) {
     hn_frame frames[1 + HN_LEGS]{};
     const auto now = us / 1000;
-    const bool have = hn_control_report(&c_, ++reports_, us, frames);
+    const bool have = hn_runtime_report(&runtime_, ++reports_, us, frames);
     reported_ = have;
     if (have) {
       for (const auto &f : frames) {
@@ -223,7 +268,10 @@ private:
   const Profile profile_;
   const hn_identity id_;
   Telemetry host_;
-  hn_control c_{};
+  hn_runtime runtime_{};
+  hn_control &c_ = runtime_.control;
+  uint64_t next_service_{};
+  bool startup_checked_{}, frozen_{};
   M231Observer observer_;
   std::array<hn_ticket, HN_AXES> tickets_{};
   uint32_t last_seq_{}, reports_{};

@@ -19,7 +19,7 @@ sha256sum "$motor"/{include/go_m8010.h,src/go_m8010.c,test/test_go_m8010.c} > go
 python3 -B "$root/tools/generate_hn_sim_limits.py" "$work/hn_sim_limits.h"
 control="$root/firmware/hn_control"
 if command -v arm-none-eabi-gcc >/dev/null; then
-    for src in "$control"/src/{hn_motor,hn_control,hn_sim_guard,hn_stop_monitor}.c "$motor"/src/go_m8010.c; do
+    for src in "$control"/src/*.c "$motor"/src/go_m8010.c; do
         arm-none-eabi-gcc -mcpu=cortex-m4 -mthumb -std=c11 -Os -ffreestanding \
             -Wall -Wextra -Wpedantic -Werror -I"$control/include" -I"$root/firmware/hn_link/include" \
             -I"$work" -I"$motor/include" -c "$src" -o "$(basename "$src" .c).o"
@@ -47,11 +47,16 @@ for build in native sanitized; do
     "$build/test_virtual_motor"
     "$build/test_control" "$build/events.jsonl"
     "$build/test_m26_reboot"
+    "$build/test_serial"
+    "$build/test_runtime" "$build/runtime.jsonl"
+    "$build/test_vectors" > "$build/vectors.bin"
     "$build/test_stop_monitor"
     "$build/host_replay" "$build/groups.jsonl" "${trace[@]}" | tee "$build/host.log"
 done
 cmp native/events.jsonl sanitized/events.jsonl
 cmp native/groups.jsonl sanitized/groups.jsonl
 cmp native/host.log sanitized/host.log
+cmp native/runtime.jsonl sanitized/runtime.jsonl
+cmp native/vectors.bin sanitized/vectors.bin
 python3 -B "$test_dir/audit.py" "$work/native" "$@"
 echo "M22 SIM passed. Native and ASan/UBSan results match."
