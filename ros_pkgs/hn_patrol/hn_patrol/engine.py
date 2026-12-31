@@ -9,6 +9,7 @@ import time
 import uuid
 
 from .energy import Energy, RESERVE, decision, fraction
+from .inspection import classify_panel, evidence_id
 from .queue import Queue, require
 from .store import encode
 
@@ -129,6 +130,13 @@ class Patrol(Queue):
         require(self.mode == "SIM" and run_id and run_id == entry["identity"][1], "RUN_CHANGED")
         self.write("INSERT INTO events(at,run_id,kind,detail) VALUES(?,?,?,?)",
                    self.clock(), run_id, "NAV2", encode(entry))
+
+    def enable_sensor_inspection(self):
+        """Opt in before dispatch. Restoring the queue must not restore synthetic NORMAL."""
+        with self.transaction():
+            require(self.mode == "SIM", "SIM_ONLY")
+            require(self.state.get("sensor_inspection") or not self.state["run_id"], "RUN_CHANGED")
+            self.state["sensor_inspection"] = True
 
     def _hold(self, reason):
         s = self.state
@@ -252,6 +260,8 @@ class Patrol(Queue):
                     parameters=vars(self.energy), joint_feedback=None)
         if self.campus_status:
             meta["campus"] = self.campus_status()
+        if s.get("sensor_inspection"):
+            meta["inspection"] = "SIM_PANEL"
         self.write("""INSERT INTO runs(id,item_id,route_id,name,status,attempt,started_at,initial_soc,provenance)
                       VALUES(?,?,?,?,'RUNNING',1,?,?,?)""",
                    run, job["id"], job["route_id"], job["name"], self.clock(), o.soc, encode(meta))
@@ -271,6 +281,8 @@ class Patrol(Queue):
         self.event("FINISHED", status=status, reason=reason, measured_stop=True, xy=o.xy)
         access = self._cached["access"] if normal else []
         self.state = initial(s["queue_version"] + 1)
+        if s.get("sensor_inspection"):
+            self.state["sensor_inspection"] = True
         self.state.update(queue_state="ARMED" if normal else "HELD", reason=reason,
                           phase="IDLE" if normal else "HELD", access=access)
 
@@ -460,14 +472,29 @@ class Patrol(Queue):
             elif now - s["since"] > 5:
                 self._hold("NOT_SEPARATED")
 
-    def _visit(self, result, evidence, captured_at=None):
+    def _visit(self, result, evidence, captured_at=None, reading=None):
         s = self.state
         goal = s["last_goal"]
+        detail = {}
+        if s.get("sensor_inspection") and result != "ARRIVED":
+            # A timeout with no callback is still a recorded, unconfirmed visit.
+            if reading is None:
+                require(result == "UNKNOWN", "INSPECTION_FRAME_REQUIRED")
+                reading = classify_panel(None)
+            if reading["pixels_b64"] is None:
+                captured_at = None
+            record = dict(reading, run_id=s["run_id"], attempt=s["attempt"], goal_id=goal["id"],
+                          waypoint=goal["name"], waypoint_index=s["idx"], captured_at=captured_at,
+                          pose=[*self.obs.xy, self.obs.yaw])
+            detail["inspection"] = record
+            if evidence == "INSPECTION_TIMEOUT":
+                detail["reason"] = evidence
+            evidence = evidence_id(record)
         self.write("INSERT INTO visits VALUES(?,?,?,?,?,?,?,?)", s["run_id"], s["attempt"], s["idx"],
                    goal["name"], self.clock(), result, evidence, goal["id"])
         self.event(result, name=goal["name"], evidence=evidence, captured_at=captured_at, xy=self.obs.xy,
                    source=self.mode, severity="WARNING" if result in ("INCIDENT", "UNKNOWN") else "INFO",
-                   attempt=s["attempt"], goal_id=goal["id"])
+                   attempt=s["attempt"], goal_id=goal["id"], **detail)
         if result == "UNKNOWN":
             return self._hold("INSPECTION_UNKNOWN")
         s.update(idx=s["idx"] + 1, access=[], depart_path=[], phase="PREPARE", last_goal=None)
@@ -494,9 +521,22 @@ class Patrol(Queue):
 
     def inspect(self, result, evidence, *, run_id, attempt, goal_id, captured_at=None):
         """Late or duplicate evidence cannot complete a newer visit."""
+        return self._inspect(result, evidence, run_id, attempt, goal_id, captured_at)
+
+    def inspect_frame(self, frame, *, run_id, attempt, goal_id, waypoint, captured_at=None, target_id="panel"):
+        """In sensor SIM the adapter supplies pixels, never the inspection verdict."""
+        reading = classify_panel(frame)
+        if target_id != reading["target_id"]:
+            return False
+        return self._inspect(reading["result"], reading["sha256"] or "MISSING", run_id, attempt,
+                             goal_id, captured_at, reading, waypoint)
+
+    def _inspect(self, result, evidence, run_id, attempt, goal_id, captured_at, reading=None, waypoint=None):
         with self.transaction():
             s, g = self.state, self.state["last_goal"]
-            if not g:
+            if not g or bool(s.get("sensor_inspection")) != (reading is not None):
+                return False
+            if reading is not None and (waypoint != g["name"] or type(attempt) is not int):
                 return False
             key = run_id, attempt, goal_id
             if key != (g["run_id"], g["attempt"], g["id"]):
@@ -520,13 +560,17 @@ class Patrol(Queue):
                 reject("INSPECTION_TIMEOUT")
                 self._visit("UNKNOWN", "INSPECTION_TIMEOUT")
                 return False
-            if not capture_valid and not (result == "UNKNOWN" and captured_at is None):
+            missing = result == "UNKNOWN" and (reading is None or reading["pixels_b64"] is None)
+            if not capture_valid and not (missing and captured_at is None):
+                return reject("CAPTURE_TIME")
+            if (reading is not None and capture_valid and self._observed_at is not None
+                    and captured_at < self._observed_at):
                 return reject("CAPTURE_TIME")
             if (not self.obs or self.obs.block or not self.obs.still or not self._at_goal() or
                     not 0 <= now - self._observed_at < STOP_FRESH_S or
                     not 0 <= time.monotonic() - self._observed_steady < STOP_FRESH_S):
                 return reject("STOP_UNCONFIRMED")
-            self._visit(result, evidence, captured_at)
+            self._visit(result, evidence, captured_at, reading)
             return True
 
     def _verify(self):

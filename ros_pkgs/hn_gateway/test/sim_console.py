@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Local M8/M9/M24 web console and Nav2 trial. Launched by verify_sim.sh in a fresh workspace."""
+"""Local M8/M9/M24/M25 web console and Nav2 trial in a fresh workspace."""
 import argparse
 from contextlib import ExitStack
 import json
@@ -63,11 +63,17 @@ def run(args, stack):
     check_empty_domain()
     if args.campus:
         from campus_runtime import CampusInputs
-        inputs = CampusInputs.prepare(args.map, args.terrain, args.work, fault_trial=not args.serve and not args.m24)
+        inputs = CampusInputs.prepare(args.map, args.terrain, args.work,
+                                      fault_trial=not (args.serve or args.m24 or args.m25))
         campus = inputs.campus
-        world = World(stack, None, args.nav2, args.work, live=True, campus_inputs=inputs)
+        sensors = None
+        if args.m25:
+            from sensor_plant import SensorRig
+            stream = None if args.serve else stack.enter_context((args.work / "ticks.jsonl").open("x"))
+            sensors = SensorRig(campus, args.m25, stream)
+        world = World(stack, None, args.nav2, args.work, live=True, campus_inputs=inputs, sensors=sensors)
         patrol = world.driver.patrol
-        if args.m24:
+        if args.m24 or args.m25:
             world.devices.power.percentage = .55
             world.charge_stalled = args.case == "stall"
     else:
@@ -77,14 +83,17 @@ def run(args, stack):
         world = World(stack, patrol, args.nav2, args.work, live=True)
     if args.serve:
         names = ["전정대 한 바퀴 (예시)", "도서관 왕복 (예시)"] if args.campus else ["합성 평면 순찰"]
-        for i, name in enumerate(names):
+        for i, name in enumerate(names[:1] if args.m25 else names):
             route = patrol.command(f"demo-route-{i}", "save", name=name, points=campus.demo_points()[i])
             patrol.command(f"demo-approved-{i}", "approve", **route)
     stopped = threading.Event()
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *_: stopped.set())
     world.ready()
-    if args.m24:
+    if args.m25:
+        from hn_gateway.sensor_gateway import SensorGateway
+        gateway = SensorGateway(patrol, world)
+    elif args.m24:
         if args.serve:
             gateway = SimGateway(patrol, world, teleop=True)
         else:
@@ -105,6 +114,9 @@ def run(args, stack):
         if args.m24:
             script, output = "m24_http_trial.py", "m24.json"
             extra = ["--map", inputs.directory, "--case", args.case]
+        if args.m25:
+            script, output = "m25_http_trial.py", "m25.json"
+            extra = ["--map", inputs.directory, "--case", args.m25]
         trial = subprocess.Popen([sys.executable, "-B", Path(__file__).with_name(script),
                                   "--url", url, "--output", args.work / output, *extra])
         stack.callback(terminate, trial)
@@ -122,7 +134,8 @@ def run(args, stack):
         end = time.monotonic() + 3.
         while time.monotonic() < end:
             world.step(connected=False, app_deadline_ms=0)
-            if not world.driver.canceling and not world.driver.motion.active and world.driver.observation().still:
+            if (world.sensor_stop_confirmed() if args.m25 else
+                    not world.driver.canceling and not world.driver.motion.active and world.driver.observation().still):
                 break
         else:
             raise RuntimeError("SIM shutdown stop unconfirmed")
@@ -137,12 +150,15 @@ if __name__ == "__main__":
     data = Path.home() / "hypernova-data"
     parser.add_argument("--campus", action="store_true")
     parser.add_argument("--m24", action="store_true")
+    parser.add_argument("--m25", choices=("patrol", "crossing", "localization", "scan", "frame"))
     parser.add_argument("--case", choices=("complete", "stall", "handoff"))
     parser.add_argument("--map", type=Path, default=data / "nav2_v3")
     parser.add_argument("--terrain", type=Path, default=data / "pair360_map_v3/derived/nav2_sim_nogo/sim_nogo.yaml")
     parser.add_argument("--serve", action="store_true")
     parser.add_argument("--port", type=int, default=8796)
     args = parser.parse_args()
+    if args.m25 and (not args.campus or args.m24 or (args.serve and args.m25 != "patrol")):
+        parser.error("M25 requires a separate campus SIM. Interactive mode uses the patrol profile.")
     if (args.m24 and (not args.campus or bool(args.case) == args.serve)) or (args.case and not args.m24):
         parser.error("M24 requires campus SIM and either --serve or a test case")
     if not __debug__ or not 0 <= args.port <= 65535:

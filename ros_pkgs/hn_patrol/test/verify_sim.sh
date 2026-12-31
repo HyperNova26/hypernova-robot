@@ -14,9 +14,20 @@ usage() {
     echo "       bash test/verify_sim.sh --gait-fresh [combined13|delay20|delay120|library|gap|edge [1-4]]" >&2
     echo "       bash test/verify_sim.sh --gait-queue [complete|stall [1-4]]" >&2
     echo "       bash test/verify_sim.sh --m24 [complete|stall|handoff|--serve [--port PORT]]" >&2
+    echo "       bash test/verify_sim.sh --m25 [patrol|crossing|localization|scan|frame|--serve [--port PORT]]" >&2
     exit 2
 }
 milestone=m5
+if [[ ${1:-} == --m25 ]]; then
+    shift
+    milestone=m25
+    trials=(patrol crossing localization scan frame)
+    if [[ ${1:-} != --serve && $# != 0 ]]; then
+        [[ $# == 1 && $1 =~ ^(patrol|crossing|localization|scan|frame)$ ]] || usage
+        trials=("$1")
+        set --
+    fi
+fi
 if [[ ${1:-} == --m24 ]]; then
     shift
     milestone=m24
@@ -108,7 +119,7 @@ case "${1:-}" in
     fi ;;
   --serve)
     [[ $# == 1 || ( $# == 3 && $2 == --port && $3 =~ ^[0-9]{1,5}$ && 10#$3 -le 65535 ) ]] || usage
-    if [[ $milestone != m9 && $milestone != m24 ]]; then milestone=m8; fi ;;
+    if [[ $milestone != m9 && $milestone != m24 && $milestone != m25 ]]; then milestone=m8; fi ;;
   *) usage ;;
 esac
 pkg=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -133,8 +144,12 @@ if [[ ! $base =~ ^[1-9][0-9]?$ ]] || ((base > 96)); then
 fi
 declare -A runs=([compound]=1 [patrol]=5 [library]=3)
 stage=${milestone#m}
-# M24 uses the M9 campus graph, with an opt-in manual input adapter.
-if [[ $milestone == m24 ]]; then stage=9; fi
+# M24 and M25 use independent profiles of the planar campus graph.
+if [[ $milestone == m24 || $milestone == m25 ]]; then stage=9; fi
+if [[ $milestone == m25 && $# == 0 ]] && ((base + ${#trials[@]} - 1 > 99)); then
+    echo "Reserve ${#trials[@]} consecutive local M25 domains ending at or before 99." >&2
+    exit 2
+fi
 if ((stage >= 12)); then
     needed=${#trials[@]}
     if [[ $milestone == m12 ]]; then
@@ -285,6 +300,24 @@ if ((stage >= 10)); then
         echo "M20 report: $work/queue.json"
     fi
     exit "$failed"
+fi
+if [[ $milestone == m25 ]]; then
+    export ROS_DOMAIN_ID=$base PYTHONPATH="$pkg/test:$PYTHONPATH"
+    data=${HN_DATA_DIR:-"$HOME/hypernova-data"}
+    console=(python3 -Bu "$gateway/test/sim_console.py" --nav2 "$work/$nav" --campus
+        --map "$data/nav2_v3" --terrain "$data/pair360_map_v3/derived/nav2_sim_nogo/sim_nogo.yaml")
+    if [[ ${1:-} == --serve ]]; then
+        if (( $# == 1 )); then set -- --serve --port 8825; fi
+        exec "${console[@]}" --work "$work" --m25 patrol "$@"
+    fi
+    for i in "${!trials[@]}"; do
+        trial=${trials[i]}
+        export ROS_DOMAIN_ID=$((base + i))
+        mkdir "$work/$trial"
+        "${console[@]}" --work "$work/$trial" --m25 "$trial" 2>&1 | tee "$work/$trial/web.log"
+        python3 -B "$gateway/test/m25_audit.py" "$work/$trial"
+    done
+    exit
 fi
 if [[ $milestone == m8 || $milestone == m9 || $milestone == m24 ]]; then
     export ROS_DOMAIN_ID=$base PYTHONPATH="$pkg/test:$PYTHONPATH"

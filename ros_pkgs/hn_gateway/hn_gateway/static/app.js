@@ -31,6 +31,23 @@ const labels = {
   CANCELING: "취소 처리 중",
   CANCEL_UNCONFIRMED: "취소 결과 미확인",
   STATE_STALE: "기체 상태 만료",
+  TRACKING: "지도 정합",
+  ODOMETRY: "오도메트리",
+  LOST: "위치 상실",
+  LOCALIZATION_LOST: "위치 추정 실패",
+  LOCALIZATION_ACQUIRING: "첫 지도 정합 대기",
+  LOCALIZATION_STALE: "위치 추정 만료",
+  LOCALIZATION_MISMATCH: "위치 추정 불일치",
+  OBSTACLE_BLOCKED: "장애물로 통로 차단",
+  WAIT_FOR_CLEARANCE: "통로 안전 확인 대기",
+  SCAN_STALE: "LiDAR 관측 만료",
+  SCAN_MISSING: "LiDAR 관측 누락",
+  SCAN_INVALID: "LiDAR 관측 오류",
+  SCAN_REPLAY: "이전 LiDAR 관측 재수신",
+  LIT: "경고등 켜짐",
+  DARK: "경고등 꺼짐",
+  MISSING: "영상 누락",
+  AMBIGUOUS: "밝기 판정 불가",
   NAV2_UNAVAILABLE: "Nav2 연결 대기",
   NAV2_NOT_READY: "Nav2 준비 대기",
   NAV2_CANCELING: "목표 취소 처리 중",
@@ -171,6 +188,8 @@ const labels = {
   "cannot rejoin approved corridor": "승인 통로로 재합류할 수 없습니다.",
 };
 const label = (v) => labels[v] ?? v ?? "—";
+const pendingAlert = (e) => !e.ack_by && (["INCIDENT", "ALERT", "ANOMALY"].includes(e.kind)
+  || (e.kind === "UNKNOWN" && e.detail?.inspection?.source === "SIM_PANEL"));
 const item = (title, sub, actions = "", cls = "") =>
   `<div class="item ${cls}"><b>${esc(title)}</b><small>${esc(sub)}</small>${actions ? `<div class="rows">${actions}</div>` : ""}</div>`;
 const btn = (op, id, caption, view = false) =>
@@ -549,6 +568,22 @@ function renderCampus(n) {
 function renderNav(s) {
   const n = s?.nav2;
   if (inCampus()) renderCampus(n);
+  const sensor = n?.sensors;
+  $("sensor-summary").hidden = $("sensor-details").hidden = !sensor;
+  if (sensor) {
+    text("sensor-summary", "실시간 · " + label(sensor.mode));
+    $("sensor-summary").classList.toggle("bad", !sensor.ready || sensor.latched);
+    text("actual", "추정 궤적");
+    text("range", "3 m 감지 범위");
+    text("sensor-mode", label(sensor.mode));
+    text("sensor-matches", count(sensor.matches, "개"));
+    text("sensor-age", count(sensor.scan_age_ms, " ms"));
+    text("sensor-nearest", sensor.reason?.startsWith("SCAN_") ? "미확인" :
+      sensor.nearest_m == null && sensor.ready ? "감지 없음" : measured(sensor.nearest_m, "m"));
+    text("sensor-scale", percent(sensor.speed_scale));
+    text("sensor-reason", [sensor.reason ? reason(sensor.reason) : sensor.ready ? "정상" : "미확인",
+      sensor.latched && (sensor.ready ? "직접 재개 필요" : "보류 유지")].filter(Boolean).join(" · "));
+  }
   if (!n) {
     for (const el of all("#nav-status b, #nav-details dd")) {
       el.textContent = "미확인";
@@ -614,7 +649,7 @@ function render() {
   text("heading", r.sensor_fresh && Number.isFinite(r.yaw) ? Math.round((r.yaw * 180) / Math.PI) + "°" : "미확인");
   text("battery", percent(r.soc));
   text("dock", r.charging ? "충전 중" : r.docked ? "안착" : r.docked === false ? "분리" : "미확인");
-  const alert = s.events.find((e) => !e.ack_by && ["INCIDENT", "ALERT", "ANOMALY"].includes(e.kind));
+  const alert = s.events.find(pendingAlert);
   const msg = [
     inSim() && !s.nav2.connected && "ROS 2 · Nav2 연결 대기",
     inCampus() && !s.nav2.campus?.ready && (s.nav2.campus?.reason && s.nav2.campus.reason !== "READY"
@@ -630,7 +665,7 @@ function render() {
       ? "가상 비상정지 해제 · 운용 보류 중"
       : simManual() && s.teleop.generation ? "자동 순찰 보류 · 수동 조종권 사용 중" :
         s.reason && s.reason !== "SCHEDULED" && label(s.reason),
-    alert && "미확인 이상 사건 · 기록에서 확인하세요.",
+    alert && (alert.kind === "UNKNOWN" ? "점검 판정 보류 · 기록에서 확인하세요." : "미확인 이상 사건 · 기록에서 확인하세요."),
   ].filter(Boolean);
   text("warning", [...new Set(msg)].join(" · "));
   $("warning").hidden = !msg.length;
@@ -864,6 +899,7 @@ $("save").onclick = async () => {
   toast("새 판본을 저장했습니다. 보정 동선을 확인하고 승인하세요.");
 };
 function evidenceLabel(value) {
+  if (/^sim:\/\/panel\/[0-9a-f]{64}$/.test(value)) return "모의 경고등 점검";
   const match = /^sim:\/\/synthetic\/[0-9a-f]{32}\/([0-9a-f]{32})$/.exec(value);
   return match ? `모의 점검 · 목표 ${match[1].slice(0, 8)}` : value;
 }
@@ -873,6 +909,7 @@ function brief(event) {
     return [navEvents[d.event] ?? d.event, label(d.name), navIdentity(d)].join(" · ");
   return [
     d.reason && label(d.reason),
+    d.inspection && label(d.inspection.reason),
     d.name,
     typeof d.result === "string" && label(d.result),
     d.goal?.name,
@@ -890,14 +927,14 @@ function isCampusRun(run) {
   // The state listing carries SQLite JSON text. The report API decodes it.
   try {
     const p = typeof run.provenance === "string" ? JSON.parse(run.provenance) : run.provenance;
-    return ["M9-Web-Campus-v3", "M24-Web-Campus-v3"].includes(p?.control);
+    return ["M9-Web-Campus-v3", "M24-Web-Campus-v3", "M25-Sensor-Campus-v3"].includes(p?.control);
   } catch {
     return false;
   }
 }
 function renderHistory() {
   const events = state.events.slice().sort((a, b) => b.id - a.id);
-  const incidents = events.filter((e) => ["INCIDENT", "ALERT", "ANOMALY"].includes(e.kind) && !e.ack_by);
+  const incidents = events.filter(pendingAlert);
   text("notice", incidents.length || "");
   if (tab !== "history") return;
   html(
@@ -932,6 +969,7 @@ function campusReport(provenance) {
   const c = provenance.campus;
   return `<h2>캠퍼스 v3 · 실행 시작 시 비용지도 검증</h2>
     <p>ROS 2 · Nav2 평면 이동과 모의 점검을 기록했습니다. 3D 보행은 포함하지 않습니다.</p>
+    ${provenance.control === "M25-Sensor-Campus-v3" ? "<p>주행 궤적과 거리는 센서 추정값으로 계산했습니다.</p>" : ""}
     <p>${esc(campusVerdict(c))} · 관측 경과 ${count(c?.age_ms, " ms")}</p>
     <p>기본 금지층(keepout)　${count(c?.keepout_cells, "셀")}</p>
     <p>모의 지형 금지층(sim_nogo)　${count(c?.sim_nogo_cells, "셀")} · 추가 차단 도로 ${count(c?.sim_nogo_road_cells, "셀")}</p>
@@ -940,6 +978,41 @@ function campusReport(provenance) {
     ${provenance.map_version === grid.version
       ? "<p>파란 점선은 계획, 청록색 실선은 주행 궤적입니다. 회청색은 기본 금지, 자주색은 추가 지형 금지입니다.</p>"
       : ""}`;
+}
+function panelImage(p) {
+  if (p.reason === "MISSING") return "";
+  if (p.format !== "mono8" || p.width !== 16 || p.height !== 16 ||
+      typeof p.pixels_b64 !== "string" || !/^[A-Za-z0-9+/]{342}==$/.test(p.pixels_b64)) return "";
+  // Never use a recorded URI or markup as an image. Only render raw mono8 pixels.
+  const pixels = atob(p.pixels_b64), canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 16;
+  const ctx = canvas.getContext("2d"), image = ctx.createImageData(16, 16);
+  for (let i = 0; i < pixels.length; i++) {
+    image.data.fill(pixels.charCodeAt(i), i * 4, i * 4 + 3);
+    image.data[i * 4 + 3] = 255;
+  }
+  ctx.putImageData(image, 0, 0);
+  return `<img alt="모의 경고등 점검 영상" src="${canvas.toDataURL()}">`;
+}
+function panelEvidence(data) {
+  const cards = [];
+  for (const e of data.events) {
+    const p = e.detail?.inspection;
+    if (p?.source !== "SIM_PANEL" || p.target_id !== "panel" || p.run_id !== data.run.id ||
+        typeof p.goal_id !== "string" || !Array.isArray(p.pose) || p.pose.length !== 3 || !p.pose.every(Number.isFinite) ||
+        e.run_id !== p.run_id || e.kind !== p.result || !data.visits.some((v) =>
+          v.run_id === p.run_id && v.goal_id === p.goal_id && v.attempt === p.attempt && v.idx === p.waypoint_index &&
+          v.name === p.waypoint && v.evidence === e.detail.evidence && v.result === p.result)) continue;
+    const image = panelImage(p);
+    const pose = p.pose.slice(0, 2).map((n) => n.toFixed(2)).join(", ") + " m";
+    cards.push(`<figure class="panel-proof">${image}<figcaption>
+      <b>${esc(p.waypoint)} · ${esc(label(p.result))} · ${esc(label(p.reason))}</b>
+      <small>시도 ${esc(p.attempt)} · 목표 ${esc(p.goal_id.slice(0, 8))} · ${esc(pose)}</small>
+      <small>${image ? "촬영 " + esc(fmt(p.captured_at)) + " KST · 16×16" : "영상 없음"}</small>
+      ${image ? `<small>SHA-256　${esc(p.sha256)}</small>` : ""}
+      </figcaption></figure>`);
+  }
+  return cards.length ? "<h2>모의 경고등 점검 증거</h2>" + cards.join("") : "";
 }
 function reportText(data) {
   const r = data.run;
@@ -957,6 +1030,7 @@ function reportText(data) {
     ${campus ? campusReport(r.provenance) : r.provenance.mode === "SIM" ? "<p>ROS 2 · Nav2 자동 순찰 · 모의 점검</p>" : ""}
     <p>관절 피드백 · 실기 영상　자료 없음</p>
     <h2>지점별 점검</h2>${lines(visited)}
+    ${panelEvidence(data)}
     <h2>미점검 지점</h2>${lines(data.missed.length ? data.missed : ["없음"])}
     <h2>충전 이력</h2>${lines((data.charges || []).map((c) => [c.kind === "PRE" ? "사전 충전" : "중도 충전", "시작 " + fmt(c.started_at), c.ended_at ? "종료 " + fmt(c.ended_at) : "종료 미확인", percent(c.initial_soc) + " → " + percent(c.final_soc), c.separated_at ? "분리 " + fmt(c.separated_at) : "분리 미확인"].join(" · ")))}
     <h2 class="event-start">운용 사건</h2>${lines(data.events.map((e) => [fmt(e.at), label(e.kind), brief(e), e.ack_by, e.note].filter(Boolean).join(" · ")))}

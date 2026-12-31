@@ -51,6 +51,20 @@ class GuardedSimNav(SimNav):
     def command(self):
         return self.command_sample()[0]
 
+    def publish_observation(self, t, points, obstacles, *, lost, acquired):
+        """Keep the pinned DDS writers, without SimNav's unconditional TRACKING."""
+        from hn_interfaces.msg import LocalizationStatus
+        from sim_nav import LIDAR_FRAME, MAP_FRAME, _cloud, _stamp
+
+        self._points.publish(_cloud(t, LIDAR_FRAME, points))
+        self._obstacles.publish(_cloud(t, LIDAR_FRAME, points[obstacles]))
+        status = LocalizationStatus()
+        _stamp(status.header, t)
+        status.header.frame_id = MAP_FRAME
+        status.status = status.STATUS_LOST if lost else (status.STATUS_TRACKING if acquired else status.STATUS_ACQUIRING)
+        self._loc_status.publish(status)
+        self.n_scan += 1
+
     def command_sample(self):
         """Read the applied velocity and its lease timestamps atomically for SIM traces."""
         return self.command_with_generation()[:4]

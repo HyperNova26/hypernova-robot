@@ -48,7 +48,7 @@
         <canvas id="scene" hidden aria-label="캠퍼스 지도와 기체 위치를 투영한 3D 모의 주행 시점"></canvas>
         <div id="scene-offline" role="status" hidden>현재 기체 위치 미확인 · 3D 갱신 중단</div>
         <div class="map-head">
-          <div><b id="mapname">지도 준비 중</b><small id="version"></small></div>
+          <div><b id="mapname">지도 준비 중</b><small id="version"></small><small id="sensor-summary" hidden></small></div>
           <button id="campus-check" data-open="manual" hidden>금지층 확인 중 ↗</button>
         </div>
         <div class="map-controls">
@@ -182,6 +182,17 @@
                 <h1>ROS 2 주행 상태</h1><button class="text" data-open="jobs">순찰 제어 ↗</button>
               </div>
               <p class="help">SIM은 Nav2 자동 순찰과 모의 점검을 사용합니다. <span id="sim-restriction">이 실행에서는 웹 수동 조종과 고장 주입이 잠겨 있습니다.</span></p>
+              <div id="sensor-details" hidden>
+                <h2>위치 추정과 장애물 감지</h2>
+                <dl class="telemetry">
+                  <dt>위치 추정</dt><dd id="sensor-mode">—</dd>
+                  <dt>지도 일치점</dt><dd id="sensor-matches">—</dd>
+                  <dt>최근 스캔 경과</dt><dd id="sensor-age">—</dd>
+                  <dt>최근접 반사점</dt><dd id="sensor-nearest">—</dd>
+                  <dt>속도 조정 비율</dt><dd id="sensor-scale">—</dd>
+                  <dt>센서 판정</dt><dd id="sensor-reason">—</dd>
+                </dl>
+              </div>
               <dl class="telemetry">
                 <dt>안전 판정</dt><dd id="nav-reason">—</dd>
                 <dt>이동 허가 판정</dt><dd id="motion-reason">—</dd>

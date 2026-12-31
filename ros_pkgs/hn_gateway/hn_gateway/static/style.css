@@ -297,6 +297,16 @@ main {
     11px/1.8 ui-monospace,
     monospace;
 }
+#sensor-summary {
+  color: var(--teal);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+#sensor-summary.bad {
+  color: var(--red);
+}
 .map-controls,
 .zoom {
   right: 18px;
@@ -573,6 +583,24 @@ hr {
 }
 #report {
   overflow-wrap: anywhere;
+}
+.panel-proof {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 10px 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  break-inside: avoid;
+  overflow-wrap: anywhere;
+}
+.panel-proof img {
+  image-rendering: pixelated;
+  flex: 0 0 64px;
+  width: 64px;
+  height: 64px;
+  border: 1px solid var(--line);
 }
 .item {
   padding: 12px 0;

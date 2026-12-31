@@ -111,13 +111,15 @@ class SimGateway(Gateway):
             observed = self._observation(True)
             if observed.block or not observed.still:
                 return
-            # A deterministic SIM fixture, never a real camera verdict.
-            g = s["last_goal"]
-            if self.patrol.inspect("NORMAL", evidence=f"sim://synthetic/{g['run_id']}/{g['id']}",
-                                   captured_at=self.patrol.clock(), run_id=g["run_id"],
-                                   attempt=g["attempt"], goal_id=g["id"]):
+            if self._inspect(s["last_goal"]):
                 battery = self.sim.devices.power
                 battery.percentage = max(0., battery.percentage - self.patrol.energy.per_inspection)
+
+    def _inspect(self, g):
+        # The legacy fixture is only for the pre-M25 simulations.
+        return self.patrol.inspect("NORMAL", evidence=f"sim://synthetic/{g['run_id']}/{g['id']}",
+                                   captured_at=self.patrol.clock(), run_id=g["run_id"],
+                                   attempt=g["attempt"], goal_id=g["id"])
 
     def snapshot(self):
         world, d = self.sim, self.driver
