@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""M10–M18: one dedicated Jazzy domain, one headless HYPER and one campus mission.
+"""M10–M19: one dedicated Jazzy domain, one headless HYPER and one campus mission.
 
 The test client uses the gateway's normal ticket and command API in process.
 No HTTP listener, device adapter, CAN endpoint or physical power command.
@@ -78,7 +78,7 @@ def exercise(case, world, stack):
     if gait.settle:
         label = "M17" if gait.refine else "M16" if world.turn else "M15"
     if world.fastdds:
-        label = "M18"
+        label = "M19" if world.freshness else "M18"
     bias = Bias(world, stack) if case == "localization" else None
     crossing = Crossing() if case == "crossing" else None
     if case == "compound":
@@ -144,6 +144,8 @@ def exercise(case, world, stack):
             trace[-1].update(turn_request=world.turn.request, turn_tick=world.turn.tick, foot_mask=support(gait))
         if gait.refine:
             trace[-1].update({f"service_{key}": value for key, value in world.service.items()})
+        if world.freshness:
+            world.freshness.record(k, trace[-1], gait.trial.injection)
         if bias:
             bias.step(k, world, obs, trace[-1])
         if crossing:
@@ -213,6 +215,8 @@ def exercise(case, world, stack):
         from refine_geometry import GEOMETRY
         from state_service import PROFILE
         extra["refine"] = dict(geometry=GEOMETRY, service=PROFILE)
+    if world.freshness:
+        extra["freshness"] = world.freshness.evidence(world)
     result.update(extra)
     result.update(tracking=world.tracking, forecast_per_planned_m=patrol.energy.per_m,
                   consumption_per_measured_m=world.meter.per_m,
@@ -248,6 +252,7 @@ def verify(result, trace, report, gait, campus, output):
     # Preserve timing and delivery evidence even if a later geometry gate
     # rejects a completed trip. 'passed' stays false until all checks finish.
     expect_expiry = False
+    expect_gap = result.get("freshness", {}).get("mode") == "gap"
     if "robustness" in result:
         result["disturbance_check"] = verify_trial(result, arrays)
         expect_expiry = result["robustness"]["name"] == "delay120"
@@ -259,6 +264,11 @@ def verify(result, trace, report, gait, campus, output):
             from timing_trial import verify_timing
             result["timing_check"] = verify_timing(result, arrays, report)
         write(output / "result.json", result)
+        if "freshness" in result:
+            from freshness_trial import verify_window
+            # Apply the same checks as the batch audit before reporting a
+            # successful individual trial. Keep the saved verdict false on error.
+            verify_window(dict(result, passed=True), arrays)
     assert audit["complete"] and audit["feedback"]["samples"] == result["applied_v01_checked"]*16
     assert result["lidar_scans"] and result["lidar_points"] and result["contact_steps"]
     assert not result["self_contacts"], "self-contact in the 800 Hz simulation"
@@ -290,8 +300,9 @@ def verify(result, trace, report, gait, campus, output):
             assert report["run"]["status"] == "HELD" and result["controller_stop"]
             result["hold_stop_verified"] = True
             write(output / "result.json", result)
-        if expect_expiry:
-            expected = "MOTION_LEASE_EXPIRED" if "timing" in result else "NO_PROGRESS"
+        if expect_expiry or expect_gap:
+            expected = result["timing_check"]["patrol_reason"] if expect_gap else (
+                "MOTION_LEASE_EXPIRED" if "timing" in result else "NO_PROGRESS")
             assert blocked is not None and reason == expected and grid["ready"]
             assert result["route_audit"]["within_corridor"] and result["route_audit"]["order_ok"]
         else:
@@ -304,7 +315,7 @@ def verify(result, trace, report, gait, campus, output):
         assert not result["fault"] and result["projected_steps"] and result["feedback"] > 5
         assert np.count_nonzero(cmd[:, 0]) > 20 and np.max(v[:, 0]) > .15 and residual.max() > .05
         assert result["trajectory_m"] > .65 and np.ptp(arrays["nav_observed_xy"][:, 0]) > .5
-    if case in ("patrol", "library", "crossing") and not expect_expiry:
+    if case in ("patrol", "library", "crossing") and not (expect_expiry or expect_gap):
         if "settle" in result:
             assert result["settle_check"]["arrivals_ok"], "unstable arrival at end of VERIFY"
         assert grid["ready"] and report["run"]["status"] == "SUCCEEDED" and not report["missed"]
@@ -347,6 +358,13 @@ def verify(result, trace, report, gait, campus, output):
 
 def run(args):
     trial = Robustness(args.disturbance) if args.disturbance else None
+    freshness = None
+    if args.freshness:
+        from freshness_trial import Freshness
+        required = {"gap": "combined13", "edge": "delay120"}
+        if not args.fastdds or args.disturbance != required.get(args.freshness, args.disturbance):
+            raise ValueError("M19 requires Fast DDS and a matching campus condition")
+        freshness = Freshness(args.freshness)
     if args.fastdds:
         import os
         from fastdds_trial import check_environment, capture
@@ -393,7 +411,7 @@ def run(args):
             forecast = Energy(per_m=Energy().per_m * 1.10, version="sim-gait-distance-110-v1")
         world = World(stack, None, root / "ros_pkgs/hn_nav2_sim/config/nav2_params.yaml",
                       output, live=True, campus_inputs=inputs, gait=gait, crossing=crossing, forecast=forecast,
-                      tracking=args.tracking)
+                      tracking=args.tracking, freshness=freshness)
         world.fastdds = args.fastdds
         if args.timing:
             from lease_trial import LeaseTrial
@@ -437,7 +455,7 @@ def run(args):
     label = "M14" if args.timing else "M13" if trial else milestone(args.case, args.tracking)
     if gait.settle:
         label = "M17" if args.refine else "M16" if args.turn else "M15"
-    print("PASS", "M18" if args.fastdds else label,
+    print("PASS", "M19" if freshness else "M18" if args.fastdds else label,
           args.disturbance or args.case,
           result["mission"]["status"], result["last_reason"],
           round(result["trajectory_m"], 3), "m, raw violations", result["audit"]["raw_outside_steps"],
@@ -456,6 +474,7 @@ if __name__ == "__main__":
     parser.add_argument("--turn", action="store_true")
     parser.add_argument("--refine", action="store_true")
     parser.add_argument("--fastdds", choices=("sync", "async"))
+    parser.add_argument("--freshness", choices=("latest", "gap", "edge"))
     if not __debug__:
         parser.error("enable assertions")
     run(parser.parse_args())

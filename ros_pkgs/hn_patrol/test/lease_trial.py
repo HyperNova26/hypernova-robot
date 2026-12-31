@@ -19,6 +19,7 @@ class LeaseTrial:
         self.fault = ""
         self._watch = None
         self._last_ms = -1
+        self._deadline = 0
         self._sample = None
 
     def check(self, command, now, issued, expires, generation, *, retired, active_generation,
@@ -37,6 +38,7 @@ class LeaseTrial:
         moving = any(command)
         if moving and (not issued or now >= expires or retired or zero_grant or not generation):
             raise ValueError("receiver returned an unleased velocity")
+        self._deadline = expires if moving else 0
         owner = (generation, goal_id) if generation == active_generation > 0 and goal_id else None
         if not self.fault:
             if owner != self._watch or zero_grant:
@@ -54,6 +56,14 @@ class LeaseTrial:
         self._sample = dict(lease_nav_generation=active_generation, lease_zero_grant=bool(zero_grant),
                             lease_watched=bool(owner and owner == self._watch), lease_latched=bool(self.fault))
         return self.fault
+
+    def latch_at_use(self, now_ns):
+        """M19: the original moving grant expired between sampling and integration."""
+        if (not self.may_move or not self._deadline or type(now_ns) is not int
+                or now_ns < self._deadline * 1_000_000):
+            raise ValueError("no expired moving grant at use")
+        self.fault = EXPIRED
+        self._sample["lease_latched"] = True
 
     def sample(self):
         """Attach the pre-integration snapshot to this tick, even on a veto."""
@@ -96,6 +106,9 @@ def verify_lease(result, arrays, report):
     _require(type(k) is int and 0 <= k < n - 1 and moving[k] and a["lease_watched"][k]
              and not a["lease_zero_grant"][k] and a["lease_nav_generation"][k] == a["lease_generation"][k] > 0,
              "missing live watch at moving injection")
+    if result.get("freshness", {}).get("mode") == "gap":
+        from freshness_trial import verify_gap
+        return verify_gap(result, a, report)
     if trial["conditions"]["delay_ms"] != 120:
         _require(np.count_nonzero(moving[k+1:] & a["lease_watched"][k+1:]) > 20
                  and not a["lease_latched"].any() and result["held_step"] is None
@@ -108,7 +121,24 @@ def verify_lease(result, arrays, report):
     _, issued, deadline = lease[k+1]
     _require(lease[k, 0] <= start <= lease[k+1, 0] and 0 < issued <= start < deadline <= issued + 80
              and (lease[k+1:, 1:] == [issued, deadline]).all(), "changed original deadline")
-    held = int(np.searchsorted(lease[:, 0], deadline))
+    sampled = held = int(np.searchsorted(lease[:, 0], deadline))
+    _require(k < sampled < n, "no expired receiver sample")
+    extra = {}
+    # The pre-physics check may be the first observer of the deadline.
+    # Only a nonzero candidate with independently recorded use time qualifies.
+    if ("freshness" in result and a["window_request"][sampled-1].any()
+            and a["window_ns"][sampled-1]/1e6 >= deadline):
+        held -= 1
+        use_ms = a["window_ns"][held]/1e6
+        _require(lease[held, 0] < deadline <= use_ms <= a["done_ns"][held]/1e6 < lease[sampled, 0],
+                 "expiry outside pre-integration window")
+        if result["freshness"]["mode"] == "edge":
+            # The DDS thread may have admitted a final renewal after k.
+            # From k+1 through the veto the delayed FIFO admits no new grant.
+            _require(k+1 < held and a["turn_request"][k+1].any()
+                     and (a["window_request"][k+1:held+1] == a["turn_request"][k+1]).all(),
+                     "changed request during the original grant")
+        extra.update(expiry_to_use_ms=float(use_ms-deadline), receiver_step=sampled)
     _require(k < held < n and result["held_step"] == held and result["last_reason"] == EXPIRED,
              "hold missed first expiry tick")
     generation = int(a["lease_generation"][k])
@@ -119,7 +149,7 @@ def verify_lease(result, arrays, report):
              and a["lease_watched"][before].all() and not a["lease_zero_grant"][before].any(),
              "expiry outside active moving intent")
     _require(not a["lease_latched"][:held].any() and a["lease_latched"][held:].all()
-             and not a["lease_retired"][k:held].any() and a["lease_retired"][held:].all()
+             and not a["lease_retired"][k:sampled].any() and a["lease_retired"][sampled:].all()
              and not moving[held:].any(), "premature withdrawal or motion after expiry")
     stop = np.flatnonzero(a["stopped"][held:] & a["joint_dwell"][held:])
     _require(len(stop) and stop[0] >= 25 and result["measured_stop"] and not result["nav_canceling"],
@@ -139,6 +169,11 @@ def verify_lease(result, arrays, report):
     _require([e["event"] for e in nav] == result["events"] == ["acquire", "FollowPath", "revoke", "canceled"]
              and result["nav_actions"] == result["canceled"] == 1, "missing unique cancellation")
     goal = nav[0]["identity"][0]
+    if "freshness" in result:
+        goals = [e["detail"]["goal"] for e in events if e["kind"] == "GOAL"]
+        _require(len(goals) == 1 and goals[0]["name"] == "W1" and goals[0]["id"] == goal
+                 and goals[0]["run_id"] == run["id"] and goals[0]["attempt"] == 1,
+                 "cancellation does not match the interrupted goal")
     _require(all(list(e["identity"]) == [goal, run["id"], 1] and e["generation"] == generation for e in nav)
              and [e["detail"]["reason"] for e in events if e["kind"] == "HELD"] == [EXPIRED]
              and [e["detail"] for e in events if e["kind"] == "REVOKE"] == [dict(goal_id=goal, reason=EXPIRED)],
@@ -147,4 +182,4 @@ def verify_lease(result, arrays, report):
     _require(abs(nav[2]["sim_time_s"] - a["nav_clock"][held-1]) < 1e-8
              and nav[3]["sim_time_s"] >= nav[2]["sim_time_s"], "late or unordered cancellation")
     return dict(fault=EXPIRED, generation=generation, deadline_ms=float(deadline), held_step=held,
-                expiry_to_sample_ms=float(lease[held, 0]-deadline), stop_step=stopped)
+                expiry_to_sample_ms=float(lease[sampled, 0]-deadline), stop_step=stopped, **extra)

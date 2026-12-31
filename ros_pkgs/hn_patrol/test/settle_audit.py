@@ -130,7 +130,7 @@ def evaluate(directory, name, wait_ticks, *, check_turn=None):
         require("turn" not in row["check"], "M16 recordings require turn_audit.py")
     else:
         check_turn(row, result, trace, report)
-    if name != "delay120" and row["passed"] and not row["settle"]["arrivals_ok"]:
+    if row["expected"] != "held" and row["passed"] and not row["settle"]["arrivals_ok"]:
         row.update(status="failed", passed=False, error="missing stopped arrival within radius")
     if "settle_check" in result:
         require(row["settle"] == result["settle_check"], "settling report differs from evidence")

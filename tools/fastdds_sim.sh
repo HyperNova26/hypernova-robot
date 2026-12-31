@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Source after the ROS overlay in a SIM runner. The caller assigns its
-# dedicated domain(s). Only the M18 paired trial changes publication mode.
+# dedicated domain(s). Only paired M18 and M19 trials change publication mode.
 unset ROS_STATIC_PEERS ROS_LOCALHOST_ONLY ROS_DISCOVERY_SERVER ROS_SUPER_CLIENT \
       FASTDDS_DEFAULT_PROFILES_FILE FASTRTPS_DEFAULT_PROFILES_FILE FASTDDS_BUILTIN_TRANSPORTS \
       FASTDDS_ENVIRONMENT_FILE FASTDDS_STATISTICS

@@ -28,7 +28,7 @@ from hn_patrol.energy import Energy, RESERVE
 
 class World:
     def __init__(self, stack, patrol, config, scratch, *, live=False, campus_inputs=None, gait=None, crossing=None,
-                 forecast=None, tracking="reference"):
+                 forecast=None, tracking="reference", freshness=None):
         require_local_domain()
         if gait is not None and not campus_inputs:
             raise ValueError("MuJoCo requires campus SIM inputs")
@@ -49,6 +49,7 @@ class World:
         self.policy_input = (0., 0., 0.)
         self.turn = None
         self.top_up = None
+        self.freshness = freshness
         self.last_lease = (0., 0, 0)
         if campus_inputs is None:
             if patrol.mode != "SIM" or not patrol.map._synthetic:
@@ -108,8 +109,9 @@ class World:
             patrol.campus_status = self.campus_monitor.status
             if gait:
                 patrol.control_version = "M10-MuJoCo-Campus-v3"
-        self.driver = PatrolNav(self.node, patrol, run_id, live=live,
-                                joint_stop=(lambda: gait.still) if gait else None)
+        driver = freshness.observer(PatrolNav) if freshness else PatrolNav
+        self.driver = driver(self.node, patrol, run_id, live=live, latest_decision=bool(freshness),
+                             joint_stop=(lambda: gait.still) if gait else None)
 
     def graph(self):
         def writers(topic):
@@ -293,6 +295,14 @@ class World:
             if self.lease_trial and self.lease_trial.fault and not fault:
                 fault = self.blocked_reason = self.lease_trial.fault
         if self.gait:
+            if self.freshness and self.driver:
+                (vx, vy, wz), veto = self.freshness.before(self.driver, (vx, vy, wz), self.last_lease[2])
+                if veto and not fault:
+                    if veto == "MOTION_LEASE_EXPIRED":
+                        self.lease_trial.latch_at_use(self.freshness.snapshot["window_ns"])
+                    fault = self.blocked_reason = veto
+                    self.driver.revoke()
+                    self.freshness.revoked(veto)
             if self.turn:
                 goal = self.driver.patrol.state["goal"] if self.driver else None
                 returning = phase == "NAV" and bool(goal) and goal["name"] == "HOME"
@@ -320,10 +330,12 @@ class World:
             self.driver.step(connected=connected, applied=(vx, vy, wz),
                              docked=self.docked, charging=self.charging, app_deadline_ms=app_deadline_ms,
                              nav_fault=fault)
+            if self.freshness:
+                self.freshness.assessed(self.driver.observation_ms)
         if self.lease_trial:
             d = self.driver
             self.step_done_ns = time.monotonic_ns()
-            self.source_ms = (d.observed, int(d.diag.get("assessed_steady_ms", "0")), d.motion.issued_ms)
+            self.source_ms = d.source_times()
             self.spins = 0
         while (remaining := end - time.monotonic()) > 0:
             rclpy.spin_once(self.node, timeout_sec=remaining)

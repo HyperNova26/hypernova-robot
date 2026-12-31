@@ -56,12 +56,19 @@ def evaluate(directory, name, *, timing=False):
         mission = json.loads((directory / "mission.json").read_text())
         row["timing"] = verify_timing(r, trace, mission)
         require(row["timing"] == r.get("timing_check"), "timing report differs from evidence")
+        if row["timing"].get("observer_gap"):
+            row["expected"] = "held"
+            expected = (row["status"] == "held" and r["hold_stop_verified"] is True
+                        and not row["geometry_ok"] and row["max_deviation_m"] <= .50
+                        and all(v is None for v in row["stops"].values()))
     if name == "delay120":
         delivery = check["delivery"]
         k, zero, stop = r["robustness"]["delay_after_step"], delivery["first_zero_after_expiry"], delivery["stop_step"]
         held = r["held_step"]
         expected_reason = "MOTION_LEASE_EXPIRED" if timing else "NO_PROGRESS"
         order_ok = zero == held < stop if timing else zero <= stop <= held
+        if timing and "receiver_step" in row["timing"]:
+            order_ok = held+1 == zero == row["timing"]["receiver_step"] < stop
         expected = (expected and row["reason"] == expected_reason and r["hold_stop_verified"] is True
                     and r["nav_actions"] == r["canceled"] == 1 and r["mission"]["attempt"] == 1
                     and r["events"] == ["acquire", "FollowPath", "revoke", "canceled"]
@@ -73,6 +80,9 @@ def evaluate(directory, name, *, timing=False):
                     and (abs(trace["omega"][stop:, 2]) < .05).all() and (abs(trace["dq"][stop:]) <= .02).all())
         row.update(stop_after_zero_s=(stop-zero)/50, hold_after_zero_s=(held-zero)/50,
                    expired_before_zero_ms=float(trace["lease_ms"][zero, 0] - trace["lease_ms"][zero, 2]))
+        if timing and "expiry_to_use_ms" in row["timing"]:
+            row.update(stop_after_zero_s=(stop-held)/50, hold_after_zero_s=0.,
+                       expired_before_zero_ms=row["timing"]["expiry_to_use_ms"])
     row["passed"] = bool(safe and expected and r["passed"] is True and check == r["disturbance_check"])
     if not row["passed"] and row["status"] == "succeeded":
         row["status"] = "failed"

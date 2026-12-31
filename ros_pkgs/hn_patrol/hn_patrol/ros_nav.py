@@ -17,6 +17,10 @@ from rclpy.action import ActionClient
 from .control import keyboard
 
 
+DECISION_DEPTH = 10
+LATEST_DEPTH = 1
+
+
 def ms():
     return time.monotonic_ns() // 1_000_000
 
@@ -57,7 +61,7 @@ def approved_path(goal):
 class PatrolNav:
     """Only a terminal Nav2 result and fresh measured stop allow another owner."""
 
-    def __init__(self, node, patrol, run_id, *, live=False, joint_stop=None):
+    def __init__(self, node, patrol, run_id, *, live=False, joint_stop=None, latest_decision=False):
         if (os.getenv("ROS_AUTOMATIC_DISCOVERY_RANGE") != "LOCALHOST" or os.getenv("ROS_STATIC_PEERS")
                 or int(os.getenv("ROS_DOMAIN_ID", "0")) <= 0 or not 0 < run_id < 2**32
                 or node.get_fully_qualified_name() != "/hn_patrol" or patrol.mode != "SIM"):
@@ -68,7 +72,11 @@ class PatrolNav:
         self.diag, self.robot, self.motion = {}, None, Motion()
         node.create_subscription(DiagnosticArray, "/sim/guard/diagnostics", self._health, 1)
         node.create_subscription(RobotState, "/sim/guard/robot_state", self._robot, 1)
-        node.create_subscription(Motion, "/sim/m5/decision", self._decision, 10)
+        # This reader only observes patrol state. The independent velocity
+        # receiver must still process grants and withdrawals in order.
+        self.decision_received_ns = 0
+        self.decision_reader = node.create_subscription(
+            Motion, "/sim/m5/decision", self._decision, LATEST_DEPTH if latest_decision else DECISION_DEPTH)
         self.gen = self.seq = self.observed = 0
         self.goal = self.pending = self.handle = self.result = None
         self.canceling = self.cancel_requested = False
@@ -87,11 +95,16 @@ class PatrolNav:
 
     def _decision(self, msg):
         if msg.run_id == self.run and msg.seq > self.motion.seq:
+            self.decision_received_ns = time.monotonic_ns()
             self.motion = msg
+
+    def source_times(self):
+        return self.observed, int(self.diag.get("assessed_steady_ms", "0")), self.motion.issued_ms
 
     def observation(self, connected=True, applied=None):
         from .engine import Observation
         r, d, now = self.robot, self.diag, ms()
+        self.observation_ms = now
         if r is None:
             return None
         ok = (r.run_target.value == RunTarget.SIM and r.header.frame_id == "pair360_map"

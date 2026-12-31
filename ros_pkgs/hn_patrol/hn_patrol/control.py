@@ -4,6 +4,18 @@ import math
 from numbers import Real
 
 
+STATE_VALID_MS = 120
+CONTROL_MS = 20
+
+
+def state_window(source_ms, now_ns):
+    """Only veto. Reserve one 50 Hz interval on all three original SIM clocks."""
+    return (type(now_ns) is int and isinstance(source_ms, (tuple, list)) and len(source_ms) == 3
+            and all(type(stamp) is int and stamp > 0 and
+                    0 <= now_ns - stamp * 1_000_000 < (STATE_VALID_MS - CONTROL_MS) * 1_000_000
+                    for stamp in source_ms))
+
+
 def stop():
     """Zero body velocity. Revoking ownership remains the guard's job."""
     return 0., 0., 0.

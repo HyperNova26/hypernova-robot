@@ -73,6 +73,9 @@ def verify_timing(result, a, report):
     n = result["step_count"]
     now, done = a["lease_ms"][:, 0], a["done_ns"] / 1e6
     proof = result["timing"]
+    if check.get("observer_gap"):
+        require(proof == dict(probe_step=None, rejected={}), "unexpected lease recovery probe")
+        return check
     h = check["held_step"]
     if h is not None:
         stop, probe = check["stop_step"], proof["probe_step"]
@@ -85,7 +88,7 @@ def verify_timing(result, a, report):
                 and e["decisions"][count-1]["received_ns"] >= e["start_ns"] + 10**9
                 and 0 <= now[probe] - e["decisions"][count-1]["issued_ms"] < 80,
                 "reactivation probe predates recovery")
-        zero = int(np.searchsorted(now, check["deadline_ms"]))
+        zero = h if "expiry_to_use_ms" in check else int(np.searchsorted(now, check["deadline_ms"]))
         check.update(expiry_to_tick_done_ms=float(done[h] - check["deadline_ms"]),
                      stop_after_zero_s=(stop-zero)/50, zero_after_hold_ticks=zero-h)
     else:

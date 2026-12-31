@@ -67,6 +67,17 @@ def replay(root, data, case, *, on_contact=None, before_tick=None):
         timings = fastdds_audit.timing(result, trace)
         samples = json.loads((case / "resources.json").read_text())
         fastdds_audit.resources(dict(latency=timings), samples)
+    window = None
+    if "freshness" in result or any(key in trace for key in (
+            "decision_received_ns", "decision_seq", "window_ns", "window_request")):
+        from freshness_trial import verify_gap, verify_window
+        if "freshness" not in result or "fastdds" not in result:
+            raise ValueError("missing M19 SIM profile")
+        window = verify_window(result, trace)
+        # A failed interruption trial can still reproduce its physical
+        # trajectory. Only a claimed pass must prove a complete cancellation.
+        if result["freshness"]["mode"] == "gap" and result["passed"] is True:
+            window["gap"] = verify_gap(result, trace, mission)
     geometry = audit_route(result, trace, mission)
     trial = None
     if "robustness" in result:
@@ -124,6 +135,8 @@ def replay(root, data, case, *, on_contact=None, before_tick=None):
         extra["refine"] = result["refine"]
     if "fastdds" in result:
         extra["fastdds"] = result["fastdds"]
+    if window is not None:
+        extra["freshness"] = window
     return dict(replay_match=True, warmup_steps=warmup, mission_steps=result["step_count"],
                 physics_steps=gait.audit.substeps, recorded_passed=result["passed"],
                 self_contact_steps=gait.self_contacts, contact_examples=gait.contact_examples,

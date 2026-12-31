@@ -40,6 +40,16 @@ def test_exact_expiry_is_latched_even_if_a_later_packet_arrives_first(moving):
     assert not watch.sample()["lease_watched"]
 
 
+def test_expiry_between_sampling_and_use_survives_loss_of_the_goal(moving):
+    watch, receiver = moving
+    assert not check(watch, receiver, 1079.9)
+    with pytest.raises(ValueError):
+        watch.latch_at_use(1080_000_000-1)
+    watch.latch_at_use(1080_000_000)
+    assert watch.fault == EXPIRED and watch.sample()["lease_latched"] and not watch.may_move
+    assert check(watch, receiver, 1090, active=0, goal=None) == EXPIRED
+
+
 def test_unobserved_renewals_and_shortened_grants_use_the_last_real_deadline(moving):
     watch, receiver = moving
     receiver.observe(decision(seq=2, issued_ms=1050, expires_ms=1130), 1055)
@@ -128,6 +138,34 @@ def record():
 def test_reconstruct_immediate_revoke_from_receiver_clock_and_mission(record):
     assert verify_lease(*record) == dict(fault=EXPIRED, generation=1, deadline_ms=1110., held_step=6,
                                          expiry_to_sample_ms=10., stop_step=40)
+
+
+def test_expiry_at_use_does_not_shift_the_recorded_receiver_retirement(record):
+    result, a, report = record
+    result.update(freshness={"mode": "edge"}, held_step=5)
+    goal = dict(id="W1", name="W1", run_id="sim", attempt=1)
+    report["events"].append(dict(kind="GOAL", detail=dict(goal=goal)))
+    a["window_request"] = a["policy_input"].copy()
+    a["window_ns"] = a["lease_ms"][:, 0]*10**6
+    a["done_ns"] = a["window_ns"]+15_000_000
+    a["window_ns"][5] = 1110_000_000
+    a["policy_input"][5] = a["command"][5] = ZERO
+    a["turn_request"] = a["policy_input"].copy()
+    a["lease_latched"][5] = True
+    report["events"][2]["detail"]["sim_time_s"] = .08
+    check = verify_lease(result, a, report)
+    assert check["expiry_to_use_ms"] == 0 and check["held_step"] == 5 and check["receiver_step"] == 6
+    goal["id"] = "elsewhere"
+    with pytest.raises(ValueError, match="interrupted goal"):
+        verify_lease(result, a, report)
+    goal["id"] = "W1"
+    a["window_request"][5] = (999., 0., 0.)
+    with pytest.raises(ValueError, match="changed request"):
+        verify_lease(result, a, report)
+    a["window_request"][5] = SPEED
+    a["window_ns"][5] -= 1
+    with pytest.raises(ValueError):
+        verify_lease(result, a, report)
 
 
 @pytest.mark.parametrize("key,tick,value", [

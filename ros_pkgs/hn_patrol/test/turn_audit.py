@@ -26,7 +26,7 @@ def check_turn(row, result, trace, mission):
             zero_through_end=not trace["policy_input"][held:].any(),
             turn_started=turn is not None)
     check = row["check"]["turn"]
-    if row["name"] == "delay120":
+    if row["name"] == "delay120" or row.get("timing", {}).get("observer_gap"):
         require(turn is None and not check["pivot_ticks"], "unexpected turn before expiry hold")
     elif row["passed"]:
         if not (turn and turn["forward_handoff"] and check["reduced_ticks"]):

@@ -25,7 +25,7 @@ class GuardedSimNav(SimNav):
         self._guard_gid = None
         super().__init__(mount_pos=mount_pos, mount_rot=mount_rot, cmd_timeout_s=.08)
         try:
-            self._node.create_subscription(Motion, DECISION, self._on_motion, 10)
+            self.decision_reader = self._node.create_subscription(Motion, DECISION, self._on_motion, 10)
         except Exception:
             self.close()
             raise

@@ -67,6 +67,12 @@ def timing(result, a):
 
 
 def check(row, result, trace, mission):
+    require("freshness" not in result and "window_ns" not in trace and "decision_received_ns" not in trace,
+            "M19 recordings require freshness_audit.py")
+    check_runtime(row, result, trace, mission)
+
+
+def check_runtime(row, result, trace, mission):
     refine_audit.check_refine(row, result, trace, mission)
     row["fastdds"] = runtime(result["fastdds"])
     row["latency"] = timing(result, trace)
@@ -133,8 +139,8 @@ def verdict(batch):
     return batch
 
 
-def summarize(directories, name):
-    batch = settle_audit.summarize(directories, name, 5, check_turn=check)
+def summarize(directories, name, *, check_run=check):
+    batch = settle_audit.summarize(directories, name, 5, check_turn=check_run)
     batch.update(turn=refine_audit.turn_audit.PROFILE, refine=refine_audit.PROFILE, rmw=RMW)
     for row in batch["runs"]:
         if "fastdds" not in row:
