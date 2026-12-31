@@ -115,6 +115,7 @@ static bool bind_session(hn_control *c, hn_identity id, uint64_t us)
     memset(c->last_seq, 0, sizeof(c->last_seq));
     memset(c->last_us, 0, sizeof(c->last_us));
     memset(c->measured, 0, sizeof(c->measured));
+    memset(c->confirmed_q, 0, sizeof(c->confirmed_q));
     return true;
 }
 
@@ -160,18 +161,20 @@ static int64_t wire_angle(const uint8_t *frame, const hn_axis_mapping *axis)
     return axis->direction * (counts * 628318 - (int64_t)axis->zero_mrad * 3276800);
 }
 
-static bool prepare(hn_control *c)
+bool hn_control_encode(hn_control *c, const hn_target targets[HN_AXES],
+                       uint8_t frames[HN_AXES][HN_MOTOR_TX_LEN])
 {
+    if (!c || !frames || !hn_sim_targets_valid(targets)) return false;
     const int64_t scale = INT64_C(32768) * 633;
     int64_t hip = 0;
     for (unsigned i = 0; i < HN_AXES; ++i) {
         const hn_axis_mapping *a = mapping(c, i);
-        c->detail = hn_motor_encode(a, HN_MOTOR_FOC, &c->rx.queued[i], c->commands[i]);
+        c->detail = hn_motor_encode(a, HN_MOTOR_FOC, &targets[i], frames[i]);
         if (c->detail != HN_MOTOR_OK) {
             halt(c, HN_WIRE_LIMIT, i);
             return false;
         }
-        const int64_t q = wire_angle(c->commands[i], a);
+        const int64_t q = wire_angle(frames[i], a);
         if (i == 0 || i == 3) hip = i == 0 ? q : -q;
         if (q < scale * position_mrad[i][0] || q > scale * position_mrad[i][1] ||
             ((i == 1 || i == 4) &&
@@ -192,7 +195,11 @@ bool hn_control_begin(hn_control *c, uint64_t us)
         halt(c, HN_GROUP_TIMEOUT, HN_NO_AXIS);
         return false;
     }
-    if (!prepare(c) || !hn_apply(&c->rx, ms(us))) return false;
+    if (!hn_control_encode(c, c->rx.queued, c->commands)) {
+        halt(c, HN_WIRE_LIMIT, HN_NO_AXIS);
+        return false;
+    }
+    if (!hn_apply(&c->rx, ms(us))) return false;
     c->motion = (hn_round){.seq = c->rx.applied, .started_us = us};
     c->busy = true;
     return true;
@@ -292,6 +299,7 @@ bool hn_control_reply(hn_control *c, unsigned leg, hn_ticket ticket,
         c->last_seq[i] = r->seq;
         c->last_us[i] = us;
         if (r->answered == HN_ALL_AXES) {
+            for (unsigned j = 0; j < HN_AXES; ++j) c->confirmed_q[j] = c->rx.output[j].q_mrad;
             c->confirmed = r->seq;
             c->busy = false;
         }

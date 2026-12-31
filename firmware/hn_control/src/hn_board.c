@@ -9,11 +9,37 @@ static hn_identity identity(const hn_board *b)
     return b->runtime.control.rx.identity;
 }
 
+static void abort_support(hn_board *b)
+{
+    hn_support *s = &b->support;
+    if (!s->active) return;
+    s->active = false;
+    s->phase = b->runtime.inhibited ? HN_SUPPORT_INHIBITED : HN_SUPPORT_ABORTED;
+    const hn_round *r = &s->round;
+    for (unsigned i = 0; i < HN_AXES; ++i)
+        if ((r->sent & ~r->answered & (1u << i)) && b->now_us - r->sent_us[i] >= HN_REPLY_US)
+            s->timeout_mask |= (uint16_t)(1u << i);
+    memset(s->commands, 0, sizeof s->commands);
+    for (unsigned i = 0; i < HN_LEGS; ++i) {
+        hn_serial_drain(&b->runtime.bus[i], b->now_us);
+        hn_uart_cancel(&b->uart[i]);
+    }
+}
+
+static bool supplied(const hn_board *b)
+{
+    return b->power_good && b->now_us - b->power_us < HN_POWER_FRESH_US;
+}
+
 // Cancel all retired transfers, including any that were waiting for UART TC.
 // No local restart or FIFO reset can manufacture a fresh motor acknowledgment.
 static void sync_ports(hn_board *b)
 {
     const hn_runtime *r = &b->runtime;
+    if (b->support.active) {
+        if (!supplied(b)) hn_runtime_interlock(&b->runtime, true, b->now_us);
+        if (r->inhibited || !hn_support_current(&b->support, b->now_us)) abort_support(b);
+    }
     if ((r->halted && !b->halt_seen) || (r->inhibited && !b->inhibit_seen)) {
         hn_fdcan_purge(&b->can);
         b->halt_seen = r->halted;
@@ -61,6 +87,12 @@ static bool poll(hn_board *b, uint32_t now)
 static void fault(hn_board *b, unsigned leg)
 {
     b->can.tx_pending = false;
+    // Never account a failed local FOC descriptor as a failed brake.
+    if (b->support.active && leg < HN_LEGS && b->runtime.bus[leg].active) {
+        b->support.failed_slot = b->runtime.bus[leg].ticket.slot;
+        b->support.detail = HN_MOTOR_INVALID;
+    }
+    abort_support(b);
     hn_runtime_io_fault(&b->runtime, leg, b->now_us);
     sync_ports(b);
 }
@@ -99,6 +131,18 @@ void hn_board_watch(hn_board *b, uint32_t now)
     poll(b, now);
 }
 
+void hn_board_power(hn_board *b, bool good, uint32_t now)
+{
+    if (!good) {
+        if (b) b->power_good = false;
+        hn_board_interlock(b, true, now);
+        return;
+    }
+    if (!poll(b, now) || b->runtime.inhibited) return;
+    b->power_good = true;
+    b->power_us = b->now_us;
+}
+
 bool hn_board_service(hn_board *b, uint32_t now)
 {
     return poll(b, now) && hn_runtime_service(&b->runtime, b->now_us);
@@ -119,8 +163,12 @@ void hn_board_interlock(hn_board *b, bool asserted, uint32_t now)
 void hn_board_can_error(hn_board *b, hn_fdcan_fault reason, uint32_t now)
 {
     if (!poll(b, now)) return;
+    const bool isolated = reason == HN_FDCAN_BUS_OFF && b->can.fault == HN_FDCAN_OK &&
+                          b->runtime.armed && !b->runtime.halted && !b->runtime.inhibited &&
+                          b->runtime.control.rx.active && supplied(b);
     hn_fdcan_fail(&b->can, reason);
     fault(b, HN_LEGS);
+    if (isolated) hn_support_start(&b->support, &b->runtime.control, b->now_us);
 }
 
 hn_result hn_board_process(hn_board *b, uint32_t now)
@@ -213,7 +261,7 @@ bool hn_board_deliver(hn_board *b, hn_frame out[1 + HN_LEGS], uint32_t now)
 bool hn_board_take(hn_board *b, hn_uart_id port, bool brake, uint32_t now, hn_transmission *out)
 {
     if (out) *out = (hn_transmission){0};
-    if (!poll(b, now) || !out) return false;
+    if (!poll(b, now) || !out || b->support.active) return false;
     const unsigned leg = hn_uart_leg(identity(b), port);
     if (leg >= HN_LEGS) {
         fault(b, leg);
@@ -233,6 +281,51 @@ bool hn_board_take(hn_board *b, hn_uart_id port, bool brake, uint32_t now, hn_tr
         fault(b, leg);
         return false;
     }
+    *out = tx;
+    return true;
+}
+
+bool hn_board_support_take(hn_board *b, hn_uart_id port, uint32_t now, hn_transmission *out)
+{
+    if (out) *out = (hn_transmission){0};
+    if (!poll(b, now) || !out || !b->support.active) return false;
+    hn_support *s = &b->support;
+    hn_round *r = &s->round;
+    const unsigned leg = hn_uart_leg(identity(b), port);
+    if (leg >= HN_LEGS) {
+        abort_support(b);
+        return false;
+    }
+    if (!r->sent || r->answered == HN_ALL_AXES) {
+        if (r->sent && b->now_us - r->started_us < HN_SUPPORT_PERIOD_US) return false;
+        // A new round must start with every lane quiet, including the
+        // explicit post-fault purge. No partial targets are reusable.
+        for (unsigned j = 0; j < HN_LEGS; ++j)
+            if (!hn_serial_ready(&b->runtime.bus[j], b->now_us)) return false;
+        if (!hn_support_prepare(s, &b->runtime.control, b->now_us)) {
+            abort_support(b);
+            return false;
+        }
+    }
+    hn_serial *bus = &b->runtime.bus[leg];
+    if (!hn_serial_ready(bus, b->now_us) || b->uart[leg].phase != HN_UART_IDLE) return false;
+    const unsigned end = 3*leg + 3;
+    unsigned i = 3*leg;
+    while (i < end && (r->sent & (1u << i))) ++i;
+    if (i == end) return false;
+    const unsigned left = end - i;
+    const hn_identity id = identity(b);
+    hn_transmission tx = {.ticket = {id, r->seq, (uint8_t)i, HN_MOTOR_FOC},
+                          .bus = hn_lookup_axis(id.board, id.config, i)->bus};
+    memcpy(tx.bytes, s->commands[i], sizeof tx.bytes);
+    if (b->now_us + left*HN_WIRE_US + (left-1)*HN_TURN_US >= r->started_us + HN_GROUP_US ||
+        !hn_serial_start(bus, tx.ticket, b->now_us) ||
+        !hn_uart_start(&b->uart[leg], port, &tx, b->now_us)) {
+        abort_support(b);
+        return false;
+    }
+    r->sent |= (uint16_t)(1u << i);
+    r->sent_us[i] = b->now_us;
     *out = tx;
     return true;
 }
@@ -259,6 +352,7 @@ hn_serial_result hn_board_rx(hn_board *b, hn_uart_id port, hn_ticket ticket,
     // The runtime classifies an arriving response exactly at the deadline
     // separately from a silent timeout. Do not tick away that evidence first.
     if (!stamp(b, now) || b->runtime.inhibited) return HN_SERIAL_FAULT;
+    if (b->support.active && (!poll(b, now) || !b->support.active)) return HN_SERIAL_FAULT;
     const unsigned leg = hn_uart_leg(identity(b), port);
     const hn_identity id = identity(b);
     const bool old_boot = ticket.identity.host_boot && ticket.identity.mcu_boot &&
@@ -292,6 +386,15 @@ hn_serial_result hn_board_rx(hn_board *b, hn_uart_id port, hn_ticket ticket,
             fault(b, leg);
             return HN_SERIAL_FAULT;
         }
+    }
+    if (b->support.active) {
+        hn_serial_result result = hn_serial_rx(&b->runtime.bus[leg], ticket, us, data, length,
+                                               last, error, b->now_us);
+        if (result == HN_SERIAL_COMPLETE && !hn_support_reply(&b->support, id, s, b->now_us))
+            result = HN_SERIAL_FAULT;
+        if (result == HN_SERIAL_FAULT || result == HN_SERIAL_TIMEOUT) abort_support(b);
+        sync_ports(b);
+        return result;
     }
     const hn_serial_result result = hn_runtime_rx(&b->runtime, leg, ticket, us, data, length,
                                                   last, error, b->now_us);

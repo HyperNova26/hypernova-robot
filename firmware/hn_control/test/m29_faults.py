@@ -49,18 +49,20 @@ def interrupt(drive, fault):
     return trip, stopped
 
 
-def trial(root, binary, board, kg, phase, fault):
+def trial(root, binary, board, kg, phase, fault, *, powered=False):
     rows = []
     with bridge(binary, board, rows) as call:
         drive, ready = walking(root, call, kg, phase)
         world, event = drive.world, drive.now
+        if powered:
+            require(call("supply", event)["ok"], "missing rail sample")
         trip, stopped = interrupt(drive, fault)
         end = event + 5000000
         world.advance(end)
         final = call("tick", end)
         require(final["stop"] == 13 and not drive.session.bound and not call("send", end)["tx"],
                 "motion after peripheral failure")
-        wire = audit(rows, board, fault)
+        wire = audit([r for r in rows if r["op"] != "supply"], board, fault)
         require(wire["completed"] == (event-START)//PERIOD and wire["go_brake"] == 12
                 and wire["go_active"] == wire["completed"]*12+4, "incorrect physical dispatch count")
         # A rejected retry and the independent observer are probes, separate

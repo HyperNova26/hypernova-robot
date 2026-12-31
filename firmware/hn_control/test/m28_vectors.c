@@ -9,12 +9,13 @@ uint32_t hn_m28_results[16];
 
 #define CHECK(x) do { if (!(x)) return __LINE__; } while (0)
 
-static void reply_bytes(uint8_t id, uint8_t data[HN_MOTOR_RX_LEN])
+static void reply_bytes(uint8_t id, const uint8_t *position, uint8_t data[HN_MOTOR_RX_LEN])
 {
     data[0] = 0xfd;
     data[1] = 0xee;
     data[2] = 0x10 | id;
-    data[7] = 1 + id;
+    if (position) memcpy(&data[7], position, 4);
+    else data[7] = 1 + id;
     data[11] = 30 + id;
     uint16_t crc = 0;
     for (unsigned i = 0; i < 14; ++i) {
@@ -24,6 +25,59 @@ static void reply_bytes(uint8_t id, uint8_t data[HN_MOTOR_RX_LEN])
     }
     data[14] = (uint8_t)crc;
     data[15] = (uint8_t)(crc >> 8);
+}
+
+// Branch from the assembled host command before transmitting it. This motor
+// fixture mirrors the encoded rotor position and produces an independent
+// feedback CRC. The original M28 watchdog and output words stay unchanged.
+static int powered_stop(hn_board b, const hn_uart_id port[HN_LEGS], uint32_t start)
+{
+    const uint32_t trip = start + 350, local = trip + HN_REPLY_US;
+    hn_transmission tx[HN_LEGS];
+    for (unsigned round = 0; round < 2; ++round) {
+        if (round) {
+            hn_board_power(&b, true, trip);
+            hn_board_can_error(&b, HN_FDCAN_BUS_OFF, trip);
+            CHECK(b.support.active && b.runtime.control.stop == HN_IO_FAULT);
+            for (unsigned leg = 0; leg < HN_LEGS; ++leg)
+                CHECK(hn_board_flushed(&b, port[leg], trip));
+            CHECK(!hn_board_support_take(&b, port[0], local-1, tx));
+            CHECK(hn_board_service(&b, local));
+            CHECK(!hn_board_take(&b, port[0], false, local, tx));
+        }
+        for (unsigned axis = 0; axis < 3; ++axis) {
+            const uint32_t now = (round ? local : start) + 110*axis;
+            for (unsigned leg = 0; leg < HN_LEGS; ++leg) {
+                CHECK(round ? hn_board_support_take(&b, port[leg], now, &tx[leg]) :
+                              hn_board_take(&b, port[leg], false, now, &tx[leg]));
+                CHECK(tx[leg].ticket.slot == 3*leg+axis && tx[leg].ticket.seq == round+1);
+            }
+            for (unsigned leg = 0; leg < HN_LEGS; ++leg)
+                CHECK(hn_board_irq(&b, port[leg], tx[leg].ticket, HN_UART_DMA_DONE, now+40) == HN_UART_OK);
+            for (unsigned leg = 0; leg < HN_LEGS; ++leg)
+                CHECK(hn_board_irq(&b, port[leg], tx[leg].ticket, HN_UART_TC, now+43) == HN_UART_OK);
+            for (unsigned leg = 0; leg < HN_LEGS; ++leg) {
+                uint8_t rx[HN_MOTOR_RX_LEN] = {0};
+                reply_bytes((uint8_t)axis, &tx[leg].bytes[7], rx);
+                CHECK(hn_board_rx(&b, port[leg], tx[leg].ticket, now+100, rx, sizeof rx, true,
+                                  false, now+100) == HN_SERIAL_COMPLETE);
+            }
+        }
+    }
+    CHECK(b.support.completed == 1 && b.support.round.answered == HN_ALL_AXES);
+    CHECK(b.runtime.control.confirmed == 1 && !b.runtime.control.rx.bound);
+    const uint32_t next = local + HN_SUPPORT_PERIOD_US;
+    for (uint32_t t = local + HN_SERVICE_US; t <= next; t += HN_SERVICE_US) {
+        hn_board_power(&b, true, t);
+        CHECK(hn_board_service(&b, t));
+    }
+    CHECK(hn_board_support_take(&b, port[0], next, tx) && b.uart[0].de && tx[0].ticket.seq == 3);
+    hn_board_power(&b, false, next+1);
+    CHECK(!b.support.active && b.support.phase == HN_SUPPORT_INHIBITED && b.runtime.inhibited);
+    CHECK(!b.uart[0].de && !b.runtime.bus[0].active && b.runtime.control.stop == HN_IO_FAULT);
+    hn_board_power(&b, true, next+2);
+    CHECK(!hn_board_support_take(&b, port[0], next+2, tx) && !hn_board_arm(&b, true, next+2));
+    return 0;
 }
 
 static int scenario(hn_identity id, uint32_t *words)
@@ -40,7 +94,7 @@ static int scenario(hn_identity id, uint32_t *words)
     hn_ticket prior = {.identity = id, .seq = 1, .mode = HN_MOTOR_FOC};
     --prior.identity.mcu_boot;
     uint8_t old[HN_MOTOR_RX_LEN] = {0};
-    reply_bytes(0, old);
+    reply_bytes(0, NULL, old);
     CHECK(hn_board_rx(&b, port[0], prior, t+150, old, sizeof old, true, false, t+150) == HN_SERIAL_STALE);
     CHECK(!hn_board_arm(&b, true, t+399) && !hn_board_arm(&b, false, t+400));
     CHECK(hn_board_arm(&b, true, t+400));
@@ -61,12 +115,14 @@ static int scenario(hn_identity id, uint32_t *words)
     }
     CHECK(b.can.count == HN_LEGS && !r->control.rx.accepted);
     CHECK(hn_board_process(&b, t+400) == HN_OK && hn_board_begin(&b, t+400));
+    const int powered = powered_stop(b, port, t+400);
+    if (powered) return powered;
     uint32_t digest = 0;
     for (unsigned axis = 0; axis < 3; ++axis) {
         hn_transmission tx[HN_LEGS];
         const uint32_t now = t + 400 + 110*axis;
         uint8_t rx[HN_MOTOR_RX_LEN] = {0};
-        reply_bytes((uint8_t)axis, rx);
+        reply_bytes((uint8_t)axis, NULL, rx);
         for (unsigned leg = 0; leg < HN_LEGS; ++leg) {
             CHECK(hn_board_take(&b, port[leg], false, now, &tx[leg]));
             CHECK(tx[leg].ticket.slot == 3*leg+axis);

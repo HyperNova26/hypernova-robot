@@ -1,0 +1,327 @@
+// SPDX-License-Identifier: Apache-2.0
+// M30 SIM. The only command accepted after an isolated CAN loss is a local
+// stop trajectory. Its acknowledgments never complete the interrupted host goal.
+#include "hn_board.h"
+#include "virtual_motor.hpp"
+
+#include <array>
+#include <fstream>
+#include <iostream>
+#include <stdexcept>
+#include <string>
+
+namespace {
+#define CHECK(x) do { if (!(x)) throw std::runtime_error( \
+    std::string(__FILE__) + ":" + std::to_string(__LINE__) + ": " #x); } while (0)
+
+constexpr uint32_t boot = 1000000, first = boot + 1000, second = first + 20000;
+constexpr uint32_t trip = second + 60, local = trip + HN_REPLY_US;
+constexpr int16_t pose[] = {0, 810, -1500};
+
+struct Exchange {
+  hn_transmission tx{};
+  uint8_t rx[HN_MOTOR_RX_LEN]{};
+};
+using Wave = std::array<Exchange, HN_LEGS>;
+
+struct Rig {
+  hn_board b{};
+  hn_control &c = b.runtime.control;
+  hn_identity id;
+  m22::VirtualMotor motor[HN_AXES]{};
+
+  hn_uart_id port(unsigned leg) const { return hn_uart_route(id, leg); }
+
+  explicit Rig(uint8_t board)
+  : id{board, board == HN_R7 ? HN_CONFIG_R7 : HN_CONFIG_PCBA, 11, 22, 1} {
+    CHECK(hn_board_boot(&b, id, boot));
+    for (unsigned i = 0; i < HN_AXES; ++i) {
+      const auto *a = hn_lookup_axis(id.board, id.config, i);
+      motor[i].id = a->motor_id;
+      motor[i].q = (a->zero_mrad + a->direction * 6.33 * pose[i%3]) / 1000.;
+    }
+    flush();
+    CHECK(hn_board_arm(&b, true, boot+250));
+  }
+
+  void flush() {
+    for (unsigned leg = 0; leg < HN_LEGS; ++leg)
+      CHECK(hn_board_flushed(&b, port(leg), b.now_us));
+  }
+
+  void service(uint32_t until, uint32_t last_power = UINT32_MAX) {
+    for (uint32_t t = b.runtime.serviced_us + HN_SERVICE_US; t <= until; t += HN_SERVICE_US) {
+      CHECK(hn_board_service(&b, t));
+      if (t <= last_power) hn_board_power(&b, true, t);
+    }
+  }
+
+  void command(uint32_t seq, uint32_t now) {
+    hn_target targets[HN_AXES]{};
+    for (unsigned i = 0; i < HN_AXES; ++i) targets[i] = {pose[i%3], 0, 0, 2500, 500};
+    hn_message m{};
+    m.identity = id;
+    m.kind = HN_CMD;
+    m.mode = HN_ACTIVE;
+    m.seq = seq;
+    m.body.cmd.deadline_ms = now/1000 + 38;
+    m.body.cmd.group_crc = hn_group_crc(targets);
+    hn_fdcan_packet p{};
+    p.fd = true;
+    p.dlc = HN_FDCAN_DLC;
+    for (m.part = 0; m.part < HN_LEGS; ++m.part) {
+      for (unsigned j = 0; j < 3; ++j) m.body.cmd.axes[j] = targets[3*m.part+j];
+      CHECK(hn_encode(&m, &p.frame) && hn_board_push(&b, &p, now, now) == HN_FDCAN_QUEUED);
+    }
+    CHECK(hn_board_process(&b, now) == HN_OK && hn_board_begin(&b, now));
+  }
+
+  Wave start(unsigned axis, uint32_t now, bool support) {
+    Wave wave{};
+    for (unsigned leg = 0; leg < HN_LEGS; ++leg) {
+      auto &tx = wave[leg].tx;
+      CHECK(support ? hn_board_support_take(&b, port(leg), now, &tx) :
+                      hn_board_take(&b, port(leg), false, now, &tx));
+      CHECK(tx.ticket.slot == 3*leg+axis && tx.ticket.mode == HN_MOTOR_FOC);
+      CHECK(hn_same_identity(tx.ticket.identity, id) && b.uart[leg].de);
+      if (support) CHECK(tx.ticket.seq > c.rx.highest_seq && tx.ticket.seq == b.support.round.seq);
+    }
+    return wave;
+  }
+
+  void transmit(Wave &wave, uint32_t now) {
+    for (unsigned leg = 0; leg < HN_LEGS; ++leg)
+      CHECK(hn_board_irq(&b, port(leg), wave[leg].tx.ticket, HN_UART_DMA_DONE, now+40) == HN_UART_OK);
+    for (unsigned leg = 0; leg < HN_LEGS; ++leg) {
+      auto &e = wave[leg];
+      CHECK(hn_board_irq(&b, port(leg), e.tx.ticket, HN_UART_TC, now+43) == HN_UART_OK);
+      auto &m = motor[e.tx.ticket.slot];
+      CHECK(m.exchange(e.tx.bytes, sizeof e.tx.bytes, e.rx, sizeof e.rx));
+      CHECK(m.last.mode == HN_MOTOR_FOC && !m.last.dq && !m.last.tau);
+    }
+  }
+
+  hn_serial_result receive(const Exchange &e, uint32_t now) {
+    return hn_board_rx(&b, port(e.tx.ticket.slot/3), e.tx.ticket, now, e.rx, sizeof e.rx, true, false, now);
+  }
+
+  void complete(unsigned axis, uint32_t now, bool support) {
+    auto wave = start(axis, now, support);
+    transmit(wave, now);
+    for (const auto &e : wave) CHECK(receive(e, now+100) == HN_SERIAL_COMPLETE);
+  }
+
+  void prime(bool power = true, bool invalid = false) {
+    service(first, power ? first : 0);
+    command(1, first);
+    if (invalid) motor[0].q = 5.;  // Valid CRC, measured hip beyond its command envelope.
+    for (unsigned axis = 0; axis < 3; ++axis) complete(axis, first+110*axis, false);
+    CHECK(c.confirmed == 1 && c.motion.answered == HN_ALL_AXES);
+  }
+
+  Wave interrupt() {
+    service(second);
+    command(2, second);
+    auto wave = start(0, second, false);
+    transmit(wave, second);
+    hn_board_can_error(&b, HN_FDCAN_BUS_OFF, trip);
+    CHECK(b.support.active && c.stop == HN_IO_FAULT && c.confirmed == 1 && c.rx.accepted == 2);
+    CHECK(!c.motion.answered && c.motion.sent == 0x249 && !b.runtime.armed && !c.rx.bound);
+    flush();
+    hn_transmission tx{};
+    CHECK(!hn_board_support_take(&b, port(0), local-1, &tx) && !tx.bus);
+    CHECK(!hn_board_take(&b, port(0), false, local, &tx) && !tx.bus);
+    CHECK(!hn_board_take(&b, port(0), true, local, &tx) && !tx.bus);
+    return wave;
+  }
+
+  void locked() {
+    const auto t = b.now_us;
+    const auto reason = c.stop;
+    CHECK(reason != HN_RUN && b.runtime.halted && !b.runtime.armed && !b.support.active);
+    CHECK(!hn_board_arm(&b, true, t) && !hn_board_begin(&b, t));
+    hn_board_power(&b, true, t);
+    for (unsigned leg = 0; leg < HN_LEGS; ++leg) {
+      CHECK(!b.uart[leg].de && b.uart[leg].phase == HN_UART_IDLE);
+      hn_transmission tx{};
+      CHECK(!hn_board_support_take(&b, port(leg), t, &tx) && !tx.bus);
+      CHECK(!hn_board_take(&b, port(leg), false, t, &tx) && !tx.bus);
+      if (b.runtime.inhibited) CHECK(!hn_board_take(&b, port(leg), true, t, &tx) && !tx.bus);
+    }
+    CHECK(c.stop == reason && !b.support.active && !c.rx.bound);
+  }
+
+  void soft_abort() {
+    locked();
+    CHECK(!b.runtime.inhibited && c.confirmed == 1 && c.rx.accepted == 2);
+    const auto t = b.now_us;
+    flush();
+    hn_transmission tx{};
+    CHECK(!hn_board_take(&b, port(0), true, t+249, &tx));
+    CHECK(hn_board_take(&b, port(0), true, t+250, &tx) && tx.ticket.mode == HN_MOTOR_BRAKE);
+    CHECK(c.brake.sent == 1 && !b.support.active);
+  }
+
+  void record(std::ostream &out, const std::string &name, unsigned slot = HN_NO_AXIS) const {
+    out << "{\"board\":\"" << (id.board == HN_R7 ? "R7" : "PCBA") << "\",\"case\":\"" << name
+        << "\",\"slot\":" << slot << ",\"stop\":" << c.stop << ",\"us\":" << b.now_us
+        << ",\"accepted\":" << c.rx.accepted << ",\"confirmed\":" << c.confirmed
+        << ",\"phase\":" << b.support.phase << ",\"completed\":" << b.support.completed
+        << ",\"local_detail\":" << b.support.detail << ",\"local_slot\":" << +b.support.failed_slot
+        << ",\"timeout_mask\":" << b.support.timeout_mask << ",\"motor_fault\":" << b.support.motor_fault
+        << ",\"support\":" << b.support.active << ",\"local_sent\":" << b.support.round.sent
+        << ",\"local_answered\":" << b.support.round.answered << ",\"brake_sent\":" << c.brake.sent
+        << ",\"inhibited\":" << b.runtime.inhibited << ",\"watchdog\":" << b.runtime.watchdog << "}\n";
+  }
+};
+
+void axis_trial(uint8_t board, unsigned slot, const std::string &name, std::ostream &out) {
+  Rig x(board);
+  x.prime();
+  x.interrupt();
+  for (unsigned i = 0; i < slot%3; ++i) x.complete(i, local+110*i, true);
+  const uint32_t t = local + 110*(slot%3);
+  auto wave = x.start(slot%3, t, true);
+  x.transmit(wave, t);
+  for (unsigned leg = 0; leg < HN_LEGS; ++leg)
+    if (leg != slot/3) CHECK(x.receive(wave[leg], t+100) == HN_SERIAL_COMPLETE);
+  auto &e = wave[slot/3];
+  if (name == "crc" || name == "motor_error") {
+    if (name == "crc") e.rx[7] ^= 1;
+    else {
+      e.rx[12] = 1;
+      m22::seal_feedback(e.rx);
+    }
+    CHECK(x.receive(e, t+100) == HN_SERIAL_FAULT);
+  } else {
+    hn_board_watch(&x.b, t+249);
+    CHECK(x.b.support.active);
+    hn_board_watch(&x.b, t+250);
+  }
+  CHECK(!x.b.support.active && !(x.b.support.round.answered & (1u << slot)));
+  if (name == "timeout") CHECK(x.b.support.timeout_mask == (1u << slot));
+  else {
+    CHECK(x.b.support.failed_slot == slot && !x.b.support.timeout_mask);
+    CHECK(x.b.support.detail == (name == "crc" ? HN_MOTOR_CRC : HN_MOTOR_FAULT));
+    CHECK(x.b.support.motor_fault == (name == "motor_error" ? 1u : 0u));
+  }
+  x.soft_abort();
+  x.record(out, name, slot);
+}
+
+void gate(uint8_t board, const std::string &name, std::ostream &out) {
+  Rig x(board);
+  auto &b = x.b;
+  if (name != "missing") x.prime(name != "no_power", name == "invalid");
+  const auto event = name == "stale" ? second+3000 : second;
+  x.service(event, name == "no_power" ? 0 : name == "old_power" ? second-2000 : event);
+  if (name == "mixed" || name == "dma") {
+    x.command(2, event);
+    auto wave = x.start(0, event, false);
+    x.transmit(wave, event);
+    if (name == "mixed") CHECK(x.receive(wave[0], event+100) == HN_SERIAL_COMPLETE);
+    else CHECK(hn_board_irq(&b, x.port(0), wave[0].tx.ticket, HN_UART_ERROR, event+60) == HN_UART_FAULT);
+  }
+  if (name != "dma") hn_board_can_error(&b, name == "loss" ? HN_FDCAN_LOSS : HN_FDCAN_BUS_OFF, b.now_us);
+  CHECK(x.c.stop == HN_IO_FAULT && !b.support.active);
+  x.locked();
+  // A fresh power observation and a second CAN error cannot upgrade a stop.
+  hn_board_can_error(&b, HN_FDCAN_BUS_OFF, b.now_us);
+  x.locked();
+  x.record(out, name);
+}
+
+void transition(uint8_t board, const std::string &name, std::ostream &out) {
+  Rig x(board);
+  auto &b = x.b;
+  x.prime();
+  const auto old = x.interrupt();
+  if (name == "hold" || name == "missed_round" || name == "power_expired") {
+    for (unsigned i = 0; i < 3; ++i) x.complete(i, local+110*i, true);
+    CHECK(b.support.active && b.support.round.answered == HN_ALL_AXES && b.support.completed == 1);
+    CHECK(b.support.phase == HN_SUPPORT_SETTLE);
+    if (name == "hold") {
+      bool lowered = false;
+      for (unsigned n = 1; n < 150; ++n) {
+        const auto t = local + n*HN_SUPPORT_PERIOD_US;
+        const auto seq = b.support.round.seq;
+        const auto phase = b.support.phase;
+        x.service(t);
+        hn_transmission early{};
+        CHECK(!hn_board_support_take(&b, x.port(0), t-1, &early) && !early.bus);
+        for (unsigned i = 0; i < 3; ++i) x.complete(i, t+110*i, true);
+        CHECK(b.support.active && b.support.round.seq > seq && b.support.round.answered == HN_ALL_AXES);
+        CHECK(b.support.completed == n+1 && b.support.phase >= phase);
+        lowered |= b.support.phase == HN_SUPPORT_LOWER;
+      }
+      CHECK(lowered && b.support.phase == HN_SUPPORT_HOLD && !x.c.brake.sent);
+      CHECK(!hn_board_stage(&b, 1, b.now_us) && !hn_board_arm(&b, true, b.now_us));
+    } else if (name == "power_expired") {
+      x.service(second+HN_SERVICE_US, 0);
+      hn_board_watch(&b, second+HN_POWER_FRESH_US-1);
+      CHECK(b.support.active);
+      hn_board_watch(&b, second+HN_POWER_FRESH_US);
+      CHECK(!b.runtime.watchdog && !b.support.active);
+      x.locked();
+    } else {
+      x.service(local+24000);
+      x.soft_abort();
+    }
+  } else {
+    const auto wave = x.start(0, local, true);
+    if (name == "interlock") {
+      hn_board_interlock(&b, true, local+1);
+      hn_board_interlock(&b, false, local+2);
+    } else if (name == "rail") {
+      hn_board_power(&b, false, local+1);
+    } else if (name == "watchdog") {
+      hn_board_watch(&b, second + HN_WATCHDOG_US);
+      CHECK(b.runtime.watchdog);
+    } else if (name == "old_host") {
+      CHECK(old[0].tx.ticket.seq != wave[0].tx.ticket.seq);
+      CHECK(hn_board_irq(&b, x.port(0), old[0].tx.ticket, HN_UART_DMA_DONE, local+40) == HN_UART_FAULT);
+    } else {
+      CHECK(hn_board_irq(&b, x.port(0), wave[0].tx.ticket, HN_UART_ERROR, local+1) == HN_UART_FAULT);
+    }
+    if (name == "old_host" || name == "local_dma") x.soft_abort();
+    else {
+      x.locked();
+      CHECK(b.runtime.inhibited);
+    }
+  }
+  CHECK(x.c.stop == HN_IO_FAULT && x.c.confirmed == 1 && x.c.rx.accepted == 2);
+  CHECK(x.c.motion.sent == 0x249 && !x.c.motion.answered && !x.c.rx.bound);
+  x.record(out, name);
+}
+}  // namespace
+
+int main(int argc, char **argv) {
+  try {
+    CHECK(argc == 2);
+    std::ofstream out(argv[1]);
+    out.exceptions(std::ios::failbit | std::ios::badbit);
+    unsigned axes = 0, gates = 0;
+    for (uint8_t board : {HN_PCBA, HN_R7}) {
+      for (unsigned slot = 0; slot < HN_AXES; ++slot) {
+        for (const auto &name : {"crc", "motor_error", "timeout"}) {
+          axis_trial(board, slot, name, out);
+          ++axes;
+        }
+      }
+      for (const auto &name : {"missing", "no_power", "old_power", "invalid", "stale", "mixed", "loss", "dma"}) {
+        gate(board, name, out);
+        ++gates;
+      }
+      for (const auto &name : {"hold", "missed_round", "power_expired", "interlock", "rail", "watchdog",
+                               "old_host", "local_dma"}) {
+        transition(board, name, out);
+        ++gates;
+      }
+    }
+    out.close();
+    std::cout << "M30 support SIM passed: " << axes << " axis and " << gates << " system trials\n";
+  } catch (const std::exception &e) {
+    std::cerr << e.what() << '\n';
+    return 1;
+  }
+}

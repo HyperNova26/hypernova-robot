@@ -56,6 +56,7 @@ typedef struct {
     uint32_t last_seq[HN_AXES];
     uint64_t last_us[HN_AXES];
     hn_feedback_axis measured[HN_AXES];
+    int16_t confirmed_q[HN_AXES];  // Last complete group only, never an output grant.
     uint8_t commands[HN_AXES][HN_MOTOR_TX_LEN];
 } hn_control;
 
@@ -78,6 +79,10 @@ void hn_control_io_fault(hn_control *c, unsigned slot, uint64_t now_us);
 // A local assertion also gates initial bind and recovery after any other fault.
 // Clearing it never restores authorization.
 void hn_control_set_interlock(hn_control *c, bool asserted, uint64_t now_us);
+// Shared by the host path and the bounded SIM-only local stop trajectory.
+// Validate both joint targets and quantized rotor commands before dispatch.
+bool hn_control_encode(hn_control *c, const hn_target targets[HN_AXES],
+                       uint8_t frames[HN_AXES][HN_MOTOR_TX_LEN]);
 bool hn_control_begin(hn_control *c, uint64_t now_us);
 // Poll each leg (FL/FR/RL/RR). On true, dispatch immediately, exactly once.
 // After a halt, only a separate best-effort brake sweep can be requested.

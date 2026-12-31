@@ -33,6 +33,10 @@ MCU, 모터 컨트롤러, 센서 인터페이스처럼 보드에 올라가는 �
 저장소 루트에서 `bash firmware/hn_control/test/verify_runtime.sh --board --arm`으로 M28 회귀 시험과 보행 중 CAN 단절·수신 DMA 오류를 검사합니다.
 주변장치는 메모리에서 모의합니다. 실물 장치에 접속하거나 플래시 이미지를 생성하지 않습니다.
 
+[M30 고장 유형별 안전 정지](../docs/architecture/m30-fault-stop.md)는 [모의 MCU 전용 자세 제어](./hn_control/src/hn_support.c)와 기존 제동·독립 차단 경로를 구분합니다.
+저장소 루트에서 `bash firmware/hn_control/test/verify_runtime.sh --fault-stop --arm`을 실행합니다.
+실물 전원 감지와 지지 장치는 미검증입니다. 모의 정지 후 재출발은 허용하지 않습니다.
+
 ## 보드별 기록
 
 target마다 가능하면 이만큼은 남깁니다.

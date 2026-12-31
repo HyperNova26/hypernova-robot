@@ -80,6 +80,21 @@ public:
         service_until(us);
         if (op == "send" || op == "brake") ok = send(us, op == "brake");
         else if (op == "report") ok = !frozen_ && report(us);
+        else if (op == "supply" || op == "rail_down") {
+          // Independent, simulated local rail observation. Never infer it
+          // from a CAN heartbeat, a motor acknowledgment or the stop oracle.
+          powered_ = op == "supply";
+          hn_board_power(&board_, powered_, us);
+          ok = powered_ ? board_.power_good && !runtime_.inhibited : runtime_.inhibited;
+        } else if (op == "support") {
+          ok = send(us, false, true);
+          const auto &s = board_.support;
+          std::cout << "\"local_active\":" << s.active << ",\"phase\":" << s.phase
+                    << ",\"local_detail\":" << s.detail << ",\"local_slot\":" << +s.failed_slot
+                    << ",\"timeout_mask\":" << s.timeout_mask << ",\"inhibited\":" << runtime_.inhibited
+                    << ",\"completed\":" << s.completed << ",\"local_seq\":" << s.round.seq
+                    << ",\"local_sent\":" << s.round.sent << ",\"local_answered\":" << s.round.answered << ',';
+        }
         else if (op == "bus_off" || op == "dma_error") {
           // Inject after all four hip commands have left the shift registers.
           // A single transient RX DMA error leaves the bus usable after purge.
@@ -165,6 +180,7 @@ private:
         continue;
       }
       if (!hn_board_service(&board_, next)) throw std::runtime_error("foreground");
+      if (powered_) hn_board_power(&board_, true, next);
       if (!startup_checked_) {
         startup_checked_ = true;
         if (!runtime_.halted && !hn_board_arm(&board_, true, next))
@@ -231,12 +247,15 @@ private:
                          hn_board_process(&board_, us) == HN_OK && hn_board_begin(&board_, us));
   }
 
-  bool send(uint64_t us, bool brake) {
+  bool send(uint64_t us, bool brake, bool support = false) {
     std::cout << "\"tx\":{";
     bool any = false;
     for (unsigned leg = 0; leg < HN_LEGS; ++leg) {
       hn_transmission tx{};
-      if (frozen_ || !hn_board_take(&board_, port(leg), brake, us, &tx)) continue;
+      if (frozen_) continue;
+      const bool sent = support ? hn_board_support_take(&board_, port(leg), us, &tx)
+                                : hn_board_take(&board_, port(leg), brake, us, &tx);
+      if (!sent) continue;
       const auto i = tx.ticket.slot;
       if (i >= HN_AXES || i / 3 != leg || profile_.axes[i].bus != tx.bus)
         throw std::runtime_error("unexpected bus mapping");
@@ -308,7 +327,7 @@ private:
   hn_runtime &runtime_ = board_.runtime;
   hn_control &c_ = runtime_.control;
   uint64_t next_service_{};
-  bool startup_checked_{}, frozen_{};
+  bool startup_checked_{}, frozen_{}, powered_{};
   M231Observer observer_;
   std::array<hn_ticket, HN_AXES> tickets_{};
   uint32_t last_seq_{}, reports_{};

@@ -5,6 +5,7 @@
 #include "hn_fdcan.h"
 #include "hn_runtime.h"
 #include "hn_uart.h"
+#include "hn_support.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -17,13 +18,20 @@ typedef struct {
     hn_runtime runtime;
     hn_fdcan can;
     hn_uart uart[HN_LEGS];  // FL, FR, RL, RR
-    uint64_t now_us, armed_us;
+    hn_support support;
+    uint64_t now_us, armed_us, power_us;
+    bool power_good;
     bool timer_fault, halt_seen, inhibit_seen;
 } hn_board;
 
 bool hn_board_boot(hn_board *b, hn_identity id, uint32_t now);
 bool hn_board_flushed(hn_board *b, hn_uart_id port, uint32_t now);
 bool hn_board_arm(hn_board *b, bool local_clear, uint32_t now);
+// A separate local, synchronous supply sample. Unknown at boot. Deassertion
+// is a hard interlock. No power observation can restart a stopped session.
+void hn_board_power(hn_board *b, bool good, uint32_t now);
+// Local-only stop trajectory, available exclusively after isolated CAN bus-off.
+bool hn_board_support_take(hn_board *b, hn_uart_id port, uint32_t now, hn_transmission *out);
 void hn_board_watch(hn_board *b, uint32_t now);
 bool hn_board_service(hn_board *b, uint32_t now);
 void hn_board_interlock(hn_board *b, bool asserted, uint32_t now);

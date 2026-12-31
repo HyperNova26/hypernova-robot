@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Run the M28 vectors through the M29 SIM board on Cortex-M4 Thumb and the host."""
+"""Run M28 vectors, M29 peripherals and M30 local stop controls on Cortex-M4 Thumb and the host."""
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -52,10 +52,10 @@ def run(native, compiler):
     cpu.mem_map(top - size, size, writable)
     cpu.reg_write(UC_ARM_REG_SP, top)
     cpu.reg_write(UC_ARM_REG_LR, end | 1)
-    # Per board, enqueue four fragments and a heartbeat, deliver two reports
-    # and run both DMA_DONE and TC for all 12 motors. Check actual execution
-    # as well as the presence of each function in the linked ELF.
-    expected = {"hn_board_irq": 48, "hn_uart_event": 48, "hn_fdcan_push": 10, "hn_fdcan_deliver": 4}
+    # Each board executes three complete 12-axis rounds (original, mirrored
+    # host and local stop). A second local round is inhibited before DMA_DONE.
+    expected = {"hn_board_irq": 144, "hn_uart_event": 144, "hn_fdcan_push": 10, "hn_fdcan_deliver": 4,
+                "hn_support_start": 2, "hn_support_prepare": 4, "hn_support_reply": 24}
     visits = dict.fromkeys(expected, 0)
 
     def visit(_cpu, _address, _size, name):

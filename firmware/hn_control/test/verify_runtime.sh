@@ -1,14 +1,17 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# Offline M28/M29. No board, bootloader, CAN/serial endpoint, DDS or live process.
+# Offline M28–M30. No board, bootloader, CAN/serial endpoint, DDS or live process.
 set -eo pipefail
 milestone=m28
 if [[ ${1:-} == --board ]]; then
     milestone=m29
     shift
+elif [[ ${1:-} == --fault-stop ]]; then
+    milestone=m30
+    shift
 fi
 if [[ $# -gt 1 || ( $# == 1 && $1 != --arm ) ]]; then
-    echo "Usage: bash firmware/hn_control/test/verify_runtime.sh [--board] [--arm]" >&2
+    echo "Usage: bash firmware/hn_control/test/verify_runtime.sh [--board|--fault-stop] [--arm]" >&2
     exit 2
 fi
 here=$(cd "$(dirname "$0")" && pwd)
@@ -29,10 +32,18 @@ source "$assets/install/local_setup.bash"
 ln -s actor.npz "$assets/actor-4999.npz"
 export PYTHONPATH="$root/policies:$root/tools:$here:$root/ros_pkgs/hn_patrol/test:$root/ros_pkgs/hn_device/test:$assets/policies/route_walk:${PYTHONPATH:-}"
 export ASAN_OPTIONS=detect_leaks=0
+sha256sum "$build"/{native,sanitized}/{loop_bridge,vectors.bin,runtime.jsonl,board.jsonl,support.jsonl} > "$work/builds.sha256"
+if [[ $milestone == m30 ]]; then
+    trial=(python3 -Bu "$here/m30_stop.py" --root "$assets" --out "$work/stops")
+    "${trial[@]}" --bridge "$build/native/loop_bridge"
+    "${trial[@]}" --bridge "$build/sanitized/loop_bridge" --replay
+    python3 -Bu "$here/m30_audit.py" "$work/stops"
+    echo "M30 native and ASan/UBSan evidence matched. See physical outcomes in $work/stops/summary.json"
+    exit 0
+fi
 trial=(python3 -Bu "$here/m28_watchdog.py" --root "$assets" --out "$work/reports")
 "${trial[@]}" --bridge "$build/native/loop_bridge"
 "${trial[@]}" --bridge "$build/sanitized/loop_bridge" --replay
-sha256sum "$build"/{native,sanitized}/{loop_bridge,vectors.bin,runtime.jsonl,board.jsonl} > "$work/builds.sha256"
 echo "M28 native and ASan/UBSan evidence matched. See individual physical outcomes in $work/reports/summary.json"
 if [[ $milestone == m29 ]]; then
     trial=(python3 -Bu "$here/m29_faults.py" --root "$assets" --out "$work/peripherals")
