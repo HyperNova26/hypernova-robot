@@ -21,13 +21,13 @@ def require(ok, why):
 
 
 class World:
-    def __init__(self, root, load, lidar=False):
+    def __init__(self, root, load, lidar=False, *, scene=None, station=(0., 0.)):
         # Imported only after verifying the pinned Python, URDF and terrain files.
         from mujoco_gait import assemble, load_policy_io
 
         self.io = io = load_policy_io(root / "policies/urdf_v1/policy_io.yaml")
         urdf = root / io.urdf
-        self.model = m = assemble(io, urdf, root / "flat/scene/scene.xml", (0., 0.), refine=True)
+        self.model = m = assemble(io, urdf, scene or root / "flat/scene/scene.xml", station, refine=True)
         self.trunk = m.body("hn_" + io.root_link).id
         self.feet = [m.body("hn_" + name).id for name in io.foot_links]
         self.config = configure(m, self.trunk, payload_kg=load)
@@ -40,7 +40,7 @@ class World:
             "actuator order")
         # Only set initial conditions here, before any command or physics step.
         d.qpos[self.q] = NOMINAL
-        d.qpos[2] = .33
+        d.qpos[2] = .33 if scene is None else m.qpos0[2] - .07  # 33 cm above the terrain ray hit
         mj.mj_forward(m, d)
         if lidar:
             from lidar_memory import HeightfieldRaycaster, LidarMemoryHeightMap, LidarSensor

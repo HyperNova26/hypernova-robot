@@ -41,6 +41,15 @@
       <div><small>목표 전송 / 취소 완료</small><b id="nav-counts">—</b></div>
       <div><small>모의 시각</small><b id="nav-clock">—</b></div>
     </div>
+    <div id="physics" role="group" aria-label="MuJoCo 기체와 모의 펌웨어" hidden>
+      <b>MuJoCo · SIM</b>
+      <strong id="physics-state">—</strong>
+      <span>모델 수평 속도 <b id="physics-speed">—</b></span>
+      <span>몸체 Z <b id="physics-height">—</b></span>
+      <span>관절 최고 속도 <b id="physics-joint">—</b></span>
+      <span>펌웨어 응답 <b id="physics-axes">—</b></span>
+      <span>순번 <b id="physics-seq">—</b></span>
+    </div>
     <div id="warning" role="alert" hidden></div>
     <main>
       <section id="mapbox" aria-label="순찰 지도">
@@ -206,7 +215,7 @@
               <p class="help">적용 명령은 전후·좌우 속도(m/s)와 회전속도(rad/s) 순서입니다.</p>
               <div id="campus-details" hidden>
                 <h2>캠퍼스 v3 · Nav2 비용지도</h2>
-                <p class="help">기체는 평면에서 이동하며 3D 보행과 실기 영상은 재현하지 않습니다.</p>
+                <p class="help" id="campus-model">기체는 평면에서 이동하며 3D 보행과 실기 영상은 재현하지 않습니다.</p>
                 <p id="campus-note" hidden></p>
                 <dl class="telemetry">
                   <dt>금지층 검증</dt><dd id="campus-reason">미확인</dd>

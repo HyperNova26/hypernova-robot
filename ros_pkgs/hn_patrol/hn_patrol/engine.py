@@ -92,6 +92,7 @@ class Patrol(Queue):
         require(not web_nav2 or mode == "SIM", "WRONG_ENVIRONMENT")
         self.control_version = f"M5-{mode}-1"
         self.campus_status = None
+        self.sim_firmware = None
         if web_nav2:
             self.control_version = "M8-Web-Nav2" if campus._synthetic else "M9-Web-Campus-v3"
         # Fail before creating or recovering a queue. A previous run's verdict
@@ -258,6 +259,8 @@ class Patrol(Queue):
         meta = dict(mode=self.mode, robot="HYPER-v1", map_version=self.map.version, energy=self.energy.version,
                     pack=o.pack, firmware=None, control=self.control_version, code_sha256=self.code_id,
                     parameters=vars(self.energy), joint_feedback=None)
+        if self.sim_firmware and self.mode == "SIM":
+            meta.update(firmware=self.sim_firmware, joint_feedback="IF12_GO_SIM_12")
         if self.campus_status:
             meta["campus"] = self.campus_status()
         if s.get("sensor_inspection"):

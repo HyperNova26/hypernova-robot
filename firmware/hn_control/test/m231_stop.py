@@ -52,8 +52,8 @@ for kg in (0, 1):
 
 
 class StopWorld(World):
-    def __init__(self, root, spec):
-        super().__init__(root, spec.load)
+    def __init__(self, root, spec, *, scene=None, station=(0., 0.)):
+        super().__init__(root, spec.load, scene=scene, station=station)
         self.drives = Motors(brake_kd=spec.brake)
         self.targets = []
         self.off_us = None

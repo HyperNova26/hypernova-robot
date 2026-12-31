@@ -33,6 +33,8 @@ class World:
         if sensors and (not live or not campus_inputs or gait or crossing):
             raise ValueError("sensor trials require the isolated planar campus SIM")
         self.sensors = sensors
+        self.drive = getattr(sensors, "drive", None)
+        self.candidate = None
         if gait is not None and not campus_inputs:
             raise ValueError("MuJoCo requires campus SIM inputs")
         self.gait = gait
@@ -63,6 +65,9 @@ class World:
         self.manual = None
         run_id = secrets.randbelow(2**31 - 1) + 1
         self.node = rclpy.create_node("hn_patrol")
+        if self.drive:
+            self.node.create_subscription(TwistStamped, "/cmd_vel_nav", lambda msg: setattr(self, "candidate",
+                                          [msg.twist.linear.x, msg.twist.angular.z]), 1)
         stack.callback(self.node.destroy_node)
         self.driver = None
         self.campus_monitor = None
@@ -92,11 +97,13 @@ class World:
             self.nav = GuardedSimNav(**receiver)
         stack.callback(self.nav.close)
         self.status = StatusPublisher()
-        self.estimator = StateEstimator(scan_shape=gait.io.hs_shape if gait else None)
+        model = gait or (self.drive and self.drive.world)
+        self.estimator = StateEstimator(scan_shape=model.io.hs_shape if model else None)
         stack.callback(self.status.close)
         self.procs = launch(stack, config, scratch, run_id, managed_shutdown=live,
                             campus_dir=campus_inputs.directory if campus_inputs else None, gait=gait is not None,
-                            crossing=crossing is not None or sensors is not None, tracking=tracking)
+                            crossing=crossing is not None or sensors is not None, tracking=tracking,
+                            reversible=self.drive is not None)
         self.solitary = False
         self.undock_ticks = 0
         self.docked = self.charging = False
@@ -118,7 +125,8 @@ class World:
                 patrol.control_version = "M10-MuJoCo-Campus-v3"
         driver = freshness.observer(PatrolNav) if freshness else PatrolNav
         self.driver = driver(self.node, patrol, run_id, live=live, latest_decision=bool(freshness),
-                             joint_stop=(lambda: gait.still) if gait else None)
+                             joint_stop=(lambda: (gait or self.drive).still) if gait or self.drive else None,
+                             **({"path_builder": sensors.path} if self.drive else {}))
 
     def graph(self):
         def writers(topic):
@@ -214,7 +222,7 @@ class World:
             self.blocked_reason = "BATTERY_RESERVE"
         else:
             self.blocked_reason = ""
-            if self.gait is None:
+            if self.gait is None and self.drive is None:
                 if not self.sensors:
                     self.x, self.y = x, y
                     self.yaw += wz / 50
@@ -328,6 +336,8 @@ class World:
                                              attempt=d.patrol.state["attempt"], generation=d.gen,
                                              goal=d.goal and d.goal["id"], connected=connected,
                                              deadline_ms=app_deadline_ms, canceling=d.canceling)
+            if self.drive:
+                fault = self.drive.fault or fault
             if not before["ready"]:
                 fault = fault or before["reason"]
         if self.driver is None:
@@ -363,9 +373,13 @@ class World:
                 # Cancel now, retaining the velocity used before the detection.
                 fault = "MOVING_OBSTACLE"
         elif self.sensors:
-            pose, twist = self.sensors.measure(self.steps, (vx, vy, wz))
-            self.x, self.y, self.yaw = pose
-            self._planar_state(t, *twist)
+            if self.drive:
+                fault = self.sensors.integrate(self, (vx, vy, wz), intent, fault)
+                vx, vy, wz = self.drive.command
+            else:
+                pose, twist = self.sensors.measure(self.steps, (vx, vy, wz))
+                self.x, self.y, self.yaw = pose
+                self._planar_state(t, *twist)
             self.sensors.publish(self.nav, t)
             after = self.sensors.estimator.status(t)
             if not after["ready"]:
@@ -412,7 +426,7 @@ class World:
     def sensor_stop_confirmed(self):
         """A motion stop can be measured even when M1 has latched a pose fault."""
         d, now = self.driver, ms()
-        return bool(self.sensors and d and not d.goal and not d.canceling and not d.motion.active
+        return bool(self.sensors and (not self.drive or self.drive.still) and d and not d.goal and not d.canceling and not d.motion.active
                     and d.diag.get("stop_confirmed") == "true"
                     and all(0 <= now - stamp < 120 for stamp in d.source_times())
                     and not any(self.commands[-1][1:]))

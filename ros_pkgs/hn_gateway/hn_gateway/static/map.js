@@ -32,7 +32,7 @@ export async function setup(pick) {
   img.src = "/map.png";
   await img.decode();
   if (img.width !== grid.width || img.height !== grid.height) throw Error("지도 격자가 일치하지 않습니다.");
-  $("mapname").textContent = grid.synthetic ? "합성 시험 지도" : campus ? "캠퍼스 v3 · 평면 SIM" : "전정대 · PAIR360 v3";
+  $("mapname").textContent = grid.synthetic ? "합성 시험 지도" : campus ? "캠퍼스 v3 · 평면 지도" : "전정대 · PAIR360 v3";
   $("version").textContent = `${grid.frame} / ${grid.version.slice(0, 8)}`;
   $("attribution").textContent = grid.synthetic
     ? `${grid.mode} · 합성 지도`
@@ -67,7 +67,7 @@ export async function setup(pick) {
 export function setPerspective(enabled) {
   perspective = enabled;
   $("mapbox").classList.toggle("perspective", enabled);
-  if (campus) $("mapname").textContent = enabled ? "캠퍼스 v3 · 3D 모의 시점" : "캠퍼스 v3 · 평면 SIM";
+  if (campus) $("mapname").textContent = enabled ? "캠퍼스 v3 · 3D 모의 시점" : "캠퍼스 v3 · 평면 지도";
   $("perspective").setAttribute("aria-pressed", enabled);
   if (!enabled) scene.hide();
   draw();

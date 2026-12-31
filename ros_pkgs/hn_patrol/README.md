@@ -2,7 +2,7 @@
 
 # hn_patrol · HYPER 한 대의 순찰과 충전
 
-[인수 조건](../../docs/architecture/patrol-acceptance.md)의 M5·M8~M20과 M24·M25에서 같은 승인 경로·실행 ID 규칙을 사용합니다.
+[인수 조건](../../docs/architecture/patrol-acceptance.md)의 M5·M8~M20과 M24~M26에서 같은 승인 경로·실행 ID 규칙을 사용합니다.
 실물 CAN, STM32와 모터에 연결하는 코드는 없습니다.
 
 | 실행 | 확인하는 동작 | 시험 경계 |
@@ -24,6 +24,7 @@
 | [M20 연속 순찰과 자동 충전](../../docs/architecture/m20-queue.md) | 예약 두 건과 두 번째 출발 전 충전을 한 번의 기동으로 실행 | 첫 복귀·정지 이후에만 다음 항목을 선택합니다. 충전 정체 시 분리 후에도 후속 예약은 대기합니다. |
 | [M24 웹 관제와 3D 수동 조종](../../docs/architecture/m24-web-patrol.md) | 전정대 순찰 중 수동 인계와 재개, 사전 충전 후 도서관 왕복, 정체 시 보류 | M9 평면 SIM 전용입니다. 3D 모의 시점과 50 Hz 입력 기록을 사용합니다. |
 | [M25 센서 순찰](../../docs/architecture/m25-sensor-patrol.md) | 모의 주행거리계·자이로·3 m LiDAR, 통로 차단, 경고등 판정과 알림 | 캠퍼스 평면 SIM의 센서 추정값만 주행에 전달합니다. 기체 참값은 사후 대조에 씁니다. |
+| [M26 3D 통합](../../docs/architecture/m26-integrated-patrol.md) | 웹, Fast DDS, Nav2, 펌웨어와 캠퍼스 MuJoCo를 한 기체로 연결 | `--m26`은 전정대 직선 왕복과 고장 3종을 실행합니다. `--m26 soak`은 별도 부하 시험입니다. |
 | [MuJoCo 재생](test/physics_replay.py) | SIM의 최종 속도 명령을 4999 정책에 넣고 물리 응답과 관절 목표를 기록 | 합성 평지에서 정책은 물리 관측을 받습니다. Nav2에 물리 위치를 되돌려 재계획하는 시험은 별도입니다. |
 
 ## MOCK 로컬 관제 시작

@@ -34,3 +34,5 @@ target_link_libraries(host_replay PRIVATE control virtual_motor hn_device_protoc
 # M23 uses a separate process for each isolated host/firmware session.
 add_executable(loop_bridge loop_bridge.cpp)
 target_link_libraries(loop_bridge PRIVATE control hn_device_protocol::hn_device_protocol)
+add_executable(test_m26_reboot test_m26_reboot.cpp)
+target_link_libraries(test_m26_reboot PRIVATE control virtual_motor)

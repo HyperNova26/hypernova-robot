@@ -38,6 +38,13 @@ const labels = {
   LOCALIZATION_ACQUIRING: "첫 지도 정합 대기",
   LOCALIZATION_STALE: "위치 추정 만료",
   LOCALIZATION_MISMATCH: "위치 추정 불일치",
+  SIM_RESTART_REQUIRED: "새 SIM 실행 필요",
+  SIM_FIXED_ROUTE: "이 시험에서는 지정된 경로만 사용할 수 있습니다.",
+  SIM_SINGLE_TRIAL: "이번 시험에는 임무 한 건만 등록할 수 있습니다.",
+  MOTOR_CRC: "가상 모터 응답 CRC 오류",
+  SUPPORT_INVALID: "지지 자세 관측 누락",
+  PHYSICAL_LIMIT: "기체 접촉 또는 관절 범위 이탈",
+  UNSUPPORTED_MOTION: "직선 보행 조건 이탈",
   OBSTACLE_BLOCKED: "장애물로 통로 차단",
   WAIT_FOR_CLEARANCE: "통로 안전 확인 대기",
   SCAN_STALE: "LiDAR 관측 만료",
@@ -475,6 +482,14 @@ function lockControls(enabled) {
   $("enable").disabled = !enabled || !supportsManual() || preparing ||
     (simManual() && (!state.teleop.ready || ready || !!state.teleop.generation));
   $("add-job").disabled = !enabled || !!awaiting || !$("route").value;
+  if (state?.nav2?.physics) {
+    for (const b of all('#new, #save, #when, [data-op="edit"], [data-op="delete"], [data-command="return"]'))
+      b.disabled = true;
+    if (state.nav2.physics.terminal || state.run_id || state.queue.length) $("add-job").disabled = true;
+    if (state.nav2.physics.terminal) {
+      for (const b of all('[data-command="arm"], [data-command="resume"]')) b.disabled = true;
+    }
+  }
   for (const b of all("[data-v]")) b.disabled = !enabled || !ready || !supportsManual();
 }
 function show(name) {
@@ -565,9 +580,28 @@ function renderCampus(n) {
     $(id).title = value || "";
   }
 }
+function renderPhysics(p) {
+  $("physics").hidden = p?.simulation_only !== true;
+  if ($("physics").hidden) return;
+  const complete = p.feedback_axes === 12;
+  const fault = p.fault || p.state === "FAULT" || !complete;
+  const supported = !fault && p.stopped === true && ["STANDING", "SUPPORTED"].includes(p.state);
+  text("physics-state", fault ? "지지 미확인" : supported ? "정지 · 지지 확인" :
+    p.state === "WALKING" ? "보행 중" : "정지 · 지지 확인 대기");
+  $("physics-state").className = fault ? "bad" : supported ? "good" : "";
+  text("physics-speed", measured(p.speed_mps, "m/s"));
+  text("physics-height", measured(p.height_m, "m"));
+  text("physics-joint", measured(p.max_joint_speed, "rad/s"));
+  text("physics-axes", `${p.board} · ${count(p.feedback_axes, "")}/12축`);
+  text("physics-seq", count(p.seq, ""));
+}
 function renderNav(s) {
   const n = s?.nav2;
   if (inCampus()) renderCampus(n);
+  renderPhysics(n?.physics);
+  if (n && inCampus()) text("campus-model", n.physics?.simulation_only === true
+    ? "MuJoCo에서 3D 기체와 펌웨어를 모의합니다. 지도에는 센서로 추정한 위치를 표시합니다."
+    : "기체는 평면에서 이동하며 3D 보행과 실기 영상은 재현하지 않습니다.");
   const sensor = n?.sensors;
   $("sensor-summary").hidden = $("sensor-details").hidden = !sensor;
   if (sensor) {
@@ -582,7 +616,8 @@ function renderNav(s) {
       sensor.nearest_m == null && sensor.ready ? "감지 없음" : measured(sensor.nearest_m, "m"));
     text("sensor-scale", percent(sensor.speed_scale));
     text("sensor-reason", [sensor.reason ? reason(sensor.reason) : sensor.ready ? "정상" : "미확인",
-      sensor.latched && (sensor.ready ? "직접 재개 필요" : "보류 유지")].filter(Boolean).join(" · "));
+      sensor.latched && (n.physics?.terminal ? label("SIM_RESTART_REQUIRED") :
+        sensor.ready ? "직접 재개 필요" : "보류 유지")].filter(Boolean).join(" · "));
   }
   if (!n) {
     for (const el of all("#nav-status b, #nav-details dd")) {
@@ -651,6 +686,7 @@ function render() {
   text("dock", r.charging ? "충전 중" : r.docked ? "안착" : r.docked === false ? "분리" : "미확인");
   const alert = s.events.find(pendingAlert);
   const msg = [
+    inSim() && s.nav2.physics?.fault && "기체 SIM · " + label(s.nav2.physics.fault),
     inSim() && !s.nav2.connected && "ROS 2 · Nav2 연결 대기",
     inCampus() && !s.nav2.campus?.ready && (s.nav2.campus?.reason && s.nav2.campus.reason !== "READY"
       ? label(s.nav2.campus.reason) : "캠퍼스 금지층 미확인"),
@@ -923,11 +959,12 @@ function brief(event) {
     .filter(Boolean)
     .join(" · ");
 }
+const physicsRun = (p) => p?.mode === "SIM" && String(p.control).startsWith("M26-");
 function isCampusRun(run) {
   // The state listing carries SQLite JSON text. The report API decodes it.
   try {
     const p = typeof run.provenance === "string" ? JSON.parse(run.provenance) : run.provenance;
-    return ["M9-Web-Campus-v3", "M24-Web-Campus-v3", "M25-Sensor-Campus-v3"].includes(p?.control);
+    return physicsRun(p) || ["M9-Web-Campus-v3", "M24-Web-Campus-v3", "M25-Sensor-Campus-v3"].includes(p?.control);
   } catch {
     return false;
   }
@@ -967,9 +1004,11 @@ function renderHistory() {
 function campusReport(provenance) {
   // A report describes its saved evidence, independently of the live Nav2 connection.
   const c = provenance.campus;
+  const physics = physicsRun(provenance);
   return `<h2>캠퍼스 v3 · 실행 시작 시 비용지도 검증</h2>
-    <p>ROS 2 · Nav2 평면 이동과 모의 점검을 기록했습니다. 3D 보행은 포함하지 않습니다.</p>
-    ${provenance.control === "M25-Sensor-Campus-v3" ? "<p>주행 궤적과 거리는 센서 추정값으로 계산했습니다.</p>" : ""}
+    <p>${physics ? "MuJoCo 3D 기체와 모의 펌웨어를 연결해 ROS 2 · Nav2 순찰을 실행했습니다."
+      : "ROS 2 · Nav2 평면 이동과 모의 점검을 기록했습니다. 3D 보행은 포함하지 않습니다."}</p>
+    ${physics || provenance.control === "M25-Sensor-Campus-v3" ? "<p>주행 궤적과 거리는 센서 추정값으로 계산했습니다.</p>" : ""}
     <p>${esc(campusVerdict(c))} · 관측 경과 ${count(c?.age_ms, " ms")}</p>
     <p>기본 금지층(keepout)　${count(c?.keepout_cells, "셀")}</p>
     <p>모의 지형 금지층(sim_nogo)　${count(c?.sim_nogo_cells, "셀")} · 추가 차단 도로 ${count(c?.sim_nogo_road_cells, "셀")}</p>
@@ -1028,7 +1067,7 @@ function reportText(data) {
     <p>잔량　${percent(r.initial_soc)} → ${percent(r.final_soc)}</p>
     <p>주행 거리　${Number(data.distance_m || 0).toFixed(2)} m · 경로 v${esc(data.revision)} · ${esc(r.provenance.mode)}</p>
     ${campus ? campusReport(r.provenance) : r.provenance.mode === "SIM" ? "<p>ROS 2 · Nav2 자동 순찰 · 모의 점검</p>" : ""}
-    <p>관절 피드백 · 실기 영상　자료 없음</p>
+    <p>${physicsRun(r.provenance) ? "모의 관절 응답을 사용했습니다. 실기 영상은 없습니다." : "관절 피드백 · 실기 영상　자료 없음"}</p>
     <h2>지점별 점검</h2>${lines(visited)}
     ${panelEvidence(data)}
     <h2>미점검 지점</h2>${lines(data.missed.length ? data.missed : ["없음"])}
@@ -1236,6 +1275,14 @@ function resetManual(notify = false) {
   activeKey?.classList.remove("held");
   activeKey = null;
   ready = preparing = false;
+  if (state?.nav2?.physics) {
+    for (const b of all('#new, #save, #when, [data-op="edit"], [data-op="delete"], [data-command="return"]'))
+      b.disabled = true;
+    if (state.nav2.physics.terminal || state.run_id || state.queue.length) $("add-job").disabled = true;
+    if (state.nav2.physics.terminal) {
+      for (const b of all('[data-command="arm"], [data-command="resume"]')) b.disabled = true;
+    }
+  }
   for (const b of all("[data-v]")) b.disabled = true;
   if (notify && wasActive && token) manual(null).catch(() => {});
   manualGeneration = 0;

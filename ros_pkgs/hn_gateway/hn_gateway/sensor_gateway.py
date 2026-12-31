@@ -60,3 +60,33 @@ class SensorGateway(SimGateway):
         # particular a lost localization does not authorize motion on recovery.
         nav["motion_stopped"] = self.sim.sensor_stop_confirmed()
         return state
+
+
+class IntegratedGateway(SensorGateway):
+    """One approved reversible test strip and one boot per M26 SIM."""
+    def __init__(self, patrol, world):
+        super().__init__(patrol, world)
+        check(world.drive and world.drive.still, "WAIT_FOR_SAFE_STOP")
+        patrol.control_version = "M26-MuJoCo-Campus-v3"
+        patrol.sim_firmware = "hn_control-R7-SIM"
+
+    def _observation(self, connected):
+        o = super()._observation(connected)
+        return replace(o, nav_fault=self.sim.drive.fault) if self.sim.drive.fault else o
+
+    def _command(self, request_id, action, params):
+        check(action not in ("save", "approve", "delete", "schedule", "return"), "SIM_FIXED_ROUTE")
+        if action in ("resume", "arm", "enqueue"):
+            drive = self.sim.drive
+            check(not drive.fault and drive.event is None and drive.first is None, "SIM_RESTART_REQUIRED")
+            if action == "enqueue":
+                check(not self.patrol.snapshot()["queue"], "SIM_SINGLE_TRIAL")
+        return super()._command(request_id, action, params)
+
+    def snapshot(self):
+        state = super().snapshot()
+        nav = state["nav2"]
+        nav["physics"] = self.sim.drive.status()
+        if self.sim.drive.event is not None:
+            nav.update(ready=False, reason=self.sim.drive.fault or "SIM_RESTART_REQUIRED")
+        return state

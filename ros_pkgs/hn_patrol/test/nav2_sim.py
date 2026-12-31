@@ -10,7 +10,7 @@ from sim_support import require_local_domain, terminate
 
 
 def launch(stack, params, scratch, run_id, *, managed_shutdown=False, campus_dir=None, gait=False, crossing=False,
-           tracking="reference"):
+           tracking="reference", reversible=False):
     require_local_domain()
     if tracking not in ("reference", "margin") or (tracking == "margin" and not gait):
         raise ValueError("M12 tracking requires the isolated campus gait rig")
@@ -23,6 +23,14 @@ def launch(stack, params, scratch, run_id, *, managed_shutdown=False, campus_dir
     controller["FollowPath"].update(desired_linear_vel=.45, lookahead_dist=.65,
                                      min_approach_linear_velocity=.30 if gait else .14,
                                      rotate_to_heading_min_angle=.18)
+    if reversible:
+        if not crossing or not campus_dir or gait:
+            raise ValueError("reversing is restricted to M26 sensor SIM")
+        controller["FollowPath"].update(use_rotate_to_heading=False, allow_reversing=True,
+                                         approach_velocity_scaling_dist=1.1, min_approach_linear_velocity=.04)
+        controller["goal_checker_plugins"].append("gait_position_checker")
+        controller["gait_position_checker"] = dict(controller["general_goal_checker"],
+                                                   xy_goal_tolerance=.095, yaw_goal_tolerance=3.142)
     if gait:
         # The approved 2D path has z=0. Transforming it into a pitched trunk
         # high above the map would shift its XY targets by metres.

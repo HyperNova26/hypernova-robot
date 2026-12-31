@@ -1,0 +1,175 @@
+# SPDX-License-Identifier: Apache-2.0
+"""One M26 SIM controller. No device, socket, truth-pose servo or learned actor."""
+import math
+
+import numpy as np
+
+from check_hyper_joint_limits import violations
+from hn_policy.session import KD, KP, NOMINAL, SLOTS, Permit, Session
+from m18_joint_ranges import profile
+from m23_loop import emergency, exchange
+from m23_world import PERIOD, START, STEP, require
+from m231_stop import Scenario, StopWorld
+
+LIMITS = profile()
+BOARD = "R7"
+ZERO = (0., 0., 0.)
+
+
+class StraightTrot:
+    """A signed step request on a straight test strip, not a velocity tracker."""
+    hardware_revision, kp, kd, joints = "v1", KP, KD, SLOTS
+
+    def reset(self):
+        self.filtered = np.zeros(12)
+        self.last = np.array(NOMINAL)
+        self.anchor = None
+        self.steps = 0
+
+    def act(self, state):
+        vx, vy, wz = state["command"]
+        if "dq" not in state:
+            require(not any(state["command"]), "nonzero bootstrap")
+            return self.last
+        require(not vy and (vx or not wz), "straight motion only")
+        target = np.array(NOMINAL)
+        if vx:
+            # M23 forward fixture and its reverse counterpart. A separate
+            # supervisor requires physical standstill between opposite signs.
+            phase = self.steps / 50.
+            self.steps += 1
+            amp = .5 * (1. - math.cos(math.pi * min(1., phase/.4)))
+            scale = state["stride_scale"]
+            require(scale in (.7, 1.), "invalid stride scale")
+            amp *= scale
+            wave = amp * np.array([1., -1., -1., 1.]) * math.cos(6*math.pi*phase)
+            target[1::3] += (.07*amp + .12*wave) if vx > 0 else (-.09*amp - .24*wave)
+            target[2::3] += (.30 if vx > 0 else .12)*wave
+            self.anchor = None
+        elif self.steps:
+            # A scheduled waypoint dwell stays inside the walking policy.
+            # Safety holds instead close the actor entirely via request_hold.
+            self.anchor, self.steps, self.idle = self.last, 0, 0
+            self.filtered.fill(0.)
+        if self.anchor is not None:
+            self.idle += 1
+            target += .5 * (1. + math.cos(math.pi * min(1., self.idle/10.))) * (self.anchor-target)
+        self.filtered = .5*self.filtered + .5*np.asarray(state["dq"])
+        rate = np.where(np.abs(self.filtered) > .055, self.filtered, 0.)
+        self.last = target - (.02 if self.anchor is None else .04)*np.clip(rate, -1., 1.)
+        return self.last
+
+
+class Drive:
+    """A single firmware boot. Track the physical response even after revocation."""
+
+    def __init__(self, root, scene, station, call, *, crc=False, record=True):
+        self.world = StopWorld(root, Scenario(), scene=scene, station=station)
+        self.call, self.crc, self.record = call, crc, record
+        self.now = START - 2000
+        self.session = Session(1, clock=lambda: self.now // 1000)
+        self.session.install(StraightTrot(), 1, stopped=True, assessed_ms=self.now // 1000)
+        require(call("boot", self.now)["ok"], "boot")
+        self.report = call("report", self.now)
+        require(self.report["ok"] and not self.report["valid"], "invalid boot feedback")
+        self.now = START
+        self.halt = self.event = self.first = None
+        self.fault = ""
+        self.last_grid = START
+        self.quiet = self.seq = self.generation = self.direction = 0
+        self.command = ZERO
+        self.state = "STANDING"
+
+    @property
+    def still(self):
+        return self.quiet >= 401 and not self.halt and not self.fault and self.command == ZERO
+
+    def _observe(self, samples):
+        for us, pose, v, q, dq, _, _, internal, contact, feet in samples:
+            if internal or contact or violations(LIMITS, dict(zip(SLOTS, q)), "command"):
+                self.fault = self.fault or "PHYSICAL_LIMIT"
+            if us % STEP:
+                continue
+            if us != self.last_grid + STEP or len(dq) != 12 or len(q) != 12:
+                self.quiet = 0
+                self.fault = self.fault or "SUPPORT_INVALID"
+                continue
+            self.last_grid = us
+            w, x, y, z = pose[3:]
+            vx = (1-2*y*y-2*z*z)*v[0] + 2*(x*y+w*z)*v[1] + 2*(x*z-w*y)*v[2]
+            vy = 2*(x*y-w*z)*v[0] + (1-2*x*x-2*z*z)*v[1] + 2*(y*z+w*x)*v[2]
+            quiet = (feet == 15 and math.hypot(vx, vy) < .02 and abs(v[2]) < .02
+                     and np.max(np.abs(v[3:])) < .05 and np.max(np.abs(dq)) <= .02)
+            self.quiet = self.quiet + 1 if quiet else 0
+
+    def _command(self, command, generation, terminal):
+        if self.halt or self.event is not None:
+            require(not any(command), "motion after terminal hold")
+            return ZERO
+        if any(command):
+            vx, vy, wz = command
+            sign = 1 if vx > 0. else -1
+            if (not vx or vy or abs(wz) > 1. or generation <= 0
+                    or (generation == self.generation and self.direction != sign)
+                    or (generation != self.generation and (generation < self.generation or not self.still))):
+                self.fault = "UNSUPPORTED_MOTION"
+            elif not terminal and not self.fault:
+                self.generation, self.direction = generation, sign
+                if self.first is None:
+                    self.first = self.now
+                return command
+        if (terminal or self.fault) and self.first is not None:
+            self.session.request_hold()
+            self.event = self.now
+        return ZERO
+
+    def step(self, command, generation, terminal, ttl_ms, stride_scale):
+        w, now = self.world, self.now
+        offset = len(w.samples)
+        self.command = self._command(command, generation, terminal)
+        if not self.halt:
+            self.seq += 1
+            ms = now // 1000
+            ttl = ttl_ms if any(self.command) else 40
+            require(23 <= ttl <= 40, "insufficient original lease")
+            grant = Permit(1, 1, self.seq, ms, ms + ttl, 1, self.command)
+            prev = self.report
+            if self.seq > 1:
+                require(prev["valid"] and prev["confirmed"] == self.seq - 1, "missing 12-axis feedback")
+            proposal = self.session.infer(grant, observed_ms=prev["sample_ms"] if self.seq > 1 else ms,
+                                          state={"dq": np.asarray(prev["dq"], dtype=float),
+                                                 "stride_scale": stride_scale} if self.seq > 1 else {})
+            result = self.call("begin", now, self.seq, now, grant.expires_ms*1000, *proposal.position)
+            require(result["ok"] and result["accepted"] == self.seq and
+                    result["deadline_ms"] == grant.expires_ms - 2, "IF-12 admission")
+            corrupt = self.crc and self.first is not None and now-self.first == 1_200_000 and any(self.command)
+            end, reply = exchange(w, self.call, now, fault="crc" if corrupt else "")
+            if reply["stop"]:
+                require(corrupt and reply["stop"] == 12, "unexpected motor stop")
+                self.session.revoke()
+                self.halt = emergency(w, self.call, end, "crc", reply, False)
+                self.event, self.fault = now, "MOTOR_CRC"
+            else:
+                self.report = self.call("report", end)
+                require(self.report["ok"] and self.report["valid"] and
+                        self.report["applied"] == self.seq, "host feedback")
+        else:
+            require(not self.call("send", now)["tx"], "motion after firmware stop")
+        self.now += PERIOD
+        w.advance(self.now)
+        self._observe(w.samples[offset:])
+        if self.last_grid != self.now:
+            self.fault = self.fault or "SUPPORT_INVALID"
+        if not self.record:
+            w.samples.clear()
+            w.targets.clear()
+            w.wire.clear()
+        self.state = ("FAULT" if self.fault else "WALKING" if any(self.command) else
+                      "STANDING" if self.first is None else "SUPPORTED" if self.still else "SETTLING")
+
+    def status(self):
+        d, w = self.world.data, self.world
+        return dict(board=BOARD, seq=self.seq, feedback_axes=0 if self.halt else 12,
+                    stopped=self.still, state=self.state, height_m=float(d.qpos[2]),
+                    speed_mps=math.hypot(*d.qvel[:2]), max_joint_speed=float(np.max(np.abs(d.qvel[w.v]))),
+                    fault=self.fault, simulation_only=True, terminal=self.event is not None)

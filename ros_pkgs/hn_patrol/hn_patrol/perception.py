@@ -5,9 +5,9 @@ from .obstacle import CorridorGuard
 
 
 class Perception:
-    def __init__(self, campus, prior):
+    def __init__(self, campus, prior, *, bidirectional=False):
         self.localizer = ScanLocalizer(campus, prior)
-        self.guard = CorridorGuard(ANGLES, mount_x=MOUNT_X)
+        self.guard = CorridorGuard(ANGLES, mount_x=MOUNT_X, bidirectional=bidirectional)
         self.last_scan = None
 
     def measure(self, t, twist, scan):

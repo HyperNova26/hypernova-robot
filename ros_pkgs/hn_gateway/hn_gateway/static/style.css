@@ -204,6 +204,34 @@ header time,
 #nav-status .bad {
   color: #a44122;
 }
+#physics {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 18px;
+  padding: 7px 24px;
+  background: #153840;
+  color: #c1d8da;
+  font-size: 12.5px;
+}
+#physics b {
+  color: white;
+  white-space: nowrap;
+}
+#physics-state {
+  padding: 2px 9px;
+  background: #ffedce;
+  color: #803e10;
+  border-radius: 6px;
+}
+#physics-state.good {
+  background: #b5f2df;
+  color: #095046;
+}
+#physics-state.bad {
+  background: #ffdbdb;
+  color: #8c2532;
+}
 .telemetry {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -734,6 +762,7 @@ dialog::backdrop {
     padding-inline: 14px;
   }
   .strip,
+  #physics,
   #nav-status {
     padding-inline: 14px;
   }
@@ -816,6 +845,10 @@ dialog::backdrop {
   }
   #nav-status > div:nth-child(n+7) {
     display: none;
+  }
+  #physics {
+    gap: 4px 12px;
+    font-size: 12px;
   }
   body[data-mode="SIM"] #link {
     display: block;

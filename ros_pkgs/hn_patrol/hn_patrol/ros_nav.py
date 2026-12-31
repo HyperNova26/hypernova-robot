@@ -61,7 +61,7 @@ def approved_path(goal):
 class PatrolNav:
     """Only a terminal Nav2 result and fresh measured stop allow another owner."""
 
-    def __init__(self, node, patrol, run_id, *, live=False, joint_stop=None, latest_decision=False):
+    def __init__(self, node, patrol, run_id, *, live=False, joint_stop=None, latest_decision=False, path_builder=approved_path):
         if (os.getenv("ROS_AUTOMATIC_DISCOVERY_RANGE") != "LOCALHOST" or os.getenv("ROS_STATIC_PEERS")
                 or int(os.getenv("ROS_DOMAIN_ID", "0")) <= 0 or not 0 < run_id < 2**32
                 or node.get_fully_qualified_name() != "/hn_patrol" or patrol.mode != "SIM"):
@@ -84,6 +84,7 @@ class PatrolNav:
         self.last_feedback = self.started = self.sent = 0
         self.live = live
         self.joint_stop = joint_stop
+        self.path_builder = path_builder
         self.last_app = self.actions = self.canceled = self.feedback_count = 0
         self.events = []
 
@@ -289,7 +290,7 @@ class PatrolNav:
         else:
             self.request(Request.APP)  # Standalone M5 fixture
         if not self.pending:
-            path = approved_path(goal)
+            path = self.path_builder(goal)
             position_only = self.joint_stop is not None and goal["yaw"] is None and goal["radius"] >= .2
             command = FollowPath.Goal(path=path, controller_id="FollowPath",
                                       goal_checker_id="gait_position_checker" if position_only else "general_goal_checker",

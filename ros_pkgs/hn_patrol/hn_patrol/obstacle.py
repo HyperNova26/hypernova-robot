@@ -38,11 +38,12 @@ class CorridorGuard:
     ground-truth label. A stationary object gets the same veto as a crossing.
     """
 
-    def __init__(self, angles, *, mount_x=0.):
+    def __init__(self, angles, *, mount_x=0., bidirectional=False):
         if (not isinstance(mount_x, Real) or isinstance(mount_x, bool)
                 or not -BODY_RADIUS <= mount_x <= BODY_RADIUS):
             raise ValueError("expected a centreline sensor mount inside the body disk")
         self._mount_x = float(mount_x)
+        self.bidirectional = bidirectional
         a = _vector(angles)
         if a is None or len(a) < 90:
             raise ValueError("expected full-circle planar bearings")
@@ -85,6 +86,8 @@ class CorridorGuard:
         nearest = float(ranges.min())
         self._nearest = nearest if nearest < MAX_RANGE_M else None
         hit = ranges < MAX_RANGE_M
+        if self.bidirectional:
+            x = np.abs(x)  # Include the rear corridor on reversible SIM routes.
         ahead = hit & (x >= 0)
         # Contact margin in all directions, then two forward approach zones.
         self._slow = bool(np.any(ahead & (x <= 1.80) & (side <= 1.05)))

@@ -114,4 +114,7 @@ class SensorRig:
                    lease=world.last_lease, generation=world.lease_generation,
                    guard=d.diag.get("reason") if d else None,
                    stopped=bool(d and d.diag.get("stop_confirmed") == "true"))
+        if hasattr(self, "drive"):
+            row.update(physics=self.drive.status(), guard_stopped=row["stopped"],
+                       stopped=world.sensor_stop_confirmed(), **self.decision)
         self.stream.write(json.dumps(row, separators=(",", ":"), allow_nan=False) + "\n")

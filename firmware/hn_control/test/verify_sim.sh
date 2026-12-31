@@ -46,6 +46,7 @@ for build in native sanitized; do
     "$build/test_motor"
     "$build/test_virtual_motor"
     "$build/test_control" "$build/events.jsonl"
+    "$build/test_m26_reboot"
     "$build/test_stop_monitor"
     "$build/host_replay" "$build/groups.jsonl" "${trace[@]}" | tee "$build/host.log"
 done
