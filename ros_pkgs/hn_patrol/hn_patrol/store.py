@@ -34,6 +34,8 @@ CREATE TABLE IF NOT EXISTS runs(
   id TEXT PRIMARY KEY, item_id INTEGER REFERENCES queue_items, route_id INTEGER REFERENCES routes,
   name TEXT, status TEXT, attempt INTEGER, started_at REAL, ended_at REAL, reason TEXT,
   initial_soc REAL, final_soc REAL, provenance TEXT);
+CREATE TABLE IF NOT EXISTS run_routes(
+  run_id TEXT PRIMARY KEY REFERENCES runs, revision INTEGER NOT NULL, segments TEXT NOT NULL, access TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS visits(
   run_id TEXT REFERENCES runs, attempt INTEGER, idx INTEGER, name TEXT, at REAL,
   result TEXT, evidence TEXT, goal_id TEXT, PRIMARY KEY(run_id,attempt,idx));

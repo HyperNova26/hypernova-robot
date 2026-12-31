@@ -10,7 +10,7 @@ import uuid
 
 from .energy import Energy, RESERVE, decision, fraction
 from .inspection import classify_panel, evidence_id
-from .queue import Queue, require
+from .queue import Queue, decode_route, require
 from .store import encode
 
 
@@ -106,6 +106,7 @@ class Patrol(Queue):
         self._observed_at = self._observed_steady = None
         self._last_sample = None
         self._cached = None
+        self._cached_source = None
         self.state = initial()
         try:
             with self.transaction():
@@ -223,12 +224,14 @@ class Patrol(Queue):
                           WHERE q.id=?""", self.state["item"])
         require(row and row["approved"] and row["current"] and row["map_version"] == self.map.version,
                 "MAP_OR_APPROVAL")
-        if not self._cached or self._cached["id"] != row["id"]:
-            row["segments"], row["access"] = json.loads(row["segments"]), json.loads(row["access"])
-            approval = [row["id"], row["revision"], self.map.version, row["segments"], row["access"]]
-            require(hashlib.sha256(encode(approval).encode()).hexdigest() == row["token"], "APPROVAL_TOKEN")
-            self.map.approval(row["segments"])
-            self._cached = row
+        require(row["token"] == self.state.get("selected_token", row["token"]), "APPROVAL_TOKEN")
+        # An ID alone cannot prove that the stored revision still matches the
+        # operator's approval. Keep the untouched row separate from decoded paths.
+        if row != self._cached_source:
+            decoded = decode_route(row, row["id"], self.map.version, row["token"])
+            self.map.approval(decoded["segments"])
+            self._cached = decoded
+            self._cached_source = row
         return self._cached
 
     def _select(self):
@@ -269,7 +272,17 @@ class Patrol(Queue):
                       VALUES(?,?,?,?,'RUNNING',1,?,?,?)""",
                    run, job["id"], job["route_id"], job["name"], self.clock(), o.soc, encode(meta))
         self.changed()
-        self.event("SELECTED", item_id=job["id"], route_id=job["route_id"], token=self._check_route()["token"])
+        # Persist the exact inspected revision in the selection transaction.
+        # Invalid selections have no approved snapshot and cannot be resumed.
+        try:
+            route = self._check_route()
+        except ValueError:
+            s["selected_token"] = None
+            raise
+        s["selected_token"] = route["token"]
+        self.write("INSERT INTO run_routes VALUES(?,?,?,?)", run, route["revision"],
+                   encode(route["segments"]), encode(route["access"]))
+        self.event("SELECTED", item_id=job["id"], route_id=job["route_id"], token=route["token"], snapshot=True)
 
     def _finish(self, status, reason):
         s, o = self.state, self.obs
@@ -701,11 +714,16 @@ class Patrol(Queue):
                     "required_soc", "remaining_m", "eta_s", "idx", "charge_id", "item")
             result = {k: s[k] for k in keys}
             g = s["last_goal"] if s["phase"] in ("VERIFY", "INSPECT") else s["goal"]
-            routes = self.rows("SELECT * FROM routes WHERE current ORDER BY id")
-            for route in routes:
-                for field in ("segments", "access"):
-                    route[field] = json.loads(route[field])
+            routes = []
+            for row in self.rows("SELECT * FROM routes WHERE current ORDER BY id"):
+                try:
+                    route = decode_route(row, row["id"], row["map_version"], row["token"])
+                except ValueError:
+                    # A corrupt revision cannot be offered as a selectable route.
+                    # Keep the queue, stop reason and other routes visible.
+                    continue
                 route["approved"] = bool(route["approved"] and route["map_version"] == self.map.version)
+                routes.append(route)
             active = self.rows("SELECT * FROM queue_items WHERE status IN ('RUNNING','HELD') ORDER BY kind")
             runs = self.rows("SELECT * FROM runs ORDER BY rowid DESC LIMIT 100")
             schedules = self.rows("SELECT * FROM schedules WHERE active ORDER BY scheduled_at")
@@ -718,23 +736,48 @@ class Patrol(Queue):
                         runs=runs, queue=active + self.pending(now), events=self.events(max(0, last-100)),
                         trajectory=[[r["x"], r["y"]] for r in reversed(samples)])
 
+    def _report_route(self, run, events):
+        selected = [e["detail"] for e in events if e["kind"] == "SELECTED"]
+        if not selected:
+            return None, "MISSING"
+        if len(selected) != 1 or not isinstance(selected[0], dict):
+            return None, "INVALID"
+        evidence = selected[0]
+        if (evidence.get("route_id") != run["route_id"] or evidence.get("item_id") != run["item_id"]
+                or ("snapshot" in evidence and evidence["snapshot"] is not True)):
+            return None, "INVALID"
+        if "snapshot" in evidence:
+            row = self.one("SELECT * FROM run_routes WHERE run_id=?", run["id"])
+            source = "SNAPSHOT"
+        else:
+            # Older databases only have the SELECTED event and immutable revision.
+            row = self.one("SELECT * FROM routes WHERE id=?", run["route_id"])
+            source = "LEGACY"
+        if not row:
+            return None, "MISSING"
+        try:
+            return decode_route(row, run["route_id"], run["provenance"]["map_version"], evidence.get("token")), source
+        except ValueError:
+            return None, "INVALID"
+
     def report(self, run_id):
         with self.lock:
             run = self.one("SELECT * FROM runs WHERE id=?", run_id)
             require(run, "NO_RUN")
             run["provenance"] = json.loads(run["provenance"])
-            route = self.one("SELECT * FROM routes WHERE id=?", run["route_id"])
-            segments = json.loads(route["segments"])
-            visits = self.rows("SELECT * FROM visits WHERE run_id=? ORDER BY rowid", run_id)
-            completed = {v["idx"] for v in visits if v["result"] != "UNKNOWN"}
-            missed = [p["name"] for i, p in enumerate(segments) if p["required"] and i not in completed]
             events = self.rows("SELECT * FROM events WHERE run_id=? ORDER BY id", run_id)
             for e in events:
                 e["detail"] = json.loads(e["detail"])
+            route, source = self._report_route(run, events)
+            segments = route["segments"] if route else []
+            visits = self.rows("SELECT * FROM visits WHERE run_id=? ORDER BY rowid", run_id)
+            completed = {v["idx"] for v in visits if v["result"] != "UNKNOWN"}
+            missed = [p["name"] for i, p in enumerate(segments) if p["required"] and i not in completed] if route else None
             samples = self.rows("SELECT * FROM samples WHERE run_id=? ORDER BY id", run_id)
             for sample in samples:
                 sample["command"] = json.loads(sample["command"])
             trajectory = [[r["x"], r["y"]] for r in samples]
             return dict(run=run, segments=segments, visits=visits, missed=missed, events=events, samples=samples,
-                        trajectory=trajectory, distance_m=length(trajectory), revision=route["revision"],
+                        trajectory=trajectory, distance_m=length(trajectory), route_evidence=source,
+                        revision=route["revision"] if route else None,
                         charges=self.rows("SELECT * FROM charges WHERE run_id=? ORDER BY item_id", run_id))

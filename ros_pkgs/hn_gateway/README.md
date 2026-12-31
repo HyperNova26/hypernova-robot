@@ -9,6 +9,12 @@ HYPER 한 대의 대기열과 실행 기록을 관리합니다. **MOCK**은 ROS 
 [M11 횡단 시험](../../docs/architecture/m11-campus-stress.md)에서도 같은 API를 사용합니다.
 위험을 감지하면 보류하고, 정지 및 통로 확인 전에는 일시정지로 화면 사유가 바뀌어도 재개와 귀환을 거절합니다.
 
+## M27 인수 기록과 인계서
+
+[시뮬레이션 인수 절차](../../docs/architecture/m27-acceptance.md)에서 로컬 Firefox로 조기 귀환과 인계서 출력을 검증합니다.
+보고서의 `route_evidence`는 실행 시 보존한 판본(`SNAPSHOT`)과 과거 승인 내역으로 확인한 기록(`LEGACY`)을 구분합니다.
+근거가 없거나 불일치하면 `MISSING` 또는 `INVALID`로 표시하고 `missed`와 `revision`은 `null`입니다. 빈 미점검 목록과 구별해야 합니다.
+
 ## M26 3D 통합 순찰
 
 [기체·지형 준비와 검증 기준](../../docs/architecture/m26-integrated-patrol.md)을 확인한 뒤 실행합니다.

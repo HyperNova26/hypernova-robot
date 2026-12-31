@@ -16,9 +16,14 @@ usage() {
     echo "       bash test/verify_sim.sh --m24 [complete|stall|handoff|--serve [--port PORT]]" >&2
     echo "       bash test/verify_sim.sh --m25 [patrol|crossing|localization|scan|frame|--serve [--port PORT]]" >&2
     echo "       bash test/verify_sim.sh --m26 [patrol|crossing|scan|crc|soak|--serve [--port PORT]]" >&2
+    echo "       bash test/verify_sim.sh --m27 [--driver PORT | --replay EVIDENCE M26_WORK SANITIZED_BRIDGE]" >&2
     exit 2
 }
 milestone=m5
+if [[ ${1:-} == --m27 ]]; then
+    shift
+    exec bash "$(dirname "$0")/../../../tools/m27_sim/verify_sim.sh" "$@"
+fi
 if [[ ${1:-} == --m26 ]]; then
     shift
     milestone=m26

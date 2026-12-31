@@ -941,7 +941,7 @@ dialog::backdrop {
   :root {
     background: white;
   }
-  #print .event-start {
+  #print:not(:has(.panel-proof)) .event-start {
     break-before: page;
   }
   body {
@@ -956,6 +956,7 @@ dialog::backdrop {
   #print {
     display: block !important;
     color: #142b32;
+    font-variant-ligatures: none;
   }
   #print img {
     width: 100%;

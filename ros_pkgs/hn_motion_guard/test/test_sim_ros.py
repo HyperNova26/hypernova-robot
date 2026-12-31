@@ -45,6 +45,7 @@ class Sim:
     def __init__(self, node, process, *, external_device=False):
         self.node, self.process = node, process
         self.ns = 1_000_000_000
+        self.yaw = 0.
         self.diag, self.state = {}, RobotState()
         self.reasons = []
         sticky = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
@@ -77,7 +78,7 @@ class Sim:
         self.state = msg
 
     def tick(self, vx=0.0, localization=True, estop=False, paused=False, raw=True,
-             axes=SIM_AXES, locomotion=True, lidar_offset=0., lidar_yaw=0., lidar_delay_ns=0):
+             axes=SIM_AXES, locomotion=True, lidar_offset=0., lidar_yaw=0., lidar_delay_ns=0, wz=0.):
         if paused:
             return
         self.ns += 20_000_000
@@ -86,13 +87,24 @@ class Sim:
         odom = Header(stamp=stamp, frame_id='odom')
         world = Header(stamp=stamp, frame_id='pair360_map')
         self.publish['/clock'](Clock(clock=stamp))
-        self.publish['/tf'](transform(odom, 'trunk', 2.0))
-        self.publish['/odom'](odometry(odom, 'trunk', 2.0, vx))
+        self.yaw += wz * .02
+        trunk = odometry(odom, 'trunk', 2.0, vx)
+        trunk.pose.pose.orientation.z = math.sin(self.yaw / 2)
+        trunk.pose.pose.orientation.w = math.cos(self.yaw / 2)
+        trunk.twist.twist.angular.z = wz
+        tf = transform(odom, 'trunk', 2.0)
+        tf.transforms[0].transform.rotation = trunk.pose.pose.orientation
+        self.publish['/tf'](tf)
+        self.publish['/odom'](trunk)
         lidar_header = Header(frame_id='pair360_map', stamp=Time(
             nanoseconds=self.ns - lidar_delay_ns).to_msg())
-        lidar = odometry(lidar_header, 'mlx_lidar', 12.3 + lidar_offset, vx)
-        lidar.pose.pose.orientation.z = math.sin(lidar_yaw / 2)
-        lidar.pose.pose.orientation.w = math.cos(lidar_yaw / 2)
+        # Position in map, twist in the sensor frame. The mount is 0.3 m ahead.
+        lidar = odometry(lidar_header, 'mlx_lidar', 12. + .3 * math.cos(self.yaw) + lidar_offset, vx)
+        lidar.pose.pose.position.y = .3 * math.sin(self.yaw)
+        lidar.pose.pose.orientation.z = math.sin((self.yaw + lidar_yaw) / 2)
+        lidar.pose.pose.orientation.w = math.cos((self.yaw + lidar_yaw) / 2)
+        lidar.twist.twist.linear.y = .3 * wz
+        lidar.twist.twist.angular.z = wz
         self.publish['/localization/odometry'](lidar)
         if localization:
             self.publish['/localization/status'](LocalizationStatus(
@@ -137,7 +149,10 @@ class Sim:
 
 @pytest.fixture
 def sim(monkeypatch, tmp_path):
-    monkeypatch.setenv('ROS_DOMAIN_ID', str(30 + os.getpid() % 70))
+    domain = os.getenv('HN_M27_GUARD_DOMAIN', str(30 + os.getpid() % 70))
+    if not (domain.isascii() and domain.isdecimal() and len(domain) <= 2 and 1 <= int(domain) <= 99):
+        pytest.fail('HN_M27_GUARD_DOMAIN must be a dedicated local domain in 1..99')
+    monkeypatch.setenv('ROS_DOMAIN_ID', str(int(domain)))
     monkeypatch.setenv('ROS_AUTOMATIC_DISCOVERY_RANGE', 'LOCALHOST')
     monkeypatch.delenv('ROS_STATIC_PEERS', raising=False)
     monkeypatch.setenv('ROS_LOG_DIR', str(tmp_path))
@@ -196,6 +211,32 @@ def test_read_only_sim_guard(sim):
     assert sim.diag['estop_input'] == 'unknown'
     sim.wait(lambda d, t: d['estop_input'] == 'false' and blocked('ESTOP')(d, t))
     assert sim.diag['estop_latched'] == 'true'
+
+
+def test_f02_sim_body_twist_during_rotation(sim):
+    readings = []
+    sim.node.create_subscription(Odometry, '/localization/odometry', readings.append, 10)
+    sim.wait(lambda d, _: d['reason'] == 'READY' and d['stop_confirmed'] == 'true', timeout=8)
+    start = sim.ns
+    sim.wait(lambda d, _: sim.ns - start >= 600_000_000 and readings and
+             readings[-1].twist.twist.angular.z == .8 and sim.state.twist.angular.z == .8 and
+             float(d['body_yaw_rate_rad_s']) == .8, wz=.8)
+    lidar = readings[-1]
+    assert lidar.child_frame_id == 'mlx_lidar'
+    assert lidar.twist.twist.linear.y == pytest.approx(.24)
+    assert lidar.pose.pose.position.y > .1
+    state = sim.state
+    assert state.run_target.value == RunTarget.SIM
+    assert state.pose_validity.value == state.twist_validity.value == Validity.VALID
+    assert state.pose.position.x == pytest.approx(12.) and state.pose.position.y == pytest.approx(0.)
+    assert state.pose.orientation.z > .2
+    assert state.twist.linear.x == state.twist.linear.y == 0.
+    assert float(sim.diag['body_speed_mps']) == 0.
+    assert sim.diag['reason'] == 'READY' and sim.diag['stop_confirmed'] == 'false'
+    first_still = sim.ns + 20_000_000
+    sim.wait(lambda d, _: d['stop_confirmed'] == 'true' and sim.state.twist.angular.z == 0.)
+    assert int(sim.diag['ODOM_stamp_ns']) - first_still >= 500_000_000
+    assert sim.diag['reason'] == 'READY' and float(sim.diag['body_yaw_rate_rad_s']) == 0.
 
 
 def test_sensor_pose_must_match_body_transform_at_the_same_stamp(sim):

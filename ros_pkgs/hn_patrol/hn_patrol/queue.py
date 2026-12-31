@@ -14,6 +14,21 @@ def require(test, reason):
         raise ValueError(reason)
 
 
+def route_token(key, revision, version, segments, access):
+    payload = encode([key, revision, version, segments, access])
+    return hashlib.sha256(payload.encode()).hexdigest()
+
+
+def decode_route(row, key, version, token):
+    try:
+        segments, access = json.loads(row["segments"]), json.loads(row["access"])
+        actual = route_token(key, row["revision"], version, segments, access)
+    except (TypeError, ValueError, RecursionError) as exc:
+        raise ValueError("APPROVAL_TOKEN") from exc
+    require(actual == token, "APPROVAL_TOKEN")
+    return dict(row, segments=segments, access=access)
+
+
 def timestamp(value):
     require(type(value) in (int, float) and 0 <= value <= 4102444800, "SCHEDULE_TIME")
     return value
@@ -85,7 +100,7 @@ class Queue(Store):
         key = self.write("INSERT INTO routes(family,revision,name,map_version,segments,access) VALUES(?,?,?,?,?,?)",
                          prior["family"] if prior else None, revision, name.strip(), self.map.version,
                          encode(segments), encode(access))
-        token = hashlib.sha256(encode([key, revision, self.map.version, segments, access]).encode()).hexdigest()
+        token = route_token(key, revision, self.map.version, segments, access)
         self.write("UPDATE routes SET family=coalesce(family,id),token=? WHERE id=?", token, key)
         return {"route_id": key, "token": token}
 
@@ -131,6 +146,7 @@ class Queue(Store):
             route = self._route(a["route_id"], False, allow_old_map=action == "delete")
             if action == "approve":
                 require(a["token"] == route["token"], "APPROVAL_TOKEN")
+                decode_route(route, route["id"], self.map.version, a["token"])
                 self.write("UPDATE routes SET approved=1 WHERE id=?", route["id"])
             else:
                 self._retire(route["id"])

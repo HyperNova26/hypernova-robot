@@ -695,7 +695,8 @@ function render() {
       "SIM 이동 차단 · " + label(s.nav2.blocked_reason),
     inSim() && s.nav2.phase === "CANCELING" && "이전 목표의 취소 응답을 기다리는 중입니다.",
     inSim() && s.nav2.phase === "CANCEL_UNCONFIRMED" && "Nav2의 종료 응답이 없어 재개할 수 없습니다.",
-    s.injection && "모의 시험 · " + label(s.injection.toUpperCase()),
+    s.injection && "모의 시험",
+    s.injection && label(s.injection.toUpperCase()),
     r.fault && label(r.fault),
     !inSim() && s.reason === "ESTOP" && !r.estop_latched
       ? "가상 비상정지 해제 · 운용 보류 중"
@@ -1056,6 +1057,8 @@ function panelEvidence(data) {
 function reportText(data) {
   const r = data.run;
   const campus = isCampusRun(r);
+  const missingRoute = data.missed == null;
+  const revision = missingRoute ? "판본 미확인" : "v" + data.revision;
   const lines = (values) => values.map((v) => `<p>${esc(v)}</p>`).join("") || "<p>기록 없음</p>";
   const visited = data.visits.map(
     (v) => [v.name, label(v.result), fmt(v.at), evidenceLabel(v.evidence) ||
@@ -1065,12 +1068,12 @@ function reportText(data) {
     <p>${esc(fmt(r.started_at))} ~ ${esc(fmt(r.ended_at))} KST</p>
     <p>종료·보류 사유　${esc(label(r.reason || "—"))}</p>
     <p>잔량　${percent(r.initial_soc)} → ${percent(r.final_soc)}</p>
-    <p>주행 거리　${Number(data.distance_m || 0).toFixed(2)} m · 경로 v${esc(data.revision)} · ${esc(r.provenance.mode)}</p>
+    <p>주행 거리　${Number(data.distance_m || 0).toFixed(2)} m · 경로 ${esc(revision)} · ${esc(r.provenance.mode)}</p>
     ${campus ? campusReport(r.provenance) : r.provenance.mode === "SIM" ? "<p>ROS 2 · Nav2 자동 순찰 · 모의 점검</p>" : ""}
     <p>${physicsRun(r.provenance) ? "모의 관절 응답을 사용했습니다. 실기 영상은 없습니다." : "관절 피드백 · 실기 영상　자료 없음"}</p>
     <h2>지점별 점검</h2>${lines(visited)}
     ${panelEvidence(data)}
-    <h2>미점검 지점</h2>${lines(data.missed.length ? data.missed : ["없음"])}
+    <h2>미점검 지점</h2>${lines(missingRoute ? ["실행 당시 경로를 확인할 수 없습니다."] : data.missed.length ? data.missed : ["없음"])}
     <h2>충전 이력</h2>${lines((data.charges || []).map((c) => [c.kind === "PRE" ? "사전 충전" : "중도 충전", "시작 " + fmt(c.started_at), c.ended_at ? "종료 " + fmt(c.ended_at) : "종료 미확인", percent(c.initial_soc) + " → " + percent(c.final_soc), c.separated_at ? "분리 " + fmt(c.separated_at) : "분리 미확인"].join(" · ")))}
     <h2 class="event-start">운용 사건</h2>${lines(data.events.map((e) => [fmt(e.at), label(e.kind), brief(e), e.ack_by, e.note].filter(Boolean).join(" · ")))}
     <h2>실행 정보</h2>

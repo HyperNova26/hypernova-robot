@@ -52,8 +52,13 @@ def _selection(report, item):
     token = hashlib.sha256(json.dumps(content, allow_nan=False, ensure_ascii=False, sort_keys=True,
                                      separators=(",", ":")).encode()).hexdigest()
     event = report["events"][0]
+    selection = dict(route_id=item["route_id"], item_id=item["id"], token=token)
+    if report.get("route_evidence") == "SNAPSHOT":
+        selection["snapshot"] = True
+    else:
+        require(report.get("route_evidence", "LEGACY") == "LEGACY", "missing approved revision")
     require(event["kind"] == "SELECTED" and event["at"] >= run["started_at"]
-            and event["detail"] == dict(route_id=item["route_id"], item_id=item["id"], token=token),
+            and event["detail"] == selection,
             "wrong approved route")
     require([leg["name"] for leg in legs] == NAMES, "wrong itinerary")
     for i, leg in enumerate(legs):

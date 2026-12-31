@@ -8,7 +8,7 @@
 - [HYPER v1 한 대의 캠퍼스 순찰 시스템](./single-robot-patrol.md) — Jetson의 네 프로세스, 이동 권한, ROS 2 호환 기준과 실행 환경
 - [장치 연동과 비상정지](./device-integration.md) — `hn_device`, CAN FD 계약, 보드별 차이, MCU 독립 감시와 차단 확인
 - [임무 큐와 충전·복구 규칙](./patrol-execution.md) — 예약, 충전 우선순위, 보류와 재개
-- [개발 순서와 인수 조건](./patrol-acceptance.md) — M1~M26 산출물, F01~F20의 구현 순서와 회귀 시험
+- [개발 순서와 인수 조건](./patrol-acceptance.md) — M1~M27 산출물, F01~F20의 구현 순서와 회귀 시험
 - [M7 시뮬레이션 회귀 시험](./m7-simulation.md) — M1~M6 점검에서 재현한 11개 결함과 수정 후 판정
 - [M8 웹 관제와 Nav2](./m8-web-nav2.md) — 임무 등록부터 자동 순찰, 단절 시 정지와 실행별 결과 확인까지
 - [M9 캠퍼스 v3와 Nav2](./m9-campus-nav2.md) — 두 금지층을 포함한 캠퍼스 웹 순찰, 비용지도 감시와 정지 확인
@@ -30,6 +30,7 @@
 - [M24 웹 관제와 3D 수동 조종](./m24-web-patrol.md) — 전정대 순찰, 수동 인계, 사전 충전과 도서관 왕복
 - [M25 센서 기반 순찰](./m25-sensor-patrol.md) — 위치 추정, 횡단 장애물 정지, 점검 영상과 이상 알림
 - [M26 3D 통합 순찰](./m26-integrated-patrol.md) — 캠퍼스 지형에서 센서 추정, 12축 펌웨어와 웹 관제, 부하 및 재기동 시험
+- [M27 기능별 통합 인수](./m27-acceptance.md) — F01~F20의 MOCK·SIM 근거, 미검증 조건과 실물 전환 차단 사유
 - [HyperNova SW 아키텍처 이해하기](./software-architecture-overview.md) — SW팀의
   역할, 주요 데이터 경계와 정상·고장 시나리오를 설명하는 입문 문서
 - [관절 운용 한계](./hyper-joint-limits.md) — M3 차단 기준 v0.1과 실기 확인 항목
@@ -65,7 +66,7 @@ flowchart TD
     X1 --> X2["M24 · 웹 관제와 수동 인계, 연속 순찰"]
     X2 --> X3["M25 · 센서 추정과 장애물 대응, 점검과 알림"]
     X3 --> X4["M26 · 3D 통합 순찰, 부하·재기동"]
-    X4 -. 제안 .-> T["M27 · 기능별 통합 인수"]
+    X4 --> T["M27 · 기능별 통합 인수, 지지 실패"]
 ~~~
 
 M4와 M5는 병행한다. M6에서 두 경로의 결과를 대조하고 [실물 안전 지침](../operations/safety.md)에 따라 단계적으로 시험한다.
