@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Local M8/M9/M24/M25/M26 web console and Nav2 trial in a fresh workspace."""
+"""Local M8/M9/M24/M25/M26/M32 web console and Nav2 trial in a fresh workspace."""
 import argparse
 from contextlib import ExitStack
 import json
@@ -58,15 +58,23 @@ def check_empty_domain():
 
 def run(args, stack):
     require_local_domain()
+    if args.m32:
+        from m32_bundle import admit
+        admit(args.root, args.nav2, args.bridge, args.work)
     rclpy.init(args=[], signal_handler_options=SignalHandlerOptions.NO)
     stack.callback(rclpy.try_shutdown)
     check_empty_domain()
     if args.campus:
         from campus_runtime import CampusInputs
         inputs = CampusInputs.prepare(args.map, args.terrain, args.work,
-                                      fault_trial=not (args.serve or args.m24 or args.m25 or args.m26))
+                                      fault_trial=not (args.serve or args.m24 or args.m25 or args.m26 or args.m32))
         campus = inputs.campus
         sensors = None
+        if args.m32:
+            from m32_plant import SystemRig
+            sensors = SystemRig(stack, campus, args.m32, args.work, args.root, args.data,
+                                args.bridge, record=not args.serve)
+            stack.callback(sensors.save)
         if args.m26:
             from integrated_plant import IntegratedRig, route
             sensors = IntegratedRig(stack, campus, args.m26, args.work, args.root, args.data,
@@ -78,15 +86,20 @@ def run(args, stack):
             sensors = SensorRig(campus, args.m25, stream)
         world = World(stack, None, args.nav2, args.work, live=True, campus_inputs=inputs, sensors=sensors)
         patrol = world.driver.patrol
-        if args.m24 or args.m25 or args.m26:
-            world.devices.power.percentage = .55
-            world.charge_stalled = args.case == "stall"
+        if args.m24 or args.m25 or args.m26 or args.m32:
+            world.devices.power.percentage = .109 if args.m32 in ("complete", "stall") else .55
+            world.charge_stalled = args.case == "stall" or args.m32 == "stall"
     else:
         campus = CampusMap.synthetic()
         patrol = Patrol(":memory:", campus, mode="SIM", web_nav2=True)
         stack.callback(patrol.close)
         world = World(stack, patrol, args.nav2, args.work, live=True)
-    if args.m26:
+    if args.m32:
+        if args.serve:
+            for i, points in enumerate(sensors.routes):
+                saved = patrol.command(f"demo-route-{i}", "save", name=f"전정대 통합 순찰 {i+1}", points=points)
+                patrol.command(f"demo-approved-{i}", "approve", **saved)
+    elif args.m26:
         saved = patrol.command("demo-route", "save", name="전정대 1 m 왕복 (3D SIM)", points=route(campus))
         patrol.command("demo-approved", "approve", **saved)
     elif args.serve:
@@ -98,7 +111,10 @@ def run(args, stack):
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *_: stopped.set())
     world.ready()
-    if args.m26 == "soak":
+    if args.m32:
+        from hn_gateway.sensor_gateway import SystemGateway
+        gateway = SystemGateway(patrol, world)
+    elif args.m26 == "soak":
         from m26_load import LoadedGateway
         gateway = LoadedGateway(patrol, world)
     elif args.m26:
@@ -134,6 +150,9 @@ def run(args, stack):
         if args.m26:
             script, output = "m26_http_trial.py", "m26.json"
             extra = ["--case", args.m26]
+        if args.m32:
+            script, output = "m32_http_trial.py", "m32.json"
+            extra = ["--map", inputs.directory, "--case", args.m32]
         if args.m26 == "soak":
             script, extra = "m26_load.py", []
         trial = subprocess.Popen([sys.executable, "-B", Path(__file__).with_name(script),
@@ -141,7 +160,7 @@ def run(args, stack):
         stack.callback(terminate, trial)
         def watch():
             try:
-                trial.wait(timeout=1300 if args.m24 else 250 if args.m26 else 170 if args.campus else 105)
+                trial.wait(timeout=1300 if args.m24 else 250 if args.m26 or args.m32 else 170 if args.campus else 105)
             finally:
                 stopped.set()
         threading.Thread(target=watch, daemon=True).start()
@@ -150,10 +169,10 @@ def run(args, stack):
     finally:
         gateway._disconnect()
         # Drain any outstanding action cancellation while this graph still exists.
-        end = time.monotonic() + (10. if args.m26 else 3.)
+        end = time.monotonic() + (10. if args.m26 or args.m32 else 3.)
         while time.monotonic() < end:
             world.step(connected=False, app_deadline_ms=0)
-            if args.m26:
+            if args.m26 or args.m32:
                 drive = world.drive
                 if drive.event and drive.now - drive.event < 5_000_000:
                     continue
@@ -184,6 +203,7 @@ if __name__ == "__main__":
     parser.add_argument("--m24", action="store_true")
     parser.add_argument("--m25", choices=("patrol", "crossing", "localization", "scan", "frame"))
     parser.add_argument("--m26", choices=("patrol", "crossing", "scan", "crc", "crc_support", "soak"))
+    parser.add_argument("--m32", choices=("complete", "stall", "crossing", "handoff", "crc", "mid", "blocked"))
     parser.add_argument("--root", type=Path)
     parser.add_argument("--bridge", type=Path)
     parser.add_argument("--data", type=Path, default=data)
@@ -193,6 +213,9 @@ if __name__ == "__main__":
     parser.add_argument("--serve", action="store_true")
     parser.add_argument("--port", type=int, default=8796)
     args = parser.parse_args()
+    if args.m32 and (not args.campus or args.m24 or args.m25 or args.m26 or not args.root or not args.bridge
+                     or (args.serve and args.m32 != "complete")):
+        parser.error("M32 requires an isolated campus SIM and firmware bridge. Serve uses complete only.")
     if args.m26 and (not args.campus or args.m24 or args.m25 or not args.root or not args.bridge
                      or (args.serve and args.m26 != "patrol")):
         parser.error("M26 requires an isolated campus SIM and firmware bridge. Serve uses patrol only.")

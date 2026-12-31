@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""M25 web SIM adapter. No manual control, injection or physical devices."""
+"""Sensor and physical-plant web SIM adapters. No physical devices."""
 from dataclasses import replace
 
 from .gateway import check
@@ -7,8 +7,8 @@ from .sim_gateway import SimGateway
 
 
 class SensorGateway(SimGateway):
-    def __init__(self, patrol, world):
-        super().__init__(patrol, world)
+    def __init__(self, patrol, world, *, teleop=False):
+        super().__init__(patrol, world, teleop=teleop)
         check(world.sensors and not patrol.map._synthetic and not world.gait, "WRONG_ENVIRONMENT")
         patrol.enable_sensor_inspection()
         patrol.control_version = "M25-Sensor-Campus-v3"
@@ -62,10 +62,10 @@ class SensorGateway(SimGateway):
         return state
 
 
-class IntegratedGateway(SensorGateway):
-    """One approved reversible test strip and one boot per M26 SIM."""
-    def __init__(self, patrol, world):
-        super().__init__(patrol, world)
+class PhysicsGateway(SensorGateway):
+    """Measured motion and motor fault interlock for the firmware SIM."""
+    def __init__(self, patrol, world, *, teleop=False):
+        super().__init__(patrol, world, teleop=teleop)
         check(world.drive and world.drive.still, "WAIT_FOR_SAFE_STOP")
         patrol.control_version = "M26-MuJoCo-Campus-v3"
         if world.sensors.case == "crc_support":
@@ -76,15 +76,6 @@ class IntegratedGateway(SensorGateway):
         o = super()._observation(connected)
         return replace(o, nav_fault=self.sim.drive.fault) if self.sim.drive.fault else o
 
-    def _command(self, request_id, action, params):
-        check(action not in ("save", "approve", "delete", "schedule", "return"), "SIM_FIXED_ROUTE")
-        if action in ("resume", "arm", "enqueue"):
-            drive = self.sim.drive
-            check(not drive.fault and drive.event is None and drive.first is None, "SIM_RESTART_REQUIRED")
-            if action == "enqueue":
-                check(not self.patrol.snapshot()["queue"], "SIM_SINGLE_TRIAL")
-        return super()._command(request_id, action, params)
-
     def snapshot(self):
         state = super().snapshot()
         nav = state["nav2"]
@@ -94,3 +85,52 @@ class IntegratedGateway(SensorGateway):
         if self.sim.drive.event is not None:
             nav.update(ready=False, reason=self.sim.drive.fault or "SIM_RESTART_REQUIRED")
         return state
+
+
+class IntegratedGateway(PhysicsGateway):
+    """One approved reversible test strip and one boot per M26 SIM."""
+    def _command(self, request_id, action, params):
+        check(action not in ("save", "approve", "delete", "schedule", "return"), "SIM_FIXED_ROUTE")
+        if action in ("resume", "arm", "enqueue"):
+            drive = self.sim.drive
+            check(not drive.fault and drive.event is None and drive.first is None, "SIM_RESTART_REQUIRED")
+            if action == "enqueue":
+                check(not self.patrol.snapshot()["queue"], "SIM_SINGLE_TRIAL")
+        return super()._command(request_id, action, params)
+
+
+class SystemGateway(PhysicsGateway):
+    """M32 permits new generations after verified stops on the same plant."""
+
+    forward_only = True
+
+    def __init__(self, patrol, world):
+        super().__init__(patrol, world, teleop=True)
+        patrol.control_version = "M32-MuJoCo-Campus-v3"
+
+    def snapshot(self):
+        state = super().snapshot()
+        state["nav2"]["system_sim"] = True
+        state["teleop"]["forward_only"] = True
+        if not state["robot"]["station_available"]:
+            state["nav2"].update(ready=False, reason="INTERVENTION")
+        return state
+
+    def manual_block(self):
+        drive = self.sim.drive
+        if drive.fault or drive.event is not None:
+            return "SIM_RESTART_REQUIRED"
+        if not getattr(self.driver, "station_available", True):
+            return "INTERVENTION"
+        status = self._status()
+        return status["reason"] if status["latched"] else ""
+
+    def _command(self, request_id, action, params):
+        if action in ("resume", "arm", "enqueue", "return"):
+            drive = self.sim.drive
+            check(not drive.fault and drive.event is None, "SIM_RESTART_REQUIRED")
+        if action in ("arm", "resume", "return"):
+            check(getattr(self.driver, "station_available", True), "INTERVENTION")
+        if action == "save":
+            check(params.get("points") in self.sim.sensors.routes and "home" not in params, "SIM_FIXED_ROUTE")
+        return super()._command(request_id, action, params)

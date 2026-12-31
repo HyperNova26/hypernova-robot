@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""M26 only. Sensors observe the one free body advanced by the C control loop."""
+"""M26 and M32 campus SIM. Sensors observe the one free body advanced by the C control loop."""
 from collections import deque
 import gzip
 import json
@@ -56,14 +56,14 @@ class PhysicalSensors(SensorPlant):
 
 
 class IntegratedRig(SensorRig):
-    def __init__(self, stack, campus, case, work, root, data, binary, *, record):
+    def __init__(self, stack, campus, case, work, root, data, binary, *, record, policy=None):
         self.work, self.case, self.campus = work, case, campus
         self.source = source(root, data)
         self.stream = stack.enter_context((work/"ticks.jsonl").open("x")) if record else None
         self.rows = [] if record else deque(maxlen=1)
         call = stack.enter_context(bridge(binary, BOARD, self.rows))
         self.drive = Drive(root, data/SCENE, campus.station, call, crc=case in ("crc", "crc_support"),
-                           catch=Catch() if case == "crc_support" else None, record=record)
+                           catch=Catch() if case == "crc_support" else None, record=record, policy=policy)
         from lidar_memory import HeightfieldRaycaster
         w = self.drive.world
         self.ground, = HeightfieldRaycaster.from_mujoco(w.model, w.data).fields
@@ -88,6 +88,12 @@ class IntegratedRig(SensorRig):
             goal = dict(goal, path=[projection, end])
         return approved_path(goal)
 
+    def terminal(self, d, intent, fault):
+        last = d and d.patrol.state["last_goal"]
+        return bool(self.drive.first is not None and (fault or not intent["connected"]
+                        or intent["queue"] != "ARMED" or (last and last["name"] == "HOME" and
+                                                         intent["phase"] == "VERIFY")))
+
     def integrate(self, world, cmd, intent, fault):
         drive, t = self.drive, world.steps / 50
         d = world.driver
@@ -97,13 +103,12 @@ class IntegratedRig(SensorRig):
         stamps = d.source_times() if d else ()
         _, _, expires = world.last_lease
         limit = min(expires, intent["deadline_ms"], d.motion.expires_ms) if any(cmd) else 0
+        if any(cmd) and world.manual and world.manual.generation:
+            limit = min(limit, int(world.manual.app.motion * 1000))
         ttl = min(40, limit - math.ceil(now / 1e6)) if any(cmd) else 40
         if any(cmd) and (ttl < 23 or not state_window(stamps, now) or not d.observation().safe):
             cmd, fault, ttl = ZERO, "MOTION_LEASE_EXPIRED", 40
-        last = d and d.patrol.state["last_goal"]
-        terminal = bool(drive.first is not None and (fault or not intent["connected"]
-                        or intent["queue"] != "ARMED" or (last and last["name"] == "HOME" and
-                                                         intent["phase"] == "VERIFY")))
+        terminal = self.terminal(d, intent, fault)
         self.decision = dict(window_ns=now, source_ms=stamps, limit_ms=limit, ttl_ms=ttl, terminal=terminal,
                              authority=d.motion.reason if d else None, candidate=world.candidate)
         drive.step(cmd, world.lease_generation, terminal, ttl, world.speed_scale)

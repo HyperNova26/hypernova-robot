@@ -16,6 +16,7 @@ usage() {
     echo "       bash test/verify_sim.sh --m24 [complete|stall|handoff|--serve [--port PORT]]" >&2
     echo "       bash test/verify_sim.sh --m25 [patrol|crossing|localization|scan|frame|--serve [--port PORT]]" >&2
     echo "       bash test/verify_sim.sh --m26 [patrol|crossing|scan|crc|soak|--serve [--port PORT]]" >&2
+    echo "       bash test/verify_sim.sh --m32 [complete|stall|mid|blocked|crossing|handoff|crc|--serve [--port PORT]]" >&2
     echo "       bash test/verify_sim.sh --m27 [--driver PORT | --replay EVIDENCE M26_WORK SANITIZED_BRIDGE]" >&2
     echo "       bash test/verify_sim.sh --m27-1" >&2
     exit 2
@@ -32,6 +33,15 @@ if [[ ${1:-} == --m27-1 || ${1:-} == --m27.1 ]]; then
     milestone=m26
     fault_support=1
     trials=(patrol crossing scan crc crc_support)
+elif [[ ${1:-} == --m32 ]]; then
+    shift
+    milestone=m32
+    trials=(complete stall mid blocked crossing handoff crc)
+    if [[ ${1:-} != --serve && $# != 0 ]]; then
+        [[ $# == 1 && $1 =~ ^(complete|stall|mid|blocked|crossing|handoff|crc)$ ]] || usage
+        trials=("$1")
+        set --
+    fi
 elif [[ ${1:-} == --m26 ]]; then
     shift
     milestone=m26
@@ -142,7 +152,7 @@ case "${1:-}" in
     fi ;;
   --serve)
     [[ $# == 1 || ( $# == 3 && $2 == --port && $3 =~ ^[0-9]{1,5}$ && 10#$3 -le 65535 ) ]] || usage
-    if [[ $milestone != m9 && $milestone != m24 && $milestone != m25 && $milestone != m26 ]]; then milestone=m8; fi ;;
+    if [[ $milestone != m9 && $milestone != m24 && $milestone != m25 && $milestone != m26 && $milestone != m32 ]]; then milestone=m8; fi ;;
   *) usage ;;
 esac
 pkg=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -158,6 +168,7 @@ if [[ -n ${HN_NAV2_PREFIX:-} ]]; then
 fi
 export PYTHONPATH="$pkg:$gateway:${PYTHONPATH:-}"
 python3 -B -m pytest -p no:cacheprovider -q "$pkg/test" "$gateway/test"
+if [[ $milestone == m32 ]]; then node "$gateway/test/test_m32_ui.mjs"; fi
 if [[ ${1:-} == --mock ]]; then exit 0; fi
 
 base=${ROS_DOMAIN_ID:-91}
@@ -169,8 +180,8 @@ declare -A runs=([compound]=1 [patrol]=5 [library]=3)
 stage=${milestone#m}
 # M24 and M25 use independent profiles of the planar campus graph.
 if [[ $milestone == m24 || $milestone == m25 ]]; then stage=9; fi
-if [[ $milestone == m26 ]]; then stage=10; fi
-if [[ $milestone == m2[56] && $# == 0 ]] && ((base + ${#trials[@]} - 1 > 99)); then
+if [[ $milestone == m26 || $milestone == m32 ]]; then stage=10; fi
+if [[ ( $milestone == m2[56] || $milestone == m32 ) && $# == 0 ]] && ((base + ${#trials[@]} - 1 > 99)); then
     echo "Reserve ${#trials[@]} consecutive local ${milestone^^} domains ending at or before 99." >&2
     exit 2
 fi
@@ -200,6 +211,7 @@ elif ((stage >= 10)); then
 fi
 git -C "$root" archive "$revision" "${paths[@]}" | tar -x -C "$work"
 cd "$work"
+if [[ $milestone == m32 ]]; then python3 -B "$pkg/test/m32_bundle.py" "$work"; fi
 source /opt/ros/jazzy/setup.bash
 export ROS_LOG_DIR="$work/ros-log" ROS_HOME="$work/ros-home"
 export CMAKE_BUILD_PARALLEL_LEVEL="${CMAKE_BUILD_PARALLEL_LEVEL:-4}"
@@ -222,28 +234,37 @@ if ((stage >= 10)); then
     export MUJOCO_GL=disable OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
     export PYTHONPATH="$pkg/test:$gateway/test:$PYTHONPATH"
     export_actor
-    if [[ $milestone == m26 ]]; then
+    if [[ $milestone == m26 || $milestone == m32 ]]; then
         fw="$root/firmware/hn_control/test"
         TMPDIR="$work" bash "$fw/verify_sim.sh" | tee "$work/m22.log"
         build=$(sed -n 's/^M22 build and reports: //p' "$work/m22.log")
         export PYTHONPATH="$root/policies:$root/tools:$fw:$root/ros_pkgs/hn_device/test:$PYTHONPATH"
-        python3 -B -m pytest -p no:cacheprovider -q "$fw"/test_m23_*.py "$fw"/test_m26_*.py "$fw"/test_m271_*.py
+        tests=("$fw"/test_m23_*.py "$fw"/test_m26_*.py "$fw"/test_m271_*.py)
+        demo=patrol
+        port=8826
+        if [[ $milestone == m32 ]]; then
+            python3 -B "$pkg/test/m32_bundle.py" "$work" --build "$build"
+            tests+=("$fw"/test_m32_*.py)
+            demo=complete
+            port=8832
+        fi
+        python3 -B -m pytest -p no:cacheprovider -q "${tests[@]}"
         export ROS_DOMAIN_ID=$base
         data=${HN_DATA_DIR:-"$HOME/hypernova-data"}
         console=(python3 -Bu "$gateway/test/sim_console.py" --nav2 "$work/$nav" --campus
             --map "$data/nav2_v3" --terrain "$data/pair360_map_v3/derived/nav2_sim_nogo/sim_nogo.yaml"
             --root "$work" --data "$data" --bridge "$build/native/loop_bridge")
         if [[ ${1:-} == --serve ]]; then
-            if (( $# == 1 )); then set -- --serve --port 8826; fi
-            exec "${console[@]}" --work "$work" --m26 patrol "$@"
+            if (( $# == 1 )); then set -- --serve --port "$port"; fi
+            exec "${console[@]}" --work "$work" "--$milestone" "$demo" "$@"
         fi
         for i in "${!trials[@]}"; do
             trial=${trials[i]}
             export ROS_DOMAIN_ID=$((base + i))
             mkdir "$work/$trial"
-            "${console[@]}" --work "$work/$trial" --m26 "$trial" 2>&1 | tee "$work/$trial/web.log"
+            "${console[@]}" --work "$work/$trial" "--$milestone" "$trial" 2>&1 | tee "$work/$trial/web.log"
             if [[ $trial == soak ]]; then continue; fi
-            ASAN_OPTIONS=detect_leaks=0 python3 -B "$gateway/test/m26_audit.py" "$work/$trial" \
+            ASAN_OPTIONS=detect_leaks=0 python3 -B "$gateway/test/${milestone}_audit.py" "$work/$trial" \
                 --root "$work" --data "$data" --bridge "$build/sanitized/loop_bridge"
         done
         if (( fault_support )); then

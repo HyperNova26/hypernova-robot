@@ -44,7 +44,7 @@ const labels = {
   MOTOR_CRC: "가상 모터 응답 CRC 오류",
   SUPPORT_INVALID: "지지 자세 관측 누락",
   PHYSICAL_LIMIT: "기체 접촉 또는 관절 범위 이탈",
-  UNSUPPORTED_MOTION: "직선 보행 조건 이탈",
+  UNSUPPORTED_MOTION: "지원하지 않는 보행 명령",
   OBSTACLE_BLOCKED: "장애물로 통로 차단",
   WAIT_FOR_CLEARANCE: "통로 안전 확인 대기",
   SCAN_STALE: "LiDAR 관측 만료",
@@ -227,8 +227,12 @@ let frameTicket = null,
   heartbeatBusy = false,
   lastGood = 0;
 const inSim = () => grid?.mode === "SIM";
+const systemSim = () => inSim() && state?.nav2?.system_sim === true;
+const physicsEnded = () => !!(state?.nav2?.physics?.terminal || state?.nav2?.physics?.fault);
 const simManual = () => inSim() && state?.teleop?.enabled === true;
 const supportsManual = () => grid?.mode === "MOCK" || simManual();
+const forwardOnly = () => simManual() && (systemSim() || state.teleop.forward_only === true);
+const allowedButton = (b) => !forwardOnly() || b.dataset.alias === "KeyW";
 let preparing = false, manualGeneration = 0, manualEpoch = 0, sending = false;
 const inCampus = () => inSim() && grid.synthetic === false && grid.sim_nogo === true;
 const current = () => state?.session.mine && token && lastGood && performance.now() - lastGood < 900;
@@ -426,7 +430,7 @@ async function command(action, params = {}, op = "command") {
     return result;
   } finally {
     awaiting--;
-    $("add-job").disabled = !!awaiting || !current() || !$("route").value;
+    updateJobButton(current());
   }
 }
 $("stop").onclick = () => command("stop");
@@ -475,22 +479,33 @@ $("scenario").onclick = async () => {
   )
     await command($("fault").value, {}, "inject");
 };
+function updateJobButton(enabled) {
+  const p = state?.nav2?.physics;
+  const blocked = physicsEnded() || (p && !systemSim() && (state.run_id || state.queue.length));
+  $("add-job").disabled = !enabled || !!awaiting || !$("route").value || !!blocked;
+}
 function lockControls(enabled) {
   for (const b of all("[data-control]")) b.disabled = !enabled;
   $("stop").disabled = !token; // Allow the last known owner to request a stop even with a late view.
   $("scenario").disabled = !enabled || grid?.mode !== "MOCK";
-  $("enable").disabled = !enabled || !supportsManual() || preparing ||
+  $("enable").disabled = !enabled || !supportsManual() || preparing || physicsEnded() ||
     (simManual() && (!state.teleop.ready || ready || !!state.teleop.generation));
-  $("add-job").disabled = !enabled || !!awaiting || !$("route").value;
-  if (state?.nav2?.physics) {
-    for (const b of all('#new, #save, #when, [data-op="edit"], [data-op="delete"], [data-command="return"]'))
+  updateJobButton(enabled);
+  const p = state?.nav2?.physics;
+  if (p) {
+    for (const b of all('#new, #save, [data-op="edit"], [data-op="delete"], [data-op="approve"]'))
       b.disabled = true;
-    if (state.nav2.physics.terminal || state.run_id || state.queue.length) $("add-job").disabled = true;
-    if (state.nav2.physics.terminal) {
+    const singleRun = !systemSim();
+    $("when").disabled = singleRun || physicsEnded();
+    if (singleRun || physicsEnded()) {
+      for (const b of all('[data-command="return"]')) b.disabled = true;
+    }
+    if (physicsEnded()) {
       for (const b of all('[data-command="arm"], [data-command="resume"]')) b.disabled = true;
     }
   }
-  for (const b of all("[data-v]")) b.disabled = !enabled || !ready || !supportsManual();
+  for (const b of all("[data-v]"))
+    b.disabled = !enabled || !ready || !supportsManual() || physicsEnded() || !allowedButton(b);
 }
 function show(name) {
   if (tab === "manual" && name !== tab) resetManual(true);
@@ -580,12 +595,16 @@ function renderCampus(n) {
     $(id).title = value || "";
   }
 }
+const supportedStance = (p) => p?.feedback_axes === 12 && !p.fault && p.stopped === true &&
+  ["STANDING", "SUPPORTED"].includes(p.state);
+const measuredStop = (n) => n.motion_stopped === true && supportedStance(n.physics);
 function renderPhysics(p, observation) {
   $("physics").hidden = p?.simulation_only !== true;
   if ($("physics").hidden) return;
   const complete = p.feedback_axes === 12;
   const fault = p.fault || p.state === "FAULT" || !complete;
-  const supported = !fault && p.stopped === true && ["STANDING", "SUPPORTED"].includes(p.state);
+  const supported = supportedStance(p);
+  text("physics-model", systemSim() ? "MuJoCo · SIM · 조향 보행 시험" : "MuJoCo · SIM");
   const observed = fault && observation?.source === "SIM_OBSERVER" &&
     observation.restart_allowed === false && p.terminal && p.stopped === false;
   const assessment = observed && ({
@@ -608,9 +627,11 @@ function renderNav(s) {
   const n = s?.nav2;
   if (inCampus()) renderCampus(n);
   renderPhysics(n?.physics, n?.stop_observation);
-  if (n && inCampus()) text("campus-model", n.physics?.simulation_only === true
-    ? "MuJoCo에서 3D 기체와 펌웨어를 모의합니다. 지도에는 센서로 추정한 위치를 표시합니다."
-    : "기체는 평면에서 이동하며 3D 보행과 실기 영상은 재현하지 않습니다.");
+  if (n && inCampus()) text("campus-model", systemSim()
+    ? "SIM 전용 조향 보행 정책과 IF-12·GO 12축 모의 펌웨어를 사용합니다. 지도는 센서 추정 위치를 표시합니다."
+    : n.physics?.simulation_only === true
+      ? "MuJoCo에서 3D 기체와 펌웨어를 모의합니다. 지도에는 센서로 추정한 위치를 표시합니다."
+      : "기체는 평면에서 이동하며 3D 보행과 실기 영상은 재현하지 않습니다.");
   const sensor = n?.sensors;
   $("sensor-summary").hidden = $("sensor-details").hidden = !sensor;
   if (sensor) {
@@ -686,9 +707,13 @@ function render() {
       ? `${s.session.mine ? "조종권 보유" : "관찰 전용"} · ${s.session.owner} · ${s.mode}`
       : "관찰 전용 · 조종권을 요청하면 조작할 수 있습니다.",
   );
-  const stopped = inSim() ? s.nav2.stopped : r.stopped;
+  const stopped = systemSim() ? measuredStop(s.nav2) : inSim() ? s.nav2.stopped : r.stopped;
+  if (inSim()) {
+    text("stop-label", systemSim() ? "SIM 정지 측정" : "실측 정지");
+    text("nav-stop-label", $("stop-label").textContent);
+  }
   text("control", label(r.control));
-  text("still", !r.sensor_fresh ? "미확인" : stopped ? "안정 정지" : "정지 미확인");
+  text("still", !r.sensor_fresh && !systemSim() ? "미확인" : stopped ? "안정 정지" : "정지 미확인");
   text("speed", r.sensor_fresh ? measured(r.speed, "m/s") : "미확인");
   text("heading", r.sensor_fresh && Number.isFinite(r.yaw) ? Math.round((r.yaw * 180) / Math.PI) + "°" : "미확인");
   text("battery", percent(r.soc));
@@ -752,7 +777,7 @@ function render() {
     const a = b.dataset.command;
     const blocked = inSim() && (
       !s.nav2.connected || !s.nav2.ready || (inCampus() && !s.nav2.campus?.ready) || s.nav2.phase === "CANCELING" ||
-      (["arm", "resume"].includes(a) && !s.nav2.stopped)
+      (["arm", "resume"].includes(a) && (!s.nav2.stopped || !stopped))
     );
     if (
       (blocked && ["arm", "resume", "return"].includes(a)) ||
@@ -833,9 +858,13 @@ $("add-job").onclick = async () => {
   } else await command("enqueue", p);
 };
 function renderRoutes() {
+  const fixed = systemSim();
+  if (fixed) draft = null;
+  $("fixed-routes").hidden = !fixed;
+  text("open-routes", fixed ? "경로 보기 ↗" : "경로 관리 ↗");
   $("library").hidden = !!draft;
   $("editor").hidden = !draft;
-  $("new").hidden = !!draft;
+  $("new").hidden = fixed || !!draft;
   if (draft) return;
   html(
     "library",
@@ -843,16 +872,16 @@ function renderRoutes() {
       .map((q) => {
         const adjusted = q.segments.filter((s) => s.corrected).map((s) => label(s.name));
         const desc = q.segments.map((s) => label(s.name) + (s.inspect ? " (점검)" : "")).join(" → ");
-        const view =
-          btn("show", q.id, "지도 보기", true) + btn("edit", q.id, "수정") + btn("delete", q.id, "삭제");
+        const view = btn("show", q.id, "지도 보기", true) +
+          (fixed ? "" : btn("edit", q.id, "수정") + btn("delete", q.id, "삭제"));
         return item(
           `${q.name} · v${q.revision} · ${q.approved ? "승인" : "검토 대기"}`,
           desc + (adjusted.length ? " · 통행 제한으로 보정한 구간 " + adjusted.join(", ") : " · 원안 유지"),
-          view + (!q.approved ? btn("approve", q.id, "경로 승인") : ""),
+          view + (!fixed && !q.approved ? btn("approve", q.id, "경로 승인") : ""),
           q.id === selected ? "selected" : "",
         );
       })
-      .join("") || empty("새 경로를 만들어 지도에 지점을 추가하세요."),
+      .join("") || empty(fixed ? "등록된 시험 경로가 없습니다." : "새 경로를 만들어 지도에 지점을 추가하세요."),
   );
 }
 function edit(route) {
@@ -969,12 +998,15 @@ function brief(event) {
     .filter(Boolean)
     .join(" · ");
 }
-const physicsRun = (p) => p?.mode === "SIM" && String(p.control).startsWith("M26-");
+const systemRun = (p) => p?.mode === "SIM" && p.control === "M32-MuJoCo-Campus-v3";
+const physicsRun = (p) => p?.mode === "SIM" && (String(p.control).startsWith("M26-") ||
+  (systemRun(p) && p.joint_feedback === "IF12_GO_SIM_12"));
 function isCampusRun(run) {
   // The state listing carries SQLite JSON text. The report API decodes it.
   try {
     const p = typeof run.provenance === "string" ? JSON.parse(run.provenance) : run.provenance;
-    return physicsRun(p) || ["M9-Web-Campus-v3", "M24-Web-Campus-v3", "M25-Sensor-Campus-v3"].includes(p?.control);
+    return systemRun(p) || physicsRun(p) ||
+      ["M9-Web-Campus-v3", "M24-Web-Campus-v3", "M25-Sensor-Campus-v3"].includes(p?.control);
   } catch {
     return false;
   }
@@ -1016,7 +1048,10 @@ function campusReport(provenance) {
   const c = provenance.campus;
   const physics = physicsRun(provenance);
   return `<h2>캠퍼스 v3 · 실행 시작 시 비용지도 검증</h2>
-    <p>${physics ? "MuJoCo 3D 기체와 모의 펌웨어를 연결해 ROS 2 · Nav2 순찰을 실행했습니다." +
+    <p>${systemRun(provenance) ? (physics
+      ? "MuJoCo 3D 기체와 IF-12·GO 12축 모의 펌웨어를 연결했습니다. ROS 2 · Nav2 순찰에는 SIM 전용 조향 보행 정책을 사용했습니다."
+      : "통합 SIM의 12축 모의 관절 응답을 기록에서 확인할 수 없습니다.")
+      : physics ? "MuJoCo 3D 기체와 모의 펌웨어를 연결해 ROS 2 · Nav2 순찰을 실행했습니다." +
       (provenance.control.endsWith("+M27.1-Catch") ? " 가상 관절 지지 장치를 추가한 시험입니다." : "")
       : "ROS 2 · Nav2 평면 이동과 모의 점검을 기록했습니다. 3D 보행은 포함하지 않습니다."}</p>
     ${physics || provenance.control === "M25-Sensor-Campus-v3" ? "<p>주행 궤적과 거리는 센서 추정값으로 계산했습니다.</p>" : ""}
@@ -1088,6 +1123,7 @@ function reportText(data) {
     <h2 class="event-start">운용 사건</h2>${lines(data.events.map((e) => [fmt(e.at), label(e.kind), brief(e), e.ack_by, e.note].filter(Boolean).join(" · ")))}
     <h2>실행 정보</h2>
     <small>실행 ID　${esc(r.id)}<br>기체　${esc(r.provenance.robot)} · ${esc(r.provenance.mode)} · ${esc(r.provenance.control)}
+    ${systemRun(r.provenance) ? "<br>관절 응답　" + esc(r.provenance.joint_feedback || "미확인") : ""}
     <br>배터리　${esc(r.provenance.pack)} · ${esc(r.provenance.energy)}
     <br>순찰 코드　${esc(r.provenance.code_sha256?.slice(0, 12) || "미확인")}
     <br>지도 판본　${esc(r.provenance.map_version)}
@@ -1251,15 +1287,19 @@ function renderManual(s, r) {
   $("perspective").hidden = !sim || !["manual", "jobs"].includes(tab);
   text("manual-tab", sim ? "3D 조종" : inSim() ? "주행 상태" : "조종");
   if (sim) {
-    if (ready && (!m.ready || !m.fresh || m.generation !== manualGeneration || !r.sensor_fresh)) resetManual(true);
+    if (ready && (physicsEnded() || !m.ready || !m.fresh || m.generation !== manualGeneration || !r.sensor_fresh))
+      resetManual(true);
     const canPress = ready && m.fresh;
-    text("manual-guide", "자동 실행을 보류하고 정지를 확인하세요. 키를 놓으면 조종권이 해제됩니다.");
+    text("manual-guide", forwardOnly()
+      ? "자동 실행을 보류하고 정지를 확인하세요. 이 SIM에서는 W 키나 전진 버튼을 누르는 동안만 전진합니다. 놓으면 조종권이 해제됩니다."
+      : "자동 실행을 보류하고 정지를 확인하세요. 키를 놓으면 조종권이 해제됩니다.");
     text("manual-badge", m.active ? "이동 중" : canPress ? "입력 대기" : preparing ? "준비 중" : "입력 잠김");
     $("manual-badge").classList.toggle("good", canPress);
     text("camera", "지도 기반 모의 시점 · 기체와 장애물 높이는 예시입니다.");
     $("view").hidden = !r.sensor_fresh || !lastGood;
+    const prompt = forwardOnly() ? "W 키나 전진 버튼을 누르세요." : "버튼 또는 방향키를 누르세요.";
     text("manual-state", !current() ? "조종권을 요청하세요." : preparing ? label("TELEOP_PENDING") :
-      canPress ? `제어 세대 ${m.generation} · ${m.active ? "키를 놓으면 정지합니다." : "버튼 또는 방향키를 누르세요."}` :
+      canPress ? `제어 세대 ${m.generation} · ${m.active ? "키를 놓으면 정지합니다." : prompt}` :
       m.ready ? "조종 준비를 눌러 새 입력을 허용하세요." : label(m.reason));
   } else {
     if (ready && (!r.camera_fresh || !r.safe || s.queue_state === "ARMED")) resetManual(true);
@@ -1270,12 +1310,13 @@ function renderManual(s, r) {
 
 async function manual(button, prepare = false, generation = manualGeneration) {
   if (!supportsManual()) throw Error(label("SIM_CONTROL_UNAVAILABLE"));
+  if (button && !allowedButton(button)) throw Error(label("UNSUPPORTED_MOTION"));
   const v = button?.dataset.v.split(",").map(Number);
   return api("teleop", {
     seq: ++inputSeq,
     ticket: frameTicket,
     ...(simManual() ? { prepare, generation } : {}),
-    keys: button?.dataset.key,
+    keys: button && forwardOnly() ? "KeyW" : button?.dataset.key,
     pressed: !!v,
     vx: v?.[0] ?? 0,
     vy: v?.[1] ?? 0,
@@ -1288,14 +1329,6 @@ function resetManual(notify = false) {
   activeKey?.classList.remove("held");
   activeKey = null;
   ready = preparing = false;
-  if (state?.nav2?.physics) {
-    for (const b of all('#new, #save, #when, [data-op="edit"], [data-op="delete"], [data-command="return"]'))
-      b.disabled = true;
-    if (state.nav2.physics.terminal || state.run_id || state.queue.length) $("add-job").disabled = true;
-    if (state.nav2.physics.terminal) {
-      for (const b of all('[data-command="arm"], [data-command="resume"]')) b.disabled = true;
-    }
-  }
   for (const b of all("[data-v]")) b.disabled = true;
   if (notify && wasActive && token) manual(null).catch(() => {});
   manualGeneration = 0;
@@ -1346,7 +1379,7 @@ $("enable").onclick = async () => {
   }
 };
 function press(b) {
-  if (!b || !ready || tab !== "manual" || !current() || document.hidden) return;
+  if (!b || b.disabled || !allowedButton(b) || !ready || tab !== "manual" || !current() || document.hidden) return;
   if (activeKey && activeKey !== b) {
     resetManual(true);
     toast("한 번에 한 방향만 입력하세요. 키를 놓고 조종 준비를 다시 누르세요.");
@@ -1371,6 +1404,14 @@ async function sendMove() {
   const epoch = manualEpoch;
   sending = true;
   try {
+    if (systemSim()) {
+      // Never reuse a ticket from the slower display poll. A release, new
+      // generation or tab switch while awaiting a frame cancels this press.
+      await refresh();
+      if (epoch !== manualEpoch || activeKey !== button || !ready || !current() ||
+          document.hidden || tab !== "manual" || !systemSim() || !state.teleop.fresh ||
+          state.teleop.generation !== manualGeneration) return;
+    }
     await manual(button);
   } catch (e) {
     if (epoch === manualEpoch && activeKey === button) {
@@ -1379,9 +1420,11 @@ async function sendMove() {
     }
   } finally {
     sending = false;
+    if (systemSim() && epoch === manualEpoch && activeKey === button)
+      setTimeout(() => { if (epoch === manualEpoch) sendMove(); }, 5);
   }
 }
-setInterval(sendMove, 50);
+setInterval(() => { if (!systemSim()) sendMove(); }, 50);
 for (const b of all("[data-v]")) {
   b.onpointerdown = (e) => {
     if (e.button === 0) {
@@ -1394,6 +1437,7 @@ for (const b of all("[data-v]")) {
 }
 function key(e) {
   if (!supportsManual() || tab !== "manual") return;
+  if (forwardOnly() && e.code !== "KeyW") return;
   const b = all("[data-key]").find((el) => el.dataset.key === e.code || el.dataset.alias === e.code);
   if (!b) return;
   if (e.type === "keyup") return release(b);

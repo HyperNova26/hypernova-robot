@@ -168,12 +168,15 @@ class World:
         vx, vy, wz = map(float, sample)
         if self.sensors:
             self.authorized = vx, vy, wz
-            # Apply only the existing AUTO grant. A delayed Twist must not
-            # survive a safety hold and rejoin a new FollowPath generation.
+            # Validate the unscaled grant before the obstacle limiter. Only
+            # the opt-in SIM owner can accept a matching manual generation.
             m = driver.motion
-            if not (eligible and now < app_deadline_ms and m.active and m.mode == m.AUTO
+            auto = (eligible and m.active and m.mode == m.AUTO
                     and 0 < driver.gen == m.generation == self.lease_generation
-                    and m.issued_ms <= now < m.expires_ms):
+                    and m.issued_ms <= now < m.expires_ms)
+            manual = (not eligible and connected and self.manual
+                      and self.manual.permits(self.lease_generation, now, self.authorized))
+            if not veto and (not (auto or manual) or not connected or now >= app_deadline_ms):
                 return 0., 0., 0.
             vx, vy, wz = (v * self.speed_scale for v in (vx, vy, wz))
         if self.crossing:
@@ -201,7 +204,7 @@ class World:
         # accept the existing guarded sample, never supply another velocity.
         if self.live and self.manual and eligible and not self.manual.permits_auto(self.lease_generation, now):
             return 0., 0., 0.
-        if self.live and not eligible:
+        if self.live and not eligible and not self.sensors:
             if not (connected and self.manual and self.manual.permits(
                     self.lease_generation, now, (vx, vy, wz))):
                 # The two DDS readers can observe the first grant on different

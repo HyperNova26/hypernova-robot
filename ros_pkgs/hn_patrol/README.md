@@ -2,7 +2,7 @@
 
 # hn_patrol · HYPER 한 대의 순찰과 충전
 
-[인수 조건](../../docs/architecture/patrol-acceptance.md)의 M5·M8~M20과 M24~M27에서 같은 승인 경로·실행 ID 규칙을 사용합니다.
+[인수 조건](../../docs/architecture/patrol-acceptance.md)의 M5·M8~M20과 M24~M27, M32에서 같은 승인 경로·실행 ID 규칙을 사용합니다.
 실물 CAN, STM32와 모터에 연결하는 코드는 없습니다.
 
 | 실행 | 확인하는 동작 | 시험 경계 |
@@ -27,6 +27,7 @@
 | [M26 3D 통합](../../docs/architecture/m26-integrated-patrol.md) | 웹, Fast DDS, Nav2, 펌웨어와 캠퍼스 MuJoCo를 한 기체로 연결 | `--m26`은 전정대 직선 왕복과 고장 3종을 실행합니다. `--m26 soak`은 별도 부하 시험입니다. |
 | [M27 기능 인수](../../docs/architecture/m27-acceptance.md) | F01~F20의 MOCK·SIM 정상과 고장 기록, 승인 판본을 대조 | `--m27`은 시뮬레이션만 실행합니다. 고장 재현 성공과 인수 통과를 구분합니다. |
 | [M27.1 고장 시 지지](../../docs/architecture/m27-1-fault-support.md) | 모터 제동과 가상 수동 지지 장치를 비교 | `--m27-1`은 독립 지지 여부와 재출발 금지를 별도로 검사합니다. |
+| [M32 전체 시스템 통합](../../docs/architecture/m32-system-integration.md) | 두 예약 임무와 충전, 중도 복귀·통행 차단, 횡단과 수동 인계, 모터 CRC | `--m32`는 단거리 시험 경로 두 개와 12축 SIM을 연결합니다. 실물 구동과 원본 정책은 미승인입니다. |
 | [MuJoCo 재생](test/physics_replay.py) | SIM의 최종 속도 명령을 4999 정책에 넣고 물리 응답과 관절 목표를 기록 | 합성 평지에서 정책은 물리 관측을 받습니다. Nav2에 물리 위치를 되돌려 재계획하는 시험은 별도입니다. |
 
 ## MOCK 로컬 관제 시작

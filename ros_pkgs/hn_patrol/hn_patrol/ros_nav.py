@@ -83,6 +83,7 @@ class PatrolNav:
         self.cancel_unconfirmed = False
         self.last_feedback = self.started = self.sent = 0
         self.live = live
+        self.station_available = True
         self.joint_stop = joint_stop
         self.path_builder = path_builder
         self.last_app = self.actions = self.canceled = self.feedback_count = 0
@@ -121,7 +122,7 @@ class PatrolNav:
         if self.joint_stop is not None:
             stopped = stopped and self.joint_stop()
         return Observation(x=p.x, y=p.y, yaw=yaw, speed=math.hypot(r.twist.linear.x, r.twist.linear.y),
-                           angular_speed=r.twist.angular.z, stopped=stopped,
+                           angular_speed=r.twist.angular.z, stopped=stopped, station_available=self.station_available,
                            soc=float(r.battery_ratio) if math.isfinite(r.battery_ratio) else None,
                            safe=ok, connected=connected, fault="" if ok else ("STATE_STALE" if fault == "READY" else fault),
                            control={Motion.AUTO: "AUTO", Motion.TELEOP: "TELEOP"}.get(self.motion.mode, "NONE"),

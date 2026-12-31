@@ -42,7 +42,7 @@
       <div><small>모의 시각</small><b id="nav-clock">—</b></div>
     </div>
     <div id="physics" role="group" aria-label="MuJoCo 기체와 모의 펌웨어" hidden>
-      <b>MuJoCo · SIM</b>
+      <b id="physics-model">MuJoCo · SIM</b>
       <strong id="physics-state">—</strong>
       <span>모델 수평 속도 <b id="physics-speed">—</b></span>
       <span>몸체 Z <b id="physics-height">—</b></span>
@@ -121,7 +121,7 @@
             <hr />
             <div class="section-heading">
               <h2>임무 추가</h2>
-              <button class="text" data-open="routes">경로 관리 ↗</button>
+              <button class="text" id="open-routes" data-open="routes">경로 관리 ↗</button>
             </div>
             <label class="field">승인된 경로<select id="route"></select></label>
             <div class="rows">
@@ -147,6 +147,7 @@
               <h1>순찰 경로</h1>
               <button class="secondary" id="new" data-control>＋ 새 경로</button>
             </div>
+            <p id="fixed-routes" class="help" hidden>통합 SIM에서는 지정된 시험 경로만 사용할 수 있습니다. 순찰 탭에서 임무 순서와 시작 시각을 정하세요.</p>
             <div id="library"></div>
             <div id="editor" hidden>
               <label class="field">경로 이름<input id="route-name" maxlength="64" /></label>
@@ -210,7 +211,7 @@
                 <dt>몸체 선속도</dt><dd id="nav-speed">—</dd>
                 <dt>몸체 회전속도</dt><dd id="nav-turn">—</dd>
                 <dt>적용 명령</dt><dd id="nav-command">—</dd>
-                <dt>실측 정지</dt><dd id="nav-stop">—</dd>
+                <dt id="nav-stop-label">실측 정지</dt><dd id="nav-stop">—</dd>
                 <dt>모의 시각</dt><dd id="nav-time">—</dd>
               </dl>
               <p class="help">적용 명령은 전후·좌우 속도(m/s)와 회전속도(rad/s) 순서입니다.</p>

@@ -64,14 +64,15 @@ class StraightTrot:
 class Drive:
     """A single firmware boot. Track the physical response even after revocation."""
 
-    def __init__(self, root, scene, station, call, *, crc=False, record=True, catch=None, load=0.):
+    def __init__(self, root, scene, station, call, *, crc=False, record=True, catch=None, load=0., policy=None):
         spec = Scenario(load=load)
         self.world = (StopWorld(root, spec, scene=scene, station=station) if catch is None else
                       CatchWorld(root, spec, scene=scene, station=station, catch=catch))
         self.call, self.crc, self.record = call, crc, record
         self.now = START - 2000
         self.session = Session(1, clock=lambda: self.now // 1000)
-        self.session.install(StraightTrot(), 1, stopped=True, assessed_ms=self.now // 1000)
+        self.allow_turn = bool(getattr(policy, "allow_turn", False))
+        self.session.install(StraightTrot() if policy is None else policy, 1, stopped=True, assessed_ms=self.now // 1000)
         require(call("boot", self.now)["ok"], "boot")
         self.report = call("report", self.now)
         require(self.report["ok"] and not self.report["valid"], "invalid boot feedback")
@@ -139,13 +140,14 @@ class Drive:
             return ZERO
         if any(command):
             vx, vy, wz = command
-            sign = 1 if vx > 0. else -1
-            if (not vx or vy or abs(wz) > 1. or generation <= 0
-                    or (generation == self.generation and self.direction != sign)
+            sign = (1 if vx > 0. else -1) if vx else 0
+            if ((not vx and not self.allow_turn) or vy or abs(wz) > 1. or generation <= 0
+                    or (generation == self.generation and self.direction and sign and self.direction != sign)
                     or (generation != self.generation and (generation < self.generation or not self.still))):
                 self.fault = "UNSUPPORTED_MOTION"
             elif not terminal and not self.fault:
-                self.generation, self.direction = generation, sign
+                if generation != self.generation or sign:
+                    self.generation, self.direction = generation, sign
                 if self.first is None:
                     self.first = self.now
                 return command

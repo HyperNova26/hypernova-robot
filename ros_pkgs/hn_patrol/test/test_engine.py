@@ -207,7 +207,9 @@ def test_mid_charge_then_scheduler_waits_for_same_run(system):
     assert p.state["reason"] == "RESUME_REQUIRED"
     assert p.state["run_id"] == run and p.state["idx"] == 1
     assert p.report(run)["charges"][0]["kind"] == "MID"
-    assert len(p.snapshot()["queue"]) == 2
+    held, pending = p.snapshot()["queue"]
+    assert held["status"] == "HELD" and held["reason"] == "RESUME_REQUIRED"
+    assert pending["status"] == "PENDING" and not pending["reason"]
     sim.step(2)
     p.command("resume", "resume", run_id=run)
     sim.step(.1)
@@ -621,6 +623,8 @@ def _stalled_with_current(system):
     p.tick(first)
     sim.now += 5.1
     assert p.tick(first) is None and p.state["reason"] == "CHARGE_STALLED"
+    charge, patrol = p.snapshot()["queue"]
+    assert charge["reason"] == "CHARGE_STALLED" and patrol["reason"] == "NEEDS_CHARGE"
     return p, sim, run
 
 

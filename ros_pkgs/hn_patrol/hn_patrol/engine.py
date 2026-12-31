@@ -482,9 +482,11 @@ class Patrol(Queue):
                 s.update(charge_id=None, phase="PREPARE", reason="", access=[], return_path=[])
                 s["depart_path"] = join(*(pt["path"] for pt in self._cached["segments"][:s["idx"]]))
                 self.changed()
+                # The parent no longer waits for a charge. Restore it in
+                # this transaction before applying the explicit resume hold.
+                self.write("UPDATE queue_items SET status='RUNNING',reason='' WHERE id=?", s["item"])
                 if s["interrupted"]:
                     return self._hold("RESUME_REQUIRED")
-                self.write("UPDATE queue_items SET status='RUNNING',reason='' WHERE id=?", s["item"])
             elif now - s["since"] > 5:
                 self._hold("NOT_SEPARATED")
 

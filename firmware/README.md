@@ -41,6 +41,9 @@ MCU, 모터 컨트롤러, 센서 인터페이스처럼 보드에 올라가는 �
 저장소 루트에서 `bash firmware/hn_control/test/verify_runtime.sh --partial --arm`을 실행합니다.
 기본 기체는 부분 고장 시 제동 후에도 지지를 잃었습니다. 독립 지지 요청은 시뮬레이션에만 사용합니다.
 
+[M32 전체 시스템 통합](../docs/architecture/m32-system-integration.md)은 같은 R7 가상 보드에서 관제부터 12축 모의 피드백까지 대조합니다.
+`bash ros_pkgs/hn_patrol/test/verify_sim.sh --m32`로 실행합니다. STM32에 이미지를 쓰거나 모터를 연결하는 단계는 없습니다.
+
 ## 보드별 기록
 
 target마다 가능하면 이만큼은 남깁니다.

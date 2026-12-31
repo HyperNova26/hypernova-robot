@@ -17,6 +17,8 @@ class SimTeleop:
 
     def _block(self, o):
         p, d = self.app.patrol, self.driver
+        if hasattr(self.app, "manual_block") and (block := self.app.manual_block()):
+            return block
         s = p.state
         if s["queue_state"] != "HELD" or s["phase"] != "HELD" or s["goal"]:
             return "MANUAL_NOT_HELD"
@@ -114,6 +116,8 @@ class SimTeleop:
             offered = tuple(body.get(k) for k in ("vx", "vy", "wz"))
             check(pressed and all(type(x) in (int, float) for x in offered) and offered == v,
                   "TELEOP_KEYS")
+            if getattr(self.app, "forward_only", False):
+                check(v[0] > 0 and not v[1] and not v[2], "UNSUPPORTED_MOTION")
             check(self.candidate is None or self.candidate == v, "DEADMAN_RELEASED")
             check(d.teleop_keys(body["keys"], deadman=True, generation=generation,
                                 issued_ms=int(stamp * 1000)), "TELEOP_GENERATION")
