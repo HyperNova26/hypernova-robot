@@ -20,6 +20,8 @@ TIMED = ("delay20", "delay120", "combined13")
 def evaluate(directory, name, *, timing=False):
     row, group = recording(directory)
     r = json.loads((directory / "result.json").read_text())
+    if "settle" in r:
+        row["settle"] = r["settle"]
     require(r["robustness"]["name"] == name, "wrong disturbance for directory")
     require(("timing" in r) == timing, "mixed M13 and M14 recordings")
     timer = 2 if r["robustness"]["conditions"]["delay_ms"] else None
@@ -89,6 +91,7 @@ def summarize(root, names=None, *, timing=False):
         require(name in matrix or name == LIBRARY, "unknown trial")
         try:
             row, group = evaluate(root / name, name, timing=timing)
+            require("settle" not in row, "M15 recordings require settle_audit.py")
             if row["run_id"] in ids or row["trace_sha256"] in paths:
                 row.update(status="duplicate", passed=False, error="duplicate run or trajectory")
             ids.add(row["run_id"])

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""M10–M14: one dedicated Jazzy domain, one headless HYPER and one campus mission.
+"""M10–M15: one dedicated Jazzy domain, one headless HYPER and one campus mission.
 
 The test client uses the gateway's normal ticket and command API in process.
 No HTTP listener, device adapter, CAN endpoint or physical power command.
@@ -25,6 +25,7 @@ from hn_gateway.sim_gateway import SimGateway
 from hn_patrol.energy import Energy, RESERVE
 from hn_patrol.engine import length
 from robustness_trial import CASES, LIBRARY, Robustness, verify_trial
+from stand_transition import WAITS
 
 
 M10 = ("strict", "patrol", "stale")
@@ -73,6 +74,8 @@ def exercise(case, world, stack):
     client = Client(SimGateway(patrol, world))
     long_route = case == "library"
     label = "M14" if world.lease_trial else "M13" if gait.trial else milestone(case, world.tracking)
+    if gait.settle:
+        label = "M15"
     bias = Bias(world, stack) if case == "localization" else None
     crossing = Crossing() if case == "crossing" else None
     if case == "compound":
@@ -132,6 +135,8 @@ def exercise(case, world, stack):
             gait.trial.step(k, world, obs, trace[-1])
         if timing:
             timing.record(trace[-1], world, started, entered)
+        if gait.settle:
+            trace[-1].update(settle_verify=gait.settle_verify, stand_blend=gait.stand_blend)
         if bias:
             bias.step(k, world, obs, trace[-1])
         if crossing:
@@ -173,6 +178,8 @@ def exercise(case, world, stack):
         extra["contact_examples"] = gait.contact_examples
     if timing:
         extra["timing"] = timing.evidence
+    if gait.settle:
+        extra["settle"] = gait.settle
     if bias:
         extra = bias.finish(client, world)
     if crossing:
@@ -231,6 +238,10 @@ def verify(result, trace, report, gait, campus, output):
     if "robustness" in result:
         result["disturbance_check"] = verify_trial(result, arrays)
         expect_expiry = result["robustness"]["name"] == "delay120"
+        if "settle" in result:
+            from settle_audit import verify_settle
+            result["settle_check"] = verify_settle(result, arrays, report, gait.settle["wait_ticks"])
+            write(output / "result.json", result)
         if "timing" in result:
             from timing_trial import verify_timing
             result["timing_check"] = verify_timing(result, arrays, report)
@@ -281,6 +292,8 @@ def verify(result, trace, report, gait, campus, output):
         assert np.count_nonzero(cmd[:, 0]) > 20 and np.max(v[:, 0]) > .15 and residual.max() > .05
         assert result["trajectory_m"] > .65 and np.ptp(arrays["nav_observed_xy"][:, 0]) > .5
     if case in ("patrol", "library", "crossing") and not expect_expiry:
+        if "settle" in result:
+            assert result["settle_check"]["arrivals_ok"], "unstable arrival at end of VERIFY"
         assert grid["ready"] and report["run"]["status"] == "SUCCEEDED" and not report["missed"]
         assert [v["result"] for v in report["visits"]] == ["NORMAL", "NORMAL", "ARRIVED"]
         assert [v["name"] for v in report["visits"]] == ["W1", "W2", "HOME"]
@@ -321,6 +334,8 @@ def verify(result, trace, report, gait, campus, output):
 
 def run(args):
     trial = Robustness(args.disturbance) if args.disturbance else None
+    if args.settle_wait is not None and not args.timing:
+        raise ValueError("M15 requires the guarded M14 timing trial")
     if args.timing and (not trial or trial.name not in ("delay20", "delay120", "combined13", LIBRARY)):
         raise ValueError("M14 requires a delayed campus SIM trial")
     if trial and (args.case != (LIBRARY if trial.name == LIBRARY else "patrol") or args.tracking != "margin"):
@@ -335,7 +350,8 @@ def run(args):
     require_local_domain()
     inputs = CampusInputs.prepare(data / "nav2_v3", data / "pair360_map_v3/derived/nav2_sim_nogo/sim_nogo.yaml",
                                   output, fault_trial=args.case in ("stale", "compound"))
-    gait = Gait(root, data / SCENE, inputs.campus.station, comparison=args.case != "strict", trial=trial)
+    gait = Gait(root, data / SCENE, inputs.campus.station, comparison=args.case != "strict", trial=trial,
+                settle_wait=args.settle_wait)
     with ExitStack() as stack:
         if trial:
             trial.prepare_recording(stack)
@@ -374,7 +390,8 @@ def run(args):
     verify(result, trace, report, gait, inputs.campus, output)
     result["passed"] = True
     write(output / "result.json", result)
-    print("PASS", "M14" if args.timing else "M13" if trial else milestone(args.case, args.tracking),
+    label = "M14" if args.timing else "M13" if trial else milestone(args.case, args.tracking)
+    print("PASS", "M15" if gait.settle else label,
           args.disturbance or args.case,
           result["mission"]["status"], result["last_reason"],
           round(result["trajectory_m"], 3), "m, raw violations", result["audit"]["raw_outside_steps"],
@@ -389,6 +406,7 @@ if __name__ == "__main__":
     parser.add_argument("--tracking", choices=("reference", "margin"), default="reference")
     parser.add_argument("--disturbance", choices=(*CASES, LIBRARY))
     parser.add_argument("--timing", action="store_true")
+    parser.add_argument("--settle-wait", type=int, choices=WAITS)
     if not __debug__:
         parser.error("enable assertions")
     run(parser.parse_args())

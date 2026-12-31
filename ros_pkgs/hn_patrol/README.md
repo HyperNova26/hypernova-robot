@@ -2,7 +2,7 @@
 
 # hn_patrol · HYPER 한 대의 순찰과 충전
 
-[인수 조건](../../docs/architecture/patrol-acceptance.md)의 M5·M8~M14에서 같은 승인 경로·실행 ID 규칙을 사용합니다.
+[인수 조건](../../docs/architecture/patrol-acceptance.md)의 M5·M8~M15에서 같은 승인 경로·실행 ID 규칙을 사용합니다.
 실물 CAN, STM32와 모터에 연결하는 코드는 없습니다.
 
 | 실행 | 확인하는 동작 | 시험 경계 |
@@ -16,6 +16,7 @@
 | [M12 반복 주행과 복합 장애](../../docs/architecture/m12-gait-reliability.md) | 단거리와 도서관 왕복 반복, 횡단 중 전역 비용지도 유실 | 별도 SIM 추종 설정에서 각 실행의 주행 허가·통로·정지를 재검사합니다. |
 | [M13 환경 변화와 명령 지연](../../docs/architecture/m13-robustness.md) | 마찰·하중·자이로 잡음·통신 지연을 개별 및 복합 시험 | 지연 메시지를 기존 수신기에서 판정하고 같은 세대의 재출발을 검사합니다. |
 | [M14 자체 접촉과 주행 허가 만료](../../docs/architecture/m14-contact-timing.md) | 물리 단계별 메시 비교와 수신기 만료 시각 검증 | 만료를 확인한 주기에 목표를 취소하고 통신 복구 뒤 재시작을 차단합니다. |
+| [M15 도착 후 정지와 반복 주행](../../docs/architecture/m15-arrival.md) | 도착 확인 단계의 정지 자세 전환과 단거리·도서관 반복 | 매회 경로와 방문 기준을 적용하고 800 Hz 물리 재생으로 정지 구간별 관절 한계 초과를 집계합니다. |
 | [MuJoCo 재생](test/physics_replay.py) | SIM의 최종 속도 명령을 4999 정책에 넣고 물리 응답과 관절 목표를 기록 | 합성 평지에서 정책은 물리 관측을 받습니다. Nav2에 물리 위치를 되돌려 재계획하는 시험은 별도입니다. |
 
 ## MOCK 로컬 관제 시작
@@ -99,6 +100,7 @@ ROS_DOMAIN_ID=12 bash ros_pkgs/hn_patrol/test/verify_campus.sh
 - `--gait-repeat`는 같은 환경에서 전용 로컬 도메인 아홉 개를 차례로 사용합니다. `compound` 1회, `patrol` 5회, `library` 3회를 실행합니다. 개별 종류와 반복 횟수 지정, 저장 기록의 [독립 검사](test/repeat_audit.py)는 [M12 재현 절차](../../docs/architecture/m12-gait-reliability.md#재현)를 따릅니다.
 - `--gait-robust`는 M12 환경에서 연속된 빈 로컬 도메인 아홉 개를 사용합니다. [M13 조건](../../docs/architecture/m13-robustness.md#재현)을 하나만 지정하면 도메인 하나를 사용합니다. 도서관 왕복은 `library`를 지정해 별도로 실행합니다. 저장된 기록은 [독립 검사기](test/robustness_audit.py)로 확인합니다.
 - `--gait-timing`은 전용 로컬 도메인 세 개에서 `delay20`, `delay120`, `combined13`을 순서대로 실행합니다. 도서관 왕복은 `--gait-timing library`로 따로 실행합니다. [M14 재현 절차](../../docs/architecture/m14-contact-timing.md#재현)에 오프라인 접촉 분석과 시간 기록 검사 방법이 있습니다.
+- `--gait-settle`은 도서관 왕복을 기본 2회 실행합니다. `--gait-settle combined13 10 2`처럼 조건, 대기 주기(5·10·25), 횟수(1~9)를 지정할 수 있습니다. [M15 재현 절차](../../docs/architecture/m15-arrival.md#재현)와 [저장 기록 검사기](test/settle_audit.py)를 참고하세요.
 - [검증 스크립트](test/verify_sim.sh)는 임시 빌드 위치를 출력합니다. `patrol.json`에는 정상·중단 실행, 점검, 충전, 실제 수신한 명령과 측정 궤적을 담습니다. `tilt.json`, `collapse.json`은 독립된 고장 주입 기록입니다. 차단·목표 취소·정지 확인 시각을 구별합니다. `guard_exit.json`은 명령 발행기를 강제 종료한 뒤 수신기가 읽은 속도와 원본 허가 시각을 담습니다.
 - `physics.json`의 `verdict`는 재생 결과이며 `m3_target_check`는 팀 한계 대조 결과입니다. 명령 재생과 계측에 성공해도 한계 위반이 있으면 정책 승인은 보류합니다. `hardware_approved`와 `navigation_approved`는 모두 거짓입니다.
 
@@ -112,7 +114,7 @@ ROS_DOMAIN_ID=12 bash ros_pkgs/hn_patrol/test/verify_campus.sh
 원본 기한은 발급 후 최대 80 ms입니다. 같은 속도를 다시 받아도 기한이 늘어나지 않습니다. 이 검사는 한 호스트의 단조 시계를 전제로 합니다.
 이동 허가를 회수한 뒤 취소 완료와 정지 확인을 기다립니다. 수동 전환 후에는 버튼 해제와 새 누름이 필요합니다.
 
-M9는 캠퍼스의 3D 자료에서 만든 지형 제한층을 2D 비용지도에 반영합니다. M10~M14은 3D 보행을 시험하며 위치와 자세는 시뮬레이터에서 받습니다.
+M9는 캠퍼스의 3D 자료에서 만든 지형 제한층을 2D 비용지도에 반영합니다. M10~M15는 3D 보행을 시험하며 위치와 자세는 시뮬레이터에서 받습니다.
 Nav2는 평면 프레임 `hn_nav_base`를 사용하고 M1과 LiDAR는 3D 몸체 프레임을 유지합니다. [장거리 기록 재생](../../docs/architecture/m11-campus-stress.md#기록된-장거리-시험의-물리-재생)도 가능합니다.
 실내외 현장 이동, 점군 기반 위치 추정, 실제 카메라 판정과 재학습 정책의 전체 폐루프 주행은 아직 검증하지 않았습니다.
 기존 4999의 목표가 [M3 한계 v0.1](../../docs/architecture/hyper-joint-limits.md)을 벗어납니다. AI팀 재학습 후 같은 시험을 반복하고 SW팀이 대조합니다.

@@ -16,6 +16,7 @@ from policy_io import load_policy_io
 from runner import PolicyRunner
 
 from gait_audit import GaitAudit, STRIDE
+from stand_transition import advance, profile
 
 
 def assemble(io, urdf, scene, start):
@@ -65,11 +66,14 @@ def assemble(io, urdf, scene, start):
 
 
 class Gait:
-    def __init__(self, root, scene, station, *, comparison=False, trial=None, on_contact=None):
+    def __init__(self, root, scene, station, *, comparison=False, trial=None, on_contact=None, settle_wait=None):
         if mj.__version__ != "3.12.0":
             raise ValueError("use the pinned M5 MuJoCo 3.12.0")
         self.comparison = comparison
         self.on_contact = on_contact
+        self.settle = profile(settle_wait) if settle_wait is not None else None
+        self.settle_verify = False
+        self.stand_blend = 1.
         io = self.io = load_policy_io(root / "policies/urdf_v1/policy_io.yaml")
         urdf = root / io.urdf
         m = self.model = assemble(io, urdf, scene, station)
@@ -113,12 +117,10 @@ class Gait:
                     joint_pos=d.qpos[self.q], joint_vel=d.qvel[self.v],
                     height_hits_z=hits, base_pos_z=np.array([self.pos[2]]))
 
-    def _target(self, cmd):
-        idle = math.hypot(*cmd[:2]) < .05 and abs(cmd[2]) < .05
-        self.idle = self.idle + 1 if idle else 0
-        # Same .5 s delay and .5 s transition as the reference nav stand.
-        # Start already in stand. Never reset the free joint or zero measured rates.
-        w = min(1., max(0., (self.idle - 25) / 25))
+    def _target(self, cmd, verifying):
+        wait = self.settle["wait_ticks"] if self.settle else None
+        self.idle, w = advance(self.idle, cmd, wait, verifying=verifying, previous=self.settle_verify)
+        self.settle_verify, self.stand_blend = verifying, w
         state = dict(self.readback, command=np.asarray(cmd))
         if self.trial:
             # Perturb only the input to the actor. M1 and Nav2 still see truth.
@@ -147,9 +149,9 @@ class Gait:
         self.raw, self.target = raw, target
         return target
 
-    def step(self, cmd):
+    def step(self, cmd, *, verifying=False):
         m, d = self.model, self.data
-        target = self._target(cmd)
+        target = self._target(cmd, verifying)
         for _ in range(STRIDE):
             d.ctrl[:] = self.motor(target, d.qpos[self.q], d.qvel[self.v])
             self.peak_torque = max(self.peak_torque, float(np.abs(d.ctrl).max()))

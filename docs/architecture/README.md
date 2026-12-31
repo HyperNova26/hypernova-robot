@@ -7,7 +7,7 @@
 - [HYPER v1 한 대의 캠퍼스 순찰 시스템](./single-robot-patrol.md) — Jetson의 네 프로세스, 이동 권한, ROS 2 호환 기준과 실행 환경
 - [장치 연동과 비상정지](./device-integration.md) — `hn_device`, CAN FD 계약, 보드별 차이, MCU 독립 감시와 차단 확인
 - [임무 큐와 충전·복구 규칙](./patrol-execution.md) — 예약, 충전 우선순위, 보류와 재개
-- [개발 순서와 인수 조건](./patrol-acceptance.md) — M1~M14 산출물, F01~F20의 구현 순서와 회귀 시험
+- [개발 순서와 인수 조건](./patrol-acceptance.md) — M1~M15 산출물, F01~F20의 구현 순서와 회귀 시험
 - [M7 시뮬레이션 회귀 시험](./m7-simulation.md) — M1~M6 점검에서 재현한 11개 결함과 수정 후 판정
 - [M8 웹 관제와 Nav2](./m8-web-nav2.md) — 임무 등록부터 자동 순찰, 단절 시 정지와 실행별 결과 확인까지
 - [M9 캠퍼스 v3와 Nav2](./m9-campus-nav2.md) — 두 금지층을 포함한 캠퍼스 웹 순찰, 비용지도 감시와 정지 확인
@@ -16,6 +16,7 @@
 - [M12 반복 주행과 복합 장애](./m12-gait-reliability.md) — 동일 경로 반복, 정지·통로 여유와 횡단 중 비용지도 유실
 - [M13 환경 변화와 명령 지연](./m13-robustness.md) — 접촉 마찰, 적재, 자이로 잡음과 수신 지연에 따른 순찰 결과
 - [M14 자체 접촉과 주행 허가 만료](./m14-contact-timing.md) — 충돌 메시 단면 비교, 제어 처리 시간과 만료 즉시 보류
+- [M15 도착 후 정지와 반복 주행](./m15-arrival.md) — 정지 자세 전환 대기 시간, 방문 오차와 12축 피드백 대조
 - [HyperNova SW 아키텍처 이해하기](./software-architecture-overview.md) — SW팀의
   역할, 주요 데이터 경계와 정상·고장 시나리오를 설명하는 입문 문서
 - [관절 운용 한계](./hyper-joint-limits.md) — M3 차단 기준 v0.1과 실기 확인 항목
@@ -40,6 +41,7 @@ flowchart TD
     K --> L["M12 · 반복 주행과 복합 장애"]
     L --> M["M13 · 환경 변화와 명령 지연"]
     M --> N["M14 · 자체 접촉 분석과 주행 허가 만료 대응"]
+    N --> O["M15 · 도착 후 정지와 반복 주행"]
 ~~~
 
 M4와 M5는 병행한다. M6에서 두 경로의 결과를 대조하고 [실물 안전 지침](../operations/safety.md)에 따라 단계적으로 시험한다.

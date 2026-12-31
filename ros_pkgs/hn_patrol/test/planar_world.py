@@ -215,10 +215,10 @@ class World:
             if self.undock_ticks >= 10:
                 self.docked = False
 
-    def _physics(self, t, command):
+    def _physics(self, t, command, phase):
         g = self.gait
         before = self.x, self.y
-        state = g.step(command)
+        state = g.step(command, verifying=g.settle is not None and phase == "VERIFY")
         self.x, self.y, self.yaw = float(g.pos[0]), float(g.pos[1]), g.yaw
         after = self.x, self.y
         # Never overwrite measured motion with a prediction, even after STOP.
@@ -292,7 +292,7 @@ class World:
                 fault = self.blocked_reason = self.lease_trial.fault
         if self.gait:
             self.policy_input = vx, vy, wz
-            physical_fault = self._physics(t, self.policy_input)
+            physical_fault = self._physics(t, self.policy_input, phase)
             # A rejected proposal uses stand. A fault discovered only after
             # integration must not erase the input that led to the measured pose.
             vx, vy, wz = map(float, self.gait.readback["command"])

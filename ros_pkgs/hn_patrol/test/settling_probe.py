@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""M14 offline sensitivity experiment at the start of a recorded zero-input interval."""
+"""Offline stand sensitivity at an M14 or M15 zero-input interval."""
 import argparse
 from copy import copy, deepcopy
 import json
@@ -10,6 +10,7 @@ import numpy as np
 
 from gait_audit import POLICY_HZ
 from library_replay import replay
+from stand_transition import profile
 
 
 def intervals(result, mission, commands):
@@ -33,19 +34,33 @@ def intervals(result, mission, commands):
     return runs
 
 
-def probe(gait, target, trace, start, end, wait):
-    """Branch only at rest command. Keep the original 25-tick blend, damping and terrain."""
-    if gait.idle or not 0 <= wait <= 25:
-        raise ValueError("unexpected stand transition")
+def clone_gait(gait):
+    """Fork the physics, actor history, noise generator and audit counters together."""
     branch = copy(gait)
     branch.data = copy(gait.data)
     for key in ("runner", "motor", "audit", "trial", "contact_examples", "readback"):
         setattr(branch, key, deepcopy(getattr(gait, key)))
-    branch.idle = 25 - wait
+    return branch
+
+
+def probe(gait, target, trace, start, end, wait):
+    """Branch only at rest command. Keep the original 25-tick blend, damping and terrain."""
+    if gait.idle or not 0 <= wait <= 25:
+        raise ValueError("unexpected stand transition")
+    branch = clone_gait(gait)
+    if gait.settle:
+        # The first zero may belong to NAV. Only change the wait on entry
+        # to VERIFY, retaining the original measured substep and actor state.
+        baseline = gait.settle["wait_ticks"]
+        branch.settle = profile(wait)
+    else:
+        baseline = 25
+        branch.idle = 25 - wait
     positions, stopped = [], []
     for i in range(5 * POLICY_HZ):
-        sample = branch.step((0., 0., 0.))
-        if wait == 25 and start+i < end:
+        verifying = bool(gait.settle and start+i < end and trace["settle_verify"][start+i])
+        sample = branch.step((0., 0., 0.), verifying=verifying)
+        if wait == baseline and start+i < end:
             for key, actual in (("xyz", branch.pos), ("q", sample["joint_pos"]), ("dq", sample["joint_vel"])):
                 if not np.array_equal(actual, trace[key][start+i]):
                     raise ValueError("baseline clone diverged from recorded " + key)
@@ -65,13 +80,16 @@ def compare(root, data, recording):
     mission = json.loads((recording / "mission.json").read_text())
     with np.load(recording / "trace.npz", allow_pickle=False) as f:
         trace = {key: f[key] for key in ("policy_input", "xyz", "q", "dq")}
+        if "settle" in result:
+            trace["settle_verify"] = f["settle_verify"]
     windows = intervals(result, mission, trace["policy_input"])
     experiments = []
 
     def branch(k, gait):
         if k in windows:
             name, goal, end = windows[k]
-            variants = [probe(gait, goal, trace, k, end, wait) for wait in (25, 20, 15, 10, 5, 0)]
+            waits = (25, 10, 5) if gait.settle else (25, 20, 15, 10, 5, 0)
+            variants = [probe(gait, goal, trace, k, end, wait) for wait in waits]
             experiments.append(dict(name=name, first_zero_tick=k, original_zero_ticks=end-k, variants=variants))
 
     report = replay(root, data, recording, before_tick=branch)

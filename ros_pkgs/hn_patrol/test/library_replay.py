@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Recompute a library or M13 gait from recorded velocity inputs. No ROS or devices."""
+"""Recompute a campus gait from recorded velocity inputs. No ROS or devices."""
 import argparse
 import json
 from pathlib import Path
@@ -45,8 +45,14 @@ def replay(root, data, case, *, on_contact=None, before_tick=None):
         from robustness_trial import Robustness, verify_trial
         verify_trial(result, trace)
         trial = Robustness(result["robustness"]["name"])
+    arrival = None
+    if "settle" in result:
+        from stand_replay import ArrivalReplay
+        arrival = ArrivalReplay(result, trace)
+    elif any(key in trace for key in ("settle_verify", "stand_blend")):
+        raise ValueError("missing SIM arrival profile")
     gait = Gait(root, data / SCENE, result["station"], comparison=True, trial=trial,
-                on_contact=on_contact)
+                on_contact=on_contact, settle_wait=arrival.wait if arrival else None)
     if trial and trial.plant != result["robustness"]["plant"]:
         raise ValueError("different friction, mass or inertia")
     if list(gait.io.joints) != result["joint_order"] or gait.audit.digest != result["audit"]["sha256"]:
@@ -56,9 +62,13 @@ def replay(root, data, case, *, on_contact=None, before_tick=None):
     for i, velocity in enumerate(trace["policy_input"]):
         if before_tick is not None:
             before_tick(i, gait)
-        measured = gait.step(velocity)
+        verifying = arrival is not None and arrival.enter(i, gait)
+        measured = gait.step(velocity, verifying=verifying)
+        if arrival:
+            arrival.observe(i, gait, measured)
         signals = dict(xyz=gait.pos, quat=gait.data.qpos[3:7], q=measured["joint_pos"],
-                       dq=measured["joint_vel"], raw=gait.raw, target=gait.target)
+                       dq=measured["joint_vel"], raw=gait.raw, target=gait.target,
+                       velocity=measured["base_lin_vel_b"], joint_dwell=gait.still)
         if trial:
             signals.update(gyro_noise=trial.gyro.last, gyro_input=trial.gyro_input,
                            foot_contacts=trial.contacts, omega=measured["base_ang_vel_b"])
@@ -70,11 +80,12 @@ def replay(root, data, case, *, on_contact=None, before_tick=None):
     if (gait.self_contacts != result["self_contacts"] or
             ("contact_examples" in result and result["contact_examples"] != gait.contact_examples)):
         raise ValueError("different self-contact evidence")
+    extra = dict(settle=result["settle"], verify_windows=arrival.windows) if arrival else {}
     return dict(replay_match=True, warmup_steps=warmup, mission_steps=result["step_count"],
                 physics_steps=gait.audit.substeps, recorded_passed=result["passed"],
                 self_contact_steps=gait.self_contacts, contact_examples=gait.contact_examples,
                 recorded_reason=result["last_reason"], route_audit=geometry,
-                hardware_approved=False, policy_approved=False)
+                hardware_approved=False, policy_approved=False, **extra)
 
 
 if __name__ == "__main__":
