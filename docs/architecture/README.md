@@ -4,6 +4,7 @@
 
 ## 문서 안내
 
+- [M1~M34 최초 목표 대비 평가](./m34-goal-review.md) — 한 기체에서 확인한 범위, 추가 SW 개발과 장비별 시험 순서
 - [펌웨어와 시스템 SW의 완료 기준](./firmware-system-acceptance.md) — M31 재평가와 M34 누적 인수 결과, 실물 승인 경계
 - [HYPER v1 한 대의 캠퍼스 순찰 시스템](./single-robot-patrol.md) — Jetson의 네 프로세스, 이동 권한, ROS 2 호환 기준과 실행 환경
 - [장치 연동과 비상정지](./device-integration.md) — `hn_device`, CAN FD 계약, 보드별 차이, MCU 독립 감시와 차단 확인
