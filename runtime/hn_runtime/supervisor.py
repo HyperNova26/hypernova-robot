@@ -12,7 +12,7 @@ from hn_patrol.control import STATE_VALID_MS, state_window
 from hn_policy.patrol import PatrolPolicy, check, compatible_window, matched_permit
 from hn_policy.session import NOMINAL, SLOTS, checked_positions
 
-from .feedback import DeviceFeedback
+from .feedback import DeviceFeedback, FeedbackSession
 from .observation import ObservationSource
 
 
@@ -26,6 +26,7 @@ class PosturePermit:
     """Local permission for exactly one IF-12 round. Never grants walking."""
     seq: int
     kind: Posture
+    session: FeedbackSession
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,6 +45,7 @@ class ControlWindow:
     source_ms: tuple
     lease: tuple
     authorized: tuple
+    session: FeedbackSession
 
 
 class FinalVeto(ValueError):
@@ -84,7 +86,10 @@ def _digest(state):
 
 
 class Supervisor:
-    def __init__(self, source: ObservationSource, factory: Callable):
+    def __init__(self, source: ObservationSource, factory: Callable, *, session: FeedbackSession):
+        # The local boot owner supplies this once, never a received command.
+        check(isinstance(session, FeedbackSession), "DEVICE_SESSION")
+        self._session = session
         self.source = source
         self.factory = factory
         self.control = self.actor = self.previous_ns = None
@@ -110,7 +115,11 @@ class Supervisor:
         self.receipt = {}
         try:
             check(inhibited is False and not self._retired, "INHIBITED")
+            check(window.session == self._session, "DEVICE_SESSION")
             check(type(seq) is int and seq == self._last_seq + 1 <= 0xffffffff, "ROUND")
+            if seq > 1:
+                check(isinstance(feedback, DeviceFeedback) and feedback.session == self._session,
+                      "FEEDBACK_SESSION")
             self._last_seq = seq
             check(len(command) == 3 and all(math.isfinite(v) for v in command), "TWIST")
             moving = any(command)
@@ -119,7 +128,8 @@ class Supervisor:
             else:
                 kind = Posture.SIM_BOOTSTRAP if seq == 1 else Posture.HOLD
                 check(isinstance(posture, PosturePermit) and type(posture.seq) is int
-                      and posture.seq == seq and posture.kind is kind, "POSTURE_DENIED")
+                      and posture.seq == seq and posture.kind is kind
+                      and posture.session == self._session, "POSTURE_DENIED")
                 if seq == 1:
                     check(feedback is None and not self._hold_only, "BOOTSTRAP")
                 else:

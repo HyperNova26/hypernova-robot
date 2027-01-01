@@ -20,6 +20,8 @@ class SimTeleop:
         if hasattr(self.app, "manual_block") and (block := self.app.manual_block()):
             return block
         s = p.state
+        if s.get("handoff"):
+            return "HANDOFF_PENDING"
         if s["queue_state"] != "HELD" or s["phase"] != "HELD" or s["goal"]:
             return "MANUAL_NOT_HELD"
         if d.goal or d.canceling:
@@ -130,7 +132,7 @@ class SimTeleop:
 
     def _matches(self, generation, now_ms, mode):
         d, m = self.driver, self.driver.motion
-        return bool(self.app.token and m.active and m.mode == mode
+        return bool(self.app.token and not self.app.patrol.state.get("handoff") and m.active and m.mode == mode
                     and 0 < generation == d.gen == m.generation
                     and m.issued_ms <= now_ms < min(m.expires_ms, 1000 * self.app.lease))
 

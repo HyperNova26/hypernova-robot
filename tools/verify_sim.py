@@ -23,7 +23,8 @@ from gait_assets import SCENE_FILES, SOURCE, TERRAIN
 
 QUICK = (FW.parent / "m43_pins", FW / "test_sim_workspace.py", FW / "test_m39_feedback.py",
          "runtime/test", "tools/m41_sim", "tools/m46_sim/test_offline.py", "tools/test_verify_sim.py",
-         "tools/m47_sim", PATROL / "test_settle_cli.py",
+         "tools/m47_sim", "tools/m48_sim", "tools/m6_sim/test_handoff.py", GATEWAY / "test_m48_gateway.py",
+         PATROL / "test_settle_cli.py",
          PATROL / "test_engine.py", PATROL / "test_m42_absolute_fix.py", PATROL / "test_m42_recovery.py",
          GATEWAY / "test_m41_dispatch.py", GATEWAY / "test_m42_gateway.py")
 ASSETS = ("nav2_v3/map.yaml", "nav2_v3/map.png", "nav2_v3/keepout_mask.yaml", "nav2_v3/keepout_mask.png",
@@ -36,7 +37,7 @@ def preflight(full, env, l3=False):
     modules = ["pytest", "numpy", "scipy", "PIL", "yaml"]
     missing = []
     if full:
-        commands += ["git", "openssl", "cmake", "colcon", "g++", "arm-none-eabi-gcc", "arm-none-eabi-ld",
+        commands += ["git", "openssl", "ffmpeg", "ffprobe", "cmake", "colcon", "g++", "arm-none-eabi-gcc", "arm-none-eabi-ld",
                      "arm-none-eabi-objcopy", "arm-none-eabi-nm", "arm-none-eabi-readelf"]
         modules += ["mujoco", "unicorn"]
         if not 1 <= int(env["ROS_DOMAIN_ID"]) <= 92:
@@ -57,6 +58,11 @@ def preflight(full, env, l3=False):
                     ["git", "cat-file", "-e", f"{COMMIT}:{netlist}"], cwd=ROOT, stderr=subprocess.DEVNULL).returncode:
                 missing.append("Carrier Lite L3 netlist (fetch feat/poc-pcb-v1 with history)")
         actor = env.get("HN_ACTOR_PYTHON") or "python3"
+        cloud = env.get("HN_CLOUD_PYTHON") or actor
+        if not shutil.which(cloud) or subprocess.run(
+                [cloud, "-B", "-c", "import aiohttp, numpy, scipy, PIL, yaml"], env=env,
+                stderr=subprocess.DEVNULL).returncode:
+            missing.append(f"Loopback WSS test environment ({cloud})")
         if not shutil.which(actor) or subprocess.run(
                 [actor, "-B", "-c", "import torch, numpy, yaml"], env=env, stderr=subprocess.DEVNULL).returncode:
             missing.append(f"PyTorch export environment ({actor})")
@@ -128,16 +134,38 @@ def run(out, env, full, l3=False):
         step("localization", sys.executable, "-B", "tools/m34_localization/verify.py",
              "--data", env["HN_DATA_DIR"], "--output", out/"localization.json")
         pin("localization.json", "localization.log")
+        cloud = env.get("HN_CLOUD_PYTHON") or env.get("HN_ACTOR_PYTHON") or "python3"
+        step("wss", cloud, "-B", "-m", "unittest", "discover", "-s", "runtime/cloud", "-v")
+        pin("wss.log")
+        for name in ("crash", "charge"):
+            step(name, sys.executable, "-B", f"tools/m48_sim/{name}.py", "--out", out/f"{name}.json")
+            pin(f"{name}.log", f"{name}.json")
+        step("campus", sys.executable, "-B", "tools/m48_sim/campus.py",
+             "--data", env["HN_DATA_DIR"], "--out", out/"campus.json")
+        pin("campus.log", "campus.json")
         step("firmware", "bash", FW / "verify_runtime.sh", "--contracts", "--arm")
         firmware = single_build(out, "m38")
         fw = firmware.name
         pin("firmware.log", f"{fw}/builds.sha256", f"{fw}/*.json", f"{fw}/stops/**/*",
             f"{fw}/hn-m22.????????/m28_arm/*")
         result["safety"] = summarize(firmware)
-        step("patrol", "bash", PATROL / "verify_sim.sh", "--m42")
+        build = single_build(firmware, "m22")
+        libs = single_build(build, "link") / "install/hn_interfaces/lib"
+        bridge_env = dict(LD_LIBRARY_PATH=f"{libs}:/opt/ros/jazzy/lib",
+                          ASAN_OPTIONS="detect_leaks=0:halt_on_error=1", UBSAN_OPTIONS="halt_on_error=1")
+        for mode in ("native", "sanitized"):
+            name = "device" if mode == "native" else "device-sanitized"
+            step(name, sys.executable, "-B", "tools/m48_sim/device.py", "--bridge",
+                 build/mode/"loop_bridge", "--output", out/f"{name}.json", extra=bridge_env)
+            pin(f"{name}.log", f"{name}.json")
+        require((out/"device.json").read_bytes() == (out/"device-sanitized.json").read_bytes(),
+                "device restart sanitizer mismatch")
+        step("patrol", sys.executable, "-B", "tools/m48_sim/soak_monitor.py",
+             "--out", out/"monitor.json", "--", "bash", PATROL / "verify_sim.sh", "--m48")
+        pin("monitor.json")
         patrol = single_build(out, "m36")
         pin("patrol.log", f"{patrol.name}/m*.json", f"{patrol.name}/actor.npz")
-        for case in ("recover", "mismatch", "patrol"):
+        for case in ("recover", "mismatch", "patrol", "link-auto", "link-position", "link-manual"):
             pin(f"{patrol.name}/{case}/**/*")
         for target in (fw, patrol.name):
             build = f"{target}/hn-m22.????????"
@@ -186,7 +214,7 @@ def main():
     env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", OPENBLAS_NUM_THREADS="1", OMP_NUM_THREADS="1",
                MUJOCO_GL="disable", ROS_DOMAIN_ID=os.getenv("ROS_DOMAIN_ID") or "61")
     env["HN_DATA_DIR"] = str(Path(env.get("HN_DATA_DIR") or "~/hypernova-data").expanduser().resolve())
-    for key in ("HN_NAV2_PREFIX", "HN_ACTOR_PYTHON"):
+    for key in ("HN_NAV2_PREFIX", "HN_ACTOR_PYTHON", "HN_CLOUD_PYTHON"):
         if env.get(key) and (key == "HN_NAV2_PREFIX" or "/" in env[key]):
             env[key] = str(Path(env[key]).expanduser().absolute())
     try:

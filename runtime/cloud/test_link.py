@@ -25,7 +25,10 @@ from demo import credentials
 HERE = Path(__file__).resolve().parent
 
 
-class CloudLink(unittest.IsolatedAsyncioTestCase):
+class CloudFixture(unittest.IsolatedAsyncioTestCase):
+    mode = "MOCK"
+    robot_options = ()
+
     async def launch(self, script, *args):
         child = await asyncio.create_subprocess_exec(sys.executable, "-B", HERE / script, *args)
         self.addAsyncCleanup(self.shutdown, child)
@@ -56,11 +59,11 @@ class CloudLink(unittest.IsolatedAsyncioTestCase):
         ctx = ssl.create_default_context(cafile=cert)
         self.http = aiohttp.ClientSession(connector=aiohttp.TCPConnector(ssl=ctx))
         self.addAsyncCleanup(self.http.close)
-        self.relay_args = ("relay.py", "--origin", self.origin, "--port", port, "--cert", cert,
+        self.relay_args = ("relay.py", "--mode", self.mode, "--origin", self.origin, "--port", port, "--cert", cert,
                            "--key", tls, "--device-key-file", device, "--data-dir", root / "server")
         await self.start_relay()
         self.robot_args = ("robot.py", "--url", self.base + "robot", "--ca", cert,
-                                       "--device-key-file", device, "--data-dir", root / "data")
+                                       "--device-key-file", device, "--data-dir", root / "data", *self.robot_options)
         self.robot = await self.launch(*self.robot_args)
         self.token = ""
         await self.connect()
@@ -91,7 +94,7 @@ class CloudLink(unittest.IsolatedAsyncioTestCase):
                 self.ws, reply = await self.login(self.key)
                 if reply["type"] == "ready" and reply["online"]:
                     self.media = {"Authorization": "Bearer " + reply["media_token"]}
-                    self.assertEqual(reply["mode"], "MOCK")
+                    self.assertEqual(reply["mode"], self.mode)
                     self.seq = 0
                     return
                 self.assertEqual(reply.get("online"), False, reply)
@@ -110,6 +113,25 @@ class CloudLink(unittest.IsolatedAsyncioTestCase):
         self.token = (await self.rpc("claim", {"operator": "관제 노트북"}))["token"]
         return await self.rpc("state")
 
+    async def reader(self, role):
+        ws, login = await self.login((self.root / role).read_text(), role)
+        self.assertEqual(login["role"], role)
+        self.assertTrue(login["online"])
+        seq = 0
+
+        async def rpc(op, body=None, status=200, token=""):
+            nonlocal seq
+            seq += 1
+            await ws.send_json(dict(type="rpc", id=seq, op=op, token=token, body=body))
+            reply = await ws.receive_json(timeout=3)
+            self.assertEqual(reply["id"], seq)
+            self.assertEqual(reply.get("status", 200), status, reply)
+            return reply.get("result")
+
+        return ws, rpc
+
+
+class CloudLink(CloudFixture):
     async def test_separate_credentials_origin_and_single_operator(self):
         for route, kwargs, status in [
             ("operator", {"origin": "https://other.invalid"}, 403),
@@ -266,24 +288,6 @@ class CloudLink(unittest.IsolatedAsyncioTestCase):
             mock.gateway.tick(.05)
             self.assertEqual(mock.gateway.sim.speed, 0)
             self.assertIn("result", await deliver(await send("release", {})))
-
-
-    async def reader(self, role):
-        ws, login = await self.login((self.root / role).read_text(), role)
-        self.assertEqual(login["role"], role)
-        self.assertTrue(login["online"])
-        seq = 0
-
-        async def rpc(op, body=None, status=200, token=""):
-            nonlocal seq
-            seq += 1
-            await ws.send_json(dict(type="rpc", id=seq, op=op, token=token, body=body))
-            reply = await ws.receive_json(timeout=3)
-            self.assertEqual(reply["id"], seq)
-            self.assertEqual(reply.get("status", 200), status, reply)
-            return reply.get("result")
-
-        return ws, rpc
 
     async def test_roles_revoke_only_the_observed_grant(self):
         observer, view = await self.reader("observer")

@@ -41,10 +41,10 @@ def validate_clip(meta, data):
             or not integer("window_ms", 1, 60000) or not integer("fps", 1, 60)
             or not integer("frames", 1, 7201)
             or any(not integer(key, 0, meta["window_ms"]) for key in ("before_ms", "after_ms"))
-            or type(meta["complete"]) is not bool or meta["source"] != "MOCK"
+            or type(meta["complete"]) is not bool or meta["source"] not in ("MOCK", "SIM")
             or (meta["complete"] and not meta["before_ms"] == meta["after_ms"] == meta["window_ms"])
             or (meta["frames"] - 1) * 1000 != (meta["before_ms"] + meta["after_ms"]) * meta["fps"]
             or not integer("size", 1, MAX_CLIP) or len(data) != meta["size"]
             or not data.startswith(b"\x1aE\xdf\xa3") or b"webm" not in data[:128]
             or hashlib.sha256(data).hexdigest() != meta["sha256"]):
-        raise ValueError("Invalid MOCK clip")
+        raise ValueError("Invalid simulation clip")

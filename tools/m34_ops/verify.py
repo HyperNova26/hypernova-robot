@@ -220,7 +220,8 @@ def trial(folder):
         check("old_grant_and_ticket_denied", held(bob.call("state")))
         s = wait_held_stop(bob, run_id)
         resume = command(s, "resume", "m34-resume-1")
-        bob.call("command", resume)
+        receipt = bob.call("command", resume)
+        assert receipt["ok"] and bob.call("command", resume) == receipt
         s = bob.wait(lambda s: any(s["robot"]["command"]))
         observe("explicit_resume", s)
         check("fresh_approval_required", s["run_id"] == run_id and s["attempt"] == 2)
@@ -234,8 +235,11 @@ def trial(folder):
         check("expired_view_is_read_only", not stale["mine"] and not stale["ticket"])
         s = bob.claim()
         check("old_token_retired", held(s) and bob.token != expired)
-        bob.call("command", resume)  # Durable duplicate receipt has no physical effect.
-        check("delayed_retry_cannot_resume", held(bob.call("state")))
+        # A new lease cannot inherit the expired lease's successful movement reply.
+        rejected = bob.call("command", resume, expect=400)
+        after = bob.call("state")
+        check("delayed_retry_cannot_resume", rejected["error"] == "REQUEST_SESSION_CHANGED"
+              and held(after) and after["attempt"] == 2 and after["run_id"] == run_id)
         s = wait_held_stop(bob, run_id)
         bob.call("teleop", dict(seq=1, ticket=s["session"]["ticket"], pressed=False))
         manual = dict(seq=2, ticket=bob.call("state")["session"]["ticket"],

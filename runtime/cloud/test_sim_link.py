@@ -1,0 +1,156 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Real HTTPS/WSS and Gateway HTTP endpoints with a stationary SIM feedback double.
+
+Physics and ROS are exercised by the independent campus trial, not this contract fixture.
+"""
+import asyncio
+import base64
+import hashlib
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import threading
+import time
+import unittest
+from unittest.mock import patch
+
+from test_link import CloudFixture
+
+PKGS = Path(__file__).resolve().parents[2] / "ros_pkgs"
+sys.path[:0] = [str(PKGS / "hn_gateway"), str(PKGS / "hn_patrol")]
+from hn_gateway.gateway import Gateway
+from hn_gateway.server import Server
+from hn_patrol.engine import Observation, Patrol
+from hn_patrol.route import CampusMap
+from sim_client import SimGatewayClient
+
+
+class Stationary(Gateway):
+    mode = "SIM"
+    pixels = bytes((177, 31, 21)) * (160 * 78)
+
+    def _connection(self, connected):
+        self.patrol.tick(Observation(*self.patrol.map.station, connected=connected))
+
+    def _zero(self):
+        self.motion = 0
+
+    def tick(self, dt):
+        self._expire(self.clock())
+        self._connection(bool(self.token))
+
+    def snapshot(self):
+        state = self.patrol.snapshot()
+        step = int(time.monotonic() * 25)
+        state.update(robot=vars(self.patrol.obs), nav2=dict(system_sim=True, drawn_routes=True,
+                     physics=dict(simulation_only=True, feedback_axes=12)),
+                     camera=dict(step=step, fresh=True, age_ms=0, lifetime_ms=250, width=160, height=78,
+                                 rgb=base64.b64encode(self.pixels).decode(), sha256=hashlib.sha256(self.pixels).hexdigest()))
+        return state
+
+
+class SimLink(CloudFixture):
+    mode = "SIM"
+
+    async def asyncSetUp(self):
+        campus = CampusMap.synthetic()
+        patrol = Patrol(":memory:", campus, mode="SIM", web_nav2=True)
+        self.addCleanup(patrol.close)
+        grid = dict(campus.metadata(), sim_nogo=True)  # Contract only, no campus assets.
+        campus.metadata = lambda: grid
+        self.local = Stationary(patrol, None)
+        server = Server(self.local, campus, 0, synthetic=False)
+        stop = threading.Event()
+        worker = threading.Thread(target=server.run, args=(stop,), daemon=True)
+        worker.start()
+        self.addCleanup(worker.join, 3)
+        self.addCleanup(stop.set)
+        self.robot_options = ("--sim-port", str(server.server_port))
+        await super().asyncSetUp()
+
+    async def test_web_grant_is_distinct_and_revocable(self):
+        grid = (await self.rpc("map"))["grid"]
+        self.assertEqual((grid["mode"], grid["sim_nogo"]), ("SIM", True))
+        _, observer = await self.reader("observer")
+        _, supervisor = await self.reader("supervisor")
+        state = await self.claim()
+        self.assertEqual(state["nav2"]["physics"]["feedback_axes"], 12)
+        self.assertEqual(state["session"]["owner"], "operator")
+        self.assertNotEqual(self.local.token, self.token)
+        self.assertIn("rgb", state["camera"])
+        observed = await observer("state")
+        self.assertIsNone(observed["session"]["ticket"])
+        self.assertIsNone(observed["camera"])
+        await observer("command", {}, status=403)
+        await self.rpc("inject", dict(action="clear"), status=400)
+        await self.rpc("command", dict(action="record_charge", request_id="local-only"), status=400)
+        ticket = state["session"]["ticket"]
+        await self.rpc("heartbeat", dict(ticket=ticket, seq=1))
+        reviewed = await supervisor("state")
+        self.assertIsNone(reviewed["camera"])
+        grant = reviewed["session"]["grant"]
+        await supervisor("revoke", dict(grant=grant))
+        self.assertIsNone(self.local.token)
+        await self.ws.close()
+        await self.connect()
+        await self.rpc("release", {}, status=403)
+        await self.claim()
+        await self.rpc("heartbeat", dict(ticket=ticket, seq=1), status=400)
+        await supervisor("revoke", dict(grant=grant), status=400)
+        self.assertTrue((await self.rpc("state"))["session"]["mine"])
+        self.relay.kill()
+        await self.relay.wait()
+        async with asyncio.timeout(1.3):
+            while self.local.token:
+                await asyncio.sleep(.025)
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "ffmpeg required for the SIM video test")
+    async def test_clip_uses_observed_rgb_and_survives_link_loss(self):
+        await asyncio.sleep(.55)
+        await self.claim()
+        await self.rpc("command", dict(action="stop", request_id="sim-stop"))
+        event = next(e for e in await self.rpc("events", 0) if e["kind"] == "HELD")
+        await self.ws.close()
+        self.relay.kill()
+        await self.relay.wait()
+        async with asyncio.timeout(12):
+            while not list((self.root / "data/sim-clip-outbox").glob("*.json")):
+                await asyncio.sleep(.1)
+        await self.start_relay()
+        await self.connect()
+        url = self.origin + "/v1/clips"
+        async with asyncio.timeout(12):
+            while True:
+                async with self.http.get(url, headers=self.media) as response:
+                    clips = (await response.json())["clips"]
+                if clips:
+                    break
+                await asyncio.sleep(.1)
+        clip, = clips
+        self.assertEqual((clip["event_id"], clip["source"]), (event["id"], "SIM"))
+        self.assertFalse(clip["complete"])
+        self.assertGreater(clip["before_ms"], 0)
+        self.assertGreaterEqual(clip["after_ms"], 4600)
+        async with self.http.get(url + "/" + clip["id"], headers=self.media) as response:
+            binary = await response.read()
+        self.assertEqual(hashlib.sha256(binary).hexdigest(), clip["sha256"])
+        rgb = await asyncio.to_thread(subprocess.check_output, [
+            "ffmpeg", "-nostdin", "-loglevel", "error", "-i", "pipe:0",
+            "-vf", "crop=2:2:128:80", "-frames:v", "1", "-pix_fmt", "rgb24", "-f", "rawvideo", "-"],
+            input=binary, timeout=5)
+        self.assertTrue(all(abs(a-b) < 12 for a, b in zip(rgb[:3], Stationary.pixels[:3], strict=True)))
+
+
+class Identity(unittest.TestCase):
+    def test_wrong_map_or_real_mode_refused_before_any_claim(self):
+        grid = dict(mode="SIM", synthetic=False, sim_nogo=True, frame="pair360_map", version="v3")
+        for change in (dict(mode="REAL"), dict(mode="MOCK"), dict(synthetic=True), dict(sim_nogo=False)):
+            with patch.object(SimGatewayClient, "_request", return_value=dict(grid, **change)) as request:
+                with self.assertRaises(ValueError):
+                    SimGatewayClient(18080)
+                request.assert_called_once_with("map")
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

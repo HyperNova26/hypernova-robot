@@ -16,7 +16,7 @@ class RecoveryGateway(PatrolGateway):
         p, w, d = self.patrol, self.sim, self.driver
         s = p.state
         return (self.token and self.clock() < self.lease and s["phase"] == s["queue_state"] == "HELD"
-                and not (p.storage_fault or s["charge_id"] or s["early"] or s.get("cancel_reason")
+                and not (p.storage_fault or s["charge_id"] or s.get("handoff") or s["early"] or s.get("cancel_reason")
                          or s["goal"] or w.charging or w.docked or w.drive.fault or w.drive.event is not None
                          or d.assessment.estop_latched or d.motion.mode or self._manual.generation)
                 and d.station_available and w.campus_monitor.status()["ready"] and w.sensor_stop_confirmed())

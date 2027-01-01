@@ -11,7 +11,7 @@ let sample, frame = 0, pose, stamp = 0, stride = 0;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const xy = (p) => (Array.isArray(p) ? p : [p.x, p.y]);
 
-function paintGround({ img, grid, segments, track }, { x, y, yaw }) {
+function paintGround({ img, grid, segments, track, review, exclusions }, { x, y, yaw }) {
   const px = grid.resolution * density;
   ground.fillStyle = "#d4dcdf";
   ground.fillRect(0, 0, tile.width, tile.height);
@@ -49,6 +49,21 @@ function paintGround({ img, grid, segments, track }, { x, y, yaw }) {
   }
   for (const s of segments) route(s.path, "#4368cc", [.24, .13]);
   route(track?.slice(-500), "#078574", []);
+  if (review) {
+    route(review.original, "#315bc3", [.24, .13]);
+    route(review.path, "#b64d0c", []);
+  }
+  // Apply the same world transform as the map, including its metre scale.
+  ground.setLineDash([]);
+  for (const [cx, cy, radius] of exclusions || []) {
+    ground.beginPath();
+    ground.arc(cx, cy, radius, 0, Math.PI * 2);
+    ground.fillStyle = "#be3b3ba6";
+    ground.fill();
+    ground.lineWidth = .06;
+    ground.strokeStyle = "#962626";
+    ground.stroke();
+  }
   ground.restore();
 }
 
@@ -267,6 +282,7 @@ export function update(img, grid, world, overlay) {
     return;
   }
   sample = { img, grid, cells: pixels, robot: r, track: overlay.track, segments: overlay.segments,
+    review: overlay.review, exclusions: overlay.exclusions,
     moving: r.speed > .02 || Math.abs(r.angular_speed) > .05 };
   if (!frame) frame = requestAnimationFrame(animate);
 }

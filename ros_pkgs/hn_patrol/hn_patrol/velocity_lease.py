@@ -65,7 +65,10 @@ def _pending_auto_pair(decision):
     if decision.get("mode") != 1 or decision.get("retired") is not False:
         return False
     v, t = decision["velocity"], decision["twist"]
-    return bool(v and t and not v[1] and not t[1] and v[0] * t[0] > 0
+    # Match compatible_window's AUTO transitions, including a turn in
+    # place. This only permits another read, never use of the unmatched pair.
+    return bool(v and t and not v[1] and not t[1]
+                and (v[0] * t[0] > 0 or (not v[0] and not t[0] and v[2] * t[2] > 0))
                 and (v != t or decision["received_ms"] < decision["issued_ms"]))
 
 

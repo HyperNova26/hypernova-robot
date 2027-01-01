@@ -20,12 +20,13 @@ class SimGateway(Gateway):
               and patrol.control_version == version
               and (patrol.map._synthetic or (world.campus_monitor and patrol.campus_status
                    and world.campus_monitor.inputs.campus is patrol.map)), "WRONG_ENVIRONMENT")
+        if teleop:
+            check(teleop is True and version == "M9-Web-Campus-v3" and not world.lease_trial
+                  and not getattr(world, "manual", None), "WRONG_ENVIRONMENT")
         super().__init__(patrol, world)
         self.driver = world.driver
         if teleop:
             from .sim_teleop import SimTeleop
-            check(teleop is True and version == "M9-Web-Campus-v3" and not world.lease_trial
-                  and not getattr(world, "manual", None), "WRONG_ENVIRONMENT")
             self._manual = world.manual = getattr(self, "manual_type", SimTeleop)(self)
 
     def _expire(self, now):

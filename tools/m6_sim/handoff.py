@@ -12,6 +12,7 @@ import math
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from hn_patrol.attended import check_field
 from hn_patrol.engine import Observation, Patrol, join
 from hn_patrol.route import CampusMap
 from hn_patrol.sim import Simulator
@@ -92,20 +93,6 @@ def field_record(anchor):
                 run_id=anchor["run_id"], pack=anchor["pack"], seated=t+1, drive_isolated=t+2,
                 logic_off=t+3, manual_permission=t+4, supervised=True, started=t+5, ended=t+600,
                 current_a=0., current_checked=t+601, permission_revoked=t+602, detached=t+603)
-
-
-def check_field(anchor, note, boot):
-    require(isinstance(note, dict) and note.get("source") == "MOCK_FIELD_LOG", "FIELD_RECORD_REQUIRED")
-    require(all(note.get(k) == anchor[k] for k in ("attendant", "run_id", "charge_id", "pack")),
-            "FIELD_IDENTITY")
-    require(note.get("supervised") is True, "SUPERVISION_REQUIRED")
-    times = [anchor["at"]] + [note.get(k) for k in (
-        "seated", "drive_isolated", "logic_off", "manual_permission", "started", "ended",
-        "current_checked", "permission_revoked", "detached")] + [boot]
-    require(all(type(t) in (int, float) and math.isfinite(t) for t in times) and
-            all(a < b for a, b in zip(times, times[1:])), "FIELD_SEQUENCE")
-    current = note.get("current_a")
-    require(type(current) in (int, float) and current == 0., "CURRENT_NOT_ZERO")
 
 
 class Recovery:

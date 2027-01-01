@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Outbound WSS adapter for one local MOCK patrol. No ROS or hardware transport."""
+"""Outbound WSS adapter for a local MOCK or opt-in, loopback-only integrated SIM."""
 import argparse
 import asyncio
 import base64
@@ -17,7 +17,8 @@ HERE = Path(__file__).resolve().parent
 PACKAGES = HERE.parents[1] / "ros_pkgs"
 sys.path[:0] = [str(HERE), str(PACKAGES / "hn_gateway"), str(PACKAGES / "hn_patrol")]
 from common import ALLOWED, read_key
-from recorder import Recorder
+from recorder import Recorder, SimRecorder
+from sim_client import SimGatewayClient
 from hn_gateway.gateway import Gateway
 from hn_patrol.engine import Patrol
 from hn_patrol.route import CampusMap
@@ -25,15 +26,21 @@ from hn_patrol.sim import Simulator
 
 
 class Robot:
-    def __init__(self, data_dir: Path):
+    def __init__(self, data_dir: Path, *, sim_port=None):
         data_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+        self.clients = {}
+        self.operator = self.grant = None
+        self.mode = "SIM" if sim_port is not None else "MOCK"
+        if self.mode == "SIM":
+            self.gateway = sim = SimGatewayClient(sim_port)
+            self.map = sim.map
+            self.recorder = SimRecorder(data_dir, sim.grid, sim.png, sim.initial)
+            return
         db = data_dir / "cloud-mock.sqlite3"
         seed = not db.exists()
         campus = CampusMap.synthetic()
         self.map = {"grid": dict(campus.metadata(), synthetic=True, mode="MOCK"),
                     "png": base64.b64encode(campus.png()).decode("ascii")}
-        self.clients = {}
-        self.operator = self.grant = None
         patrol = Patrol(db, campus, mode="MOCK")
         try:
             sim = Simulator(patrol)
@@ -57,7 +64,8 @@ class Robot:
                 # The expiry check in handle() can itself withdraw the lease.
                 try:
                     self.gateway.handle("release", self.gateway.token, {})
-                    self.recorder.sample()
+                    if self.mode == "MOCK":
+                        self.recorder.sample()
                 except PermissionError:
                     if self.gateway.token:
                         raise
@@ -65,9 +73,10 @@ class Robot:
     def close(self):
         try:
             self.disconnect()
-            self.recorder.close()
         finally:
-            self.gateway.patrol.close()
+            self.recorder.close()
+            if self.mode == "MOCK":
+                self.gateway.patrol.close()
 
     def receive(self, message):
         """The authenticated relay binds a role and account once, on open."""
@@ -111,20 +120,25 @@ class Robot:
                 if not self.gateway.token or not self.grant or body != {"grant": self.grant}:
                     raise ValueError("조종권이 변경되었습니다. 다시 확인하세요.")
                 self.gateway.handle("release", self.gateway.token, {})
-                self.recorder.sample()
+                if self.mode == "MOCK":
+                    self.recorder.sample()
                 revoked = self.operator
                 self.disconnect(revoked)
                 return dict(reply, result={"revoked": True}, revoked_session=revoked)
             if op == "claim":
                 body = {"operator": name}  # Never trust the browser's display name.
             result = self.map if op == "map" else self.gateway.handle(op, token, body)
-            if op in ("command", "inject", "release"):
+            if self.mode == "MOCK" and op in ("command", "inject", "release"):
                 # An event between two ticks belongs to the current MOCK timestamp.
                 self.recorder.sample()
             if op == "claim":
                 self.grant = secrets.token_urlsafe(18)
             if op == "state":
                 result["store_id"] = self.recorder.store_id
+                if self.mode == "SIM" and role != "operator":
+                    # Leave the camera health indicator and archive available,
+                    # but do not transmit a live exposure on a read-only link.
+                    result["camera"] = None
                 if role == "supervisor":
                     result["session"]["grant"] = self.grant if self.gateway.token else None
             return dict(reply, result=result)
@@ -139,9 +153,15 @@ class Robot:
         # Separate from reads, writes and reconnect backoff. Never replay missed ticks.
         loop = asyncio.get_running_loop()
         while True:
-            deadline = loop.time() + self.gateway.period
-            self.gateway.tick(self.gateway.period)
-            self.recorder.sample()
+            if self.mode == "SIM":
+                # The SIM alone drives its own clock and lease. Anonymous
+                # snapshots cannot create operator tickets or renew control.
+                deadline = loop.time() + .1
+                self.recorder.sample(await asyncio.to_thread(self.gateway.observe))
+            else:
+                deadline = loop.time() + self.gateway.period
+                self.gateway.tick(self.gateway.period)
+                self.recorder.sample()
             await asyncio.sleep(max(0., deadline - loop.time()))
 
 
@@ -160,13 +180,15 @@ async def connect(robot, url, tls, key):
                 async with client.ws_connect(url, ssl=tls, headers=headers, heartbeat=5,
                                              autoclose=False, max_msg_size=256 * 1024) as ws:
                     try:
-                        await ws.send_json({"type": "ready", "mode": "MOCK"})
-                        print("HYPER MOCK · relay connected", flush=True)
+                        await ws.send_json({"type": "ready", "mode": robot.mode})
+                        print(f"HYPER {robot.mode} · relay connected", flush=True)
                         delay = 1
                         async for frame in ws:
                             if frame.type != aiohttp.WSMsgType.TEXT:
                                 break
-                            reply = robot.receive(json.loads(frame.data))
+                            message = json.loads(frame.data)
+                            reply = (await asyncio.to_thread(robot.receive, message)
+                                     if robot.mode == "SIM" else robot.receive(message))
                             if reply is not None:
                                 await asyncio.wait_for(ws.send_json(reply), timeout=1.)
                             await asyncio.sleep(0)  # A burst of buffered frames must yield to tick.
@@ -214,7 +236,7 @@ async def upload(recorder, url, tls, key):
 async def run(args):
     tls = ssl.create_default_context(cafile=args.ca)
     key = read_key(args.device_key_file)
-    robot = Robot(args.data_dir)
+    robot = Robot(args.data_dir, sim_port=args.sim_port)
     try:
         async with asyncio.TaskGroup() as tasks:
             tasks.create_task(robot.tick())
@@ -230,8 +252,11 @@ def main():
     parser.add_argument("--ca", type=Path, help="Private CA in PEM format (default: system CAs)")
     parser.add_argument("--device-key-file", type=Path, required=True)
     parser.add_argument("--data-dir", type=Path, required=True)
+    parser.add_argument("--sim-port", type=int, help="Use the existing M36/M42 HTTP server at 127.0.0.1:PORT")
     args = parser.parse_args()
     url = args.url
+    if args.sim_port is not None and (url.host != "127.0.0.1" or not 1024 <= args.sim_port <= 65535):
+        parser.error("Integrated SIM requires loopback WSS and an unprivileged local SIM port")
     if (url.scheme != "wss" or not url.host or url.user is not None or url.password is not None
             or url.raw_path != "/v1/robot" or url.query_string or url.fragment):
         parser.error("expected wss://host:port/v1/robot without credentials, query or fragment")

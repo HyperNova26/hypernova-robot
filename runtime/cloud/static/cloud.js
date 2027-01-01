@@ -16,7 +16,7 @@ document.body.insertAdjacentHTML("beforeend", `
   <form id="cloud-login" autocomplete="off">
     <div class="brand">${mark}</div>
     <div class="login-content">
-      <span>HYPER v1 &nbsp; / &nbsp; MOCK</span>
+      <span>HYPER v1 &nbsp; / &nbsp; 시뮬레이션</span>
       <h1>캠퍼스 순찰 관제</h1>
       <p id="cloud-status" role="status">개인 계정으로 로그인하세요. 기체 연결이 끊겨도 서버에 저장된 사건 영상을 볼 수 있습니다.</p>
       <fieldset id="credentials">
@@ -69,7 +69,7 @@ const date = new Intl.DateTimeFormat("ko-KR", {
 });
 const kind = { INCIDENT: "이상 감지", ALERT: "경보", ANOMALY: "이상 징후", UNKNOWN: "판정 보류", HELD: "운용 보류",
   MOCK_ESTOP_LATCHED: "모의 비상정지", STOP_REQUESTED: "정지 요청" };
-const clipName = (clip) => `#${clip.event_id} · ${kind[clip.kind] ?? clip.kind}`;
+const clipName = (clip) => `${clip.source} #${clip.event_id} · ${kind[clip.kind] ?? clip.kind}`;
 const clipDate = (clip) => date.format(new Date(clip.at * 1000)) + " KST";
 
 // Video never shares the heartbeat socket. Retire both pending work and decoded
@@ -276,7 +276,7 @@ $("cloud-login").onsubmit = (event) => {
       if (message.type === "error") return close(message.error);
       if (!ready) {
         const { type, mode, username, role, online, media_token } = message;
-        if (type !== "ready" || mode !== "MOCK" || !Object.hasOwn(roles, role) ||
+        if (type !== "ready" || !["MOCK", "SIM"].includes(mode) || !Object.hasOwn(roles, role) ||
             typeof online !== "boolean" || !username || !media_token) return close("로그인 정보를 확인할 수 없습니다.");
         clearTimeout(timeout);
         ready = true;
@@ -287,7 +287,7 @@ $("cloud-login").onsubmit = (event) => {
         $("disconnect-cloud").onclick = () => close("로그아웃했습니다. 다시 로그인하세요.");
         archive(online, media_token, session.signal, close);
         if (!online) {
-          $("mode").textContent = "MOCK · 보관 영상";
+          $("mode").textContent = mode + " · 보관 영상";
           $("link").textContent = "기체 미연결";
           $("link").classList.add("bad");
           document.querySelector(".strip").hidden = true;
@@ -296,7 +296,7 @@ $("cloud-login").onsubmit = (event) => {
         }
         status.textContent = "가상 기체의 지도를 불러오는 중…";
         const map = await request("map");
-        if (map.grid.mode !== "MOCK" || !map.png) return close("모의 지도를 확인할 수 없습니다.");
+        if (map.grid.mode !== mode || !map.png) return close("모의 지도를 확인할 수 없습니다.");
         const controlState = role === "supervisor" ? supervisor(request) : () => {};
         window.hnTransport = Object.freeze({ username, role, controlState, request, map, signal: session.signal, close });
         $("open-clips").hidden = false;

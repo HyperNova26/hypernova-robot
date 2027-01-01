@@ -44,6 +44,7 @@ class DeviceFeedback:
     tau: tuple[float, ...]
     bus_volts: float | None
     battery_fraction: float | None
+    session: FeedbackSession
 
 
 def _payload(frame, session, seq, leg=None):
@@ -81,4 +82,4 @@ def decode_feedback(frames, seq: int, now: int, *, session: FeedbackSession) -> 
             axes.append((q / 1000, dq / 1000, tau / 1000))
     return DeviceFeedback(stamp, status_ms, applied, *zip(*axes),
                           bus_volts=mv / 1000 if valid & _VMOT else None,
-                          battery_fraction=permille / 1000 if valid & _BATTERY else None)
+                          battery_fraction=permille / 1000 if valid & _BATTERY else None, session=session)

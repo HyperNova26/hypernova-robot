@@ -4,6 +4,7 @@
 import argparse
 from contextlib import ExitStack
 import json
+import os
 from pathlib import Path
 import signal
 import subprocess
@@ -230,7 +231,18 @@ def run(args, stack):
             extra = ["--map", inputs.directory, "--case", args.m36]
         if args.m26 == "soak":
             script, extra = "m26_load.py", []
-        trial = subprocess.Popen([sys.executable, "-B", Path(__file__).with_name(script),
+        executable = sys.executable
+        if args.remote:
+            if not args.m36 or args.m36 not in ("patrol", "recover", "mismatch"):
+                raise ValueError("WSS trial requires an integrated M36/M42 case")
+            script = "m48_operator.py"
+            if args.interrupt:
+                expected = "recover" if args.interrupt == "position" else "patrol"
+                if args.m36 != expected:
+                    raise ValueError("incorrect interruption scenario")
+                extra += ["--fault", args.interrupt]
+            executable = os.getenv("HN_CLOUD_PYTHON") or os.getenv("HN_ACTOR_PYTHON") or executable
+        trial = subprocess.Popen([executable, "-B", Path(__file__).with_name(script),
                                   "--url", url, "--output", args.work / output, *extra])
         stack.callback(terminate, trial)
         def watch():
@@ -274,6 +286,8 @@ def run(args, stack):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--interrupt", choices=("auto", "manual", "position"))
+    parser.add_argument("--remote", action="store_true", help="Run the scripted operator via local TLS relay")
     parser.add_argument("--nav2", type=Path, required=True)
     parser.add_argument("--work", type=Path, required=True)
     data = Path.home() / "hypernova-data"
@@ -297,6 +311,8 @@ if __name__ == "__main__":
     parser.add_argument("--serve", action="store_true")
     parser.add_argument("--port", type=int, default=8796)
     args = parser.parse_args()
+    if (args.interrupt and not args.remote) or (args.remote and (args.serve or not args.m36)):
+        parser.error("interruptions require a scripted WSS 12-axis trial")
     if args.m36 and (not args.campus or args.m24 or args.m25 or args.m26 or args.m32 or args.m33
                      or args.m34 or args.m35 or not args.root or not args.bridge
                      or (args.m36 in ("serve", "survey")) != args.serve):

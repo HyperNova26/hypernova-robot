@@ -43,10 +43,12 @@ git cat-file -e '44c6847207db06d232d8eee19bccab473123f815^{commit}' || git fetch
 | ROS | Ubuntu 24.04, `/opt/ros/jazzy`, colcon, ament, ROS 2 메시지 생성기·gtest, `rmw_fastrtps_cpp`, [Nav2](../../ros_pkgs/hn_patrol/README.md) |
 | 펌웨어 | CMake, GCC·G++, binutils, `arm-none-eabi-gcc` 및 ARM binutils와 Newlib, [Unicorn 2.1.4](./m43-device-readiness.md) |
 | 물리·정책 | Python 3.12, NumPy 1.26.4, MuJoCo 3.12.0, PyTorch로 [정책 내보내기](../../ros_pkgs/hn_device_protocol/README.md). 재학습은 실행하지 않는다. |
+| 로컬 관제 | OpenSSL, VP8 인코더가 있는 FFmpeg, ffprobe, Python 3.11 이상, [WSS 의존성](../../runtime/cloud/requirements.txt)과 NumPy·SciPy·Pillow·PyYAML. 시험 서버는 127.0.0.1에만 연다. |
 | 네트워크 | 비어 있는 로컬 ROS 도메인 8개를 연속 확보한다. 시작값은 1~92, 기본 61이다. [Fast DDS 설정](../../tools/fastdds_sim.sh)은 localhost와 동기 발행을 사용한다. |
 
 ROS가 다른 작업 공간을 상속하지 않는 새 셸을 권장한다. 별도 Nav2 설치의 경우 `HN_NAV2_PREFIX`에 설치 접두 경로를,
 PyTorch를 분리한 경우 `HN_ACTOR_PYTHON`에 내보내기용 Python 실행 파일을 지정한다.
+WSS 시험은 `HN_CLOUD_PYTHON`, `HN_ACTOR_PYTHON`, `python3` 순으로 처음 지정된 인터프리터를 사용한다.
 호스트 계층 시험이 격리된 Python을 사용하므로 기본 과학 계산 패키지는 해당 인터프리터에서 직접 불러올 수 있어야 한다.
 
 ### 캠퍼스 자료
@@ -81,15 +83,18 @@ cat "$run/summary.json"
 | --- | --- | --- |
 | 1 | `quick.log`, `web.log` | 기본 검사와 웹 이벤트 처리 결과를 확인한다. |
 | 2 | `ops.json`, `localization.json` | 로컬 관제 역할과 세션 회수, 3 m 스캔의 위치 후보와 이동 차단을 대조한다. |
-| 3 | `firmware.log`, `hn-m38.*/stops/summary.json` | Cortex-M4 CPU와 호스트를 대조한다. 일반 빌드와 ASan·UBSan 재생 결과를 비교하고 지지 실패와 재출발 금지를 분리해 기록한다. |
-| 4 | `patrol.log`, `hn-m36.*/{recover,mismatch,patrol}/` | 위치 복구 성공, 기준점 불일치 보류, 두 임무와 선충전을 각각 실행한다. 각 폴더의 `audit.json`과 `restart.json`에서 같은 실행 ID와 DB 해시를 확인한다. |
-| 5 | `observer/summary.json`, 선택 시 `l3/summary.json` | 이번 복구 실행의 `bus.jsonl.gz`를 재생한다. PCBA와 R7의 네 다리 및 선택한 L3의 수신 진단을 확인한다. |
-| 6 | `summary.json`, `evidence.json` | [결과 대조기](../../tools/sim_evidence.py)가 같은 입력과 실행 파일에 대해 원시 시계열 재생과 DB 재기동을 반복한다. 검사한 파일 목록과 기능별 판정 근거를 기록한다. |
+| 3 | `wss.log`, `crash.json`, `charge.json`, `campus.json` | [M48](./m48-restart-handoff.md)의 중계기·가상 로봇 재접속, 순찰 강제 종료와 수동 충전 후 재개를 확인한다. |
+| 4 | `firmware.log`, `hn-m38.*/stops/summary.json` | Cortex-M4 CPU와 호스트를 대조한다. 일반 빌드와 ASan·UBSan 재생 결과를 비교하고 지지 실패와 재출발 금지를 분리해 기록한다. |
+| 5 | `device.json`, `device-sanitized.json` | 호스트 또는 가상 MCU를 중단한 뒤 이전 허가 수락과 무승인 송신이 0건이고 두 빌드의 결과가 같아야 한다. |
+| 6 | `patrol.log`, `hn-m36.*/{recover,mismatch,patrol}/` | 로컬 WSS로 위치 복구 성공, 기준점 불일치 보류, 두 임무와 선충전을 각각 실행한다. 각 폴더의 `audit.json`과 `restart.json`에서 같은 실행 ID와 DB 해시를 확인한다. |
+| 6a | `hn-m36.*/link-{auto,position,manual}/`, `monitor.json` | 기체는 유지하고 중계기를 종료하거나 조종권을 회수한다. 단절 후 이동 0건과 정지·재접속 기록을 확인한다. |
+| 7 | `observer/summary.json`, 선택 시 `l3/summary.json` | 이번 복구 실행의 `bus.jsonl.gz`를 재생한다. PCBA와 R7의 네 다리 및 선택한 L3의 수신 진단을 확인한다. |
+| 8 | `summary.json`, `evidence.json` | [결과 대조기](../../tools/sim_evidence.py)가 같은 입력과 실행 파일에 대해 원시 시계열 재생과 DB 재기동을 반복한다. 검사한 파일 목록과 기능별 판정 근거를 기록한다. |
 
 - `checks_passed=true`는 선택한 시험의 기대 동작이 재현됐다는 뜻이다. 진행 중이나 실패 시에는 `false`이며 `current`에서 해당 단계를 찾는다.
 - `safety.f15=FAIL`과 `f16=PARTIAL`인 동안 전체 인수는 `HELD`다. `hardware_approved`와 `policy_approved`는 항상 거짓이다.
   구동 중 회신 수와 수신 시험의 송신 수는 서로 다른 지표다.
-- 재기동 검사는 닫힌 DB의 사본을 두 번 연다. 임무와 방문 이력은 유지하고 이전 위치 승인·경로 승인·이동 권한은 복원하지 않는다.
+- 통합 순찰 재기동 검사는 닫힌 DB의 사본을 두 번 연다. 별도 MOCK 시험에서는 쓰기 도중 프로세스를 강제 종료한다. 임무와 방문 이력은 유지하고 이전 위치 승인·경로 승인·이동 권한은 복원하지 않는다.
   같은 요청 ID의 과거 성공 응답을 다시 읽어도 자동 재출발하지 않는다.
 - [M41 전체 인수 평가](./m41-final-acceptance.md)의 반복 순찰 3회와 예외 4회, 누적 F01~F20 평가는 별도 시험이다.
   현재 실행으로 과거 판정을 덮어쓰지 않는다.
@@ -116,7 +121,9 @@ ROS_DOMAIN_ID=61 bash ros_pkgs/hn_patrol/test/verify_sim.sh --m42 --serve
 
 실행 기록은 로컬에 보관한다. 지도와 원본 버스 기록, 가중치, DB, 빌드 결과는 [저장소 정책](../development/repository-policy.md)을 따른다.
 
-## 5. 이번 인수인계에서 확인한 결과
+## 5. M44 인수인계 당시 결과
+
+현재 결과는 [M48 시험 기록](./m48-restart-handoff.md)에서 확인한다. 아래는 M44 당시의 기록이다.
 
 기준 커밋 `ba081e8`에 M44 변경분을 적용했다. 개인 설정·Git 이력·지도·ROS 오버레이가 없는 소스 사본에서 기본 검사 279건과 웹 시험 파일 6개가 통과했다.
 v3 지도 충전 시험 한 건은 기본 검사에서 제외하고 전체 시험에서 실행했다. GitHub Actions와 같은 검사 명령을 로컬에서 실행했다.

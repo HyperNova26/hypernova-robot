@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Authenticated TLS rendezvous for one MOCK robot. No ROS or motion authority."""
+"""Authenticated TLS rendezvous for one simulation. No ROS or motion authority."""
 import argparse
 import asyncio
 from contextlib import suppress
@@ -85,10 +85,13 @@ class Link:
 
 
 class Relay:
-    def __init__(self, device_key, directory):
+    def __init__(self, device_key, directory, mode="MOCK"):
+        if mode not in ("MOCK", "SIM"):
+            raise ValueError("Simulation mode required")
+        self.mode = mode
         self.device_key = device_key
         self.accounts = Accounts(directory / "accounts.sqlite3")
-        self.archive = Archive(directory / "clips.sqlite3")
+        self.archive = Archive(directory / ("clips.sqlite3" if mode == "MOCK" else "sim-clips.sqlite3"))
         self.device = None
         self.links = {}
         self.logins = asyncio.Semaphore(2)
@@ -107,7 +110,7 @@ class Relay:
         try:
             async with asyncio.timeout(4):
                 ready = parse(await ws.receive())
-            if ready != {"type": "ready", "mode": "MOCK"} or self.device is not None:
+            if ready != {"type": "ready", "mode": self.mode} or self.device is not None:
                 raise ValueError("Unexpected robot")
             self.device = ws
             async for msg in ws:
@@ -199,7 +202,7 @@ class Relay:
                 watcher = asyncio.create_task(self.monitor(link))
                 if link.device is not None:
                     await send(link.device, dict(type="open", session=link.session, username=user.username, role=user.role))
-                await send(ws, dict(type="ready", mode="MOCK", username=user.username, role=user.role,
+                await send(ws, dict(type="ready", mode=self.mode, username=user.username, role=user.role,
                                     online=link.device is not None, media_token=link.media_token))
                 async with asyncio.timeout(8 * 3600):
                     async for msg in ws:
@@ -227,7 +230,8 @@ class Relay:
             raise web.HTTPBadRequest()
         try:
             meta = json.loads(request.headers.get("X-HN-Clip", ""))
-            if not isinstance(meta, dict) or meta.get("id") != request.match_info["clip"]:
+            if (not isinstance(meta, dict) or meta.get("id") != request.match_info["clip"]
+                    or meta.get("source") != self.mode):
                 raise ValueError("Clip id mismatch")
             async with self.uploads, asyncio.timeout(30):
                 data = await request.read()
@@ -263,12 +267,14 @@ class Relay:
         await asyncio.gather(*(ws.close(code=1001, message=b"Relay shutdown") for ws in sockets if ws is not None))
 
 
-def build_app(origin, device_key, directory):
+def build_app(origin, device_key, directory, *, mode="MOCK"):
     url = urlsplit(origin)
     if (not re.fullmatch(r"https://[a-z0-9.-]+(?::[0-9]{1,5})?", origin)
             or not url.hostname or url.port in (0, 443)):
         raise ValueError("Expected the exact browser origin, e.g. https://localhost:9443 or https://host")
-    relay = Relay(device_key, directory)
+    if mode == "SIM" and url.hostname != "127.0.0.1":
+        raise ValueError("SIM requires a loopback origin")
+    relay = Relay(device_key, directory, mode)
 
     @web.middleware
     async def guard(request, handler):
@@ -320,13 +326,16 @@ def main():
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=9443)
     parser.add_argument("--origin", required=True)
+    parser.add_argument("--mode", choices=("MOCK", "SIM"), default="MOCK")
     for arg in ("cert", "key", "device-key-file", "data-dir"):
         parser.add_argument("--" + arg, type=Path, required=True)
     args = parser.parse_args()
+    if args.mode == "SIM" and (args.host != "127.0.0.1" or args.origin != f"https://127.0.0.1:{args.port}"):
+        parser.error("SIM requires the matching 127.0.0.1 origin and listener")
     tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     tls.minimum_version = ssl.TLSVersion.TLSv1_2
     tls.load_cert_chain(args.cert, args.key)
-    app = build_app(args.origin, read_key(args.device_key_file), args.data_dir)
+    app = build_app(args.origin, read_key(args.device_key_file), args.data_dir, mode=args.mode)
     web.run_app(app, host=args.host, port=args.port, ssl_context=tls, access_log=None, shutdown_timeout=2)
 
 

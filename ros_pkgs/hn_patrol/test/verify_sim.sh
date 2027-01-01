@@ -23,6 +23,7 @@ usage() {
     echo "       bash test/verify_sim.sh --m35 [handoff|complete|crc]" >&2
     echo "       bash test/verify_sim.sh --m36 [patrol|blocked|stall|missing|return|--serve [--port PORT]]" >&2
     echo "       bash test/verify_sim.sh --m38|--m39|--m40|--m41" >&2
+    echo "       bash test/verify_sim.sh --m48|--route12" >&2
     echo "       bash test/verify_sim.sh --m42 [recover|mismatch|--serve [--port PORT]]" >&2
     echo "       bash test/verify_sim.sh --m27-1" >&2
     exit 2
@@ -32,6 +33,17 @@ contracts=0
 stability=0
 acceptance=0
 recovery=0
+remote=0
+route12=0
+if [[ ${1:-} == --m48 ]]; then
+    [[ $# == 1 ]] || usage
+    remote=1
+    set -- --m42
+elif [[ ${1:-} == --route12 ]]; then
+    [[ $# == 1 ]] || usage
+    route12=1
+    set -- --m36 patrol
+fi
 if [[ ${1:-} == --m42 ]]; then
     shift
     contracts=1
@@ -352,6 +364,12 @@ if ((stage >= 10)); then
             if (( $# == 1 )); then set -- --serve --port "$port"; fi
             exec "${console[@]}" --work "$work" "--$milestone" "$demo" "$@"
         fi
+        if (( route12 )); then
+            exec python3 -Bu "$root/tools/m48_sim/route12.py" --root "$work" --out "$work/route12" --data "$data"
+        fi
+        if (( remote )); then
+            console+=(--remote)
+        fi
         if [[ $milestone == m33 ]]; then
             ASAN_OPTIONS=detect_leaks=0 python3 -B "$fw/m33_drive_check.py" --root "$work" --data "$data" \
                 --build "$build" --output "$work/six-key"
@@ -383,6 +401,16 @@ if ((stage >= 10)); then
                 python3 -B "$gateway/test/m34_restart.py" "$folder" "${restart_args[@]}"
             fi
         done
+        if (( remote )); then
+            # No parallel Nav2 graphs or injected failures in nominal replays.
+            for fault in auto position manual; do
+                case_name=patrol
+                if [[ $fault == position ]]; then case_name=recover; fi
+                folder="$work/link-$fault"
+                mkdir "$folder"
+                "${console[@]}" --work "$folder" --m36 "$case_name" --interrupt "$fault" 2>&1 | tee "$folder/web.log"
+            done
+        fi
         if (( stability )); then
             python3 -B "$gateway/test/m40_stability.py" "$work"
         fi

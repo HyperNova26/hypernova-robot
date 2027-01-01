@@ -81,6 +81,16 @@ class Gateway:
         # must never merge new rows into another run's browser cache.
         self.event_stream = secrets.token_hex(12)
         self.ack_version = 0
+        # A live Patrol may outlast its console. Retire the previous adapter
+        # on this same event loop, before a claim or the first scheduled tick.
+        previous = getattr(patrol, "_gateway_owner", None)
+        if previous is not None:
+            previous._disconnect()
+            self.replies, previous.replies = previous.replies, self.replies
+        elif self.mode == "MOCK" and (patrol.state["queue_state"] == "ARMED"
+                                      or simulator.manual or any(simulator.command)):
+            self._disconnect()
+        patrol._gateway_owner = self
 
     def _zero(self):
         self.motion = 0
@@ -88,9 +98,16 @@ class Gateway:
         self.sim.teleop(0., 0., 0., False)
 
     def _disconnect(self):
+        if getattr(self.patrol, "_gateway_owner", self) is not self:
+            return  # Late server shutdown must not withdraw the new owner's control.
         self.token = self.operator = None
         self.lease = 0
         self.tickets.clear()
+        # Preserve queue receipts for reconnecting clients, but strip approvals
+        # and motion replies. Keep their IDs so a MOCK stimulus cannot repeat.
+        for request_id, entry in self.replies.items():
+            if entry and entry[2]:
+                self.replies[request_id] = None
         self._zero()
         # Apply loss before another tab can claim control between two ticks.
         self._connection(False)
@@ -105,6 +122,7 @@ class Gateway:
         return self.patrol.command(request_id, action, **params)
 
     def _expire(self, now):
+        check(self.patrol._gateway_owner is self, "GATEWAY_REPLACED")
         if self.token and now >= self.lease:
             self._disconnect()
         if self.motion and now >= self.motion:
@@ -217,6 +235,8 @@ class Gateway:
         check(isinstance(action, str) and isinstance(params, dict), "요청 형식 오류")
         if op == "command":
             validate(action, params)
+            if action in ("arm", "return", "resume", "confirm_position"):
+                check(not self.patrol.state.get("handoff"), "HANDOFF_PENDING")
             if action == "ack":
                 params = dict(params, operator=self.operator)
         else:
@@ -225,7 +245,8 @@ class Gateway:
         # repeat side-effects (deadman withdrawal and simulation fault injection).
         key = json.dumps([op, action, params], sort_keys=True, allow_nan=False)
         if request_id in self.replies:
-            prior, reply = self.replies[request_id]
+            check(self.replies[request_id] is not None, "REQUEST_SESSION_CHANGED")
+            prior, reply, _ = self.replies[request_id]
             check(prior == key, "이미 사용한 요청 ID입니다.")
             return reply
         check(stamp is not None or action == "stop", "관제 상태를 새로 확인하세요.")
@@ -243,7 +264,8 @@ class Gateway:
         if action in {"stop", "pause", "cancel", "return", "resume", "arm", "confirm_position"} or op == "inject":
             self._zero()
             self.tickets.clear()
-        self.replies[request_id] = (key, reply)
+        session_only = op == "inject" or action in RUN_ACTIONS or action in ("save", "approve")
+        self.replies[request_id] = (key, reply, session_only)
         if len(self.replies) > 512:
             self.replies.popitem(last=False)
         return reply

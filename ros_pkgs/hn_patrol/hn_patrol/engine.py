@@ -428,6 +428,9 @@ class Patrol(Queue):
             if released.rowcount:
                 self.event("CHARGE_RELEASED_HELD", charge_id=cid, soc=o.soc)
 
+    def _at_station(self):
+        self._phase("DOCK")
+
     def _charge(self):
         s, o, now = self.state, self.obs, self.clock()
         cid = s["charge_id"]
@@ -444,7 +447,7 @@ class Patrol(Queue):
                     return self._hold("NOT_SEPARATED")
                 x, y = self.map.station
                 return self._goal(path, dict(x=x, y=y, name="CHARGER"), "CHARGE")
-            self._phase("DOCK")
+            self._at_station()
         if s["phase"] == "NAV":
             if o.soc + 1e-12 < self.energy.cost(length(self._remaining_path())) + RESERVE:
                 return self._hold("INTERVENTION")

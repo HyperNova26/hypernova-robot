@@ -12,7 +12,7 @@ from m26_loop import Drive, ZERO
 from m32_gait import SteeringTrot
 from m33_gait import OmniTrot
 from m35_observation import JOINTS, Observations
-from m38_feedback import decode_feedback
+from m38_feedback import R7, decode_feedback
 
 
 class Fixture:
@@ -45,7 +45,7 @@ def control_window(row, run_id):
                          canceling=intent.get("canceling", True), deadline_ms=intent.get("deadline_ms", 0),
                          manual=row["manual"], manual_until_ms=row["manual_until_ms"],
                          limit_ms=row["limit_ms"], source_ms=tuple(row["source_ms"]),
-                         lease=tuple(row["lease"]), authorized=tuple(row["authorized"]))
+                         lease=tuple(row["lease"]), authorized=tuple(row["authorized"]), session=R7)
 
 
 class _BoardStopped(ValueError):
@@ -55,7 +55,7 @@ class _BoardStopped(ValueError):
 class PolicyDrive(Drive):
     """A recorded host window and a separate MCU clock, joined only by remaining TTL."""
     def _controller(self, root, policy):
-        return Supervisor(Observations(root, self.world), patrol_actor if policy is None else policy)
+        return Supervisor(Observations(root, self.world), patrol_actor if policy is None else policy, session=R7)
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -103,9 +103,9 @@ class PolicyDrive(Drive):
             posture = None
             if not cut and not any(self.command):
                 if self.seq > 1:
-                    posture = PosturePermit(self.seq, Posture.HOLD)
+                    posture = PosturePermit(self.seq, Posture.HOLD, R7)
                 elif self.event is None and not self.fault and not self.row["terminal"]:
-                    posture = PosturePermit(self.seq, Posture.SIM_BOOTSTRAP)
+                    posture = PosturePermit(self.seq, Posture.SIM_BOOTSTRAP, R7)
             try:
                 self.session.cycle(window, feedback, seq=self.seq, receiver=self.receiver,
                                    command=self.command, scale=stride_scale, stopped=self.still, quiet=self.quiet,

@@ -78,3 +78,32 @@ def test_out_of_range_velocity_is_not_clipped_into_a_grant(vx, vy, wz):
     msg.twist.linear.x, msg.twist.linear.y, msg.twist.angular.z = vx, vy, wz
     lease.observe(msg, 1001)
     assert not lease.permits((vx, vy, wz), 1001, 1001)
+
+
+@pytest.mark.parametrize("previous,current,mode,poll", [
+    ((.45, 0., .1), (.38, 0., -.1), 1, True),
+    ((0., 0., .6), (0., 0., .5), 1, True),
+    ((0., 0., -.6), (0., 0., -.5), 1, True),
+    ((0., 0., .6), (0., 0., -.6), 1, False),
+    ((0., 0., .6), (.45, 0., .1), 1, False),
+    ((.45, 0., .1), (0., 0., .6), 1, False),
+    ((0., 0., .6), (0., 0., 0.), 1, False),
+    ((0., 0., .6), (0., .3, .5), 1, False),
+    ((0., 0., .6), (0., 0., .5), 2, False),
+])
+def test_partial_dds_pair_can_only_wait_for_compatible_auto_update(previous, current, mode, poll):
+    from hn_patrol.velocity_lease import sample_after
+
+    zero = (0., 0., 0.)
+    nav = Fields(reads=0)
+
+    def read():
+        nav.reads += 1
+        # Twist arrives before its lease. The first read authorizes nothing.
+        nav.sampled_decision = dict(velocity=previous if nav.reads == 1 else current, twist=current,
+                                    retired=False, mode=mode, seq=6+nav.reads, issued_ms=1020, received_ms=1028)
+        return (zero if nav.reads == 1 else current, 1029+nav.reads, 1020, 1100, 2)
+
+    nav.command_with_generation = read
+    assert sample_after(nav, 6)[0] == (current if poll else zero)
+    assert nav.reads == (2 if poll else 1)

@@ -55,8 +55,9 @@ void payloads(const hn_frame *frames, unsigned count) {
 
 class Bridge {
 public:
-  explicit Bridge(uint8_t board)
-  : profile_(profile(board)), id_{board, profile_.config, 123, 456, 1}, host_(profile_, id_) {}
+  Bridge(uint8_t board, bool restart, uint32_t host, uint32_t mcu, uint32_t generation)
+  : profile_(profile(board)), id_{board, profile_.config, host, mcu, generation},
+    host_(profile_, id_), restart_(restart) {}
 
   void run(std::istream &in) {
     std::string op;
@@ -77,8 +78,18 @@ public:
           board_.bus_off_brake_only = true;  // M29 baseline until "supply".
           next_service_ = us + HN_SERVICE_US;
         }
-      } else if (c_.rx.identity.generation != 1) {
+      } else if (c_.rx.identity.generation != id_.generation) {
         throw std::invalid_argument("boot required");
+      } else if (restart_ && op == "arm") {
+        const auto host = number<uint32_t>(in);
+        const auto mcu = number<uint32_t>(in);
+        const auto generation = number<uint32_t>(in);
+        end_of_request(in);
+        service_until(us);
+        ok = host == id_.host_boot && mcu == id_.mcu_boot && generation == id_.generation &&
+             hn_board_arm(&board_, true, us);
+      } else if (restart_ && op == "inject") {
+        ok = inject(in, us);
       } else if (op == "begin" || op == "cut") {
         ok = command(in, us, op == "cut");
       } else if (op == "reply") {
@@ -194,6 +205,7 @@ public:
       std::cout << "\"error\":\"invalid request\",";
     }
     // Older SIM traces have no cancelled transfers. Omit their zero mask.
+    if (restart_) std::cout << "\"armed\":" << runtime_.armed << ',';
     if (c_.brake_cancelled) std::cout << "\"brake_cancelled\":" << c_.brake_cancelled << ',';
     std::cout << "\"ok\":" << ok << ",\"stop\":" << c_.stop
               << ",\"confirmed\":" << c_.confirmed << ",\"accepted\":" << c_.rx.accepted
@@ -236,7 +248,7 @@ private:
       if (!hn_board_service(&board_, next)) throw std::runtime_error("foreground");
       if (powered_) hn_board_power(&board_, true, next);
       if (safety_observed_) hn_board_safety(&board_, HN_SAFETY_ALL, next);
-      if (!startup_checked_) {
+      if (!restart_ && !startup_checked_) {
         startup_checked_ = true;
         if (!runtime_.halted && !hn_board_arm(&board_, true, next))
           throw std::runtime_error("startup");
@@ -244,6 +256,37 @@ private:
       next_service_ += HN_SERVICE_US;
     }
     if (frozen_ || runtime_.watchdog) hn_board_watch(&board_, us);
+  }
+
+  // SIM-only delayed transport. Preserve the captured identity, sequence,
+  // original deadline and CRC. Never encode the payload in the new session.
+  bool inject(std::istream &in, uint64_t us) {
+    hn_frame frames[HN_LEGS]{};
+    for (unsigned i = 0; i < HN_LEGS; ++i) {
+      std::string text;
+      if (!(in >> text) || text.size() != HN_LEN * 2) throw std::invalid_argument("frame");
+      auto &frame = frames[i];
+      frame.id = HN_FDCAN_COMMAND + i;
+      frame.len = HN_LEN;
+      for (unsigned j = 0; j < HN_LEN; ++j) {
+        const char *p = text.data() + 2*j;
+        const auto parsed = std::from_chars(p, p + 2, frame.data[j], 16);
+        if (parsed.ec != std::errc{} || parsed.ptr != p + 2) throw std::invalid_argument("hex");
+      }
+      hn_message message{};
+      if (!hn_decode(&frame, &message) || message.kind != HN_CMD)
+        throw std::invalid_argument("command");
+    }
+    end_of_request(in);
+    service_until(us);
+    if (frozen_) return false;
+    for (const auto &frame : frames) {
+      const hn_fdcan_packet packet{frame, HN_FDCAN_DLC, true, false, false};
+      if (hn_board_push(&board_, &packet, us, us) != HN_FDCAN_QUEUED) return false;
+    }
+    const auto result = hn_board_process(&board_, us);
+    std::cout << "\"session_rejected\":" << (result == HN_SESSION) << ',';
+    return result == HN_OK && hn_board_begin(&board_, us);
   }
 
   bool command(std::istream &in, uint64_t us, bool cut) {
@@ -382,6 +425,7 @@ private:
   const Profile profile_;
   const hn_identity id_;
   Telemetry host_;
+  const bool restart_;
   hn_board board_{};
   hn_runtime &runtime_ = board_.runtime;
   hn_control &c_ = runtime_.control;
@@ -396,9 +440,19 @@ private:
 
 int main(int argc, char **argv) {
   try {
-    if (argc != 2 || (std::string(argv[1]) != "PCBA" && std::string(argv[1]) != "R7"))
-      throw std::invalid_argument("usage: loop_bridge PCBA|R7");
-    Bridge bridge(std::string(argv[1]) == "PCBA" ? HN_PCBA : HN_R7);
+    const bool restart = argc == 6 && std::string(argv[2]) == "--restart";
+    if ((argc != 2 && !restart) || (std::string(argv[1]) != "PCBA" && std::string(argv[1]) != "R7"))
+      throw std::invalid_argument("usage: loop_bridge PCBA|R7 [--restart HOST_BOOT MCU_BOOT GENERATION]");
+    uint32_t ids[] = {123, 456, 1};
+    if (restart) {
+      for (unsigned i = 0; i < 3; ++i) {
+        std::istringstream input(argv[3+i]);
+        ids[i] = number<uint32_t>(input);
+        end_of_request(input);
+        if (!ids[i]) throw std::invalid_argument("boot identity");
+      }
+    }
+    Bridge bridge(std::string(argv[1]) == "PCBA" ? HN_PCBA : HN_R7, restart, ids[0], ids[1], ids[2]);
     std::cout << std::boolalpha << std::setprecision(12);
     for (std::string line; std::getline(std::cin, line);) {
       std::istringstream request(line);

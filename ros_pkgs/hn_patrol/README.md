@@ -37,6 +37,7 @@
 | [M40 반복 순찰](../../docs/architecture/m40-patrol-stability.md) | 3회 순찰의 목표별 정지와 권한 복구 차단 | `bash ros_pkgs/hn_patrol/test/verify_sim.sh --m40`은 연속된 로컬 도메인 3개를 사용하며 계측 재생·DB 재기동까지 검증합니다. |
 | [M41 최종 통합 인수](../../docs/architecture/m41-final-acceptance.md) | 정상 3회와 예외 4회, 정지·재기동·입력 검증 | `bash tools/m41_sim/verify_sim.sh`로 가상 MCU와 통합 검사를 실행합니다. 로컬 ROS 도메인 7개를 순차 사용합니다. |
 | [M42 위치 복구](../../docs/architecture/m42-position-recovery.md) | 위치 단독 보류, 두 단계 승인과 측정 불일치 | `bash ros_pkgs/hn_patrol/test/verify_sim.sh --m42`로 두 예외와 기존 순찰을 확인합니다. |
+| [M48 재기동과 현장 인계](../../docs/architecture/m48-restart-handoff.md) | 사전·중도 충전 도중 전원 단절, 같은 임무 재개와 강제 종료 복구 | [AttendedPatrol](hn_patrol/attended.py)은 별도 DB에서 동작합니다. 로컬 MOCK이 현장 기록과 재기동 장치 관측을 따로 제공합니다. |
 | [MuJoCo 재생](test/physics_replay.py) | SIM의 최종 속도 명령을 4999 정책에 넣고 물리 응답과 관절 목표를 기록 | 합성 평지에서 정책은 물리 관측을 받습니다. Nav2에 물리 위치를 되돌려 재계획하는 시험은 별도입니다. |
 
 ## MOCK 로컬 관제 시작

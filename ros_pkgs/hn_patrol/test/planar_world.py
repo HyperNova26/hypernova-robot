@@ -30,7 +30,8 @@ from hn_patrol.engine import Patrol
 
 class World:
     def __init__(self, stack, patrol, config, scratch, *, live=False, campus_inputs=None, gait=None, crossing=None,
-                 forecast=None, tracking="reference", freshness=None, sensors=None, patrol_factory=Patrol, persist=False):
+                 forecast=None, tracking="reference", freshness=None, sensors=None, patrol_factory=Patrol, persist=False,
+                 turn_first=False):
         require_local_domain()
         if sensors and (not live or not campus_inputs or gait or crossing):
             raise ValueError("sensor trials require the isolated planar campus SIM")
@@ -76,6 +77,11 @@ class World:
             self.node.create_subscription(TwistStamped, "/cmd_vel_nav", lambda msg: setattr(self, "candidate",
                                           [msg.twist.linear.x, msg.twist.angular.z]), 1)
         stack.callback(self.node.destroy_node)
+        if turn_first:
+            if not self.drive or getattr(sensors, "scenario", None) != "route12":
+                raise ValueError("turn-first tracking requires the route12 rig")
+            from m36_route_odom import install
+            install(self.node)
         self.driver = None
         self.campus_monitor = None
         if campus_inputs:
@@ -110,7 +116,8 @@ class World:
         self.procs = launch(stack, config, scratch, run_id, managed_shutdown=live,
                             campus_dir=campus_inputs.directory if campus_inputs else None, gait=gait is not None,
                             crossing=crossing is not None or sensors is not None, tracking=tracking,
-                            reversible=self.drive is not None, recovery_fd=getattr(sensors, "recovery_fd", None))
+                            reversible=self.drive is not None and not turn_first, turn_first=turn_first,
+                            recovery_fd=getattr(sensors, "recovery_fd", None))
         self.solitary = False
         self.undock_ticks = 0
         self.docked = self.charging = False

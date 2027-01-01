@@ -11,7 +11,7 @@ from sim_support import require_local_domain, terminate
 
 
 def launch(stack, params, scratch, run_id, *, managed_shutdown=False, campus_dir=None, gait=False, crossing=False,
-           tracking="reference", reversible=False, recovery_fd=None):
+           tracking="reference", reversible=False, recovery_fd=None, turn_first=False):
     require_local_domain()
     if recovery_fd is not None and (type(recovery_fd) is not int or not 3 <= recovery_fd < 2**31):
         raise ValueError("invalid SIM recovery descriptor")
@@ -26,10 +26,17 @@ def launch(stack, params, scratch, run_id, *, managed_shutdown=False, campus_dir
     controller["FollowPath"].update(desired_linear_vel=.45, lookahead_dist=.65,
                                      min_approach_linear_velocity=.30 if gait else .14,
                                      rotate_to_heading_min_angle=.18)
-    if reversible:
+    if turn_first and reversible:
+        raise ValueError("choose one integrated path follower")
+    if turn_first:
+        from m36_route_odom import TOPIC
+        controller["odom_topic"] = TOPIC
+    if reversible or turn_first:
         if not crossing or not campus_dir or gait:
-            raise ValueError("reversing is restricted to M26 sensor SIM")
-        controller["FollowPath"].update(use_rotate_to_heading=False, allow_reversing=True,
+            raise ValueError("integrated tracking requires the campus sensor SIM")
+        # A bidirectional strip may back up. On a multi-leg campus route
+        # the forward and reverse signs cannot change within a single grant.
+        controller["FollowPath"].update(use_rotate_to_heading=turn_first, allow_reversing=reversible,
                                          approach_velocity_scaling_dist=1.1, min_approach_linear_velocity=.04)
         controller["goal_checker_plugins"].append("gait_position_checker")
         controller["gait_position_checker"] = dict(controller["general_goal_checker"],
@@ -39,6 +46,11 @@ def launch(stack, params, scratch, run_id, *, managed_shutdown=False, campus_dir
         controller["goal_checker_plugins"].append(CAMPUS_CHECKER)
         controller[CAMPUS_CHECKER] = dict(controller["gait_position_checker"],
                                           xy_goal_tolerance=TRACKING_RADIUS_M)
+    if gait or turn_first:
+        # Both profiles can explicitly pivot on a leg. Count measured pose
+        # progress during the same 15 s window used for translation.
+        controller["progress_checker"].update(plugin="nav2_controller::PoseProgressChecker",
+                                              required_movement_angle=.30)
     if gait:
         # The approved 2D path has z=0. Transforming it into a pitched trunk
         # high above the map would shift its XY targets by metres.
@@ -46,10 +58,6 @@ def launch(stack, params, scratch, run_id, *, managed_shutdown=False, campus_dir
             cfg[name][name]["ros__parameters"]["robot_base_frame"] = "hn_nav_base"
         for name in ("behavior_server", "bt_navigator"):
             cfg[name]["ros__parameters"]["robot_base_frame"] = "hn_nav_base"
-        # Reorienting at W2 can take longer than the 15 s translation window
-        # on the grade. Require measured yaw progress or the same 0.30 m drift.
-        controller["progress_checker"].update(plugin="nav2_controller::PoseProgressChecker",
-                                              required_movement_angle=.30)
         # The walking actor stalls on slow terminal approaches. Leave 8 cm
         # inside the 20 cm visit radius for settling. Only yaw-free goals may
         # use this checker. Patrol still rechecks the measured stop and pose.

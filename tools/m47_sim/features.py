@@ -83,7 +83,7 @@ def features(audits, safety, receiver):
                         "임무 취소와 지연된 목표 응답을 동시에 주입하지 않았다.",
                         resumed_step=p["resumed_step"], stop_step=p["stop_step"], stop_state=p["observer"]["state"]),
         "F12": _partial("배터리·충전", patrol, "두 번째 임무 전 모의 충전과 귀환 시 잔량을 확인했다.",
-                        "충전소 접근 실패, 충전 정체와 전원 차단 후 수동 충전 인계는 확인하지 않았다.",
+                        "R7 통합 순찰에서는 충전소 접근 실패, 충전 정체와 수동 충전 인계를 확인하지 않았다.",
                         charged_steps=p["charged_steps"], final_soc=p["final_soc"]),
         "F13": patrol_report("점검", "가상 패널의 정상·이상 판정과 점검 증거를 방문 기록에 대조했다.",
                               "판정 불가, 미방문과 같은 대상 재방문 시 이전 판정 차단은 확인하지 않았다."),

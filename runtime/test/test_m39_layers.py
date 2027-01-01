@@ -11,7 +11,7 @@ import pytest
 
 from hn_patrol.control import motion_budget
 from hn_policy.session import KD, KP, NOMINAL, SLOTS
-from hn_runtime.feedback import DeviceFeedback
+from hn_runtime.feedback import DeviceFeedback, FeedbackSession
 from hn_runtime.motion import MotionOwner
 from hn_runtime.observation import ObservationSource, SensorSample
 from hn_runtime.supervisor import ControlWindow, FinalVeto, Posture, PosturePermit, Supervisor
@@ -19,6 +19,7 @@ from hn_runtime.supervisor import ControlWindow, FinalVeto, Posture, PosturePerm
 
 ROOT = Path(__file__).resolve().parents[2]
 MS = 1_000_000
+SESSION = FeedbackSession(0x82, 0x52370001, 123, 456, 1)
 MOVE = (.5, 0., 0.)
 ZERO = (0., 0., 0.)
 
@@ -82,7 +83,7 @@ class Actor:
 
 
 def tick(host, seq, commit=None, dispatch=None, quiet=401, *, connected=True, inhibited=False,
-         permit=True, change_feedback=None):
+         permit=True, change_feedback=None, session=SESSION):
     now = 1000 + 20 * (seq - 1)
     moving = commit is not None
     command = MOVE if moving else ZERO
@@ -92,12 +93,12 @@ def tick(host, seq, commit=None, dispatch=None, quiet=401, *, connected=True, in
     window = ControlWindow(start_ns=now*MS, run_id=7, generation=1, intent_generation=1,
                            connected=connected, canceling=not connected, deadline_ms=now+250, manual=0,
                            manual_until_ms=0, limit_ms=now+70, source_ms=(now-5,)*3,
-                           lease=(now, now-4, now+70), authorized=command)
-    feedback = DeviceFeedback(now-20, now-18, seq-1, NOMINAL, (0.,)*12, (0.,)*12, None, None)
+                           lease=(now, now-4, now+70), authorized=command, session=session)
+    feedback = DeviceFeedback(now-20, now-18, seq-1, NOMINAL, (0.,)*12, (0.,)*12, None, None, session)
     if change_feedback:
         feedback = replace(feedback, **change_feedback)
     if permit is True:
-        permit = None if moving else PosturePermit(seq, Posture.SIM_BOOTSTRAP if seq == 1 else Posture.HOLD)
+        permit = None if moving else PosturePermit(seq, Posture.SIM_BOOTSTRAP if seq == 1 else Posture.HOLD, session)
     host.cycle(window, feedback if seq > 1 else None, seq=seq, receiver=sample if seq > 1 and connected else None,
                command=command, scale=1., stopped=not moving, quiet=quiet, inhibited=inhibited, posture=permit,
                finished=lambda: (now+1)*MS, commit=commit, dispatch=dispatch or (lambda *args: None))
@@ -105,7 +106,7 @@ def tick(host, seq, commit=None, dispatch=None, quiet=401, *, connected=True, in
 
 @pytest.fixture
 def host():
-    control = Supervisor(ObservationSource(Sensors(), start_us=1_000_000), lambda mode: Actor())
+    control = Supervisor(ObservationSource(Sensors(), start_us=1_000_000), lambda mode: Actor(), session=SESSION)
     for seq in range(1, 4):
         tick(control, seq)
     assert control.control.session.bound and not control.actor.calls
@@ -117,11 +118,11 @@ def send_once(sample, send):
 
 
 @pytest.mark.parametrize("inhibited,permit", [
-    (True, None), (True, PosturePermit(1, Posture.SIM_BOOTSTRAP)), (False, None),
-    (False, PosturePermit(1, Posture.HOLD)), (False, PosturePermit(2, Posture.SIM_BOOTSTRAP)),
+    (True, None), (True, PosturePermit(1, Posture.SIM_BOOTSTRAP, SESSION)), (False, None),
+    (False, PosturePermit(1, Posture.HOLD, SESSION)), (False, PosturePermit(2, Posture.SIM_BOOTSTRAP, SESSION)),
 ])
 def test_no_implicit_first_pose_or_boot_retry(inhibited, permit):
-    host = Supervisor(ObservationSource(Sensors(), start_us=1_000_000), lambda _: pytest.fail("installed"))
+    host = Supervisor(ObservationSource(Sensors(), start_us=1_000_000), lambda _: pytest.fail("installed"), session=SESSION)
     calls = []
     with pytest.raises(ValueError, match="INHIBITED|POSTURE_DENIED"):
         tick(host, 1, connected=False, inhibited=inhibited, permit=permit, dispatch=lambda *a: calls.append(a))
@@ -131,8 +132,8 @@ def test_no_implicit_first_pose_or_boot_retry(inhibited, permit):
 
 
 @pytest.mark.parametrize("kwargs", [
-    dict(inhibited=True), dict(permit=None), dict(permit=PosturePermit(3, Posture.HOLD)),
-    dict(permit=PosturePermit(4, Posture.SIM_BOOTSTRAP)),
+    dict(inhibited=True), dict(permit=None), dict(permit=PosturePermit(3, Posture.HOLD, SESSION)),
+    dict(permit=PosturePermit(4, Posture.SIM_BOOTSTRAP, SESSION)),
     dict(change_feedback=dict(sample_ms=1020)), dict(change_feedback=dict(status_ms=1060)),
     dict(change_feedback=dict(status_ms=1040.5)),
     dict(change_feedback=dict(dq=(float("inf"),)*12)), dict(change_feedback=dict(tau=(0.,)*11)),
@@ -229,8 +230,20 @@ def test_only_pre_dispatch_receiver_veto_is_a_handover(host, when):
     assert not host.control.session.bound and not host.source.stamps
 
 
+@pytest.mark.parametrize("key", ["host_boot", "mcu_boot", "generation"])
+def test_boot_rejects_foreign_window_or_posture_even_at_same_clock_and_sequence(key):
+    old = replace(SESSION, **{key: getattr(SESSION, key) + 1})
+    for overrides, reason in ((dict(session=old), "DEVICE_SESSION"),
+                              (dict(permit=PosturePermit(1, Posture.SIM_BOOTSTRAP, old)), "POSTURE_DENIED")):
+        host = Supervisor(ObservationSource(Sensors(), start_us=1_000_000), lambda _: None, session=SESSION)
+        with pytest.raises(ValueError, match=reason):
+            tick(host, 1, dispatch=lambda *_: pytest.fail("old approval dispatched"), **overrides)
+        with pytest.raises(ValueError, match="INHIBITED"):
+            tick(host, 1, dispatch=lambda *_: pytest.fail("retried"))
+
+
 def test_short_dwell_cannot_install_an_actor():
-    host = Supervisor(ObservationSource(Sensors(), start_us=1_000_000), lambda mode: pytest.fail("installed"))
+    host = Supervisor(ObservationSource(Sensors(), start_us=1_000_000), lambda mode: pytest.fail("installed"), session=SESSION)
     tick(host, 1)
     with pytest.raises(ValueError, match="STOP_UNCONFIRMED"):
         tick(host, 2, quiet=400)
@@ -264,3 +277,13 @@ def test_auto_reversal_requires_rest_and_a_new_generation():
             owner.admit(reverse, generation, stopped=stopped, **limits)
         assert (owner.generation, owner.direction) == (6, 1)
     assert owner.admit(reverse, 7, stopped=True, **limits)
+
+
+@pytest.mark.parametrize("commit", [None, send_once])
+@pytest.mark.parametrize("change", [dict(mcu_boot=789), dict(host_boot=321), dict(generation=2)])
+def test_decoded_feedback_cannot_cross_a_boot_boundary(host, commit, change):
+    stale = replace(SESSION, **change)
+    with pytest.raises(ValueError, match="FEEDBACK_SESSION"):
+        tick(host, 4, commit, lambda *a: pytest.fail("stale measurement dispatched"),
+             change_feedback=dict(session=stale))
+    assert not host.actor.calls and not host.control.session.bound

@@ -7,6 +7,7 @@ import sys
 from m41_sim.evaluate import check_sources, localization, ops_gate, sim_only
 from m41_sim.safety import check_physical_evidence, require, summarize
 from m47_sim import hardware
+from m48_sim import evidence as restart_evidence, remote_evidence
 from m47_sim.features import features
 from m47_sim.records import equal, read
 from m47_sim.replay import CASES, replay
@@ -85,6 +86,7 @@ def evaluate(firmware, patrol, observer, *, data, l3=False):
     safety = summarize(firmware)
     shared = hardware.verify(firmware, patrol, observer)
     controls = boundaries(root, patrol)
+    controls["restart"] = restart_evidence.verify(root)
     stops = read_sim(firmware/"stops/summary.json")
     build = read(patrol/"m32-build.json")
     require(build["dds"] == DDS and build["board"] == "R7" and build["policy"] == "CampusTrot"
@@ -101,8 +103,31 @@ def evaluate(firmware, patrol, observer, *, data, l3=False):
         trial = verify_runs(case, audit, raw[case]["restart"])
         cases[case] = dict(trial, guard_run_id=source["guard_run_id"], evidence=raw[case]["evidence"])
     matrix = features(audits, safety, shared["receiver"])
+    remote = controls["remote"] = remote_evidence.verify(patrol, cases)
+    web = (root/"web.log").read_text().splitlines()
+    for key, checked, limit in (
+        ("F01", "연결과 12축 응답이 유지돼도 LiDAR 표본이 만료되면 조작을 차단하는 UI를 확인했다.",
+         "가상 화면 입력을 사용했다. 실물 센서 단선은 확인하지 않았다."),
+        ("F19", "조기 귀환 보고서·미방문 사유·사건 이동·현재 경보와 인쇄용 본문을 대조했다.",
+         "원본 형식의 시험 데이터를 사용했다. 브라우저의 PDF 파일 출력과 실물 자료는 미검증이다."),
+    ):
+        require(any(line.startswith("ok ") and (" - "+key+" ") in line and " # SKIP" not in line
+                    for line in web), "missing handoff UI test "+key)
+        matrix[key].update(verdict="PARTIAL", evidence=dict(source="web.log", checked=checked), limitations=limit)
+    link = remote["interruptions"]
+    matrix["F09"]["evidence"]["delayed_key"] = link["manual"]
+    matrix["F09"]["limitations"] = "나머지 다섯 방향은 이 R7 통합 순찰에서 시험하지 않았다."
+    matrix["F10"]["evidence"]["supervisor_revocation"] = link["manual"]
+    matrix["F14"]["evidence"]["event_clip"] = remote["nominal"]["patrol"]["clip"]
+    matrix["F16"]["evidence"]["position_disconnect"] = link["position"]
+    matrix["F17"]["evidence"]["relay_restart"] = link["auto"]
+    matrix["F17"]["limitations"] = "로컬 중계기 중단과 재접속을 시험했다. 실제 이동통신망 지연과 손실은 미검증이다."
     for key in ("F10", "F17"):
         matrix[key]["evidence"]["localhost_mock"] = dict(source="ops.json", checks=controls["operator_checks"])
+    for key, trial in (("F07", "charge"), ("F12", "charge"), ("F16", "crash"), ("F17", "wss"),
+                       ("F20", "device")):
+        matrix[key]["evidence"]["independent_restart"] = controls["restart"][trial]
+    matrix["F12"]["evidence"]["attended_campus_mock"] = controls["restart"]["campus"]
     matrix["F16"]["evidence"]["grid_search"] = dict(source="localization.json", **controls["localization"])
     if l3:
         from m47_sim.l3 import verify

@@ -50,10 +50,12 @@ flowchart TD
 | 자동·수동 → [이동 권한 판정기](../../ros_pkgs/hn_motion_guard/src/guard_nav.cpp) | [Request](../../ros_pkgs/hn_sim_interfaces/msg/Request.msg), Nav2 후보, 소유자와 세대. 최종 출력은 [Motion](../../ros_pkgs/hn_sim_interfaces/msg/Motion.msg)과 호환용 `/cmd_vel` | 두 출력의 속도·허가가 일치해야 사용. 철회한 세대는 재사용 불가 |
 | [보행 세션](../../policies/hn_policy/patrol.py) ↔ 정책 | `reset()`, `act(state)`, 기체 판본·축 이름·게인. 출력은 이름이 선언된 관절 12개의 위치 rad | 관측·명령·잔여 기한 재검사. 한계 초과와 전송 직전 철회는 해당 제안 폐기 |
 | 장치 → [가상 MCU](../../firmware/hn_control/include/hn_board.h) | [IF-12 v1](../../firmware/hn_link/README.md) 64바이트. 부팅 ID 쌍, 보드·설정 ID, 세대, 순번, 다리 4개, 기한, CRC | 누락·오염·세션 불일치 시 묶음 거부. 수락과 12축 응답 완료를 별도 기록 |
-| MCU → [장치 피드백](../../runtime/hn_runtime/feedback.py) | 직전 주기의 STATUS 1개와 FB 4개를 검증해 불변 `DeviceFeedback` 생성. 위치 rad, 속도 rad/s, 토크 N·m, 선택 전압 V와 잔량 0~1 | 응답 불일치, 유효한 접촉기 열림, 도킹·충전·비상정지 등은 정책 입력 전에 거부. 미측정 전압·잔량은 `None` |
+| MCU → [장치 피드백](../../runtime/hn_runtime/feedback.py) | 직전 주기의 STATUS 1개와 FB 4개를 검증해 검증한 세션을 포함하는 불변 `DeviceFeedback` 생성. 위치 rad, 속도 rad/s, 토크 N·m, 선택 전압 V와 잔량 0~1 | 응답 불일치, 유효한 접촉기 열림, 도킹·충전·비상정지 등은 정책 입력 전에 거부. 미측정 전압·잔량은 `None` |
 | MCU → [진단과 이력](../../ros_pkgs/hn_gateway/hn_gateway/diagnostics.py) | 최초 정지 원인, 추가 고장 축, 제동 응답·실패·취소, 별도 SIM 지지 관측 | IF-07 `emergency`로 공통 정지 표시. `motor_fault_codes`에는 해당 모터가 보고한 코드만 유지. 재출발 권한 없음 |
 
 기준 ROS 인터페이스는 정찬원의 `44c6847`에서 추출하고 [빌드 입력 대조](../../ros_pkgs/hn_patrol/test/m32_bundle.py)로 확인한다.
+[M48](./m48-restart-handoff.md)에서 `Supervisor`는 기동 시 지정한 `FeedbackSession`과 각 `ControlWindow`, `PosturePermit`, 디코딩한 `DeviceFeedback`의 세션을 대조한다.
+호스트·MCU 부팅 ID와 세대, 보드·설정이 일치해야 한다. 이 변경은 호스트 내부에 적용한다.
 기존 `hn_interfaces`, IF-12와 GO 프레임 형식은 유지한다. 새 메시지는 로컬 SIM 전용 `hn_sim_interfaces`에 둔다.
 통합 구성은 `HN_BUILD_M5=ON`으로 감시기와 소비자를 함께 빌드한다. 독립 M1 관측기만으로는 이 구성에 이동 자격을 제공할 수 없다.
 
@@ -65,7 +67,7 @@ flowchart TD
 | 경계 | 요청·응답 | 거부·만료 조건 |
 | --- | --- | --- |
 | 세션 | `POST /api/claim`의 `operator`로 토큰을 받고 `X-HN-Session`으로 전달한다. `GET /api/state`에서 최신 `session.ticket`과 `queue_version`을 읽는다. | 조회는 조종권을 연장하지 않는다. `POST /api/heartbeat`의 증가하는 순번과 유효한 화면 응답이 필요하다. 1.5초 만료 또는 반납 시 회수한다. |
-| 임무 | `POST /api/command`에 `request_id`, `ticket`, `action`, `params`를 보낸다. 큐 변경 시 `params.expected_queue_version`을 전달한다. | 같은 요청의 재시도는 원래 ID를 유지한다. 응답 재조회로 승인 또는 실행 횟수를 늘리지 않는다. 판본이 바뀌면 상태를 다시 읽고 새 요청을 만든다. |
+| 임무 | `POST /api/command`에 `request_id`, `ticket`, `action`, `params`를 보낸다. 큐 변경 시 `params.expected_queue_version`을 전달한다. | 같은 세션의 재시도는 원래 ID를 유지한다. 응답 재조회로 승인·실행 횟수를 늘리지 않는다. 조종권이 바뀌면 이전 출발·재개 응답을 재사용할 수 없다. 상태와 판본을 다시 확인한다. |
 | 위치 | [복구 관제](../../ros_pkgs/hn_gateway/hn_gateway/recovery_gateway.py)의 `CONFIRM`에서 `confirm_position`에 실행 ID, 큐 판본, `token`을 전달한다. | 관측이 만료되거나 세션이 끊기면 후보를 폐기한다. 감시기의 위치 보류 재검사는 로컬 SIM에 한정하며 이동 허가를 만들지 않는다. |
 | 경로 | `REVIEW`에서 재검토한 뒤 `resume`에 같은 `run_id`, 갱신한 큐 판본과 해당 경로의 `detour_token`을 보낸다. | 위치 토큰과 경로 토큰은 교환할 수 없다. 검토 실패, 시작점 불일치, 잔량 부족 또는 다른 고장이 있으면 보류한다. |
 | 이력 | `GET /api/events?after=순번`과 `GET /api/report/실행ID`로 읽는다. [DB 재기동 검사](../../ros_pkgs/hn_gateway/test/m34_restart.py)가 임무·점검·충전 이력을 대조한다. | 재기동 시 이전 목표·주행 세대·위치 확인과 경로 승인을 재사용하지 않는다. |

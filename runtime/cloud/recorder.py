@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Event-scoped MOCK video. A camera worker captures a simulated forward view, map and pose.
+"""Event-scoped simulation video. A camera worker captures the forward view, map and pose.
 A separate encoder consumes bounded clips. Neither worker touches the motion API.
 """
+import base64
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -42,18 +43,20 @@ class Sample:
     yaw: float
     speed: float
     state: str
+    rgb: bytes | None = None
 
 
 class Recorder:
     """Capture up to 20 Hz on the MOCK clock. Publish 5 Hz clips with an exact event offset."""
+
+    source = "MOCK"
+    tolerance_ms = 25
 
     def __init__(self, data_dir, gateway, *, window_ms=5000):
         if (gateway.mode != "MOCK" or gateway.period != .05 or type(window_ms) is not int
                 or not 0 < window_ms <= 5000 or window_ms % STEP):
             raise ValueError("Expected a 20 Hz MOCK and a 200–5000 ms window in 200 ms steps")
         self.gateway, self.window = gateway, window_ms
-        self.root = Path(data_dir) / "clip-outbox"
-        self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
         p = gateway.patrol
         # Store identity survives process restarts but changes on DB replacement.
         p.write("CREATE TABLE IF NOT EXISTS clip_origin(id INTEGER PRIMARY KEY, store_id TEXT NOT NULL)")
@@ -63,7 +66,12 @@ class Recorder:
         self.epoch = gateway.sim.now
         self.map = p.map.metadata()
         self.station = p.map.station
-        with Image.open(io.BytesIO(p.map.png())) as image:
+        self._start(Path(data_dir) / "clip-outbox", p.map.png())
+
+    def _start(self, root, png):
+        self.root = root
+        self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
+        with Image.open(io.BytesIO(png)) as image:
             self.scene = image.convert("RGB").resize((132, 100), Image.Resampling.NEAREST)
         try:
             self.font = ImageFont.truetype("DejaVuSans.ttf", 14)
@@ -71,8 +79,8 @@ class Recorder:
             self.font = ImageFont.load_default()
         self.inbox = Queue(maxsize=256)
         self.capacity = BoundedSemaphore(4)
-        self.encoder = ThreadPoolExecutor(1, "mock-encoder")
-        self.camera = Thread(target=self._capture, name="mock-camera", daemon=True)
+        self.encoder = ThreadPoolExecutor(1, "clip-encoder")
+        self.camera = Thread(target=self._capture, name="clip-camera", daemon=True)
         self.camera.start()
 
     def sample(self):
@@ -100,7 +108,7 @@ class Recorder:
 
     def _image(self, f):
         # The M33 optical fixture is independent of the navigation grid.
-        rgb = mock_camera.render((f.x, f.y, f.yaw), self.station)
+        rgb = mock_camera.render((f.x, f.y, f.yaw), self.station) if self.source == "MOCK" else f.rgb
         view = Image.frombytes("RGB", (mock_camera.WIDTH, mock_camera.HEIGHT), rgb)
         im = Image.new("RGB", SIZE, "#0c192c")
         im.paste(view.resize((320, 156), Image.Resampling.NEAREST), (8, 39))
@@ -111,7 +119,7 @@ class Recorder:
         y = 39 + (grid["height"] - (f.y - grid["origin"][1]) / grid["resolution"]) * 100 / grid["height"]
         d.ellipse((x-5, y-5, x+5, y+5), "#116e70", "#ffffff", 1)
         d.line((x, y, x+9*math.cos(f.yaw), y-9*math.sin(f.yaw)), "#e45235", 2)
-        d.text((8, 10), "MOCK   /   TEST LANE", "#83d7d3", self.font)
+        d.text((8, 10), self.source + "   /   TEST LANE", "#83d7d3", self.font)
         d.text((340, 10), "PATROL MAP", "#83d7d3", self.font)
         d.text((340, 147), f"X  {f.x:+.2f} m", "white", self.font)
         d.text((340, 173), f"Y  {f.y:+.2f} m", "white", self.font)
@@ -150,7 +158,7 @@ class Recorder:
                     at, event = active.pop(0)
                     self._submit(at, event, ring)
             except Exception:
-                LOG.exception("MOCK camera failed to capture sample")
+                LOG.exception("Camera failed to capture sample")
 
     def _submit(self, at, event, ring):
         # Select actual captures only. Missing interior samples get a visible
@@ -159,7 +167,7 @@ class Recorder:
         for stamp, image in ring:
             delta = stamp - at
             slot = round(delta / STEP)
-            if abs(delta - slot * STEP) <= 25 and abs(slot * STEP) <= self.window:
+            if abs(delta - slot * STEP) <= self.tolerance_ms and abs(slot * STEP) <= self.window:
                 slots[slot] = image
         if not slots or not self.capacity.acquire(blocking=False):
             LOG.warning("No frames or encoder queue full for event %s", event["id"])
@@ -196,7 +204,7 @@ class Recorder:
             meta = dict(id=ident, event_id=event["id"], store_id=self.store_id, kind=event["kind"],
                         at=event["at"], run_id=event["run_id"], before_ms=-start * STEP, after_ms=end * STEP,
                         complete=len(slots) == self.window * 2 // STEP + 1, window_ms=self.window,
-                        frames=frames, fps=FPS, source="MOCK", size=temp.stat().st_size,
+                        frames=frames, fps=FPS, source=self.source, size=temp.stat().st_size,
                         sha256=hashlib.sha256(temp.read_bytes()).hexdigest())
             temp.replace(video)
             temp.write_text(json.dumps(meta, allow_nan=False), encoding="ascii")
@@ -219,7 +227,7 @@ class Recorder:
                     raise ValueError("Invalid outbox entry")
                 meta = json.loads(marker.read_text(encoding="ascii"))
                 validate_clip(meta, video.read_bytes())
-                if meta["id"] != marker.stem:
+                if meta["id"] != marker.stem or meta["source"] != self.source:
                     raise ValueError("Mismatched clip id")
                 result.append((meta, video))
             except (KeyError, TypeError, ValueError, OSError, RecursionError):
@@ -231,3 +239,48 @@ class Recorder:
             raise ValueError("Invalid clip id")
         (self.root / (ident + ".json")).unlink(missing_ok=True)
         (self.root / (ident + ".webm")).unlink(missing_ok=True)
+
+
+class SimRecorder(Recorder):
+    """Read only the frames exported by the SIM. Never synthesize missing camera input."""
+
+    source = "SIM"
+    tolerance_ms = STEP // 2 - 1
+
+    def __init__(self, data_dir, grid, png, state):
+        self.window = 5000
+        self.map = grid
+        # SIM event numbers are scoped to one running Gateway. A WSS reconnect
+        # or adapter restart retains that identity, a new simulation does not.
+        self.store_id = hashlib.sha256(("SIM/" + state["event_stream"]).encode()).hexdigest()[:32]
+        self.epoch = state["now"]
+        self.cursor = max((e["id"] for e in state["events"]), default=0)
+        self.last_step = -1
+        self._start(Path(data_dir) / "sim-clip-outbox", png)
+
+    def sample(self, state):
+        robot, camera = state["robot"], state.get("camera")
+        events = [dict(e, hold=json.dumps(e["detail"]) if e["kind"] == "HELD" else None)
+                  for e in state["events"] if e["id"] > self.cursor]
+        ms = round((state["now"] - self.epoch) * 1000)
+        raw = None
+        if (camera and camera.get("fresh") is True and camera["step"] > self.last_step
+                and 0 <= camera["age_ms"] < camera["lifetime_ms"] <= 250
+                and (camera["width"], camera["height"]) == (mock_camera.WIDTH, mock_camera.HEIGHT)):
+            try:
+                image = base64.b64decode(camera["rgb"], validate=True)
+                if (len(image) == 3 * mock_camera.WIDTH * mock_camera.HEIGHT
+                        and hashlib.sha256(image).hexdigest() == camera["sha256"]):
+                    raw = image
+                    ms -= camera["age_ms"]
+                    self.last_step = camera["step"]
+            except (TypeError, ValueError):
+                pass  # An invalid exposure is a visible gap.
+        frame = Sample(ms, robot["x"], robot["y"], robot["yaw"], robot["speed"],
+                       state["phase"] if raw else "STALE", raw)
+        try:
+            self.inbox.put_nowait((frame, events))
+            if events:
+                self.cursor = events[-1]["id"]
+        except Full:
+            LOG.warning("SIM camera sample dropped")

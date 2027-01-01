@@ -77,7 +77,7 @@ class Simulator:
         o, s = self._observe(), self.patrol.state
         return (not o.block and not o.obstacle and not o.docked and not o.charging and
                 not self.patrol.storage_fault and s["queue_state"] != "ARMED" and s["phase"] != "STOPPING"
-                and not s["charge_id"] and o.soc > .10)
+                and not s["charge_id"] and not s.get("handoff") and o.soc > .10)
 
     def teleop(self, vx, vy, wz, pressed):
         if not pressed:

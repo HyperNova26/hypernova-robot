@@ -47,7 +47,7 @@ def _ledger(trial, folder):
             check(rows == expected, f"report differs from persistent {table}")
 
 
-def _requests(trial, folder):
+def _requests(trial, folder, operator="M36 SIM"):
     """Check the locally committed HTTP requests. A denied or replayed request adds no receipt."""
     with _database(folder) as db:
         receipts = list(db.execute("SELECT id,body,result FROM requests ORDER BY rowid"))
@@ -58,7 +58,7 @@ def _requests(trial, folder):
         action, params = json.loads(body)
         expected = dict(request["params"])
         if action == "ack":
-            expected["operator"] = "M36 SIM"
+            expected["operator"] = operator
         check(rid == request["request_id"] and action == request["action"] and params == expected,
               "request differs from persistent receipt")
         actions.append((action, params, json.loads(reply)))
@@ -79,7 +79,7 @@ def _requests(trial, folder):
               params["detour_token"] == trial["approved"]["token"] and reply == {"ok": True},
               "restarted without current operator approval")
     check([a for a in actions if a[0] == "ack"] ==
-          [("ack", dict(event_id=i, operator="M36 SIM", note="모의 점검 확인"), {"ok": True}) for i in incident_ids],
+          [("ack", dict(event_id=i, operator=operator, note="모의 점검 확인"), {"ok": True}) for i in incident_ids],
           "missing incident acknowledgment")
 
 
@@ -190,7 +190,7 @@ def _goals(trial, report, i, campus, owners, obstacles):
     return arrivals
 
 
-def _visits(report, goals, missing):
+def _visits(report, goals, missing, operator="M36 SIM"):
     receipts = [e for e in report["events"] if e["kind"] in ("INCIDENT", "NORMAL", "UNKNOWN", "ARRIVED")]
     check(len(goals) == len(report["visits"]) == len(receipts), "required checkpoint missing")
     completed = set()
@@ -206,7 +206,7 @@ def _visits(report, goals, missing):
             expected = classify_panel(None if missing else panel_frame(PANELS[v["name"]]))
             check(all(record[k] == value for k, value in expected.items()), "wrong inspection panel")
             if v["result"] == "INCIDENT":
-                check(e["ack_by"] == "M36 SIM" and e["note"] == "모의 점검 확인" and e["ack_at"] >= e["at"],
+                check(e["ack_by"] == operator and e["note"] == "모의 점검 확인" and e["ack_at"] >= e["at"],
                       "unacknowledged incident")
         else:
             check(v["name"] == "HOME" and v["result"] == e["kind"] == "ARRIVED", "invalid return")
@@ -247,7 +247,16 @@ def _validate(trial, campus, folder):
           len(jobs) == 2 and jobs[0]["id"] != jobs[1]["id"] and jobs[0]["route_id"] != jobs[1]["route_id"]
           and jobs[1]["scheduled_at"] - jobs[0]["scheduled_at"] == 5 and
           len(reports) == (2 if case in ("patrol", "stall") else 1), "wrong scenario or schedule")
-    _requests(trial, folder)
+    # HTTP uses the scripted display name. WSS overwrites it with the
+    # authenticated account. Neither is supplied by the acknowledgment.
+    operator = "M36 SIM"
+    if (folder/"remote.json").exists():
+        remote = json.loads((folder/"remote.json").read_text())
+        check(remote["transport"] == "WSS" and remote["mode"] == "SIM"
+              and remote["passed"] is True and remote["case"] == case
+              and remote["runs"] == [r["run"]["id"] for r in reports], "foreign remote session")
+        operator = "operator"
+    _requests(trial, folder, operator)
     _ledger(trial, folder)
     owners = {}
     for i, spec in enumerate(expected):
@@ -290,7 +299,7 @@ def _validate(trial, campus, folder):
               all(.1 <= s["soc"] <= 1. for s in report["samples"]), "trajectory or reserve mismatch")
         obstacles = _closure(trial, report, campus, approved) if not i else []
         goals = _goals(trial, report, i, campus, owners, obstacles)
-        _visits(report, goals, case == "missing")
+        _visits(report, goals, case == "missing", operator)
         check(report["unfinished"] == unfinished(report), "wrong operator handoff")
         if not i:
             check(not report["charges"], "unexpected charge on first job")
