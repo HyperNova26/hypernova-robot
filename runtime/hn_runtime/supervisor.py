@@ -207,11 +207,13 @@ class Supervisor:
                         observed_ms=observed, stamps=stamps, observation_sha256=_digest(state))
         proposal = c.propose(grant, state, observed)
         active, started, sent = True, False, False
+        attempt = None
 
         def send(ns, seq, expires, velocity):
-            nonlocal active, started, sent
+            nonlocal active, started, sent, attempt
             check(active, "COMMIT_CLOSED")
             active = False
+            attempt = ns, seq, expires
             check(state_window(w.source_ms, ns), "STALE_SOURCE")
             limit = min(w.limit_ms, min(w.source_ms) + STATE_VALID_MS)
             ttl = min(compatible_window(sample, seq, velocity), c.consume(proposal, ns, seq, expires, limit))
@@ -226,7 +228,16 @@ class Supervisor:
             commit(sample, send)
         except ValueError as exc:
             if not started and str(exc) in ("REVOKED", "EXPIRED", "SHORT_LEASE", "STALE_SOURCE"):
+                # Record the actual receiver clock only if it called send. A
+                # refusal has no commit timestamp, grant or IF-12 command.
+                if attempt is not None:
+                    attempt = dict(ns=attempt[0], seq=attempt[1], expires_ms=attempt[2])
+                self.receipt["veto"] = dict(reason=str(exc), attempt=attempt,
+                                            observation_deadline_ms=c.observation_deadline)
                 raise FinalVeto(str(exc)) from exc
+            if isinstance(exc, FinalVeto):
+                # A transport exception cannot establish a pre-dispatch veto.
+                raise ValueError("DISPATCH_UNCERTAIN") from exc
             raise
         finally:
             active = False

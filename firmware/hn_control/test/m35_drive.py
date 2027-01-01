@@ -6,8 +6,8 @@ import numpy as np
 
 from hn_policy.session import KD, KP, SLOTS
 from hn_runtime.supervisor import ControlWindow, FinalVeto, Posture, PosturePermit, Supervisor
-from m23_loop import brake_sweep, emergency, exchange
-from m23_world import require
+from m23_loop import ALL, brake_sweep, emergency, exchange
+from m23_world import PERIOD, require
 from m26_loop import Drive, ZERO
 from m32_gait import SteeringTrot
 from m33_gait import OmniTrot
@@ -52,6 +52,19 @@ class _BoardStopped(ValueError):
     """The MCU had already retired motion before this admission."""
 
 
+def _local_round(status, previous, rounds):
+    """R7 evidence after a complete local round. Never use the last host report."""
+    return (status.get("ok") is True and status.get("stop") == 14
+            and status.get("accepted") == status.get("confirmed") == previous
+            and status.get("completed") == rounds and status.get("motion_state") in (1, 2)
+            and status.get("failed_slot") == 255 and status.get("detail") == 0
+            and status.get("fresh_axes") == ALL and status.get("fault_axes") == 0
+            and status.get("local_active") is True and status.get("inhibited") is False
+            and status.get("brake_sent") == status.get("brake_answered") == status.get("brake_failed") == 0
+            and status.get("catch_requested") is False and status.get("restart_allowed") is False
+            and status.get("support_confirmed") is False)
+
+
 class PolicyDrive(Drive):
     """A recorded host window and a separate MCU clock, joined only by remaining TTL."""
     def _controller(self, root, policy):
@@ -62,6 +75,8 @@ class PolicyDrive(Drive):
         self.allow_turn = self.allow_lateral = True
         self.monitored = False
         self.hold_timed_out = False
+        self.final_veto_reason = None
+        self._veto = None
 
     def monitor_supply(self):
         """Select monitored handover and bus-off support before the first round.
@@ -125,10 +140,17 @@ class PolicyDrive(Drive):
                 self.halt = dict(self.call("evidence", self.now), reason=self.fault, us=self.now)
                 return
             self.fault = "POLICY_REFUSED"
-            if self.monitored and self.seq > 1 and isinstance(exc, FinalVeto):
+            veto = (isinstance(exc, FinalVeto) and self.evidence.get("veto", {}).get("reason") == str(exc)
+                    and "grant_seq" not in self.evidence and "commit_ns" not in self.evidence)
+            if veto:
+                self.final_veto_reason = str(exc)
+            if self.monitored and self.seq > 1 and veto:
                 result = self.call("host_stop", self.now, self.seq-1)
                 require(result["stop"], "MCU did not retire walking")
                 self.halt = dict(result, reason=self.fault, us=self.now)
+                if (result["ok"] and result["stop"] == 14 and result["local_active"] and not result["inhibited"]
+                        and result["accepted"] == result["confirmed"] == self.seq-1):
+                    self._veto = self.event, self.seq-1, self.now
                 return
             self.halt = emergency(self.world, self.call, self.now, self.fault,
                                   self.call("cut", self.now), False)
@@ -147,7 +169,35 @@ class PolicyDrive(Drive):
         if not (status["local_active"] or status["inhibited"] or status["brake_sent"]):
             end = brake_sweep(self.world, self.call, end+250)
             status = self.call("evidence", end)
+        if self._veto is not None:
+            event, previous, expected = self._veto
+            elapsed = now+PERIOD-event
+            # A missing round or secondary fault permanently invalidates this
+            # handover. Never let a later quiet sample erase that history.
+            if now != expected or not _local_round(status, previous, elapsed//PERIOD):
+                self._veto = None
+            elif elapsed >= 5_000_000:
+                # The exchange finished early in this tick. Recheck the board
+                # at the SIM scoring boundary, including power and interlocks.
+                status = self.call("evidence", now+PERIOD)
+                if not _local_round(status, previous, elapsed//PERIOD) or status["motion_state"] != 2:
+                    self._veto = None
+            if self._veto is not None:
+                self._veto = event, previous, now+PERIOD
         self.halt.update(status)
+
+    def final_veto_stop_confirmed(self):
+        """SIM termination only. No rearm, healthy stop, or claim of hardware support."""
+        if (not self.monitored or not self.halt or self.event is None or not self.final_veto_reason
+                or self._veto != (self.event, self.seq-1, self.now)
+                or self.fault != "POLICY_REFUSED" or self.command != ZERO or self.support_failure
+                or self.last_grid != self.now or self.last_sample != self.now or self.hold_timed_out
+                or self.now-self.event < 5_000_000 or (self.now-self.event) % PERIOD
+                or not self.session.control or self.session.control.session.bound
+                or self.session.control.pending is not None):
+            return False
+        return (_local_round(self.halt, self.seq-1, (self.now-self.event)//PERIOD)
+                and self.halt["motion_state"] == 2 and self.stop_observation()["state"] == "SUPPORTED")
 
     def _observe(self, samples):
         super()._observe(samples)

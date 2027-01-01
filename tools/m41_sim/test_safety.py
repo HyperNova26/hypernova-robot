@@ -27,8 +27,10 @@ def work(tmp_path):
         good = name in HANDOVERS or name == "late_catch"
         row = event(name, good)
         row.update(case=name, wire=dict(completed=1), metrics=dict(supported_stop=good),
+                   final_veto_stop_confirmed=name in HANDOVERS,
                    final=dict(support_confirmed=False, restart_allowed=False, accepted=1, confirmed=1,
-                              completed=250, fresh_axes=4095, local_active=True, brake_sent=0),
+                              completed=250, fresh_axes=4095, local_active=True, brake_sent=0, stop=14,
+                              inhibited=False, fault_axes=0, catch_requested=False, motion_state=2),
                    observer=dict(ok=True, fault_latched=True, state=row["diagnosis"]["support"], samples=4001,
                                  early=False, old=False, automatic=False, eligible=False, repeat=False, rebound=False))
         folder = tmp_path/"stops"/name
@@ -63,6 +65,20 @@ def test_expected_failures_are_not_approvals(work):
     assert result["f15"] == "FAIL" and not result["restart_allowed"]
     assert (result["handover_supported"], result["passive_supported"], result["stop_unsafe"]) == (5, 1, 9)
     assert result["fault_unsafe"] == 4 and result["reversal_holds"] == 2
+
+
+@pytest.mark.parametrize("name", ["late_catch", "source", "prior_interlock"])
+def test_even_matching_summaries_cannot_change_veto_classification(work, name):
+    summary = work/"stops/summary.json"
+    session = work/"stops"/name/"session.json"
+    data, row = json.loads(summary.read_text()), json.loads(session.read_text())
+    row["final_veto_stop_confirmed"] = not row["final_veto_stop_confirmed"]
+    session.write_text(json.dumps(row))
+    data["trials"][name].update(row)
+    data["trials"][name]["sha256"]["session.json"] = hashlib.sha256(session.read_bytes()).hexdigest()
+    summary.write_text(json.dumps(data))
+    with pytest.raises(ValueError, match="false support or restart"):
+        summarize(work)
 
 
 @pytest.mark.parametrize("name,path,key,value", [

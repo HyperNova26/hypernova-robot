@@ -226,8 +226,47 @@ def test_only_pre_dispatch_receiver_veto_is_a_handover(host, when):
     with pytest.raises(ValueError, match="REVOKED") as refusal:
         tick(host, 4, commit, dispatch)
     assert isinstance(refusal.value, FinalVeto) == (when == "before")
+    if when == "before":
+        assert host.receipt["veto"]["attempt"] is None
+    else:
+        assert "veto" not in host.receipt
     assert calls == ([] if when == "before" else [40])
     assert not host.control.session.bound and not host.source.stamps
+
+
+@pytest.mark.parametrize("extra_ns", [0, 1])
+def test_last_eligible_nanosecond_and_first_refused_tick(host, extra_ns):
+    calls = []
+    at = 1107*MS + extra_ns  # original limit 1130 ms
+
+    def commit(sample, send):
+        send(at, sample["seq"], sample["expires_ms"], MOVE)
+
+    def dispatch(ttl, position):
+        calls.append(ttl)
+
+    if not extra_ns:
+        tick(host, 4, commit, dispatch)
+        assert calls == [23] and host.receipt["commit_ns"] == at and "veto" not in host.receipt
+        return
+    with pytest.raises(FinalVeto, match="SHORT_LEASE"):
+        tick(host, 4, commit, dispatch)
+    assert not calls and not host.control.session.bound and host.control.pending is None
+    assert host.receipt["veto"]["attempt"] == dict(ns=at, seq=4, expires_ms=1130)
+    assert not {"grant_seq", "commit_ns", "if12_seq"}.intersection(host.receipt)
+    with pytest.raises(ValueError, match="INHIBITED"):
+        tick(host, 5, dispatch=dispatch)
+    assert not calls
+
+
+def test_dispatch_error_cannot_present_as_a_predispatch_veto(host):
+    def uncertain(*args):
+        raise FinalVeto("REVOKED")
+
+    with pytest.raises(ValueError, match="DISPATCH_UNCERTAIN") as refusal:
+        tick(host, 4, send_once, uncertain)
+    assert not isinstance(refusal.value, FinalVeto) and "veto" not in host.receipt
+    assert not host.control.session.bound
 
 
 @pytest.mark.parametrize("key", ["host_boot", "mcu_boot", "generation"])

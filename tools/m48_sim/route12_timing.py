@@ -26,15 +26,50 @@ def spans(row):
     times.update(window=row["window_ns"], commit=row.get("commit_ns"))
     for key, start, end in (
             ("period", "begin", "next"), ("pre_sample", "begin", "sample"),
-            ("sample", "sample", "window"), ("to_actor", "window", "actor"),
+            ("graph_check", "begin", "graph_done"), ("velocity_read", "sample", "velocity_done"),
+            ("to_window", "velocity_done", "window"), ("sample", "sample", "window"), ("to_actor", "window", "actor"),
             ("actor", "actor", "actor_done"), ("to_commit", "window", "commit"),
             ("after_commit", "commit", "sensors"), ("sensors", "sensors", "publish"),
             ("publish", "publish", "patrol"), ("patrol", "patrol", "spin"),
             ("work_before_spin", "begin", "spin"), ("spin_and_top_up", "spin", "serviced"),
+            ("spin", "spin", "spun"), ("top_up", "spun", "serviced"),
             ("after_service", "serviced", "next"), ("camera_and_gateway", "serviced", "operator_done"),
             ("record", "record", "record_done")):
         if times.get(start) is not None and times.get(end) is not None:
             yield key, (times[end]-times[start])/1e6
+
+
+def interval_parts(before, after):
+    """Additive split of one window-to-window interval, in monotonic ns.
+
+    spin_once uses the *remaining* tick budget. Only the portion beyond it
+    extends the period. A long read on the previous tick may also shorten
+    this interval, hence the signed differences in work before admission.
+    """
+    a, b = before["marks"], after["marks"]
+    end = before["deadline_ns"]
+    return dict(
+        tick_budget=end-a["begin"][0],
+        work_overrun=max(0, a["spin"][0]-end),
+        spin_overrun=a["spun"][0]-max(end, a["spin"][0]),
+        top_up=a["serviced"][0]-a["spun"][0],
+        after_service=b["begin"][0]-a["serviced"][0],
+        pre_sample_delta=(b["sample"][0]-b["begin"][0]) - (a["sample"][0]-a["begin"][0]),
+        velocity_read_delta=(b["velocity_done"][0]-b["sample"][0]) - (a["velocity_done"][0]-a["sample"][0]),
+        to_window_delta=(after["window_ns"]-b["velocity_done"][0]) - (before["window_ns"]-a["velocity_done"][0]))
+
+
+def clocks(row):
+    """Wall minus thread CPU includes waits and preemption, not just DDS latency."""
+    m = row["marks"]
+    result = {}
+    for phase, start, end in (("velocity_read", "sample", "velocity_done"), ("work", "begin", "spin"),
+                              ("spin", "spin", "spun"), ("top_up", "spun", "serviced"),
+                              ("after_service", "serviced", "next")):
+        if end in m:
+            wall, cpu = (m[end][i]-m[start][i] for i in (0, 1))
+            result[phase] = dict(wall_ms=wall/1e6, cpu_ms=cpu/1e6, off_cpu_ms=max(0, wall-cpu)/1e6)
+    return result
 
 
 class Timing:
@@ -43,6 +78,15 @@ class Timing:
         self.recent = deque(maxlen=64)
         self.row = self.first_veto = self.slowest = self.worst_interval = None
         self.counts, self.max_ms = Counter(), {}
+        self.intervals = Counter(count=0, over_period=0, at_least_two_periods=0, velocity_retried=0,
+                                 consumed_retried=0, aged_retried=0, pair_retried=0, retry_budget_reached=0,
+                                 work_overrun=0, top_up_polled=0, top_up_budget_hit=0)
+        self.largest_late_component = Counter()
+        # Bounded 0.1 ms bins. Keep multi-period outliers in their own
+        # overflow bin and retain the exact maximum separately.
+        self.histogram = [0] * (2 * CONTROL_MS * 10 + 1)
+        self.tail_causes = Counter()
+        self.tail_retried = 0
         self.gc_start = None
         self.recording = dict(samples=0, peak_ms=0., total_ms=0., gc_overlap_ms=0.)
 
@@ -67,12 +111,74 @@ class Timing:
         if self.row is not None:
             self.row["marks"][name] = (time.monotonic_ns(), time.thread_time_ns())
 
-    def begin(self, step):
+    def begin(self, step, *, deadline_s=None):
         start = time.monotonic_ns(), time.thread_time_ns()
         if self.row is not None:
             self.row["marks"]["next"] = start
             self.finish()
         self.row = dict(step=step, marks=dict(begin=start))
+        if deadline_s is not None:
+            self.row["deadline_ns"] = round(deadline_s*1e9)
+
+    def spun(self, last_timeout):
+        self.mark("spun")
+        self.row["last_spin_timeout_ms"] = None if last_timeout is None else last_timeout*1000
+
+    def interval(self, previous, row):
+        ns = row["window_ns"] - previous["window_ns"]
+        peak = self.worst_interval is None or ns/1e6 > self.worst_interval["ms"]
+        if peak:
+            self.worst_interval = dict(ms=ns/1e6, before=previous, after=row,
+                                       from_commit_ms=(row["window_ns"] - previous["commit_ns"])/1e6)
+        if "deadline_ns" not in previous:
+            return
+        parts = interval_parts(previous, row)
+        read = row["velocity_read"]
+        counters = self.intervals
+        counters["count"] += 1
+        self.histogram[min(ns//100_000, len(self.histogram)-1)] += 1
+        if parts["work_overrun"]:
+            counters["work_overrun"] += 1
+        if previous["service"]["polls"]:
+            counters["top_up_polled"] += 1
+        if previous["service"]["budget_hit"]:
+            counters["top_up_budget_hit"] += 1
+        if read["retries"]:
+            counters["velocity_retried"] += 1
+            # One read loop can wait both for a newer sequence and for
+            # the two messages of a matching pair. These flags can overlap.
+            if read["retries"] > read["pair_retries"]:
+                counters["consumed_retried" if read["first_seq"] == read["consumed"] else "aged_retried"] += 1
+            if read["pair_retries"]:
+                counters["pair_retried"] += 1
+            if read["elapsed_ms"] >= read["until_ms"]-read["first_ms"]:
+                counters["retry_budget_reached"] += 1
+        if ns >= 2*CONTROL_MS*1_000_000:
+            counters["at_least_two_periods"] += 1
+        if peak:
+            self.worst_interval["breakdown"] = dict(parts_ms={k: v/1e6 for k, v in parts.items()},
+                                                    before=clocks(previous), after=clocks(row))
+        if ns > CONTROL_MS*1_000_000:
+            counters["over_period"] += 1
+            del parts["tick_budget"]
+            main = max(parts, key=parts.get)
+            self.largest_late_component[main] += 1
+            # Report a descriptive tail independently of admission deadlines.
+            if ns >= CONTROL_MS*1_500_000:
+                self.tail_causes[main] += 1
+                self.tail_retried += int(bool(read["retries"]))
+
+    def distribution(self):
+        count, total = self.intervals["count"], 0
+        lower = {}
+        for index, amount in enumerate(self.histogram):
+            total += amount
+            for p in (50, 95, 99):
+                if count and total*100 >= count*p:
+                    lower.setdefault(f"p{p}", index/10)
+        return dict(bin_ms=.1, overflow_ms=2*CONTROL_MS, lower_ms=lower,
+                    tail_min_ms=1.5*CONTROL_MS, tail_count=sum(self.tail_causes.values()),
+                    tail_retried=self.tail_retried, tail_largest_component=self.tail_causes)
 
     def admission(self, world, now, stamps, operator, manual, limit, ttl, safe):
         d = world.driver
@@ -90,7 +196,7 @@ class Timing:
         evidence = rig.decision["policy"]
         self.row.update(window_ns=rig.decision["window_ns"], commit_ns=evidence.get("commit_ns"),
                         grant_seq=evidence.get("grant_seq"), final_seq=evidence.get("final_seq"),
-                        refusal=evidence.get("refusal"), applied=world.drive.command,
+                        refusal=evidence.get("refusal"), veto_receipt=evidence.get("veto"), applied=world.drive.command,
                         service=world.service, serviced_seq=d.motion.seq, serviced_ns=d.decision_received_ns,
                         phase=d.patrol.state["phase"], reason=d.patrol.state["reason"])
 
@@ -100,11 +206,7 @@ class Timing:
         if not row or "window_ns" not in row:
             return
         if self.recent and self.recent[-1]["commit_ns"] is not None:
-            previous = self.recent[-1]
-            interval = (row["window_ns"] - previous["window_ns"])/1e6
-            if self.worst_interval is None or interval > self.worst_interval["ms"]:
-                self.worst_interval = dict(ms=interval, before=previous, after=row,
-                                           from_commit_ms=(row["window_ns"] - previous["commit_ns"])/1e6)
+            self.interval(self.recent[-1], row)
         self.recent.append(row)
         self.counts["ticks"] += 1
         if "record_done" in row["marks"]:
@@ -141,6 +243,8 @@ class Timing:
         return dict(simulation_only=True, period_ms=CONTROL_MS, minimum_ms=MIN_MOTION_MS,
                     mark_clocks_ns=["monotonic", "thread_cpu"], counts=self.counts, motion_max_ms=self.max_ms,
                     recording=self.recording,
+                    intervals=dict(self.intervals, largest_late_component=self.largest_late_component,
+                                   distribution=self.distribution()),
                     slowest_motion=self.slowest, worst_interval=self.worst_interval,
                     veto=bool(self.first_veto), history=self.first_veto or list(self.recent))
 

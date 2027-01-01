@@ -59,6 +59,7 @@ class PatrolRig(PilotRig):
     def __init__(self, *args, timing=None, **kwargs):
         factory = actor if timing is None else lambda mode: TimedFixture(timing)
         super().__init__(*args, m35=True, policy=factory, **kwargs)
+        self.timing = timing
         self.drive.monitor_supply()
         self._plant = RangeSensors(self.campus, self.case)
         self.scenario = self.case
@@ -74,7 +75,13 @@ class PatrolRig(PilotRig):
 
     def sample_command(self, nav):
         consumed = getattr(self, "decision", {}).get("policy", {}).get("grant_seq")
-        return sample_after(nav, consumed)
+        if self.timing is None or self.timing.row is None:
+            return sample_after(nav, consumed)
+        trace = {}
+        sample = sample_after(nav, consumed, trace=trace)
+        self.timing.mark("velocity_done")
+        self.timing.row["velocity_read"] = trace
+        return sample
 
     def path(self, goal):
         from hn_patrol.ros_nav import approved_path

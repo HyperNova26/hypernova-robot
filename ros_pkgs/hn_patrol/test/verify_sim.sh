@@ -23,7 +23,7 @@ usage() {
     echo "       bash test/verify_sim.sh --m35 [handoff|complete|crc]" >&2
     echo "       bash test/verify_sim.sh --m36 [patrol|blocked|stall|missing|return|--serve [--port PORT]]" >&2
     echo "       bash test/verify_sim.sh --m38|--m39|--m40|--m41" >&2
-    echo "       bash test/verify_sim.sh --m48|--route12|--timing-probe" >&2
+    echo "       bash test/verify_sim.sh --m48|--route12|--timing-probe|--final-veto-probe [deadline|revoked]" >&2
     echo "       bash test/verify_sim.sh --m42 [recover|mismatch|--serve [--port PORT]]" >&2
     echo "       bash test/verify_sim.sh --m27-1" >&2
     exit 2
@@ -40,6 +40,11 @@ if [[ ${1:-} == --m48 ]]; then
     [[ $# == 1 ]] || usage
     remote=1
     set -- --m42
+elif [[ ${1:-} == --final-veto-probe ]]; then
+    [[ $# == 2 && $2 =~ ^(deadline|revoked)$ ]] || usage
+    route12=1
+    route_args=("$@")
+    set -- --m36 patrol
 elif [[ ${1:-} == --route12 || ${1:-} == --timing-probe ]]; then
     [[ $# == 1 ]] || usage
     route12=1

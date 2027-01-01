@@ -72,16 +72,21 @@ def _pending_auto_pair(decision):
                 and (v != t or decision["received_ms"] < decision["issued_ms"]))
 
 
-def sample_after(nav, consumed):
+def sample_after(nav, consumed, *, trace=None):
     """Wait briefly for a new SIM decision if the previous one was already used.
 
     Both clocks run at 50 Hz. Never hold the receiver lock between reads,
     renew a deadline or change an input. An unchanged result is still
-    subject to M35's one-use check at admission.
+    subject to M35's one-use check at admission. Optional SIM telemetry
+    observes existing snapshots, never taking an extra read or clock sample.
     """
     import time
 
     sample = nav.command_with_generation()
+    if trace is not None:
+        trace.update(consumed=consumed, retries=0, pair_retries=0,
+                     first_ms=sample[1], first_seq=nav.sampled_decision["seq"],
+                     first_age_ms=sample[1] - sample[2])
     if consumed is None:
         return sample
     # If sampling late in the 20 ms period, the next decision may land
@@ -90,14 +95,23 @@ def sample_after(nav, consumed):
     first = nav.sampled_decision["seq"]
     late = first == consumed or sample[1] - sample[2] >= 14
     until = min(sample[1] + 8, sample[3] - 23)
+    if trace is not None:
+        trace.update(late=late, until_ms=until)
     while sample[1] < min(until, sample[3] - 23):
-        if any(sample[0]):
+        present = any(sample[0])
+        if present:
             if not late or nav.sampled_decision["seq"] != first:
                 break
         elif not _pending_auto_pair(nav.sampled_decision):
             break
         # Discard the incomplete pair. Never mix fields, replay a previous
         # command or hold the lock while a STOP might be arriving.
+        if trace is not None:
+            trace["retries"] += 1
+            trace["pair_retries"] += int(not present)
         time.sleep(.00025)
         sample = nav.command_with_generation()
+    if trace is not None:
+        trace.update(last_seq=nav.sampled_decision["seq"], elapsed_ms=sample[1]-trace["first_ms"],
+                     until_ms=min(until, sample[3] - 23))
     return sample

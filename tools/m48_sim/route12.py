@@ -23,6 +23,7 @@ from sim_console import check_empty_domain
 from sim_http_trial import Trial, stopped
 from sim_recorder import Recorder
 from sim_support import require_local_domain
+from final_veto import FinalVetoProbe, verified_veto
 from route12_audit import acceptance
 from route12_timing import ObserverGap, Timing, reproduced
 
@@ -72,7 +73,7 @@ def record(op, world):
     return row
 
 
-def observe(op, world, recorder, result, gap):
+def observe(op, world, recorder, result, probe):
     history = deque(maxlen=50)
     result.update(min_soc=1., boots=[world.driver.run], walking=[], charging_motion=False, arrivals=[])
     previous, since = None, None
@@ -80,10 +81,10 @@ def observe(op, world, recorder, result, gap):
     while time.monotonic() < end:
         op.step()
         world.timing.mark("operator_done")
-        if gap:
-            gap.arm(world)
+        if probe:
+            probe.arm(world)
             if world.steps > 1500 and since is None:
-                raise TimeoutError("observer gap did not produce a hold")
+                raise TimeoutError("probe did not produce a hold")
         state = world.driver.patrol.state
         drive = world.drive
         result["min_soc"] = min(result["min_soc"], world.devices.power.percentage)
@@ -137,9 +138,14 @@ def observe(op, world, recorder, result, gap):
                   or any(drive.command) or "grant_seq" in drive.evidence):
                 result["post_hold_motion"] += 1
                 raise RuntimeError("motion or new owner after hold")
-            if world.steps - since >= 75 and (world.sensor_stop_confirmed()
-                                              or world.fault_shutdown_confirmed()
-                                              or (drive.halt and drive.now - drive.event >= 5_000_000)):
+            veto = world.final_veto_shutdown()
+            if veto is not None:
+                result["held_veto"] = veto
+                if veto["confirmed"]:
+                    break
+            elif world.steps - since >= 75 and (world.sensor_stop_confirmed()
+                                                or world.fault_shutdown_confirmed()
+                                                or (drive.halt and drive.now - drive.event >= 5_000_000)):
                 break
             if world.steps - since >= 500:
                 break
@@ -170,6 +176,7 @@ def run(args, stack, result):
     recorder = stack.enter_context(Recorder(out/"route12.jsonl"))
     timing = Timing()
     gap = ObserverGap() if args.timing_probe else None
+    veto = FinalVetoProbe(args.final_veto_probe) if args.final_veto_probe else None
     sensors = PatrolRig(stack, campus, "route12", out, root, data, binary, record=False, timing=timing)
     sensors.routes = [dict(name=name, points=points) for name, points in
                       zip(("전정대 한 바퀴", "도서관 왕복"), campus.demo_points(), strict=True)]
@@ -189,7 +196,7 @@ def run(args, stack, result):
         result["jobs"] = op.launch(sensors.routes)
         with timing:
             world.timing = timing
-            return observe(op, world, recorder, result, gap)
+            return observe(op, world, recorder, result, gap or veto)
     finally:
         world.timing = None
         app._disconnect()
@@ -199,11 +206,17 @@ def run(args, stack, result):
             drive = world.drive
             if drive.event and drive.now-drive.event < 5_000_000:
                 continue
+            shutdown = world.final_veto_shutdown()
+            if shutdown is not None:
+                if shutdown["confirmed"]:
+                    break
+                continue
             if drive.halt and not world.driver.canceling and not world.driver.motion.active:
                 break
             if world.sensor_stop_confirmed() or world.fault_shutdown_confirmed():
                 break
         result.update(stop_confirmed=world.sensor_stop_confirmed(), fault_hold=world.fault_shutdown_confirmed(),
+                      veto_shutdown=world.final_veto_shutdown(),
                       halt=world.drive.halt, fault=world.drive.fault)
         if "before_hold" in result:
             (out/"hold.json").write_text(json.dumps(result["before_hold"], allow_nan=False))
@@ -212,10 +225,14 @@ def run(args, stack, result):
         report = timing.report()
         if gap:
             report.update(armed_step=gap.armed_step, skipped=gap.skipped)
+        if veto:
+            report.update(final_veto_probe=veto.trace)
         (out/"timing.json").write_text(json.dumps(report, allow_nan=False, indent=2)+"\n")
         result["timing"] = {k: v for k, v in report.items() if k not in ("history", "slowest_motion", "worst_interval")}
         if gap:
             result["probe_reproduced"] = reproduced(report, result)
+        if veto:
+            result["probe_reproduced"] = verified_veto(report, result)
 
 
 if __name__ == "__main__":
@@ -223,20 +240,24 @@ if __name__ == "__main__":
     cli.add_argument("--root", required=True, type=Path)
     cli.add_argument("--out", required=True, type=Path)
     cli.add_argument("--data", required=True, type=Path)
-    cli.add_argument("--timing-probe", action="store_true")
+    probes = cli.add_mutually_exclusive_group()
+    probes.add_argument("--timing-probe", action="store_true")
+    probes.add_argument("--final-veto-probe", choices=("deadline", "revoked"))
     args = cli.parse_args()
+    probe = args.timing_probe or bool(args.final_veto_probe)
     args.out.mkdir()
     result = dict(passed=False, sources={name: hashlib.sha256(Path(__file__).with_name(name).read_bytes()).hexdigest()
-                                         for name in ("route12.py", "route12_audit.py", "route12_timing.py")})
+                                         for name in ("route12.py", "route12_audit.py", "route12_timing.py", "final_veto.py")})
     try:
         with ExitStack() as stack:
             passed = run(args, stack, result)
         result["recording"]["complete"] = True
-        if args.timing_probe:
+        if probe:
             result["probe_passed"] = result["probe_reproduced"]
-        result["passed"] = not args.timing_probe and passed and acceptance(result)
-        success = result["probe_passed"] if args.timing_probe else result["passed"]
-        print("Observer gap SIM" if args.timing_probe else "Campus 12-axis SIM", "PASS" if success else "FAILED",
+        result["passed"] = not probe and passed and acceptance(result)
+        success = result["probe_passed"] if probe else result["passed"]
+        label = "Final veto SIM" if args.final_veto_probe else "Observer gap SIM" if probe else "Campus 12-axis SIM"
+        print(label, "PASS" if success else "FAILED",
               result.get("last", {}).get("reason"), args.out/"route12.json", flush=True)
     except Exception as exc:
         result["error"] = f"{type(exc).__name__}: {exc}"

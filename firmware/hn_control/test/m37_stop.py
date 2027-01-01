@@ -102,6 +102,8 @@ def trial(args, case, refusal, mode, phase, kg, second):
                 require(call("evidence", trip+1999)["local_active"] and
                         call("evidence", trip+2000)["inhibited"], "power freshness boundary")
             require(d.command == ZERO and not d.still, "restarted")
+            if n < 249:
+                require(not d.final_veto_stop_confirmed(), "premature veto stop")
             if not legacy and n < 249:
                 require(d.stop_observation()["state"] != "SUPPORTED", "short observation window")
 
@@ -145,11 +147,16 @@ def trial(args, case, refusal, mode, phase, kg, second):
                 and obs["state"] == d.stop_observation()["state"], "independent observer mismatch")
         expected = (not legacy and not inhibited and not second) or case == "late_catch"
         require(stats["supported_stop"] == expected, "unexpected physical result")
+        # The late passive catch can hold the body without live, healthy MCU control.
+        require(d.final_veto_reason == (None if case == "bad_report" else FAULTS[refusal])
+                and d.final_veto_stop_confirmed() == (not legacy and not inhibited and not second)
+                and not d.still, "incorrect final veto termination")
         diagnosis = history.observe(case, BOARD, end, d.halt, d.stop_observation())
         require(diagnosis["hardware_support"] == "UNKNOWN" and not diagnosis["restart_allowed"],
                 "unsafe diagnostics")
     return dict(case=case, refusal=veto["refusal"], mode=mode, phase_ms=phase*20, payload_kg=kg,
-                event_us=event, wire=wire, final=final, observer=obs, metrics=stats, diagnosis=diagnosis), rows, trace
+                final_veto_stop_confirmed=d.final_veto_stop_confirmed(), event_us=event, wire=wire,
+                final=final, observer=obs, metrics=stats, diagnosis=diagnosis), rows, trace
 
 
 def run(args):

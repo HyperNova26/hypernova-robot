@@ -68,14 +68,17 @@ def stop_trials(work, data):
         expected = "SUPPORTED" if supported else "UNSAFE"
         d = diagnosis(name, trial, expected)
         f, o = trial["final"], trial["observer"]
-        require(f["support_confirmed"] is False and f["restart_allowed"] is False
+        require(trial.get("final_veto_stop_confirmed") is (name in HANDOVERS)
+                and f["support_confirmed"] is False and f["restart_allowed"] is False
                 and f["accepted"] == f["confirmed"] == d["confirmed"] == trial["wire"]["completed"]
                 and o["ok"] is True and o["fault_latched"] is True and o["state"] == expected
                 and all(o[k] is False for k in ("early", "old", "automatic", "eligible", "repeat", "rebound"))
                 and trial["metrics"]["supported_stop"] is supported and (not supported or o["samples"] == 4001),
                 name+" false support or restart")
         if name in HANDOVERS:
-            require(f["completed"] == 250 and f["fresh_axes"] == 4095 and f["local_active"] is True
+            require(f["stop"] == 14 and f["completed"] == 250 and f["fresh_axes"] == 4095
+                    and f["local_active"] is True and f["inhibited"] is False and f["fault_axes"] == 0
+                    and not f["catch_requested"] and f["motion_state"] == 2
                     and d["joint_motion"] == "QUIET" and not f["brake_sent"], name+" incomplete hold")
     require(len({trials[n]["sha256"]["bus.jsonl.gz"] for n in PASSIVE | {"rail_down"}}) == 1,
             "passive model changed MCU traffic")

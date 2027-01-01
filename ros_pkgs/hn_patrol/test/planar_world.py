@@ -23,6 +23,7 @@ from sim_support import SimDevices, require_local_domain
 from nav2_sim import launch
 from hn_patrol.guarded_sim_nav import GuardedSimNav
 from hn_patrol.control import stationary_and_released
+from hn_patrol.sim_shutdown import veto_shutdown
 from hn_patrol.ros_nav import PatrolNav, identity, ms
 from hn_patrol.energy import Energy, RESERVE
 from hn_patrol.engine import Patrol
@@ -329,12 +330,14 @@ class World:
         end = time.monotonic() + .02
         timing = self.timing
         if timing:
-            timing.begin(self.steps + 1)
+            timing.begin(self.steps + 1, deadline_s=end)
         for name, proc in self.procs.items():
             if proc.poll() is not None:
                 raise RuntimeError(f"{name} exited with {proc.returncode}")
         if self.solitary:
             self.graph()
+        if timing:
+            timing.mark("graph_done")
         k = self.steps
         self.steps += 1
         t = self.steps / 50
@@ -439,9 +442,14 @@ class World:
         self.spins = 0
         if timing:
             timing.mark("spin")
+            last_timeout = None
         while (remaining := end - time.monotonic()) > 0:
+            if timing:
+                last_timeout = remaining
             rclpy.spin_once(self.node, timeout_sec=remaining)
             self.spins += 1
+        if timing:
+            timing.spun(last_timeout)
         if self.top_up:
             self.service = self.top_up(lambda: rclpy.spin_once(self.node, timeout_sec=0.), self.spins)
             self.spins += self.service["polls"]
@@ -467,6 +475,13 @@ class World:
     def fault_shutdown_confirmed(self):
         """Only the disconnected console may use this evidence to finish a failed trial."""
         return bool(self.drive and self.drive.fault_hold_settled() and self._stationary_and_released())
+
+    def final_veto_shutdown(self):
+        """SIM evidence only. Never feeds a normal stop, posture or restart permit."""
+        if not getattr(self.drive, "final_veto_reason", None):
+            return None
+        return veto_shutdown(self.drive, self.driver, self.nav.sampled_decision,
+                             released=self._stationary_and_released())
 
     def _stationary_and_released(self):
         d = self.driver

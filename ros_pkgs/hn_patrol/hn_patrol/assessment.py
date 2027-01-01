@@ -13,6 +13,7 @@ class Assessment:
     stop_confirmed: bool = False
     estop_latched: bool = False
     reason: str = "STATE_STALE"
+    held_without_authority: bool = False
 
     def current(self, now_ms):
         return (self.eligible and self.assessed_steady_ms > 0
@@ -26,7 +27,9 @@ class Assessment:
                 or now_ms - stamp >= STATE_VALID_MS):
             return Assessment(self.sim_time_ns, self.assessed_steady_ms, estop_latched=self.estop_latched)
         if msg.held or msg.estop_latched or not (msg.auto_eligible and msg.teleop_eligible):
-            return Assessment(sim, stamp, False, msg.stop_confirmed, msg.estop_latched, msg.reason)
+            # DEVICE_FAULT can lock both owners without a physical E-stop.
+            locked = msg.held is True and msg.auto_eligible is False and msg.teleop_eligible is False
+            return Assessment(sim, stamp, False, msg.stop_confirmed, msg.estop_latched, msg.reason, locked)
         if sim == self.sim_time_ns:
             return self
         return Assessment(sim, stamp, True, msg.stop_confirmed, False, msg.reason)

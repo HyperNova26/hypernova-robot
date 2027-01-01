@@ -96,6 +96,8 @@ class PhysicsGateway(SensorGateway):
         nav["physics"] = self.sim.drive.status()
         if self.sim.drive.halt:
             nav["stop_observation"] = self.sim.drive.stop_observation()
+            if getattr(self.sim.drive, "final_veto_reason", None):
+                nav["veto_shutdown"] = self.sim.final_veto_shutdown()
             if self._diagnostics:
                 nav["diagnostics"] = self._diagnostics.current
         return state

@@ -264,6 +264,11 @@ def run(args, stack):
                 drive = world.drive
                 if drive.event and drive.now - drive.event < 5_000_000:
                     continue
+                veto = world.final_veto_shutdown()
+                if veto is not None:
+                    if veto["confirmed"]:
+                        raise RuntimeError(f"SIM trial failed: {veto['reason']}, local stop confirmed, restart denied")
+                    continue
                 if drive.halt and not world.driver.canceling and not world.driver.motion.active:
                     # Shutdown after an unsupported stop is a failure record,
                     # never a motion-stopped or restart authorization.
