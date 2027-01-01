@@ -16,6 +16,10 @@ target_include_directories(hn_device_protocol PUBLIC
   "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>" "$<INSTALL_INTERFACE:include>")
 target_compile_features(hn_device_protocol PUBLIC cxx_std_17)
 target_compile_options(hn_device_protocol PRIVATE -Wall -Wextra -Wpedantic)
+# Keep unused host encoders and command receivers out of bench_observer.
+foreach(lib hn_link hn_device_protocol)
+  target_compile_options(${lib} PRIVATE -ffunction-sections -fdata-sections)
+endforeach()
 target_link_libraries(hn_device_protocol hn_link)
 ament_target_dependencies(hn_device_protocol hn_interfaces)
 install(DIRECTORY include/ "${link_dir}/include/" DESTINATION include)

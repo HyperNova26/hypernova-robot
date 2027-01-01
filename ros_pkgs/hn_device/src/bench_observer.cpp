@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "hn_device/bench.hpp"
-#include "hn_device/sim.hpp"
+#include "hn_device/bench_diagnostics.hpp"
+#include "hn_device/sim_input.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -85,6 +86,7 @@ private:
     auto fields = bench_.snapshot(now);
     fields["event"] = event;
     fields["writer_ready"] = writer_ ? "true" : "false";
+    diagnostics_.append(fields);
     fields["input.captured_ms"] = input ? std::to_string(input->captured_ms) : "";
     fields["input.id"] = input ? std::to_string(input->frame.id) : "";
     fields["input.len"] = input ? std::to_string(input->frame.len) : "";
@@ -106,14 +108,10 @@ private:
     status.name = "BENCH/SIM";
     status.hardware_id = fields.at("board") + "/" + fields.at("leg");
     status.message = fields.at("link");
-    if (fields.at("estop_latched") == "true" || fields.at("faults_latched") != "0" ||
-        fields.at("unexpected_activity") == "true" || fields.at("hip.fault_latched") != "0" ||
-        fields.at("thigh.fault_latched") != "0" || fields.at("calf.fault_latched") != "0")
-      status.level = Status::ERROR;
-    else if (status.message == "LOST") status.level = Status::STALE;
-    else if (event == "REJECT" || fields.at("writer_ready") != "true" ||
-             fields.at("stop") == "UNKNOWN" || fields.at("estop").empty() ||
-             fields.at("contactor").empty() || fields.at("bus_volts").empty())
+    const auto & observation = fields.at("observation");
+    if (!fields.at("hazards").empty()) status.level = Status::ERROR;
+    else if (observation == "NEED_GENERATION" || observation == "STALE") status.level = Status::STALE;
+    else if (event == "REJECT" || !writer_ || observation != "OBSERVED")
       status.level = Status::WARN;
     else status.level = Status::OK;
     for (const auto & [key, value] : fields) {
@@ -125,6 +123,7 @@ private:
   }
 
   Bench bench_;
+  BenchDiagnostics diagnostics_;
   std::optional<std::array<std::uint8_t, RMW_GID_STORAGE_SIZE>> writer_;
   std::unique_ptr<std::FILE, int (*)(std::FILE *)> record_{nullptr, std::fclose};
   rclcpp::Publisher<Diagnostics>::SharedPtr diagnostic_;

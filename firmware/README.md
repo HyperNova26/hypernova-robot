@@ -2,6 +2,12 @@
 
 MCU, 모터 컨트롤러, 센서 인터페이스처럼 보드에 올라가는 저수준 소프트웨어를 둡니다.
 
+## M43 보드별 수신 객체
+
+[배선표](./hn_control/m43_pins/)를 C 매핑과 대조하고 [Cortex-M4 수신 객체](./hn_control/m43_arm/)를 PCBA와 R7에 각각 생성합니다.
+[검증 절차](../docs/architecture/m43-device-readiness.md)에 따라 CPU 에뮬레이터의 관측을 ROS 진단과 대조합니다.
+출력물은 재배치 가능한 객체입니다. 실물 부팅·플래시와 모터 송신은 지원하지 않습니다.
+
 ## M34 수신 전용 시험
 
 [STM32 UART DMA 수신부](./hn_control/m34_bench/hn_bench_rx.c)는 가상 캡처만 처리합니다.

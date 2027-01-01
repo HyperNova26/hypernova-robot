@@ -4,15 +4,18 @@
 import argparse
 from contextlib import ExitStack
 import csv
+import hashlib
 import json
+import os
 from pathlib import Path
 import secrets
+import struct
 import subprocess
 import sys
 import time
 
 from ament_index_python.packages import get_package_prefix
-from diagnostic_msgs.msg import DiagnosticArray
+from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus
 import rclpy
 from rclpy.qos import QoSProfile, ReliabilityPolicy
 from std_msgs.msg import String
@@ -27,6 +30,49 @@ from sim_support import require_local_domain, terminate
 RX, DIAG = "/sim/m4/rx", "/sim/m4/diagnostics"
 TX = {"/sim/m4/tx": BenchFrame, "/sim/m3/tx": Frame}
 BUSES = {"PCBA": ("USART2", "USART3", "UART4", "UART5"), "R7": ("UART4", "USART1", "USART3", "UART5")}
+
+
+def check_diagnostics(d, previous):
+    """Check each ROS report and each CSV row independently, including timer-only transitions."""
+    assert d["bench_version"] == "1" and d["motion_allowed"] == d["restart_allowed"] == "false", d
+    assert d["body_support"] == "UNKNOWN", d
+    states = {d[k + ".state"] for k in ("status", *AXES)}
+    if d["event"] == "START":
+        expected = "STARTING"
+    elif d["link"] != "CONNECTED":
+        expected = {"WAITING": "WAITING", "LOST": "NEED_GENERATION"}[d["link"]]
+    elif "STALE" in states:
+        expected = "STALE"
+    elif "INVALID" in states:
+        expected = "INVALID"
+    elif states != {"VALID"} or not all(d[key] for key in ("estop", "contactor", "bus_volts")):
+        expected = "UNMEASURED"
+    else:
+        expected = "OBSERVED"
+    assert d["observation"] == expected, d
+    hazards = []
+    if d["estop_latched"] == "true":
+        hazards.append("ESTOP")
+    if d["unexpected_activity"] == "true":
+        hazards.append("UNEXPECTED_ACTIVITY")
+    if int(d["faults_latched"]):
+        hazards.append("BOARD_FAULT")
+    hazards.extend(a.upper() + "_FAULT" for a in AXES if int(d[a + ".fault_latched"]))
+    assert d["hazards"] == "|".join(hazards), d
+    if previous and previous["hazards"]:
+        assert set(previous["hazards"].split("|")) <= set(hazards), d
+        assert all(d[k] == previous[k] for k in ("first_hazard", "first_hazard_ms")), d
+    elif hazards:
+        assert d["first_hazard"] == hazards[0] and d["first_hazard_ms"] == d["ms"], d
+    else:
+        assert d["first_hazard"] == d["first_hazard_ms"] == "", d
+    if hazards:
+        return DiagnosticStatus.ERROR
+    if expected in ("NEED_GENERATION", "STALE"):
+        return DiagnosticStatus.STALE
+    if expected != "OBSERVED" or d["event"] == "REJECT" or d["writer_ready"] != "true":
+        return DiagnosticStatus.WARN
+    return DiagnosticStatus.OK
 
 
 class Bench:
@@ -47,10 +93,16 @@ class Bench:
         self.request = self.node.create_publisher(Request, "/sim/m3/request", 10)
         self.bind = self.node.create_publisher(Request, "/sim/m3/bind", 10)
         self.replay = self.node.create_publisher(String, "/sim/m3/inject", 10)
-        path = Path(get_package_prefix("hn_device")) / "lib/hn_device/bench_observer"
-        cmd = [str(path), "--ros-args"]
-        for key, value in dict(self.params, record_path=record).items():
-            cmd.extend(["-p", f"{key}:={value}"])
+        if args.bundle:
+            launcher = Path(__file__).resolve().parents[3] / "runtime/jetson/observe.py"
+            cmd = [sys.executable, "-IB", launcher, "--bundle", args.bundle, "--sha256", args.sha256,
+                   "--board", args.board, "--leg", args.leg, "--run-id", str(run),
+                   "--domain", os.environ["ROS_DOMAIN_ID"], "--record", str(record)]
+        else:
+            path = Path(get_package_prefix("hn_device")) / "lib/hn_device/bench_observer"
+            cmd = [str(path), "--ros-args"]
+            for key, value in dict(self.params, record_path=record).items():
+                cmd.extend(["-p", f"{key}:={value}"])
         self.child = subprocess.Popen(cmd)
         stack.callback(terminate, self.child)
         # A local match can precede the remote graph's discovery of the publisher.
@@ -62,9 +114,11 @@ class Bench:
 
     def report(self, msg):
         assert len(msg.status) == 1
-        values = msg.status[0].values
+        status = msg.status[0]
+        values = status.values
         d = {v.key: v.value for v in values}
         assert len(d) == len(values) and self.params.items() <= d.items(), d
+        assert status.message == d["link"] and status.level == check_diagnostics(d, self.diag), d
         if d["event"] not in ("START", "TICK"):
             self.packets.append(d)
         self.diag = d
@@ -144,7 +198,7 @@ class Bench:
         assert d["stop"] == ("MOVING" if moving else "STOPPED"), d
 
 
-def exercise(g):
+def exercise(g, *, staged=False):
     f = g.fixture
     d = g.diag
     assert d["link"] == "WAITING" and d["stop"] == "UNKNOWN"
@@ -221,10 +275,13 @@ def exercise(g):
     g.phase("new generation, old feedback rejected")
     d = g.send(f.feedback(1, g.tick(), fault=(0, 0, 16)), "FB")
     assert d["calf.state"] == "INVALID" and int(d["calf.fault"]) == 16 and d["stop"] == "UNKNOWN", d
+    assert d["first_hazard"] == d["hazards"] == "CALF_FAULT" and d["first_hazard_ms"] == d["ms"], d
+    first_ms = d["ms"]
     g.phase("axis fault")
     g.check_axes(g.send(f.feedback(2, g.tick()), "FB"), 2)
     d = g.send(f.status(2, g.tick(), flags=1, fault_bits=4), "STATUS")
     assert d["estop"] == d["estop_latched"] == "true" and int(d["faults"]) == 4, d
+    assert d["hazards"] == "ESTOP|BOARD_FAULT|CALF_FAULT" and d["first_hazard_ms"] == first_ms, d
     g.phase("E-stop")
     d = g.send(f.status(3, g.tick()), "STATUS")
     assert d["estop"] == "false" and d["estop_latched"] == "true", d
@@ -248,7 +305,49 @@ def exercise(g):
     assert g.send(f.status(1, g.tick()), "STATUS")["hip.state"] == "UNAVAILABLE"
     g.check_axes(g.send(f.feedback(1, g.tick()), "FB"), 1)
     g.phase("replacement writer bound to fresh generation")
+    if staged:
+        # A simulated MCU reporting activity is a fault in this receive-only profile.
+        d = g.send(f.status(2, g.tick(), accepted=1, applied=1), "STATUS")
+        assert d["stop"] == "STOPPED" and d["observation"] == "OBSERVED", d
+        assert d["unexpected_activity"] == "true" and d["accepted"] == d["applied"] == "1", d
+        assert d["hazards"] == "ESTOP|UNEXPECTED_ACTIVITY|BOARD_FAULT|CALF_FAULT", d
+        assert d["first_hazard"] == "CALF_FAULT" and d["first_hazard_ms"] == first_ms, d
+        g.phase("unexpected control activity")
     return {}
+
+
+def arm_capture(g, args):
+    """Replay the actual Cortex-M4 observations through the independent SIM IF-12 fixture."""
+    manifest = json.loads((args.bundle / "manifest.json").read_bytes())
+    capture = args.capture.read_bytes()
+    digest = hashlib.sha256(capture).hexdigest()
+    assert digest == manifest["observations_sha256"] and len(capture) == 416
+    assert struct.unpack_from("<3I", capture) == (manifest["board_id"], manifest["config"], manifest["revision"])
+    leg = LEGS.index(args.leg)
+    for phase in (0, 1):
+        slots = range(leg * 3, leg * 3 + 3)
+        values = [struct.unpack_from("<Iiii", capture, 32 + 16 * (phase * 12 + i)) for i in slots]
+        ids, q, dq, tau = zip(*values)
+        assert [code & 255 for code in ids] == list(slots)
+        faults = [code >> 8 for code in ids]
+        assert all(bool(f) == bool(phase) for f in faults)
+        seq = 2 + phase
+        pos, vel, effort = ([x / 1000 for x in vals] for vals in (q, dq, tau))
+        frame = g.fixture.feedback(seq, g.tick(), pos, vel, effort=effort, fault=faults)
+        d = g.send(frame, "FB")
+        assert int(d["config"]) == manifest["config"] and d["first_hazard"] == "CALF_FAULT"
+        if not phase:
+            g.check_axes(d, seq)
+        for i, axis in enumerate(AXES):
+            assert int(d[axis + ".fault"]) == faults[i]
+            assert d[axis + ".bus"] == manifest["ports"][leg]
+            if phase:
+                assert d[axis + ".state"] == "INVALID" and d[axis + ".position"] == ""
+            else:
+                for field, expected in (("position", pos), ("velocity", vel), ("effort", effort)):
+                    assert abs(float(d[axis + "." + field]) - expected[i]) < 1e-6
+        g.phase("ARM faults" if phase else "ARM observations")
+    return digest
 
 
 def physics(g, path):
@@ -278,8 +377,14 @@ def main():
     parser.add_argument("--board", choices=BOARDS, required=True)
     parser.add_argument("--leg", choices=LEGS, required=True)
     parser.add_argument("--output", required=True, type=Path)
-    parser.add_argument("--trace", type=Path)
+    profile = parser.add_mutually_exclusive_group()
+    profile.add_argument("--trace", type=Path)
+    profile.add_argument("--bundle", type=Path)
+    parser.add_argument("--sha256")
+    parser.add_argument("--capture", type=Path)
     args = parser.parse_args()
+    if len({args.bundle is None, args.sha256 is None, args.capture is None}) != 1:
+        parser.error("--bundle, --sha256 and --capture must be supplied together")
     if not __debug__:
         parser.error("run without -O to enable test assertions")
     record = args.output.resolve().with_suffix(".csv")
@@ -290,7 +395,10 @@ def main():
     try:
         with ExitStack() as stack:
             g = Bench(stack, args, record)
-            results = physics(g, args.trace) if args.trace else exercise(g)
+            results = physics(g, args.trace) if args.trace else exercise(g, staged=bool(args.bundle))
+            if args.bundle:
+                results["manifest_sha256"] = args.sha256
+                results["observations_sha256"] = arm_capture(g, args)
             g.until(time.monotonic() + .06)
             g.graph()
             terminate(g.child)
@@ -305,6 +413,10 @@ def main():
         rows = list(csv.DictReader(stream))
     assert all(None not in r and None not in r.values() and g.params.items() <= r.items() for r in rows)
     assert rows[0]["event"] == "START" and any(r["event"] == "TICK" for r in rows)
+    previous = None
+    for row in rows:
+        check_diagnostics(row, previous)
+        previous = row
     assert [r for r in rows if r["event"] not in ("START", "TICK")] == g.packets, "CSV/diagnostics mismatch"
     results.update(g.params, record_path=str(record), events=g.events, received_frames=len(g.packets),
                    rejected=g.rejections, graph_checks=g.checks, tx_frames=len(g.tx))

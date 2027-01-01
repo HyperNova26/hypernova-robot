@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "hn_device/bench.hpp"
+#include "hn_device/bench_diagnostics.hpp"
 
 #include <gtest/gtest.h>
 
@@ -49,6 +50,18 @@ hn_frame wire(const hn_message & m) {
 class BenchTest : public testing::Test {
 protected:
   Bench bench{run, "R7", "FL", "SIM_MCU"};
+  BenchDiagnostics diagnostics;
+
+  Bench::Fields report(std::uint64_t elapsed, const char * event = "TICK") {
+    auto fields = bench.snapshot(start + elapsed);
+    fields["event"] = event;
+    diagnostics.append(fields);
+    EXPECT_EQ(fields.at("bench_version"), "1");
+    EXPECT_EQ(fields.at("motion_allowed"), "false");
+    EXPECT_EQ(fields.at("restart_allowed"), "false");
+    EXPECT_EQ(fields.at("body_support"), "UNKNOWN");
+    return fields;
+  }
 
   bool receive(const hn_message & m, std::uint64_t elapsed = 0) {
     return bench.ingest(wire(m), start + elapsed, start + elapsed);
@@ -330,6 +343,104 @@ TEST_F(BenchTest, RetainsFaultEvidenceWithoutReplacingCurrentValuesOnReplay) {
   activity.body.status.accepted = activity.body.status.applied = 1;
   ASSERT_TRUE(receive(activity, 10));
   EXPECT_EQ(bench.snapshot(start + 10).at("unexpected_activity"), "true");
+}
+
+TEST_F(BenchTest, PassiveObservationDistinguishesMissingInvalidStaleAndLost) {
+  EXPECT_EQ(report(0, "START").at("observation"), "STARTING");
+  EXPECT_EQ(report(0).at("observation"), "WAITING");
+  ASSERT_TRUE(receive(message(HN_STATUS)));
+  EXPECT_EQ(report(0).at("observation"), "UNMEASURED");
+  ASSERT_TRUE(receive(message(HN_FB)));
+  const auto good = report(0);
+  EXPECT_EQ(good.at("observation"), "OBSERVED");
+  EXPECT_EQ(good.at("stop"), "STOPPED");
+  EXPECT_EQ(good.at("imu.state"), "UNAVAILABLE");
+  auto fb = message(HN_FB, 2, 1010);
+  fb.body.fb.valid = 5;
+  ASSERT_TRUE(receive(fb, 10));
+  EXPECT_EQ(report(10).at("observation"), "INVALID");
+  ASSERT_TRUE(receive(message(HN_STATUS, 2, 1110), 110));
+  EXPECT_EQ(report(120).at("observation"), "STALE");
+  const auto lost = report(410);
+  EXPECT_EQ(lost.at("observation"), "NEED_GENERATION");
+  EXPECT_TRUE(lost.at("first_hazard").empty());
+  EXPECT_TRUE(lost.at("first_hazard_ms").empty());
+  EXPECT_TRUE(lost.at("hazards").empty());
+}
+
+TEST_F(BenchTest, MissingPowerObservationIsNotAClaimOfPowerLoss) {
+  auto status = message(HN_STATUS);
+  status.body.status.valid = HN_ESTOP | HN_CONTACTOR;
+  ASSERT_TRUE(receive(status));
+  ASSERT_TRUE(receive(message(HN_FB)));
+  const auto s = report(0);
+  EXPECT_EQ(s.at("observation"), "UNMEASURED");
+  EXPECT_TRUE(s.at("bus_volts").empty());
+  EXPECT_TRUE(s.at("hazards").empty());
+  EXPECT_EQ(s.at("stop"), "STOPPED");
+  status = message(HN_STATUS, 2, 1010);
+  status.body.status.valid &= ~HN_BATTERY;
+  status.body.status.bus_mv = 0;
+  ASSERT_TRUE(receive(status, 10));
+  const auto observed = report(10);
+  EXPECT_EQ(observed.at("observation"), "OBSERVED");
+  EXPECT_DOUBLE_EQ(std::stod(observed.at("bus_volts")), 0.);
+  EXPECT_TRUE(observed.at("battery_fraction").empty());
+  EXPECT_TRUE(observed.at("hazards").empty());
+}
+
+TEST_F(BenchTest, DiagnosticsRetainFirstHazardThroughFurtherFaultsAndNewGeneration) {
+  ASSERT_TRUE(receive(message(HN_STATUS)));
+  auto fb = message(HN_FB, 1, 1011);
+  fb.body.fb.axes[2].fault = 16;
+  ASSERT_TRUE(receive(fb, 11));
+  auto s = report(11, "FB");
+  EXPECT_EQ(s.at("observation"), "INVALID");
+  EXPECT_EQ(s.at("first_hazard"), "CALF_FAULT");
+  EXPECT_EQ(s.at("first_hazard_ms"), std::to_string(start + 11));
+  auto status = message(HN_STATUS, 2, 1020);
+  status.body.status.flags = HN_ESTOP;
+  status.body.status.fault_bits = 4;
+  ASSERT_TRUE(receive(status, 20));
+  s = report(20, "STATUS");
+  EXPECT_EQ(s.at("hazards"), "ESTOP|BOARD_FAULT|CALF_FAULT");
+  EXPECT_EQ(s.at("first_hazard"), "CALF_FAULT");
+  bench.disconnect();
+  EXPECT_EQ(report(25).at("observation"), "NEED_GENERATION");
+  status = message(HN_STATUS);
+  ++status.identity.generation;
+  ASSERT_TRUE(receive(status, 30));
+  EXPECT_EQ(report(30).at("observation"), "UNMEASURED");
+  fb = message(HN_FB);
+  fb.identity = status.identity;
+  ASSERT_TRUE(receive(fb, 30));
+  s = report(30, "FB");
+  EXPECT_EQ(s.at("observation"), "OBSERVED");
+  EXPECT_EQ(s.at("stop"), "STOPPED");
+  EXPECT_EQ(s.at("first_hazard"), "CALF_FAULT");
+  EXPECT_EQ(s.at("first_hazard_ms"), std::to_string(start + 11));
+  EXPECT_EQ(s.at("hazards"), "ESTOP|BOARD_FAULT|CALF_FAULT");
+}
+
+TEST_F(BenchTest, RejectedHazardsUseDetectionTimeAndDeterministicTieOrder) {
+  auto status = message(HN_STATUS);
+  status.body.status.flags = HN_ESTOP;
+  status.body.status.applied = 1;
+  status.body.status.fault_bits = 8;
+  ASSERT_FALSE(bench.ingest(wire(status), start, start + 15));
+  auto s = report(15, "REJECT");
+  EXPECT_EQ(s.at("observation"), "WAITING");
+  EXPECT_EQ(s.at("first_hazard"), "ESTOP");
+  EXPECT_EQ(s.at("first_hazard_ms"), std::to_string(start + 15));
+  EXPECT_EQ(s.at("hazards"), "ESTOP|UNEXPECTED_ACTIVITY|BOARD_FAULT");
+  ASSERT_TRUE(receive(message(HN_STATUS), 16));
+  auto fb = message(HN_FB);
+  fb.body.fb.axes[0].fault = 4;
+  fb.body.fb.axes[1].fault = 16;
+  ASSERT_TRUE(receive(fb, 16));
+  s = report(16, "FB");
+  EXPECT_EQ(s.at("hazards"), "ESTOP|UNEXPECTED_ACTIVITY|BOARD_FAULT|HIP_FAULT|THIGH_FAULT");
+  EXPECT_EQ(s.at("first_hazard_ms"), std::to_string(start + 15));
 }
 }  // namespace
 }  // namespace hn_device

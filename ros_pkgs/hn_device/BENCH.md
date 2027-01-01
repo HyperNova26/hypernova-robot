@@ -8,6 +8,12 @@
 앱은 MCU에 어떤 프레임도 보내지 않습니다. 기동·단절·재연결 시에도 정지 요청, heartbeat, 센서 조회를 보내지 않습니다.
 이 시험은 가상 MCU의 자발적인 상태 보고를 전제로 합니다. 실제 CAN FD, RS-485와 모터 전원은 사용하지 않습니다.
 
+## M43 보드별 수신 환경
+
+[보드별 패키지 검증](../../docs/architecture/m43-device-readiness.md)은 관측기만 빌드합니다.
+`observation`은 현재 관측 품질을, `hazards`와 `first_hazard`, `first_hazard_ms`는 같은 프로세스에서 누적한 위험과 최초 감지 시각을 나타냅니다.
+`STOPPED`나 `OBSERVED`일 때도 `body_support=UNKNOWN`이며 `motion_allowed`와 `restart_allowed`는 항상 거짓입니다.
+
 ## 실행
 
 저장소 루트에서 아래 명령 중 하나를 실행합니다. 두 번째 명령은 첫 번째의 장애 시험을 포함합니다.

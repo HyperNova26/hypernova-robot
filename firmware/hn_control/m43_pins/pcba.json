@@ -1,0 +1,15 @@
+{
+  "board": "PCBA",
+  "source": "https://github.com/HyperNova26/hypernova-robot/blob/dd2fa2a/hardware/main-control-board/README.md#L44-L74",
+  "source_blob": "13ba8678da250a989a862d816d65bafe364f6bbd",
+  "uart": [
+    {"leg": "FL", "port": "USART2", "tx": "PA2", "rx": "PA3", "de": "PA1"},
+    {"leg": "FR", "port": "USART3", "tx": "PB10", "rx": "PB11", "de": "PB14"},
+    {"leg": "RL", "port": "UART4", "tx": "PC10", "rx": "PC11", "de": "PA15"},
+    {"leg": "RR", "port": "UART5", "tx": "PC12", "rx": "PD2", "de": "PB4"}
+  ],
+  "txen": "PB2",
+  "can": {"port": "FDCAN2", "tx": "PB13", "rx": "PB12", "stb": "PB15"},
+  "observations": {"motor_voltage": "PA0", "power_good": "PB1", "estop": null, "contactor_open": null},
+  "reserved": {"usb_dm": "PA11", "usb_dp": "PA12", "swdio": "PA13", "swclk": "PA14"}
+}
