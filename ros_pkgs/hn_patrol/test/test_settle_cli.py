@@ -41,16 +41,16 @@ builtin source "$@"
 """
 
 
-def invoke(tmp_path, *args, domain=91, fail_domain=0, audit_status=0):
+def invoke(tmp_path, *args, domain=91, fail_domain=0, audit_status=0, setup=""):
     tools = tmp_path / "bin"
     tools.mkdir()
     (tmp_path / "repo").symlink_to(SCRIPT.parents[3], target_is_directory=True)
-    for tool in ("dirname", "mktemp", "mkdir", "grep", "tail"):
+    for tool in ("dirname", "mktemp", "mkdir", "grep", "tail", "realpath"):
         (tools / tool).symlink_to(shutil.which(tool))
     env = dict(PATH=str(tools), HOME=str(tmp_path), TMPDIR=str(tmp_path),
                ROS_DOMAIN_ID=str(domain), ROS_STATIC_PEERS="must_be_unset",
                FAIL_DOMAIN=str(fail_domain), AUDIT_STATUS=str(audit_status))
-    return subprocess.run(["/bin/bash", "-c", STUBS, "stub", str(SCRIPT), "--gait-settle", *args],
+    return subprocess.run(["/bin/bash", "-c", setup + STUBS, "stub", str(SCRIPT), "--gait-settle", *args],
                           env=env, text=True, capture_output=True, timeout=5)
 
 
@@ -105,3 +105,27 @@ def test_failed_run_or_audit_fails_batch_but_retains_all_attempts(tmp_path, fail
     assert all((path / "log").is_file() for path in outputs)
     assert (work / "audit-args").read_text().splitlines()[-2:] == list(map(str, outputs))
     assert (work / "settle.json").is_file()
+
+
+def test_relative_paths_survive_isolated_build(tmp_path):
+    # The runner changes cwd before it exports the actor and starts the trial.
+    # Resolving the final Python symlink would silently leave the selected venv.
+    root = tmp_path / "caller"
+    root.mkdir()
+    (root / "nav prefix").mkdir()
+    actor = root / "actor"
+    actor.write_text('#!/bin/bash\nprintf "%s\\n" "$0" "$AMENT_PREFIX_PATH" "$TMPDIR" > actor-paths\n')
+    actor.chmod(0o700)
+    (root / "venv").symlink_to(actor)
+    env = """
+cd "$TMPDIR/caller"
+export TMPDIR=.. HN_DATA_DIR="data root" HN_NAV2_PREFIX="nav prefix" HN_ACTOR_PYTHON=./venv
+"""
+    run = invoke(tmp_path, "library", "5", "1", setup=env)
+    assert run.returncode == 0, run.stderr
+    work, = tmp_path.glob("hn-m15.*")
+    python, nav, tmp = (work / "actor-paths").read_text().splitlines()
+    assert Path(python) == root / "venv"
+    assert nav == str(root / "nav prefix") and tmp == str(tmp_path)
+    trial = (work / "library-1" / "log").read_text().splitlines()
+    assert trial[trial.index("--data") + 1] == str(root / "data root")

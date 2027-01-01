@@ -8,10 +8,14 @@
 Jetson Orin Nano, STM32G474RE, 12축 GO-M8010-6과 IF-12 v1을 유지한다.
 [기준 인터페이스](./single-robot-patrol.md)의 상태·명령 메시지, 승인·취소 절차, 축 순서와 운용 한계는 그대로 사용한다.
 
+[M44 인수인계](./m44-handoff.md)에 기본·통합 실행 명령을 정리했다. 아래 변경 위치는 M42·M43을 포함한다.
+
 ## 변경할 때 먼저 볼 코드
 
 | 변경 | 수정 위치 | 변경 후 확인할 경계 |
 | --- | --- | --- |
+| GPIO 핀 변경 | [설계별 핀 표와 생성기](../../firmware/hn_control/m43_pins/) | 설계 판본·예약선·충돌·미확인 입력을 대조하고 [수신 묶음](./m43-device-readiness.md)을 두 보드 모두 재검사 |
+| 위치 상실과 승인 | [독립 관측](../../ros_pkgs/hn_patrol/hn_patrol/absolute_fix.py), [복구 상태](../../ros_pkgs/hn_patrol/hn_patrol/recovery.py), [관제](../../ros_pkgs/hn_gateway/hn_gateway/recovery_gateway.py) | 위치 확인·경로 승인 분리, 보류 중 영속도, 세션 해제와 재기동 시 승인 폐기 |
 | 같은 보드에서 다리별 UART 연결 변경 | [보드 매핑](../../firmware/hn_link/src/mapping.c)과 구성 ID | 호스트와 MCU가 같은 매핑으로 정방향·역방향 조회. [독립 기대값](../../ros_pkgs/hn_device_protocol/test/test_mapping.cpp)으로 포트와 24개 시험 슬롯 확인 |
 | 장치 상태 해석, 선택 계측 추가 | [피드백 변환](../../runtime/hn_runtime/feedback.py)과 해당 수집부 | 세션·순번·CRC·측정 시각이 맞는 STATUS 1개와 FB 4개만 채택. 미측정은 `None`, 0과 구별 |
 | 몸체·지형 센서 입력 변경 | [SensorPort와 관측 변환](../../runtime/hn_runtime/observation.py) | 단위·시각·형상과 갱신 주기를 검사한 뒤 축 순서를 변환. 관측 실패 시 이전 결과 폐기 |

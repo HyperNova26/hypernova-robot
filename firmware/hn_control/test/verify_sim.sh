@@ -9,7 +9,8 @@ fi
 test_dir=$(cd "$(dirname "$0")" && pwd)
 root=$(git -C "$test_dir" rev-parse --show-toplevel)
 revision=44c6847207db06d232d8eee19bccab473123f815
-work=$(mktemp -d "${TMPDIR:-/tmp}/hn-m22.XXXXXXXX")
+source "$test_dir/sim_workspace.sh"
+work=$(hn_new_sim_workspace "m22")
 echo "M22 build and reports: $work"
 cd "$work"
 motor=firmware/nucleo-g474-motor-test
@@ -30,7 +31,7 @@ else
 fi
 # Build the actual host adapter against the pinned interface and exercise IF-12 first.
 TMPDIR="$work" bash "$root/ros_pkgs/hn_device_protocol/test/verify_sim.sh" "$@" | tee protocol.log
-link=$(sed -n 's/^M2 build and logs: //p' protocol.log)
+link=$(hn_sim_child_dir "$work" link)
 source /opt/ros/jazzy/setup.bash
 source "$link/install/local_setup.bash"
 trace=()

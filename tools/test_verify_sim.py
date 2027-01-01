@@ -1,0 +1,99 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Failure paths use empty directories and subprocess stubs, never a ROS graph."""
+import json
+import os
+
+import pytest
+
+import verify_sim as sim
+
+
+@pytest.mark.parametrize("kind", ["empty", "link", "duplicate", "file"])
+def test_only_one_local_build_is_accepted(tmp_path, kind):
+    first = tmp_path / "hn-m36.12345678"
+    if kind == "link":
+        first.symlink_to(tmp_path, target_is_directory=True)
+    elif kind == "duplicate":
+        first.mkdir()
+        (tmp_path / "hn-m36.abcdefgh").mkdir()
+    elif kind == "file":
+        first.touch()
+    with pytest.raises(ValueError):
+        sim.single_build(tmp_path, "m36")
+
+
+def test_failure_preserves_safety_boundary_and_log(tmp_path, monkeypatch):
+    def fail(cmd, **opts):
+        opts["stdout"].write("deliberate failure")
+        return sim.subprocess.CompletedProcess(cmd, 7)
+    monkeypatch.setattr(sim.subprocess, "run", fail)
+    with pytest.raises(ValueError, match="quick exited 7"):
+        sim.run(tmp_path, {}, True)
+    summary = json.loads((tmp_path / "summary.json").read_bytes())
+    assert not summary["checks_passed"] and not summary["hardware_approved"]
+    assert summary["current"] == "quick" and not summary["stages"]
+    assert (tmp_path / "quick.log").read_text() == "deliberate failure"
+    assert not (tmp_path / "web.log").exists()
+
+
+def test_full_requires_reference_and_keepout(tmp_path, monkeypatch):
+    monkeypatch.setattr(sim, "reference_available", lambda: False)
+    env = dict(os.environ, ROS_DOMAIN_ID="93", HN_DATA_DIR=str(tmp_path), HN_ACTOR_PYTHON="/absent")
+    with pytest.raises(ValueError) as error:
+        sim.preflight(True, env)
+    for text in ("ROS_DOMAIN_ID", sim.SOURCE, "keepout_mask.yaml", "sim_nogo.yaml", "scene.xml", "PyTorch"):
+        assert text in str(error.value)
+
+
+def test_existing_directory_never_reused(monkeypatch, tmp_path):
+    monkeypatch.setattr(sim.sys, "argv", ["verify_sim.py", "--out", str(tmp_path)])
+    (tmp_path / "summary.json").write_text("previous")
+    with pytest.raises(SystemExit) as error:
+        sim.main()
+    assert error.value.code == 1
+    assert (tmp_path / "summary.json").read_text() == "previous"
+
+
+@pytest.fixture
+def held():
+    audit = dict(case="mismatch", run_id="held", policy_approved=False, robots=1, board="R7",
+                 observer=dict(state="SUPPORTED"), wire=dict(crc_errors=0, go_replies=120), steps=10,
+                 nonzero_while_held=0, outcome="HELD", rejected_scans=3, installed_step=None,
+                 position_confirmed_step=None, m1_released_step=None, resumed_step=None)
+    restart = dict(case="mismatch", run_ids=["held"], restarts=[
+        dict(active_goals=0, drive_enabled=False, stale_denied=True) for _ in range(2)])
+    return audit, restart
+
+
+def test_matching_hold_is_not_reported_as_a_completed_mission(held):
+    from sim_evidence import verify_runs
+    assert verify_runs("mismatch", *held)["outcome"] == "HELD"
+
+
+@pytest.mark.parametrize("change", [
+    lambda a, r: a.update(nonzero_while_held=1),
+    lambda a, r: a.update(position_confirmed_step=3),
+    lambda a, r: a.update(outcome="SUCCEEDED"),
+    lambda a, r: a["wire"].update(go_replies=119),
+    lambda a, r: a.update(policy_approved=True),
+    lambda a, r: r.update(run_ids=["another"]),
+    lambda a, r: r["restarts"].pop(),
+    lambda a, r: r["restarts"][1].update(drive_enabled=True),
+])
+def test_inconsistent_or_unsafe_record_is_rejected(held, change):
+    from sim_evidence import verify_runs
+    change(*held)
+    with pytest.raises(ValueError):
+        verify_runs("mismatch", *held)
+
+
+def test_path_approval_cannot_precede_position_confirmation(held):
+    from sim_evidence import verify_runs
+    audit, restart = held
+    audit.update(case="recover", outcome="SUCCEEDED", lost_step=1, stopped_step=3, installed_step=5,
+                 position_confirmed_step=7, m1_released_step=7, resumed_step=8)
+    restart.update(case="recover")
+    assert verify_runs("recover", audit, restart)["restarts"] == 2
+    audit["resumed_step"] = 6
+    with pytest.raises(ValueError):
+        verify_runs("recover", audit, restart)

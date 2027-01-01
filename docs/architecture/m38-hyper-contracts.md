@@ -4,6 +4,9 @@
 
 2027-01-01 · 기준 커밋 `9419dd8` · [통합 순찰](./m36-integrated-patrol.md) · [고장 정지](./m37-fault-stop.md) · [인수 조건](./patrol-acceptance.md)
 
+[M44 실행 안내](./m44-handoff.md) · 이 문서의 계약은 M39의 모듈 분리와 M42·M43의 복구 및 수신 진단까지 포함한다.
+아래 시험 횟수와 기준 커밋은 M38 시점의 기록이다.
+
 **한 기체의 실행 경로와 변경 책임을 고정한다.** 대상은 Jetson Orin Nano, STM32G474RE, GO-M8010-6 12축이다.
 Jetson과 MCU 사이는 CAN FD, MCU와 네 다리 사이는 다리별 RS-485 4 Mbps로 설계한다.
 여기서 확정한 범위는 SW와 가상 장치의 계약이다. 보드 핀, 전기적 동작, 모터 보정과 실물 보행은 미검증이다.
@@ -53,6 +56,19 @@ flowchart TD
 기존 `hn_interfaces`, IF-12와 GO 프레임 형식은 유지한다. 새 메시지는 로컬 SIM 전용 `hn_sim_interfaces`에 둔다.
 통합 구성은 `HN_BUILD_M5=ON`으로 감시기와 소비자를 함께 빌드한다. 독립 M1 관측기만으로는 이 구성에 이동 자격을 제공할 수 없다.
 
+### 관제 요청과 위치 복구
+
+[HTTP 서버](../../ros_pkgs/hn_gateway/hn_gateway/server.py)는 같은 출처의 JSON 요청을 처리한다. 조종권은 한 세션에만 발급한다.
+[허용 필드와 유효성 검사](../../ros_pkgs/hn_gateway/hn_gateway/gateway.py)는 HTTP 요청과 임무 엔진 사이의 기준이다.
+
+| 경계 | 요청·응답 | 거부·만료 조건 |
+| --- | --- | --- |
+| 세션 | `POST /api/claim`의 `operator`로 토큰을 받고 `X-HN-Session`으로 전달한다. `GET /api/state`에서 최신 `session.ticket`과 `queue_version`을 읽는다. | 조회는 조종권을 연장하지 않는다. `POST /api/heartbeat`의 증가하는 순번과 유효한 화면 응답이 필요하다. 1.5초 만료 또는 반납 시 회수한다. |
+| 임무 | `POST /api/command`에 `request_id`, `ticket`, `action`, `params`를 보낸다. 큐 변경 시 `params.expected_queue_version`을 전달한다. | 같은 요청의 재시도는 원래 ID를 유지한다. 응답 재조회로 승인 또는 실행 횟수를 늘리지 않는다. 판본이 바뀌면 상태를 다시 읽고 새 요청을 만든다. |
+| 위치 | [복구 관제](../../ros_pkgs/hn_gateway/hn_gateway/recovery_gateway.py)의 `CONFIRM`에서 `confirm_position`에 실행 ID, 큐 판본, `token`을 전달한다. | 관측이 만료되거나 세션이 끊기면 후보를 폐기한다. 감시기의 위치 보류 재검사는 로컬 SIM에 한정하며 이동 허가를 만들지 않는다. |
+| 경로 | `REVIEW`에서 재검토한 뒤 `resume`에 같은 `run_id`, 갱신한 큐 판본과 해당 경로의 `detour_token`을 보낸다. | 위치 토큰과 경로 토큰은 교환할 수 없다. 검토 실패, 시작점 불일치, 잔량 부족 또는 다른 고장이 있으면 보류한다. |
+| 이력 | `GET /api/events?after=순번`과 `GET /api/report/실행ID`로 읽는다. [DB 재기동 검사](../../ros_pkgs/hn_gateway/test/m34_restart.py)가 임무·점검·충전 이력을 대조한다. | 재기동 시 이전 목표·주행 세대·위치 확인과 경로 승인을 재사용하지 않는다. |
+
 ### 통합 SIM의 ROS 2 연결
 
 | 토픽 | 발행자와 소비자 | 책임 |
@@ -62,6 +78,14 @@ flowchart TD
 | `/cmd_vel_nav` | `controller_server` → `hn_motion_guard` | 자동 후보만 전달. `/cmd_vel_recovery`의 복구 출력은 격리 |
 | `/sim/m5/decision`, `/cmd_vel` | `hn_motion_guard` → `hn_sim_nav` | 유일한 주행 결정과 속도 쌍. `hn_patrol`은 결정만 별도로 관측 |
 | `/sim/guard/diagnostics` | `guard_monitor` → 관제·시험 도구 | 표시 문구와 상세 원인을 바꿔도 주행 자격과 유효시간은 유지 |
+
+### 수신 전용 SIM
+
+[단일 다리 관측기](../../ros_pkgs/hn_device/BENCH.md)는 통합 주행과 분리된 구성이다.
+가상 MCU가 `/sim/m4/rx`로 [BenchFrame](../../ros_pkgs/hn_sim_interfaces/msg/BenchFrame.msg)을 전달한다.
+관측기는 `/sim/m4/diagnostics`의 `DiagnosticArray`와 CSV에 같은 필드를 기록한다.
+`bench_version=1`에서 `observation`은 현재 관측 품질, `hazards`는 누적 위험, `first_hazard_ms`는 호스트의 최초 감지 시각이다.
+세 축이 정지해도 기체 지지는 `UNKNOWN`이다. 이동과 재기동 허가는 항상 거짓이며 MCU 송신 경로가 없다.
 
 ## 2. 시간과 정지 계약
 

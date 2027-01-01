@@ -230,13 +230,7 @@ pkg=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 root=$(git -C "$pkg" rev-parse --show-toplevel)
 export PYTHONDONTWRITEBYTECODE=1
 gateway="$root/ros_pkgs/hn_gateway"
-if [[ -n ${HN_DATA_DIR:-} ]]; then
-    HN_DATA_DIR=$(realpath -m "$HN_DATA_DIR")
-    export HN_DATA_DIR
-fi
-if [[ -n ${HN_NAV2_PREFIX:-} ]]; then
-    HN_NAV2_PREFIX=$(realpath -m "$HN_NAV2_PREFIX")
-fi
+. "$pkg/test/sim_paths.sh"
 export PYTHONPATH="$root/runtime:$pkg:$gateway:${PYTHONPATH:-}"
 python3 -B -m pytest -p no:cacheprovider -q "$pkg/test" "$gateway/test"
 if [[ $milestone == m3[23456] ]]; then node "$gateway/test/test_m32_ui.mjs"; fi
@@ -302,12 +296,7 @@ PYTHONDONTWRITEBYTECODE= colcon build --base-paths "${packages[@]}" --packages-u
 source "$work/install/local_setup.bash"
 . "$root/tools/fastdds_sim.sh"
 export PYTHONPATH="$work/policies/route_walk:$work/ros_pkgs/hn_robot_state:$PYTHONPATH"
-# A separate Jazzy prefix is useful on a host with only the base ROS installation.
-if [[ -n ${HN_NAV2_PREFIX:-} ]]; then
-    export AMENT_PREFIX_PATH="$HN_NAV2_PREFIX:$AMENT_PREFIX_PATH"
-    export LD_LIBRARY_PATH="$HN_NAV2_PREFIX/lib:$HN_NAV2_PREFIX/../../../usr/lib:$LD_LIBRARY_PATH"
-    export PYTHONPATH="$HN_NAV2_PREFIX/lib/python3.12/site-packages:$HN_NAV2_PREFIX/local/lib/python3.12/dist-packages:$PYTHONPATH"
-fi
+hn_patrol_use_nav2_prefix
 export_actor() {
     "${HN_ACTOR_PYTHON:-python3}" -B policies/route_walk/export_actor.py policies/urdf_v1/policy_io.yaml \
         policies/urdf_v1/pretrained/hn_hyperv1_rough_lidar_model_4999.pt "$work/actor.npz"
@@ -385,6 +374,7 @@ if ((stage >= 10)); then
             if (( recovery )) && [[ $trial == recover || $trial == mismatch ]]; then
                 ASAN_OPTIONS=detect_leaks=0 python3 -B "$gateway/test/m42_audit.py" "$folder" \
                     --root "$work" --data "$data" --bridge "$build/sanitized/loop_bridge" --case "$trial"
+                python3 -B "$gateway/test/m34_restart.py" "$folder" --m42
                 continue
             fi
             ASAN_OPTIONS=detect_leaks=0 python3 -B "$gateway/test/${audit}_audit.py" "$folder" \

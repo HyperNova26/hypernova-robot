@@ -1,0 +1,36 @@
+name: HYPER offline SIM
+
+on:
+  pull_request:
+    paths:
+      - "firmware/**"
+      - "runtime/**"
+      - "ros_pkgs/**"
+      - "policies/**"
+      - "tools/**"
+      - ".github/workflows/sim.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  quick:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install offline test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends python3-pytest python3-numpy python3-scipy python3-pil python3-yaml
+      - name: Check synthetic missions, interfaces, diagnostics and UI
+        run: /usr/bin/python3 -B tools/verify_sim.py --out "$RUNNER_TEMP/hyper-sim"
+      - name: Show results
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP/hyper-sim" || exit 1
+          cat summary.json
+          tail -n 15 ./*.log

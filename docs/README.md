@@ -6,6 +6,7 @@
 - [아키텍처](./architecture/README.md)
 - [한 대 순찰 시스템 설계 v2](./architecture/single-robot-patrol.md) · [장치 연동과 비상정지](./architecture/device-integration.md)
 - [개발 순서와 F01~F20 인수 조건](./architecture/patrol-acceptance.md)
+- [M44 시스템 SW·펌웨어 실행과 인수인계](./architecture/m44-handoff.md) · [계층별 인터페이스](./architecture/m38-hyper-contracts.md)
 - [M43 실물 연동 준비와 수신 전용 검증](./architecture/m43-device-readiness.md)
 - [M42 위치 복구와 예외 대응](./architecture/m42-position-recovery.md)
 - [M41 단일 기체 최종 통합 인수 평가](./architecture/m41-final-acceptance.md)

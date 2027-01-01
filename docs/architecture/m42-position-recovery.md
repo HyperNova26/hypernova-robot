@@ -43,6 +43,7 @@ bash ros_pkgs/hn_patrol/test/verify_sim.sh --m42
   기체의 물리 상태, 정지 관측과 모터 응답은 변조하지 않는다. 불일치 시험에서는 기준점 A의 상대 X 측정값에도 15 cm 오차를 넣는다.
 - `--m42 --serve`는 8842번 로컬 포트에서 관제 화면을 연다. 수동 실행에는 시험용 위치 상실과 기준점 오류를 주입하지 않는다.
 - 출력된 `M36 build and reports` 아래의 각 시험 폴더에서 `m42.json`과 `audit.json`을 확인한다. 기존 순찰 회귀는 `patrol/m36.json`과 `patrol/audit.json`에 기록한다.
+  M44부터 [재기동 검사](../../ros_pkgs/hn_gateway/test/m34_restart.py)가 각 DB 사본을 두 번 열고 `restart.json`에 판본·요청 재전송과 권한 차단 결과를 남긴다.
   [독립 재생 검사](../../ros_pkgs/hn_gateway/test/m42_audit.py)는 관제 요청과 SQLite 원장, 센서 관측, 보행 권한, 가상 MCU 통신과 12축 물리 궤적을 대조한다.
 
 ## 검증 결과

@@ -34,6 +34,16 @@ HyperNova는 스스로 움직이는 로봇을 직접 설계해서 만드는 팀 
 3. [저장소 정책](./docs/development/repository-policy.md) — 큰 파일이나 센서 데이터를 올리기 전에
 4. [안전 지침](./docs/operations/safety.md) — 실물에 전원을 넣기 전에
 
+### HYPER v1 시스템 SW와 펌웨어
+
+[실행·인수인계 안내](./docs/architecture/m44-handoff.md)에서 환경 준비, 시험별 로그와 실패 원인을 확인합니다.
+기본 검사는 지도와 실물 없이 실행합니다. 전체 검사는 ROS 2 Jazzy·Fast DDS, Nav2, 캠퍼스 v3, MuJoCo와 가상 MCU를 사용합니다.
+
+~~~bash
+python3 -B tools/verify_sim.py
+python3 -B tools/verify_sim.py --full --check
+~~~
+
 ## 문서
 
 - [문서 색인](./docs/README.md)

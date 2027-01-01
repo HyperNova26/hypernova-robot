@@ -3,8 +3,6 @@
 from contextlib import closing
 from datetime import datetime
 import json
-import os
-from pathlib import Path
 from shutil import copyfile
 
 from PIL import Image
@@ -24,16 +22,13 @@ def approved(p, name, distance, **params):
     return route["route_id"]
 
 
-def test_f03_v3_mask_revision_blocks_departure(tmp_path):
-    source = Path(os.environ.get("HN_DATA_DIR", Path.home() / "hypernova-data")) / "nav2_v3"
-    if not source.is_dir():
-        pytest.skip("optional PAIR360 v3 data bundle is not installed")
+def test_f03_v3_mask_revision_blocks_departure(tmp_path, nav2_v3):
     for name in ("map.yaml", "map.png", "keepout_mask.yaml"):
-        copyfile(source / name, tmp_path / name)
+        copyfile(nav2_v3 / name, tmp_path / name)
     with pytest.raises(ValueError, match="keepout_mask.png"):
         CampusMap.load(tmp_path)
     mask = tmp_path / "keepout_mask.png"
-    copyfile(source / mask.name, mask)
+    copyfile(nav2_v3 / mask.name, mask)
     meta = tmp_path / "keepout_mask.yaml"
     original = meta.read_bytes()
     spec = yaml.safe_load(original)

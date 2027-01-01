@@ -1,12 +1,12 @@
 # HyperNova SW 아키텍처 이해하기
 
-- 문서 상태: **초안**
+- 문서 상태는 초기 설계 설명이다. 현재 SIM 구현은 [실행 계약](./m38-hyper-contracts.md)과 [인수인계 안내](./m44-handoff.md)를 따른다.
 - 초안 작성: 2026-08-23 · 순찰 설계 v2 반영: 2026-12-30
 - 대상: HyperNova SW팀과 SW 인터페이스를 함께 정해야 하는 팀원
 
 [한 대 순찰 설계 v2](./single-robot-patrol.md) · [장치 연동 상세](./device-integration.md) · [구현 순서와 인수 조건](./patrol-acceptance.md)
 
-**현행** [원격 main 44c6847의 시뮬레이터](https://github.com/HyperNova26/hypernova-robot/blob/44c6847/policies/route_walk/sim_nav.py#L88-L186)는
+**기준 코드** [원격 main 44c6847의 시뮬레이터](https://github.com/HyperNova26/hypernova-robot/blob/44c6847/policies/route_walk/sim_nav.py#L88-L186)는
 보행 입력으로 `/cmd_vel`을 받는다. 보행과 위치추정 상태는 각각 `LocomotionStatus`, `LocalizationStatus`로 전달한다.
 
 **설계 제안** 아래에서는 HYPER v1 한 대를 대상으로 정상·고장 상황에서 명령과 상태가
@@ -464,26 +464,16 @@ SW 상태 확인과 명시적인 재활성 요청을 거치는 복구 절차가 
 7. E-stop의 실제 차단은 SW와 독립적이며 SW는 상태 반영과 복구 절차를 담당한다.
 8. 명령과 상태에는 source, timestamp, sequence 또는 동등한 추적 정보가 필요하다.
 
-## 9. 아직 확정하지 않는 것
+## 9. 구현에서 확정한 범위
 
-- 새 ROS 2 package와 node의 최종 이름
-- 새 topic, service, action의 이름과 schema
-- control·sensor·policy 실행 주기
-- QoS, deadline, timeout의 정량값
-- Joint Target의 기본 control mode
-- Jetson–MCU CAN FD 통신의 세부 규격과 packet format
-- fault별 clamp·reject·hold·torque-off 정책
-- 센서 fault별 허용 운용 모드
-- 실제 복구와 재활성 절차
+| 확인할 내용 | 기준 문서 |
+| --- | --- |
+| 호스트 모듈, 정책·피드백·순찰의 의존 방향 | [코드 계층](./m39-layer-separation.md) |
+| 관제 요청, 메시지, 유효기간, 정지와 복구 | [단일 기체 SIM 계약](./m38-hyper-contracts.md) |
+| 가상 MCU의 명령·응답·세션·고장 비트 | [IF-12 v1](../../firmware/hn_link/README.md) |
+| 보드 배선과 수신 전용 진단 | [실물 연동 준비](./m43-device-readiness.md) |
 
-이 항목은 시스템 요구사항, 팀 간 인터페이스, 기체 위험 분석과 PoC 시험 결과를
-근거로 확정한다. 지금은 구현 기술보다 책임과 데이터 의미를 먼저 고정한다.
+## 10. 실기와의 경계
 
-## 10. 다음 문서로 이어갈 내용
-
-1. 팀 경계별 Interface Control Document
-2. 공통 데이터 사전과 ROS 2 interface 초안
-3. Mode와 Fault state machine
-4. Jetson–MCU command·telemetry protocol
-5. sensor·command·communication fault 대응표
-6. [개발 계획](./patrol-acceptance.md)에 따른 BENCH 관측과 MOCK·SIM 병행 시험, 독립 차단 검증, 고정 기체 및 저속 실기 시험 기록
+위 계약은 가상 기체에서 검증했다. 실제 부팅과 핀 설정, 전기적 차단, 모터 보정과 기체 지지는 별도의 실기 검증이 필요하다.
+[시험 실행과 인수인계](./m44-handoff.md)에서 재현 방법과 미충족 항목을 확인한다.

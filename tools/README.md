@@ -10,6 +10,12 @@
 
 개인 경로가 박힌 일회성 script, 비밀정보, 생성된 binary는 넣지 마세요. 특정 패키지에서만 쓰는 도구는 그 패키지 가까이에 두고, 여러 영역에서 같이 쓰게 되면 그때 이 디렉터리로 올립니다.
 
+## 단일 기체 SIM 검사
+
+저장소 루트에서 `python3 -B tools/verify_sim.py`로 합성 임무·계층·수신 설정·웹 시험을 실행합니다.
+`--full --check`로 통합 환경을 먼저 확인하고 `--full`로 CPU 에뮬레이션, 위치 복구, 12축 순찰과 수신 진단을 연결합니다.
+[인수인계 안내](../docs/architecture/m44-handoff.md)에 의존성, 실행 결과와 개별 재현 방법을 정리했습니다.
+
 ## HYPER 관절 한계 검사
 
 `python3 tools/check_hyper_joint_limits.py`로 설정·좌우 대칭·작업공간을 검사합니다.

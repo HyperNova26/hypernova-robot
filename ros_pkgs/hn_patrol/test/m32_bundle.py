@@ -34,6 +34,7 @@ SOURCES = (
     "ros_pkgs/hn_patrol/test/sensor_plant.py", "ros_pkgs/hn_patrol/test/nav2_sim.py",
     "ros_pkgs/hn_patrol/test/gait_assets.py", "ros_pkgs/hn_motion_guard/test/sim_support.py",
     "ros_pkgs/hn_patrol/test/campus_runtime.py", "ros_pkgs/hn_patrol/test/verify_sim.sh",
+    "ros_pkgs/hn_patrol/test/sim_paths.sh",
 )
 M35_SOURCES = tuple(
     f"{directory}/{pattern}"

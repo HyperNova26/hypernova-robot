@@ -7,7 +7,6 @@ import copy
 import io
 import json
 import math
-from pathlib import Path
 from shutil import copyfile
 from types import SimpleNamespace
 
@@ -195,11 +194,8 @@ def test_invalid_waypoint_is_never_silently_accepted(point):
         CampusMap.synthetic().route([point])
 
 
-def test_v3_demo_when_local_data_is_available():
-    directory = Path.home() / 'hypernova-data' / 'nav2_v3'
-    if not directory.is_dir():
-        pytest.skip('optional PAIR360 v3 data bundle is not installed')
-    campus = CampusMap.load(directory)
+def test_v3_demo_when_local_data_is_available(nav2_v3):
+    campus = CampusMap.load(nav2_v3)
     assert campus.world_to_pixel(campus.station) == (340, 1054)
     short, long = [campus.route(points) for points in campus.demo_points()]
     assert campus.approval(short) and campus.approval(long)
@@ -393,14 +389,11 @@ def test_costmap_structure_and_active_layers_are_checked(terrain_case, fault):
         campus.check_nav2_costmap(msg)
 
 
-def test_local_v3_sim_with_separate_synthetic_terrain_and_costmap(tmp_path):
-    source = Path.home() / 'hypernova-data' / 'nav2_v3'
-    if not source.is_dir():
-        pytest.skip('optional PAIR360 v3 data bundle is not installed')
+def test_local_v3_sim_with_separate_synthetic_terrain_and_costmap(tmp_path, nav2_v3):
     directory = tmp_path / 'base'
     directory.mkdir()
     for name in ('map.yaml', 'map.png', 'keepout_mask.yaml', 'keepout_mask.png'):
-        copyfile(source / name, directory / name)
+        copyfile(nav2_v3 / name, directory / name)
     base = CampusMap.load(directory)
     with pytest.raises(ValueError, match='SIM_NOGO_REQUIRED'):
         Patrol(':memory:', base, mode='SIM')

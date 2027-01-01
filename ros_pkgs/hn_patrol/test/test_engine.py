@@ -2,7 +2,6 @@
 """Acceptance regressions for one queue, one robot and the virtual charger."""
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
-from pathlib import Path
 import math
 
 import pytest
@@ -490,11 +489,8 @@ def test_too_long_never_inserts_charger(system):
     assert p.state["reason"] == "TOO_LONG" and not p.state["charge_id"]
 
 
-def test_v3_sequential_with_charging():
-    directory = Path.home() / "hypernova-data/nav2_v3"
-    if not directory.is_dir():
-        pytest.skip("optional v3 map bundle is not installed")
-    p = Patrol(":memory:", CampusMap.load(directory))
+def test_v3_sequential_with_charging(nav2_v3):
+    p = Patrol(":memory:", CampusMap.load(nav2_v3))
     sim = Simulator(p)
     sim.seed_demo()
     start(p)
