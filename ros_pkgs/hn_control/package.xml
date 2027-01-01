@@ -1,0 +1,23 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright 2026 HYPERNOVA contributors -->
+<package format="3">
+  <name>hn_control</name>
+  <version>0.1.0</version>
+  <description>제어권명령관리 노드(뼈대). 모드에 맞는 이동 명령 하나를 골라 안전 위협 관리로 넘깁니다(IF-02·04·26)</description>
+  <maintainer email="hyper.robotics.khu@gmail.com">HYPERNOVA</maintainer>
+  <license>Apache-2.0</license>
+
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>geometry_msgs</exec_depend>
+  <exec_depend>hn_interfaces</exec_depend>
+  <exec_depend>launch</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
+
+  <test_depend>python3-pytest</test_depend>
+
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
+</package>
