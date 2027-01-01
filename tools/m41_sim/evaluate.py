@@ -8,7 +8,10 @@ from pathlib import Path
 import struct
 import sys
 
-import safety
+if __package__:
+    from . import safety
+else:
+    import safety
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT/"tools/m34_sim"))
@@ -101,9 +104,9 @@ def check_arm(build):
     return sha(arm/"result.bin")
 
 
-def shared_inputs(firmware, patrol, fw_build, sim_build):
+def shared_inputs(firmware, patrol, fw_build, sim_build, *, scene_case="patrol-1"):
     stops = read(firmware/"stops/summary.json")
-    scene = read(patrol/"patrol-1/source.json")
+    scene = read(patrol/scene_case/"source.json")
     require(all(stops[k] == scene[k] for k in ("assets", "mujoco", "numpy")), "mixed physical models")
     # Host bridges contain build paths. Compare the freestanding MCU objects
     # and deterministic device results produced in each independent build.

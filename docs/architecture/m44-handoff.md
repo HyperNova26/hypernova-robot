@@ -74,14 +74,17 @@ cat "$run/summary.json"
 
 `--check`는 도구와 주요 입력의 존재를 확인한다. 실제 빌드, 지도 내용, 통신과 기동 가능 여부는 통합 실행에서 확인한다.
 시험은 한 단계가 실패하면 종료하고 해당 로그와 앞 단계 결과를 보존한다.
+[M47](./m47-sim-evidence.md)부터 통합 검사에 로컬 관제 권한 시험용 OpenSSL과 원시 재생이 포함된다.
+추가로 [L3 교차 빌드 환경](./m46-l3-observer.md)이 있으면 `--full --l3`로 이번 위치 복구 기록을 ARM64에서도 확인할 수 있다.
 
 | 순서 | 결과 위치 | 확인 방법 |
 | --- | --- | --- |
 | 1 | `quick.log`, `web.log` | 기본 검사와 웹 이벤트 처리 결과를 확인한다. |
-| 2 | `firmware.log`, `hn-m38.*/stops/summary.json` | Cortex-M4 CPU와 호스트를 대조한다. 일반 빌드와 ASan·UBSan 재생 결과를 비교하고 지지 실패와 재출발 금지를 분리해 기록한다. |
-| 3 | `patrol.log`, `hn-m36.*/{recover,mismatch,patrol}/` | 위치 복구 성공, 기준점 불일치 보류, 두 임무와 선충전을 각각 실행한다. 각 폴더의 `audit.json`과 `restart.json`에서 같은 실행 ID와 DB 해시를 확인한다. |
-| 4 | `observer.log`, `observer/summary.json` | 이번 복구 실행의 `bus.jsonl.gz`를 재생한다. PCBA와 R7의 네 다리에서 수신 진단을 확인한다. |
-| 5 | `summary.json` | [결과 대조기](../../tools/sim_evidence.py)가 기준 커밋, 입력 자료, 제어 세션, 12축 응답 수, DB와 재생 원본의 일치를 확인한다. |
+| 2 | `ops.json`, `localization.json` | 로컬 관제 역할과 세션 회수, 3 m 스캔의 위치 후보와 이동 차단을 대조한다. |
+| 3 | `firmware.log`, `hn-m38.*/stops/summary.json` | Cortex-M4 CPU와 호스트를 대조한다. 일반 빌드와 ASan·UBSan 재생 결과를 비교하고 지지 실패와 재출발 금지를 분리해 기록한다. |
+| 4 | `patrol.log`, `hn-m36.*/{recover,mismatch,patrol}/` | 위치 복구 성공, 기준점 불일치 보류, 두 임무와 선충전을 각각 실행한다. 각 폴더의 `audit.json`과 `restart.json`에서 같은 실행 ID와 DB 해시를 확인한다. |
+| 5 | `observer/summary.json`, 선택 시 `l3/summary.json` | 이번 복구 실행의 `bus.jsonl.gz`를 재생한다. PCBA와 R7의 네 다리 및 선택한 L3의 수신 진단을 확인한다. |
+| 6 | `summary.json`, `evidence.json` | [결과 대조기](../../tools/sim_evidence.py)가 같은 입력과 실행 파일에 대해 원시 시계열 재생과 DB 재기동을 반복한다. 검사한 파일 목록과 기능별 판정 근거를 기록한다. |
 
 - `checks_passed=true`는 선택한 시험의 기대 동작이 재현됐다는 뜻이다. 진행 중이나 실패 시에는 `false`이며 `current`에서 해당 단계를 찾는다.
 - `safety.f15=FAIL`과 `f16=PARTIAL`인 동안 전체 인수는 `HELD`다. `hardware_approved`와 `policy_approved`는 항상 거짓이다.

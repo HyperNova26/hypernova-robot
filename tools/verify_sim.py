@@ -11,7 +11,8 @@ import subprocess
 import sys
 import tempfile
 
-from m41_sim.safety import summarize
+from m41_sim.safety import require, summarize
+from m47_sim import manifest
 
 ROOT = Path(__file__).resolve().parents[1]
 FW = Path("firmware/hn_control/test")
@@ -22,7 +23,7 @@ from gait_assets import SCENE_FILES, SOURCE, TERRAIN
 
 QUICK = (FW.parent / "m43_pins", FW / "test_sim_workspace.py", FW / "test_m39_feedback.py",
          "runtime/test", "tools/m41_sim", "tools/m46_sim/test_offline.py", "tools/test_verify_sim.py",
-         PATROL / "test_settle_cli.py",
+         "tools/m47_sim", PATROL / "test_settle_cli.py",
          PATROL / "test_engine.py", PATROL / "test_m42_absolute_fix.py", PATROL / "test_m42_recovery.py",
          GATEWAY / "test_m41_dispatch.py", GATEWAY / "test_m42_gateway.py")
 ASSETS = ("nav2_v3/map.yaml", "nav2_v3/map.png", "nav2_v3/keepout_mask.yaml", "nav2_v3/keepout_mask.png",
@@ -30,12 +31,12 @@ ASSETS = ("nav2_v3/map.yaml", "nav2_v3/map.png", "nav2_v3/keepout_mask.yaml", "n
           *(TERRAIN / f for f in SCENE_FILES))
 
 
-def preflight(full, env):
+def preflight(full, env, l3=False):
     commands = ["cc", "node", "bash"]
     modules = ["pytest", "numpy", "scipy", "PIL", "yaml"]
     missing = []
     if full:
-        commands += ["git", "cmake", "colcon", "g++", "arm-none-eabi-gcc", "arm-none-eabi-ld",
+        commands += ["git", "openssl", "cmake", "colcon", "g++", "arm-none-eabi-gcc", "arm-none-eabi-ld",
                      "arm-none-eabi-objcopy", "arm-none-eabi-nm", "arm-none-eabi-readelf"]
         modules += ["mujoco", "unicorn"]
         if not 1 <= int(env["ROS_DOMAIN_ID"]) <= 92:
@@ -48,6 +49,13 @@ def preflight(full, env):
         missing += [str(p) for p in paths if not p.is_file()]
         if shutil.which("git") and not reference_available():
             missing.append(f"Git reference {SOURCE} and its assets (fetch main with history)")
+        if l3:
+            sys.path.insert(0, str(ROOT / FW.parent))
+            from m46_pins.generate import COMMIT, SOURCE as netlist
+            commands += ["qemu-aarch64", env.get("HN_AARCH64_CC") or "aarch64-linux-gnu-gcc"]
+            if shutil.which("git") and subprocess.run(
+                    ["git", "cat-file", "-e", f"{COMMIT}:{netlist}"], cwd=ROOT, stderr=subprocess.DEVNULL).returncode:
+                missing.append("Carrier Lite L3 netlist (fetch feat/poc-pcb-v1 with history)")
         actor = env.get("HN_ACTOR_PYTHON") or "python3"
         if not shutil.which(actor) or subprocess.run(
                 [actor, "-B", "-c", "import torch, numpy, yaml"], env=env, stderr=subprocess.DEVNULL).returncode:
@@ -74,13 +82,13 @@ def single_build(parent, prefix):
     return matches[0]
 
 
-def run(out, env, full):
+def run(out, env, full, l3=False):
     result = dict(simulation_only=True, hardware_approved=False, policy_approved=False,
                   suite="full" if full else "quick", checks_passed=False, stages=[])
 
     def record():
         tmp = out / "summary.tmp"
-        tmp.write_text(json.dumps(result, indent=2, allow_nan=False) + "\n")
+        tmp.write_text(json.dumps(result, indent=2, allow_nan=False, ensure_ascii=False) + "\n")
         tmp.replace(out / "summary.json")
 
     def step(name, *command, extra=None):
@@ -97,6 +105,15 @@ def run(out, env, full):
         result["stages"].append(name)
 
     record()
+    files = {}
+
+    def pin(*patterns):
+        files.update(manifest.index(out, patterns))
+
+    if full:
+        inputs = manifest.sources(ROOT)
+        (out/"sources.json").write_text(json.dumps(inputs, indent=2, sort_keys=True)+"\n")
+        pin("sources.json")
     env["TMPDIR"] = str(out)
     paths = [ROOT / p for p in ("runtime", "policies", PATROL.parent, GATEWAY.parent, "tools")]
     extra = {"PYTHONPATH": os.pathsep.join([str(p) for p in paths] + [env.get("PYTHONPATH", "")])}
@@ -105,29 +122,67 @@ def run(out, env, full):
          *QUICK, extra=extra)
     step("web", "node", "--test", *sorted((ROOT / GATEWAY).glob("test_*.mjs")))
     if full:
+        pin("quick.log", "web.log")
+        step("operators", sys.executable, "-B", "tools/m34_ops/verify.py", "--output", out/"ops.json")
+        pin("ops.json", "operators.log")
+        step("localization", sys.executable, "-B", "tools/m34_localization/verify.py",
+             "--data", env["HN_DATA_DIR"], "--output", out/"localization.json")
+        pin("localization.json", "localization.log")
         step("firmware", "bash", FW / "verify_runtime.sh", "--contracts", "--arm")
         firmware = single_build(out, "m38")
+        fw = firmware.name
+        pin("firmware.log", f"{fw}/builds.sha256", f"{fw}/*.json", f"{fw}/stops/**/*",
+            f"{fw}/hn-m22.????????/m28_arm/*")
         result["safety"] = summarize(firmware)
         step("patrol", "bash", PATROL / "verify_sim.sh", "--m42")
         patrol = single_build(out, "m36")
+        pin("patrol.log", f"{patrol.name}/m*.json", f"{patrol.name}/actor.npz")
+        for case in ("recover", "mismatch", "patrol"):
+            pin(f"{patrol.name}/{case}/**/*")
+        for target in (fw, patrol.name):
+            build = f"{target}/hn-m22.????????"
+            pin(f"{build}/*.o", f"{build}/hn_sim_limits.h")
+            for mode in ("native", "sanitized"):
+                pin(f"{build}/{mode}/loop_bridge", f"{build}/{mode}/vectors.bin", f"{build}/{mode}/*.jsonl")
         bus = patrol / "recover/bus.jsonl.gz"
         step("observer", "bash", "tools/m43_sim/verify_sim.sh", out / "observer", bus)
+        pin("observer.log", "observer/*.json", "observer/reports/*", "observer/arm/**/*",
+            "observer/bundles/**/*", "observer/replay/bench.json", "observer/replay/captures*",
+            "observer/replay/captures/*", "observer/replay/arm/passive.o")
+        if l3:
+            step("l3", "bash", "tools/m46_sim/verify_sim.sh", out/"l3", bus)
+            pin("l3.log", "l3/L3/*", "l3/arm/*", "l3/jetson/*.json", "l3/pins/*", "l3/*")
         result["current"] = "evidence"
         record()
+        print("Replaying the raw patrol, localization and restart records", flush=True)
+        manifest.check(out, files)
         from sim_evidence import evaluate
-        result.update(evaluate(firmware, patrol, out / "observer"))
+        verdict = evaluate(firmware, patrol, out / "observer", data=Path(env["HN_DATA_DIR"]), l3=l3)
+        require(result["safety"] == verdict["safety"], "safety result changed")
+        require(inputs == manifest.sources(ROOT), "SIM source files changed during the run")
+        manifest.check(out, files)
+        (out/"evidence.json").write_text(json.dumps(files, sort_keys=True, indent=2)+"\n")
+        result.update(verdict, evidence_sha256=manifest.sha(out/"evidence.json"),
+                      sources_sha256=files["sources.json"], base=inputs["head"])
+        result["stages"].append("evidence")
     result.pop("current")
     result["checks_passed"] = True
     record()
     print(f"PASS {result['suite']} SIM checks. Hardware approval remains false. {out / 'summary.json'}")
+    if full:
+        print("Acceptance", result["acceptance"], result["feature_counts"])
+        print("Summary SHA-256", manifest.sha(out/"summary.json"))
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     p.add_argument("--full", action="store_true", help="also run ARM, Nav2/MuJoCo and Fast DDS on localhost")
+    p.add_argument("--l3", action="store_true", help="include L3 Cortex-M4 and Linux ARM64 replay with --full")
     p.add_argument("--check", action="store_true", help="check prerequisites only")
     p.add_argument("--out", type=Path, help="new results directory (default: unique temporary directory)")
     args = p.parse_args()
+    if args.l3 and not args.full:
+        p.error("--l3 requires --full")
     env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", OPENBLAS_NUM_THREADS="1", OMP_NUM_THREADS="1",
                MUJOCO_GL="disable", ROS_DOMAIN_ID=os.getenv("ROS_DOMAIN_ID") or "61")
     env["HN_DATA_DIR"] = str(Path(env.get("HN_DATA_DIR") or "~/hypernova-data").expanduser().resolve())
@@ -135,7 +190,7 @@ def main():
         if env.get(key) and (key == "HN_NAV2_PREFIX" or "/" in env[key]):
             env[key] = str(Path(env[key]).expanduser().absolute())
     try:
-        preflight(args.full, env)
+        preflight(args.full, env, args.l3)
         if args.check:
             print("SIM prerequisites found. Build and runtime checks have not run.")
             return
@@ -144,8 +199,8 @@ def main():
             out.mkdir(parents=True)
         else:
             out = Path(tempfile.mkdtemp(prefix="hn-sim-")).resolve()
-        run(out, env, args.full)
-    except (OSError, ValueError, KeyError, TypeError) as exc:
+        run(out.resolve(), env, args.full, args.l3)
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
         p.exit(1, f"SIM check failed. {exc}\n")
 
 

@@ -6,6 +6,7 @@
 - [아키텍처](./architecture/README.md)
 - [한 대 순찰 시스템 설계 v2](./architecture/single-robot-patrol.md) · [장치 연동과 비상정지](./architecture/device-integration.md)
 - [개발 순서와 F01~F20 인수 조건](./architecture/patrol-acceptance.md)
+- [M47 동일 빌드 인수 평가와 원시 기록 재검증](./architecture/m47-sim-evidence.md)
 - [M46 L3 수신 전용 펌웨어와 Jetson ARM64 실행 환경](./architecture/m46-l3-observer.md)
 - [M45 펌웨어와 시스템 안전 제어 수정 및 SIM 검증](./architecture/m45-safety-control.md)
 - [M1~M44 최초 목표 대비 평가와 실물 구동 전 SW 과제](./architecture/m44-goal-review.md)

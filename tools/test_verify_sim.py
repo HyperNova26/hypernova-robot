@@ -23,6 +23,7 @@ def test_only_one_local_build_is_accepted(tmp_path, kind):
 
 
 def test_failure_preserves_safety_boundary_and_log(tmp_path, monkeypatch):
+    monkeypatch.setattr(sim.manifest, "sources", lambda _: {"head": "fixture", "files": {}})
     def fail(cmd, **opts):
         opts["stdout"].write("deliberate failure")
         return sim.subprocess.CompletedProcess(cmd, 7)
@@ -56,13 +57,17 @@ def test_existing_directory_never_reused(monkeypatch, tmp_path):
 
 @pytest.fixture
 def held():
-    audit = dict(case="mismatch", run_id="held", policy_approved=False, robots=1, board="R7",
-                 observer=dict(state="SUPPORTED", samples=4001, fault_latched=False, automatic=False),
+    mode = dict(simulation_only=True, hardware_approved=False)
+    audit = dict(**mode, case="mismatch", run_id="held", policy_approved=False, robots=1, board="R7",
+                 observer=dict(state="SUPPORTED", samples=4001, fault_latched=False, automatic=False,
+                               early=False, old=False, repeat=False, rebound=False, ok=True,
+                               confirmed=10, accepted=10, sent=4095, answered=4095),
+                 metrics=dict(supported_stop=True), lost_step=1, stopped_step=3,
                  wire=dict(crc_errors=0, go_replies=120, go_active=120, completed=10), steps=10,
                  nonzero_while_held=0, outcome="HELD", rejected_scans=3, installed_step=None,
                  position_confirmed_step=None, m1_released_step=None, resumed_step=None)
-    restart = dict(case="mismatch", run_ids=["held"], restarts=[
-        dict(active_goals=0, drive_enabled=False, stale_denied=True) for _ in range(2)])
+    restart = dict(**mode, case="mismatch", run_ids=["held"], restarts=[
+        dict(active_goals=0, drive_enabled=False, stale_denied=True, reason="RESTART") for _ in range(2)])
     return audit, restart
 
 
@@ -81,6 +86,17 @@ def test_matching_hold_is_not_reported_as_a_completed_mission(held):
     lambda a, r: a["observer"].update(automatic=True),
     lambda a, r: a["observer"].pop("fault_latched"),
     lambda a, r: a["observer"].update(samples=4000),
+    lambda a, r: a["observer"].update(answered=4094),
+    lambda a, r: a["observer"].update(confirmed=9),
+    lambda a, r: a["observer"].update(old=True),
+    lambda a, r: a["observer"].update(rebound=True),
+    lambda a, r: a["metrics"].update(supported_stop=False),
+    lambda a, r: a["wire"].update(crc_errors=False),
+    lambda a, r: a.update(robots=True),
+    lambda a, r: a.update(stopped_step=11),
+    lambda a, r: a.update(restart_allowed=True),
+    lambda a, r: r.update(hardware_approved=True),
+    lambda a, r: r["restarts"][0].update(reason="RESUMED"),
     lambda a, r: a.update(policy_approved=True),
     lambda a, r: r.update(run_ids=["another"]),
     lambda a, r: r["restarts"].pop(),
@@ -103,3 +119,10 @@ def test_path_approval_cannot_precede_position_confirmation(held):
     audit["resumed_step"] = 6
     with pytest.raises(ValueError):
         verify_runs("recover", audit, restart)
+
+
+def test_l3_requires_full(monkeypatch):
+    monkeypatch.setattr(sim.sys, "argv", ["verify_sim.py", "--l3", "--check"])
+    with pytest.raises(SystemExit) as exc:
+        sim.main()
+    assert exc.value.code == 2

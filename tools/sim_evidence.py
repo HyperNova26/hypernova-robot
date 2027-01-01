@@ -1,10 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Join the existing firmware, campus, restart and receiver verdicts from one SIM run."""
-import json
+"""Join one local SIM build, independent physical replay and operator trials."""
+from collections import Counter
 from pathlib import Path
 import sys
 
-from m41_sim.safety import check_physical_evidence, require
+from m41_sim.evaluate import check_sources, localization, ops_gate, sim_only
+from m41_sim.safety import check_physical_evidence, require, summarize
+from m47_sim import hardware
+from m47_sim.features import features
+from m47_sim.records import equal, read
+from m47_sim.replay import CASES, replay
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ros_pkgs/hn_patrol/test"))
 from gait_assets import SOURCE
@@ -12,72 +17,100 @@ from m32_bundle import DDS, sha
 
 
 def read_sim(path):
-    data = json.loads(path.read_bytes())
-    require(data["simulation_only"] is True and data["hardware_approved"] is False,
-            f"invalid SIM boundary in {path}")
+    data = read(path)
+    sim_only(data)
     return data
 
 
 def verify_runs(case, audit, restart):
-    """The database must refer to this same execution, including failed runs."""
+    """Require a closed 12-axis recording and two restarts without a restored grant."""
+    sim_only(audit)
+    sim_only(restart)
     runs = audit["run_ids"] if case == "patrol" else [audit["run_id"]]
-    require(audit["case"] == restart["case"] == case and restart["run_ids"] == runs
+    require(case in CASES and audit["case"] == restart["case"] == case and restart["run_ids"] == runs
+            and all(isinstance(i, str) and i.strip() for i in runs)
             and len(set(runs)) == len(runs) == (2 if case == "patrol" else 1), f"{case} execution IDs")
     require(len(restart["restarts"]) == 2 and all(
-        r["active_goals"] == 0 and r["drive_enabled"] is False and r["stale_denied"] is True
+        type(r["active_goals"]) is int and r["active_goals"] == 0 and r["drive_enabled"] is False
+        and r["stale_denied"] is True and r["reason"] == "RESTART"
         for r in restart["restarts"]), f"{case} restart granted motion")
-    require(audit["policy_approved"] is False and audit["robots"] == 1 and audit["board"] == "R7",
-            f"{case} patrol boundary")
+    require(audit["policy_approved"] is False and type(audit["robots"]) is int and
+            audit["robots"] == 1 and audit["board"] == "R7", f"{case} patrol boundary")
     check_physical_evidence(case, audit)
-    wire = audit["wire"]
+    wire, obs, steps = audit["wire"], audit["observer"], audit["steps"]
+    require(all(type(wire.get(k)) is int for k in ("go_active", "go_replies", "completed", "crc_errors"))
+            and obs.get("ok") is True and obs.get("accepted") == obs.get("confirmed") == steps
+            and obs.get("sent") == obs.get("answered") == 0xfff
+            and all(obs.get(k) is False for k in ("old", "early", "repeat", "rebound"))
+            and audit["metrics"]["supported_stop"] is True, f"{case} unconfirmed physical stop")
     if case == "patrol":
-        require(audit["outcome"] == "SUCCEEDED" and audit["manual_steps"] > 0 and audit["charged_steps"] > 0,
+        require(audit["outcome"] == "SUCCEEDED" and audit["fault"] == ""
+                and 0 < audit["manual_steps"] < steps and 0 < audit["charged_steps"] < steps,
                 "missing handover or charge")
     else:
-        require(audit["nonzero_while_held"] == 0, "motion during position hold")
+        require(type(audit["nonzero_while_held"]) is int and audit["nonzero_while_held"] == 0
+                and 0 < audit["lost_step"] < audit["stopped_step"] <= steps, "invalid position hold")
         approvals = [audit[k] for k in ("installed_step", "position_confirmed_step",
                                         "m1_released_step", "resumed_step")]
         if case == "recover":
             install, confirm, release, resume = approvals
-            require(audit["outcome"] == "SUCCEEDED" and audit["lost_step"] < audit["stopped_step"]
-                    <= install < confirm <= release <= resume, "missing recovery order")
+            require(audit["outcome"] == "SUCCEEDED" and all(type(n) is int for n in approvals)
+                    and audit["stopped_step"] <= install < confirm <= release <= resume <= steps,
+                    "missing recovery order")
         else:
-            require(case == "mismatch" and audit["outcome"] == "HELD"
-                    and audit["rejected_scans"] > 0 and approvals == [None] * 4, "accepted bad position")
-    return dict(outcome=audit["outcome"], steps=audit["steps"], replies=wire["go_replies"],
+            require(audit["outcome"] == "HELD" and audit["rejected_scans"] > 0
+                    and approvals == [None] * 4, "accepted bad position")
+    return dict(outcome=audit["outcome"], steps=steps, replies=wire["go_replies"],
                 run_ids=runs, restarts=len(restart["restarts"]))
 
 
-def evaluate(firmware, patrol, observer):
-    assets = read_sim(firmware / "stops/summary.json")["assets"]
-    cpu_path, = firmware.glob("hn-m22.????????/m28_arm/report.json")
-    cpu = read_sim(cpu_path)
-    require(cpu["cpu"] == "Cortex-M4" and cpu["native_match"] is True and len(cpu["result_words"]) == 16,
-            "ARM result mismatch")
-    build = json.loads((patrol / "m32-build.json").read_bytes())
-    require(build["dds"] == DDS and build["board"] == "R7" and build["policy"] == "CampusTrot"
-            and build["reference"] == assets["source_commit"] == SOURCE
-            and build["actor_sha256"] == assets["actor_sha256"], "different builds or inputs")
+def boundaries(root, patrol):
     guard = read_sim(patrol / "m38-guard.json")
-    require(guard["diagnostic_grants"] == guard["nonzero"] == 0 and guard["if07_preserved"] is True
-            and guard["decisions"] > 0, "guard probe")
-    cases = {}
-    for case in ("recover", "mismatch", "patrol"):
-        folder = patrol / case
-        audit = read_sim(folder / "audit.json")
-        restart = read_sim(folder / "restart.json")
-        source = json.loads((folder / "source.json").read_bytes())
-        require(json.loads((folder / "bundle.json").read_bytes()) == build and source["assets"] == assets
-                and source["guard_run_id"] == audit["policy"]["guard_run_id"]
-                and restart["database_sha256"] == sha(folder / "patrol.db"), f"{case} mixed evidence")
-        cases[case] = verify_runs(case, audit, restart)
-    receiver = read_sim(observer / "summary.json")
-    prior = receiver["recorded"]
-    require(receiver["passed"] is True and receiver["drive_enabled"] is False
-            and receiver["transmit_enabled"] is False and receiver["flashable"] is False
-            and receiver["tx_frames"] == prior["tx_frames"] == 0 and len(receiver["cases"]) == 8
-            and prior["source_sha256"] == sha(patrol / "recover/bus.jsonl.gz")
-            and prior["matched_axes"] == cases["recover"]["replies"], "receiver used a different recording")
-    return dict(reference=SOURCE, firmware=firmware.name, patrol=patrol.name, cases=cases,
-                receiver=dict(bindings=len(receiver["cases"]), tx_frames=receiver["tx_frames"],
-                              replayed_axes=prior["matched_axes"]), acceptance="HELD", f16="PARTIAL")
+    hazards = dict.fromkeys(("version", "estop", "held", "one_mode", "clock", "old", "future"), "HEALTH_UNSAFE")
+    require(guard["outcomes"] == dict(hazards, frozen="HEALTH_STALE") and guard["if07_preserved"] is True
+            and guard["diagnostic_grants"] == guard["nonzero"] == 0
+            and min(guard["decisions"], guard["velocity_samples"]) > 0, "guard probe")
+    ops, loc = read_sim(root/"ops.json"), read_sim(root/"localization.json")
+    for report, module in ((ops, "m34_ops"), (loc, "m34_localization")):
+        require(f"tools/{module}/verify.py" in report["sources"], "missing trial source")
+        check_sources(report)
+    ops_gate(ops)
+    return dict(guard=guard, operator_checks=len(ops["checks"]), localization=localization(loc))
+
+
+def evaluate(firmware, patrol, observer, *, data, l3=False):
+    """Called only for newly built local artifacts. Archived files use manifest.verify."""
+    root = patrol.parent
+    require(firmware.parent == observer.parent == root, "different SIM workspaces")
+    safety = summarize(firmware)
+    shared = hardware.verify(firmware, patrol, observer)
+    controls = boundaries(root, patrol)
+    stops = read_sim(firmware/"stops/summary.json")
+    build = read(patrol/"m32-build.json")
+    require(build["dds"] == DDS and build["board"] == "R7" and build["policy"] == "CampusTrot"
+            and build["reference"] == stops["assets"]["source_commit"] == SOURCE
+            and build["actor_sha256"] == stops["assets"]["actor_sha256"], "different builds or inputs")
+    cases, audits = {}, {}
+    raw = replay(patrol, data)
+    require(set(raw) == set(CASES), "incomplete patrol replay")
+    for case in CASES:
+        source = read(patrol/case/"source.json")
+        require(source["board"] == build["board"] and all(equal(source[k], stops[k])
+                for k in ("assets", "mujoco", "numpy")), f"{case} physical inputs")
+        audit = audits[case] = raw[case]["audit"]
+        trial = verify_runs(case, audit, raw[case]["restart"])
+        cases[case] = dict(trial, guard_run_id=source["guard_run_id"], evidence=raw[case]["evidence"])
+    matrix = features(audits, safety, shared["receiver"])
+    for key in ("F10", "F17"):
+        matrix[key]["evidence"]["localhost_mock"] = dict(source="ops.json", checks=controls["operator_checks"])
+    matrix["F16"]["evidence"]["grid_search"] = dict(source="localization.json", **controls["localization"])
+    if l3:
+        from m47_sim.l3 import verify
+        shared["l3"] = verify(root/"l3", patrol/"recover/bus.jsonl.gz", cases["recover"]["steps"])
+        matrix["F20"]["evidence"]["l3"] = shared["l3"]
+    require(set(matrix) == {f"F{i:02}" for i in range(1, 21)} and matrix["F15"]["verdict"] == safety["f15"]
+            and matrix["F16"]["verdict"] == controls["localization"]["f16"], "inconsistent coverage")
+    return dict(reference=SOURCE, firmware=firmware.name, patrol=patrol.name, cases=cases, boundaries=controls,
+                safety=safety, features=matrix, feature_counts=dict(Counter(f["verdict"] for f in matrix.values())),
+                raw_replay_verified=True, acceptance="HELD", f16=matrix["F16"]["verdict"],
+                real_trials=0, restart_allowed=False, physical_stop_approved=False, **shared)
