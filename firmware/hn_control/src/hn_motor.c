@@ -9,7 +9,7 @@ _Static_assert(HN_MOTOR_BRAKE == GO_M8010_MODE_BRAKE && HN_MOTOR_FOC == GO_M8010
 
 static bool valid_axis(const hn_axis_mapping *axis)
 {
-    // Only the synthetic PCBA/R7 fixtures. Never allow a masked/broadcast ID.
+    // Only synthetic fixtures. Never allow a masked/broadcast ID.
     return axis && axis->bus && axis->bus[0] && axis->motor_id < HN_AXES / HN_LEGS &&
            (axis->direction == 1 || axis->direction == -1) &&
            axis->zero_mrad == axis->direction * (axis->motor_id + 1) && axis->gear_centi == 633;
@@ -20,6 +20,7 @@ static float ratio(const hn_axis_mapping *axis)
     return axis->direction * axis->gear_centi / 100.0f;
 }
 
+#ifndef HN_L3_OBSERVER
 hn_motor_result hn_motor_encode(const hn_axis_mapping *axis, uint8_t mode,
                                 const hn_target *target, uint8_t frame[HN_MOTOR_TX_LEN])
 {
@@ -45,6 +46,7 @@ hn_motor_result hn_motor_encode(const hn_axis_mapping *axis, uint8_t mode,
     go_m8010_encode(&cmd, frame);
     return HN_MOTOR_OK;
 }
+#endif
 
 static bool round_i16(float value, int16_t *out)
 {

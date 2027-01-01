@@ -19,18 +19,30 @@ typedef struct {
                                    {#bus, 1, sign, 2 * (sign), 633}, \
                                    {#bus, 2, sign, 3 * (sign), 633}}}
 
+#ifdef HN_L3_OBSERVER
+// Logical order of the four test connectors. Keep synthetic calibration out
+// of the drive build and keep this profile distinct from the R7 identity.
+static const board_mapping l3 = {
+    HN_CONFIG_L3, {LEG(UART4, 1), LEG(USART1, -1), LEG(USART3, 1), LEG(UART5, -1)}
+};
+#else
 static const board_mapping pcba = {
     HN_CONFIG_PCBA, {LEG(USART2, 1), LEG(USART3, -1), LEG(UART4, 1), LEG(UART5, -1)}
 };
 static const board_mapping r7 = {
     HN_CONFIG_R7, {LEG(UART4, 1), LEG(USART1, -1), LEG(USART3, 1), LEG(UART5, -1)}
 };
+#endif
 #undef LEG
 
 static const board_mapping *lookup_board(uint8_t board)
 {
+#ifdef HN_L3_OBSERVER
+    if (board == HN_L3) return &l3;
+#else
     if (board == HN_PCBA) return &pcba;
     if (board == HN_R7) return &r7;
+#endif
     return NULL;
 }
 

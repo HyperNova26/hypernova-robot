@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Native L3 boundary checks without ROS, cross compilers or EE branch history."""
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+import pytest
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+LINK = ROOT / "firmware/hn_link"
+READER = ROOT / "runtime/jetson/l3"
+CC = ["cc", "-std=c11", "-Wall", "-Wextra", "-Wpedantic", "-Werror", "-I", LINK / "include"]
+
+
+@pytest.mark.parametrize("flags", [[], ["-DHN_L3_OBSERVER"]], ids=["drive", "observer"])
+def test_board_contract(tmp_path, flags):
+    binary = tmp_path / "contract"
+    subprocess.run([*CC, *flags, HERE / "contract.c", LINK / "src/mapping.c", LINK / "src/codec.c",
+                    "-o", binary], check=True)
+    subprocess.run([binary], check=True)
+
+
+def test_drive_receiver_excluded():
+    result = subprocess.run([*CC, "-DHN_L3_OBSERVER", "-fsyntax-only", LINK / "src/receiver.c"],
+                            capture_output=True, text=True)
+    assert result.returncode and "must not link the command receiver" in result.stderr
+
+
+def test_observer_process(tmp_path):
+    binary = tmp_path / "reader"
+    subprocess.run([*CC, "-DHN_L3_OBSERVER", READER / "observer.c", LINK / "src/codec.c",
+                    "-o", binary], check=True)
+    report = json.loads(subprocess.check_output([sys.executable, "-IB", READER / "check.py", binary]))
+    assert report["checks"] >= 84 and report["simulation_only"] is True
+    assert report["hardware_approved"] is False and report["tx_frames"] == 0

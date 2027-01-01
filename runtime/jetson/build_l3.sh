@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# Build the self-contained Linux ARM64 capture reader and its host checks.
+# No ROS libraries, device access, service registration, flashing or uploads.
+set -euo pipefail
+if [[ $# != 1 || -e $1 || -L $1 ]]; then
+    echo 'Usage: bash runtime/jetson/build_l3.sh NEW_DIR' >&2
+    exit 2
+fi
+here=$(cd "$(dirname "$0")" && pwd)
+link="$here/../../firmware/hn_link"
+cross=${HN_AARCH64_CC:-aarch64-linux-gnu-gcc}
+[[ $("$cross" -dumpmachine) == aarch64*-linux-gnu ]] || { echo "Expected Linux ARM64 compiler" >&2; exit 1; }
+mkdir -p "$1"
+out=$(realpath "$1")
+src=("$here/l3/observer.c" "$link/src/codec.c")
+flags=(-std=c11 -O2 -Wall -Wextra -Werror -Wpedantic -DHN_L3_OBSERVER
+       -ffunction-sections -fdata-sections -Wl,--gc-sections -I"$link/include")
+cc "${flags[@]}" "${src[@]}" -o "$out/native"
+cc "${flags[@]}" -fsanitize=address,undefined -no-pie -g "${src[@]}" -o "$out/sanitized"
+"$cross" "${flags[@]}" -static -march=armv8-a "${src[@]}" -o "$out/l3-observer"
+readelf -h "$out/l3-observer" > "$out/elf.txt"
+grep -q 'AArch64' "$out/elf.txt"
+if readelf -lW "$out/l3-observer" | grep -E 'INTERP|DYNAMIC|RWE'; then
+    echo "Unexpected dynamic loader or writable executable segment" >&2
+    exit 1
+fi
+export ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1
+for target in native sanitized l3-observer; do
+    app=("$out/$target")
+    if [[ $target == l3-observer ]]; then app=(qemu-aarch64 "${app[@]}"); fi
+    nm "$out/$target" > "$out/$target.symbols"
+    grep -Eq ' [Tt] hn_decode$' "$out/$target.symbols"
+    if grep -E ' (hn_(encode|apply|bind|receive|board_arm|uart_start|motor_encode|group_crc)|go_m8010_encode)$' "$out/$target.symbols"; then
+        echo 'Unexpected drive or encoder symbol' >&2
+        exit 1
+    fi
+    python3 -IB "$here/l3/check.py" "${app[@]}" > "$out/$target.json"
+done
+(cd "$out" && sha256sum native sanitized l3-observer > verified.sha256)
+echo "PASS L3 Jetson observer, static Linux ARM64 under QEMU and native with sanitizers."

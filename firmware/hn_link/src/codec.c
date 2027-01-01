@@ -84,9 +84,14 @@ uint16_t hn_group_crc(const hn_target axes[HN_AXES])
 static bool message_id(const hn_message *m, uint16_t *id)
 {
     const hn_identity *key = &m->identity;
-    if ((key->board != HN_PCBA && key->board != HN_R7) || !key->config ||
-        !key->host_boot || !key->mcu_boot || !key->generation || !m->seq)
+    if (!key->host_boot || !key->mcu_boot || !key->generation || !m->seq)
         return false;
+#ifdef HN_L3_OBSERVER
+    if (key->board != HN_L3 || key->config != HN_CONFIG_L3 ||
+        (m->kind != HN_STATUS && m->kind != HN_FB)) return false;
+#else
+    if ((key->board != HN_PCBA && key->board != HN_R7) || !key->config) return false;
+#endif
     if (m->part >= HN_LEGS || (m->part && m->kind != HN_CMD && m->kind != HN_FB))
         return false;
     if (m->mode != (m->kind == HN_CMD ? HN_ACTIVE : 0))

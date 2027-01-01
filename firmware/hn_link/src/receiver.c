@@ -2,6 +2,10 @@
 #include "hn_receiver.h"
 #include "hn_mapping.h"
 
+#ifdef HN_L3_OBSERVER
+#error "The L3 observer must not link the command receiver"
+#endif
+
 #include <string.h>
 
 bool hn_same_identity(hn_identity a, hn_identity b)

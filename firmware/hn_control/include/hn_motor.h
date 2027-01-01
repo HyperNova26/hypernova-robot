@@ -19,10 +19,12 @@ typedef enum {
     HN_MOTOR_CRC, HN_MOTOR_ID, HN_MOTOR_MODE, HN_MOTOR_RANGE, HN_MOTOR_FAULT
 } hn_motor_result;
 
+#ifndef HN_L3_OBSERVER
 // The caller validates the complete IF-12 group before requesting FOC.
 // BRAKE requires a NULL target. On failure, a supplied buffer is zeroed.
 hn_motor_result hn_motor_encode(const hn_axis_mapping *axis, uint8_t mode,
                                 const hn_target *target, uint8_t frame[HN_MOTOR_TX_LEN]);
+#endif
 
 // A GO reply carries no session or sequence. The caller owns bus and timing.
 // Only OK and FAULT write *out. FAULT preserves the motor error for diagnosis.

@@ -1,0 +1,164 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Replay original GO bytes through the Cortex-M4 and both Linux CPU builds."""
+import argparse
+import binascii
+import gzip
+import json
+import os
+from pathlib import Path
+import shutil
+import struct
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+
+ROOT = Path(__file__).resolve().parents[2]
+CONTROL = ROOT / "firmware/hn_control"
+JETSON = ROOT / "runtime/jetson"
+sys.path[:0] = [str(JETSON), str(CONTROL/"test")]
+from l3_run import FILES, MODE, check, digest, replay, require
+from m23_wire_audit import audit
+from m46_capture import extract, compare
+
+SESSION = (123, 456, 1)
+TARGETS = ("native", "sanitized", "l3-observer")
+
+
+def save(path, data):
+    with path.open("x") as f:
+        json.dump(data, f, indent=2, sort_keys=True, allow_nan=False)
+        f.write("\n")
+
+
+def reader(work, target, blob, *, session=SESSION, fault=None):
+    binary = work/"jetson"/target
+    cmd = (["qemu-aarch64"] if target == "l3-observer" else []) + [binary, *map(str, session)]
+    result = subprocess.run(cmd, input=blob, capture_output=True, timeout=60,
+                            env=dict(os.environ, ASAN_OPTIONS="detect_leaks=0:halt_on_error=1",
+                                     UBSAN_OPTIONS="halt_on_error=1"))
+    require(result.returncode == int(fault is not None) and not result.stderr,
+            (target, result.returncode, result.stderr[:256]))
+    rows = [json.loads(line) for line in result.stdout.splitlines()]
+    require(rows and rows[-1]["valid"] is False and rows[-1]["reason"] == (fault or "EOF")
+            and rows[-1]["event"] == ("REJECT" if fault else "END")
+            and rows[-1]["complete"] == len(rows)-1, "missing terminal invalidation")
+    for row in rows:
+        require(row["simulation_only"] is True and row["hardware_approved"] is False
+                and row["motion_allowed"] is False and row["restart_allowed"] is False
+                and row["body_support"] == "UNKNOWN" and row["contactor_closed"] is None
+                and row["bus_mv"] is None and row["estop"] is None and row["tx_frames"] == 0,
+                "unexpected permission or safety assertion")
+    return rows
+
+
+def exercise(work, blob, raw, name):
+    rows = reader(work, "l3-observer", blob)
+    for target in TARGETS[:2]:
+        require(reader(work, target, blob) == rows, "cross-architecture mismatch")
+    compare(raw, blob, rows[:-1])
+    with (work/f"{name}.jsonl").open("x") as f:
+        for row in rows:
+            print(json.dumps(row, separators=(",", ":")), file=f)
+    return rows
+
+
+def disturbances(work, blob):
+    # A session key is supplied by the test owner. Never learn it from the wire.
+    first, second = blob[:400], blob[400:800]
+    attempts = []
+    for offset in range(5):
+        start = 400 + 80*offset
+        attempts.append((blob[:start]+blob[start+80:], "ORDER" if offset != 4 else "SEQUENCE"))
+    attempts += [(first+second[:80]+second, "RX_CLOCK"), (first+second[:170], "TRUNCATED"),
+                 (first+struct.pack("<Q72x", int.from_bytes(first[:8], "little")+120000), "TIMEOUT")]
+    for offset in (8, 12, 16):
+        frame = bytearray(second[:80])
+        struct.pack_into("<I", frame, 16+offset, 9876)
+        crc = binascii.crc_hqx(frame[8:10]+frame[16:78], 0xffff)
+        struct.pack_into("<H", frame, 78, crc)
+        attempts.append((first+frame+second[80:], "SESSION"))
+    for data, reason in attempts:
+        rows = reader(work, "l3-observer", data, fault=reason)
+        require(len(rows) == 2, "previous sample reused")
+    for new_session in ((124, 456, 1), (123, 457, 1), (123, 456, 2)):
+        require(len(reader(work, "l3-observer", first, session=new_session, fault="SESSION")) == 1,
+                "old session accepted on reconnect")
+    return len(attempts)+3
+
+
+def bundle(work, arm, baseline):
+    out = work/"L3"
+    out.mkdir()
+    payload = {"l3-observer": work/"jetson/l3-observer", "board.json": work/"pins/l3.json",
+               "stm32-sim.elf": work/"arm/l3-observer.elf", "sample.bin": work/"arm/if12.bin",
+               "l3_run.py": JETSON/"l3_run.py"}
+    require(set(payload) == FILES and arm["if12_sha256"] == digest(payload["sample.bin"])
+            and arm["elf_sha256"] == digest(payload["stm32-sim.elf"])
+            and digest(payload["board.json"]) == digest(work/"arm/l3.json"), "mixed MCU outputs")
+    for name, source in payload.items():
+        shutil.copy(source, out/name)
+    manifest = dict(MODE, session=SESSION, groups=arm["groups"], files={k: digest(out/k) for k in FILES})
+    save(out/"manifest.json", manifest)
+    expected = digest(out/"manifest.json")
+    require(replay(out, expected, True) == baseline, "staged replay differs")
+    with TemporaryDirectory(dir=work) as scratch:
+        damaged = Path(scratch)/"invalid"
+        shutil.copytree(out, damaged)
+        for name in sorted(FILES | {"manifest.json"}):
+            p = damaged/name
+            original = p.read_bytes()
+            p.write_bytes(original[:-1])
+            try:
+                check(damaged, expected)
+            except ValueError:
+                pass
+            else:
+                raise ValueError("accepted truncated "+name)
+            p.write_bytes(original)
+    return expected
+
+
+def run(work, bus):
+    jets, arm = work/"jetson", work/"arm"
+    subprocess.run(["sha256sum", "--check", "--quiet", "verified.sha256"], cwd=jets, check=True)
+    checks = [json.loads((jets/(t+".json")).read_bytes()) for t in TARGETS]
+    require(checks[0] == checks[1] == checks[2] and checks[0]["checks"] >= 84 and
+            checks[0]["simulation_only"] is True and checks[0]["hardware_approved"] is False
+            and checks[0]["tx_frames"] == 0, "unverified observer")
+    cpu = json.loads((arm/"report.json").read_bytes())
+    require(all(cpu[k] == v and type(cpu[k]) is type(v) for k, v in MODE.items()
+                if k not in ("arch", "schema", "if12_version")) and cpu["native_match"] is True
+            and cpu["reset_verified"] is True and cpu["groups"] == 3 and cpu["go_frames"] == 36
+            and cpu["if12_frames"] == 15 and len(cpu["rejected"]) >= 26
+            and tuple(cpu[k] for k in ("host_boot", "mcu_boot", "generation")) == SESSION, "MCU report")
+    blob = (arm/"if12.bin").read_bytes()
+    baseline = exercise(work, blob, (arm/"go.bin").read_bytes(), "sample")
+    rejected = disturbances(work, blob)
+    recorded = None
+    if bus:
+        with gzip.open(bus, "rt") as stream:
+            rows = [json.loads(line) for line in stream]
+        wire = audit([r for r in rows if r["op"] != "supply"], "R7", "nominal")
+        raw = extract(rows)
+        require(len(raw) == wire["completed"]*192 > 0 and wire["crc_errors"] == 0, "bad source recording")
+        go, capture = work/"recorded.go", work/"recorded.canfd"
+        go.write_bytes(raw)
+        subprocess.run([sys.executable, "-B", CONTROL/"m46_arm/emulate.py", arm, go, capture], check=True)
+        observed = exercise(work, capture.read_bytes(), raw, "recorded")
+        recorded = dict(source_sha256=digest(bus), raw_go_sha256=digest(go), capture_sha256=digest(capture),
+                        groups=len(observed)-1, matched_axes=len(raw)//16, if12_frames=capture.stat().st_size//80)
+    expected = bundle(work, cpu, baseline)
+    save(work/"chain.json", dict(MODE, manifest_sha256=expected, sample_axes=len(baseline[:-1])*12,
+                                 recorded=recorded, session=SESSION, observer_checks=checks[0]["checks"],
+                                 disturbed_streams=rejected, reset_verified=True, native_match=True,
+                                 mcu_rejections=len(cpu["rejected"]), damaged_files_rejected=len(FILES)+1))
+    print("PASS L3 Cortex-M4 → ARM64. Recording:", recorded)
+
+
+if __name__ == "__main__":
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("work", type=Path)
+    cli.add_argument("--bus", type=Path)
+    args = cli.parse_args()
+    run(args.work.resolve(), args.bus)

@@ -2,6 +2,12 @@
 
 MCU, 모터 컨트롤러, 센서 인터페이스처럼 보드에 올라가는 저수준 소프트웨어를 둡니다.
 
+## M46 L3 수신 전용 펌웨어
+
+[L3 핀 생성기](./hn_control/m46_pins/)와 [Cortex-M4 부팅 이미지](./hn_control/m46_arm/)는 가상 장치 전용입니다.
+[통합 검사](../docs/architecture/m46-l3-observer.md)에서 GO 모터 응답을 넣고 IF-12 기록을 Jetson용 ARM64 수신기로 재생합니다.
+실물 플래시와 모터 송신 경로는 포함하지 않습니다.
+
 ## M45 가상 보드 안전 제어
 
 [기동과 정지 인계](../docs/architecture/m45-safety-control.md)는 전원과 안전 입력이 모두 확인된 보드에서만 출력을 허용합니다.

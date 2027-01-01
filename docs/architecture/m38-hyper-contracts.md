@@ -5,6 +5,7 @@
 2027-01-01 · 기준 커밋 `9419dd8` · [통합 순찰](./m36-integrated-patrol.md) · [고장 정지](./m37-fault-stop.md) · [인수 조건](./patrol-acceptance.md)
 
 [M44 실행 안내](./m44-handoff.md) · 이 문서의 계약은 M39의 모듈 분리, M42·M43의 복구 및 수신 진단, [M45 안전 제어](./m45-safety-control.md)를 포함한다.
+[M46 L3 관측기](./m46-l3-observer.md)는 별도 빌드에서 IF-12의 STATUS·FB만 처리한다. PCBA·R7 모의 구동 권한을 L3에 적용하지 않는다.
 아래 시험 횟수와 기준 커밋은 M38 시점의 기록이다.
 
 **한 기체의 실행 경로와 변경 책임을 고정한다.** 대상은 Jetson Orin Nano, STM32G474RE, GO-M8010-6 12축이다.
