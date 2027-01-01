@@ -23,6 +23,8 @@ $RECYCLE.BIN/
 *.key
 *.p12
 secrets/
+/runtime/cloud/profiles/*.local.toml
+/runtime/cloud/profiles/state/
 
 # Python
 __pycache__/

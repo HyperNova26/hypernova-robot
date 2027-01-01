@@ -38,7 +38,9 @@ python runtime/cloud/demo.py
 python -B runtime/cloud/demo.py --port 9443 --sim-port 18080
 ~~~
 
-출력된 `relay connected`를 확인하고 [노트북 관제 화면](https://127.0.0.1:9443/)에 로그인한다. 직접 분리 실행할 때는 아래 서버 명령에 `--mode SIM`, 어댑터 명령에 `--sim-port 18080`을 추가한다. 이때 서버의 수신 주소, 브라우저 출처와 어댑터 WSS 주소에는 모두 `127.0.0.1`을 사용한다. 중계기와 어댑터의 모드가 다르면 연결할 수 없다.
+출력된 `relay connected`를 확인하고 [노트북 관제 화면](https://127.0.0.1:9443/)에 로그인한다.
+기존 `relay.py --mode SIM`과 `robot.py --sim-port 18080`은 계속 `127.0.0.1`에서만 연결된다.
+별도 서버에 연결하는 경우 [배포 설정](#배포-설정으로-서버-전환)을 사용한다. 중계기와 어댑터의 모드가 다르면 연결할 수 없다.
 
 - [SIM 어댑터](sim_client.py)는 캠퍼스 지도와 통행 금지층, 지도 판본, 통합 SIM 표식, 12축 응답을 확인한다. 원래 Gateway가 계속 티켓, 조종권, 명령 유효성 및 정지 여부를 판정한다. 외부 세션에는 별도의 토큰을 발급한다. 브라우저의 티켓과 카메라 프레임 번호를 갱신하거나 명령을 재시도하지 않는다.
 - 로그인, 지도·상태·사건·보고서 조회, 임무 관리, 키보드 조종, 복구 승인, 감독자 회수 경로를 사용한다. SIM 고장 주입과 현장 충전 승인은 원격에서 제공하지 않는다. 관찰자와 감독자는 카메라 상태와 저장된 사건 영상을 볼 수 있다. 두 역할에는 조종 탭을 숨기고 실시간 영상은 전송하지 않는다. WSS 상태 응답의 `camera`는 `null`이다.
@@ -93,6 +95,51 @@ python runtime/cloud/accounts.py --db "$DB" audit
 - 로그인 세션별 영상 토큰으로 `GET /v1/clips`와 `GET /v1/clips/{id}`를 사용한다. 기체가 오프라인이어도 서버에 다시 로그인해 저장 영상을 볼 수 있다. 조종 중 보관함을 열면 수동 입력을 해제한다. 영상 조회가 자동 임무를 일시정지시키지는 않는다.
 - 시험 한도는 기체 대기본 64건, 파일당 8 MiB, 서버 영상 합계 256 MiB 또는 1,000건이다. 서버가 가득 차면 기존 영상을 유지하고 새 업로드를 거절한다. 기체 대기열이나 인코더가 포화되면 새 녹화가 누락될 수 있으며 로그에 남는다. 자동 삭제 주기는 설정하지 않았다.
 
+## 배포 설정으로 서버 전환
+
+세라프와 클라우드 모두 [같은 실행 파일](deploy.py)과 웹 화면을 사용한다. 양쪽에 같은 TOML 설정을 두고 서버는 `relay`, 가상 기체는 `robot`으로 실행한다.
+아래 주소와 포트는 **가상의 예시**다. 세라프에서 서비스 실행, 접속 경로와 실행 시간, 영구 저장소 사용이 허용되는지 먼저 확인한다.
+
+| 예시 | 노트북과 기체가 접속하는 `origin` | 중계기의 `bind`와 `port` | 가정한 연결 방식 |
+| --- | --- | --- | --- |
+| [세라프](profiles/seraph.toml) | `https://patrol-seraph.example.org:18443` | `127.0.0.1:9443` | 같은 호스트에 관리자가 허용한 TLS 전달 경로가 있는 경우 |
+| [클라우드](profiles/cloud.toml) | `https://patrol.example.org` | `0.0.0.0:9443` | 외부 TCP 443을 내부 9443으로 전달하는 경우 |
+
+1. 예시를 저장소 밖으로 복사해 실제 주소와 파일 경로를 기입한다. 상대 경로는 TOML이 있는 폴더 기준이다. 설정에 키 원문이나 비밀번호를 넣지 않는다.
+2. `origin`은 소문자 HTTPS 주소로 작성한다. 기본 443, 경로와 끝 슬래시는 생략한다. 브라우저는 현재 출처를 사용하고 어댑터는 같은 주소에서 `/v1/robot`과 `/v1/clips`를 만든다.
+   중계기까지 TLS와 원래 Host, WebSocket 업그레이드, HTTPS PUT·GET을 보존해야 한다. HTTP로만 전달하는 프록시나 하위 경로 배포는 지원하지 않는다.
+3. `network = "published"`는 외부 관제 접속을 명시적으로 선택한다. 이 설정은 방화벽이나 포트 전달을 생성하지 않는다. `"loopback"`에서는 양쪽 모두 같은 `127.0.0.1` 주소와 포트를 사용한다.
+4. `mode = "SIM"`이면 기체에서 먼저 12축 SIM을 시작한다. `robot.sim_port`는 로컬 Gateway 포트다. 외부에는 관제 중계기만 연결하고 ROS 2와 Gateway는 공개하지 않는다.
+   합성 지도로 시험하려면 `mode = "MOCK"`으로 바꾸고 `sim_port`를 제거한다. 두 모드 모두 실물 제어를 지원하지 않는다.
+5. 중계기에는 공개 주소에 맞는 인증서 체인과 TLS 개인 키를 둔다. 기체는 시스템 신뢰 저장소를 사용하며 사설 인증기관을 쓸 때만 `robot.ca_file`을 지정한다.
+   양쪽의 장치 키 파일에는 같은 난수를 사용한다. TLS 개인 키와 장치 키는 소유자만 읽도록 `chmod 600`을 적용한다. 기체에는 서버 개인 키를 복사하지 않는다.
+
+~~~bash
+# 저장소 루트에서 예시 형식만 검사한다. 네트워크와 인증서 파일이 필요 없다.
+python3 -B runtime/cloud/deploy.py --config runtime/cloud/profiles/seraph.toml validate
+python3 -B runtime/cloud/deploy.py --config runtime/cloud/profiles/cloud.toml validate
+~~~
+
+실행 호스트마다 `PROFILE`에 준비한 설정 파일 경로를 지정한다. 아래에서 `--check`는 해당 역할의 키·TLS 설정 로딩과 저장 경로를 검사한다.
+소켓을 열거나 DB를 생성하지 않는다. 인증서의 호스트명과 신뢰 체인, 실제 도달 가능 여부는 연결할 때 확인한다.
+
+~~~bash
+# 서버. 최초 실행 전 relay.data_dir 아래 accounts.sqlite3에 계정을 등록한다.
+python3 -B runtime/cloud/deploy.py --config "${PROFILE:?}" relay --check
+python3 -B runtime/cloud/deploy.py --config "${PROFILE:?}" relay
+~~~
+
+~~~bash
+# 가상 기체. SIM은 이 호스트에서 실행 중인 Gateway가 필요하다.
+python3 -B runtime/cloud/deploy.py --config "${PROFILE:?}" robot --check
+python3 -B runtime/cloud/deploy.py --config "${PROFILE:?}" robot
+~~~
+
+전환할 때는 임무를 보류하고 정지와 조종권 반납을 확인한 뒤 기존 두 프로세스를 종료한다.
+새 설정으로 두 프로세스를 다시 시작하고 노트북에서 새 `origin`으로 로그인한다. 이전 제어 권한은 승계되지 않는다.
+예시는 환경별 저장 경로를 분리한다. 기존 계정·감사 이력과 사건 영상을 유지하려면 서버를 중지한 상태에서 `relay.data_dir`을 백업하고 새 호스트에 복원한다.
+기체의 임무 DB와 영상 전송 대기열은 기체에 남는다. 동일한 서비스로 이전하는 경우에만 기존 기체 저장 경로를 재사용하고 미전송 영상의 목적지를 확인한다.
+
 ## 서버와 가상 기체 분리 실행
 
 서버에는 Python과 `requirements.txt`의 패키지만 설치한다. 아래 Bash 명령은 서버용 소스와 웹 파일만 묶는다. 계정 DB, 장치 키, 영상과 개인 키는 포함하지 않는다.
@@ -101,7 +148,8 @@ python runtime/cloud/accounts.py --db "$DB" audit
 mkdir -p artifacts
 tar -czf artifacts/hypernova-relay.tar.gz \
   NOTICE LICENSES/Apache-2.0.txt LICENSES/CC-BY-4.0.txt \
-  runtime/cloud/{README.md,requirements.txt,common.py,accounts.py,archive.py,relay.py,static/cloud.js,static/cloud.css} \
+  runtime/cloud/{README.md,requirements.txt,common.py,accounts.py,archive.py,relay.py,deploy.py,static/cloud.js,static/cloud.css} \
+  runtime/cloud/profiles/{seraph,cloud}.toml \
   ros_pkgs/hn_gateway/hn_gateway/static/{index.html,style.css,app.js,map.js,scene.js}
 ~~~
 

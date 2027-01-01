@@ -50,23 +50,28 @@ class Stationary(Gateway):
         return state
 
 
+def stationary_gateway(self):
+    campus = CampusMap.synthetic()
+    patrol = Patrol(":memory:", campus, mode="SIM", web_nav2=True)
+    self.addCleanup(patrol.close)
+    grid = dict(campus.metadata(), sim_nogo=True)  # Contract only, no campus assets.
+    campus.metadata = lambda: grid
+    self.local = Stationary(patrol, None)
+    server = Server(self.local, campus, 0, synthetic=False)
+    stop = threading.Event()
+    worker = threading.Thread(target=server.run, args=(stop,), daemon=True)
+    worker.start()
+    self.addCleanup(worker.join, 3)
+    self.addCleanup(stop.set)
+    return server.server_port
+
+
 class SimLink(CloudFixture):
     mode = "SIM"
 
     async def asyncSetUp(self):
-        campus = CampusMap.synthetic()
-        patrol = Patrol(":memory:", campus, mode="SIM", web_nav2=True)
-        self.addCleanup(patrol.close)
-        grid = dict(campus.metadata(), sim_nogo=True)  # Contract only, no campus assets.
-        campus.metadata = lambda: grid
-        self.local = Stationary(patrol, None)
-        server = Server(self.local, campus, 0, synthetic=False)
-        stop = threading.Event()
-        worker = threading.Thread(target=server.run, args=(stop,), daemon=True)
-        worker.start()
-        self.addCleanup(worker.join, 3)
-        self.addCleanup(stop.set)
-        self.robot_options = ("--sim-port", str(server.server_port))
+        port = stationary_gateway(self)
+        self.robot_options = ("--sim-port", str(port))
         await super().asyncSetUp()
 
     async def test_web_grant_is_distinct_and_revocable(self):

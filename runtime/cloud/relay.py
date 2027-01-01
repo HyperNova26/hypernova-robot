@@ -10,13 +10,12 @@ import re
 import secrets
 import sqlite3
 import ssl
-from urllib.parse import urlsplit
 
 from aiohttp import web, WSMsgType
 
 from accounts import Accounts, Identity
 from archive import Archive
-from common import ALLOWED, MAX_CLIP, OPERATIONS, READ, read_key
+from common import ALLOWED, MAX_CLIP, OPERATIONS, READ, console_origin, read_key
 
 
 HERE = Path(__file__).resolve().parent
@@ -267,12 +266,9 @@ class Relay:
         await asyncio.gather(*(ws.close(code=1001, message=b"Relay shutdown") for ws in sockets if ws is not None))
 
 
-def build_app(origin, device_key, directory, *, mode="MOCK"):
-    url = urlsplit(origin)
-    if (not re.fullmatch(r"https://[a-z0-9.-]+(?::[0-9]{1,5})?", origin)
-            or not url.hostname or url.port in (0, 443)):
-        raise ValueError("Expected the exact browser origin, e.g. https://localhost:9443 or https://host")
-    if mode == "SIM" and url.hostname != "127.0.0.1":
+def build_app(origin, device_key, directory, *, mode="MOCK", published=False):
+    url = console_origin(origin)
+    if mode == "SIM" and not published and url.hostname != "127.0.0.1":
         raise ValueError("SIM requires a loopback origin")
     relay = Relay(device_key, directory, mode)
 
@@ -321,6 +317,18 @@ def build_app(origin, device_key, directory, *, mode="MOCK"):
     return app
 
 
+def server_tls(cert, key):
+    tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    tls.minimum_version = ssl.TLSVersion.TLSv1_2
+    tls.load_cert_chain(cert, key, password=lambda: b"")
+    return tls
+
+
+def serve(host, port, origin, device_key, directory, mode, tls, *, published=False):
+    app = build_app(origin, device_key, directory, mode=mode, published=published)
+    web.run_app(app, host=host, port=port, ssl_context=tls, access_log=None, shutdown_timeout=2)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--host", default="127.0.0.1")
@@ -332,11 +340,8 @@ def main():
     args = parser.parse_args()
     if args.mode == "SIM" and (args.host != "127.0.0.1" or args.origin != f"https://127.0.0.1:{args.port}"):
         parser.error("SIM requires the matching 127.0.0.1 origin and listener")
-    tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-    tls.minimum_version = ssl.TLSVersion.TLSv1_2
-    tls.load_cert_chain(args.cert, args.key)
-    app = build_app(args.origin, read_key(args.device_key_file), args.data_dir, mode=args.mode)
-    web.run_app(app, host=args.host, port=args.port, ssl_context=tls, access_log=None, shutdown_timeout=2)
+    serve(args.host, args.port, args.origin, read_key(args.device_key_file), args.data_dir,
+          args.mode, server_tls(args.cert, args.key))
 
 
 if __name__ == "__main__":

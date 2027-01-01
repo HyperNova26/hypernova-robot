@@ -1,12 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
 """v1 simulation link contract shared by the robot adapter and relay."""
 import hashlib
+from ipaddress import IPv4Address
 from pathlib import Path
 import re
+from urllib.parse import urlsplit
 
 
 OPERATIONS = frozenset({"map", "state", "events", "report", "claim", "release",
                         "heartbeat", "command", "teleop", "inject"})
+
+
+def console_origin(origin):
+    """One canonical origin for browser Host/Origin checks, WSS, HTTPS and CSP."""
+    if not isinstance(origin, str) or not re.fullmatch(r"https://[a-z0-9.-]+(?::[1-9][0-9]{0,4})?", origin):
+        raise ValueError("Expected a lowercase HTTPS origin without credentials, path or query")
+    url = urlsplit(origin)
+    host = url.hostname
+    if (not host or len(host) > 253 or url.port == 443
+            or not all(re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", part) for part in host.split("."))):
+        raise ValueError("Expected a canonical HTTPS origin, omit the default :443")
+    # Browsers normalize short numeric addresses. Never authorize a different spelling.
+    if re.fullmatch(r"[0-9]+|0x[0-9a-f]*", host.split(".")[-1]):
+        if IPv4Address(host).is_unspecified:
+            raise ValueError("A wildcard bind address is not a console address")
+    return url
 
 
 def read_key(path):

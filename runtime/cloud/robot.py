@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Outbound WSS adapter for a local MOCK or opt-in, loopback-only integrated SIM."""
+"""Outbound WSS adapter for a MOCK or a locally attached integrated SIM."""
 import argparse
 import asyncio
 import base64
@@ -233,15 +233,13 @@ async def upload(recorder, url, tls, key):
                 delay = min(15, delay * 2)
 
 
-async def run(args):
-    tls = ssl.create_default_context(cafile=args.ca)
-    key = read_key(args.device_key_file)
-    robot = Robot(args.data_dir, sim_port=args.sim_port)
+async def run(url, tls, key, data_dir, sim_port=None):
+    robot = Robot(data_dir, sim_port=sim_port)
     try:
         async with asyncio.TaskGroup() as tasks:
             tasks.create_task(robot.tick())
-            tasks.create_task(connect(robot, args.url, tls, key))
-            tasks.create_task(upload(robot.recorder, args.url, tls, key))
+            tasks.create_task(connect(robot, url, tls, key))
+            tasks.create_task(upload(robot.recorder, url, tls, key))
     finally:
         robot.close()
 
@@ -261,7 +259,8 @@ def main():
             or url.raw_path != "/v1/robot" or url.query_string or url.fragment):
         parser.error("expected wss://host:port/v1/robot without credentials, query or fragment")
     try:
-        asyncio.run(run(args))
+        asyncio.run(run(url, ssl.create_default_context(cafile=args.ca), read_key(args.device_key_file),
+                        args.data_dir, args.sim_port))
     except KeyboardInterrupt:
         pass
 

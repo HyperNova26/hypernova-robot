@@ -46,13 +46,30 @@ class RelayTrial:
             sock.bind(("127.0.0.1", 0))
             endpoint = f"127.0.0.1:{sock.getsockname()[1]}"
         self.origin, self.base = "https://" + endpoint, "wss://" + endpoint + "/v1/"
-        self.relay_args = ("relay.py", "--origin", self.origin, "--port", endpoint.split(":")[1],
-                           "--cert", cert, "--key", tls, "--device-key-file", device,
-                           "--data-dir", root / "server", "--mode", "SIM")
-        self.robot_args = ("robot.py", "--url", self.base + "robot", "--ca", cert,
-                           "--device-key-file", device, "--data-dir", root / "robot", "--sim-port", str(port))
+        # Exercise the same deployment entry point without accepting any external endpoint.
+        config = root / "local.toml"
+        config.write_text(f"""version = 1
+mode = "SIM"
+network = "loopback"
+origin = "{self.origin}"
+[relay]
+bind = "127.0.0.1"
+port = {endpoint.split(":")[1]}
+cert_file = "{cert.name}"
+key_file = "{tls.name}"
+device_key_file = "{device.name}"
+data_dir = "server"
+[robot]
+sim_port = {port}
+ca_file = "{cert.name}"
+device_key_file = "{device.name}"
+data_dir = "robot"
+""")
+        self.relay_args = ("deploy.py", "--config", config, "relay")
+        self.robot_args = ("deploy.py", "--config", config, "robot")
         self.runner = stack.enter_context(asyncio.Runner())
-        self.metrics = dict(transport="WSS", mode="SIM", calls={}, tx_bytes=0, rx_bytes=0, max_rpc_ms=0)
+        self.metrics = dict(transport="WSS", mode="SIM", profile="loopback", calls={},
+                            tx_bytes=0, rx_bytes=0, max_rpc_ms=0)
         self.runner.run(self.start())
 
     def launch(self, *argv):
