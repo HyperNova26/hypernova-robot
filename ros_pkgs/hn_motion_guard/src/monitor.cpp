@@ -18,6 +18,8 @@
 #include <hn_interfaces/msg/locomotion_status.hpp>
 #include <hn_interfaces/msg/robot_state.hpp>
 #ifdef HN_BUILD_M5
+#include "hn_motion_guard/localization_review.hpp"
+#include <stdexcept>
 #include <hn_sim_interfaces/msg/guard_assessment.hpp>
 #endif
 #include <nav_msgs/msg/odometry.hpp>
@@ -172,6 +174,12 @@ class Monitor final : public rclcpp::Node {
     robot_.header.frame_id = "pair360_map";
     state_ = create_publisher<Robot>("/sim/guard/robot_state", 1);
 #ifdef HN_BUILD_M5
+    const auto fd = declare_parameter<int64_t>("recovery_fd", -1);
+    if (fd != -1) {
+      if (fd < 3 || fd > std::numeric_limits<int>::max() || !review_channel(static_cast<int>(fd)))
+        throw std::invalid_argument("expected a private SIM recovery socket pair");
+      recovery_fd_ = static_cast<int>(fd);
+    }
     assessment_ = create_publisher<Assessment>("/sim/guard/assessment", 1);
 #endif
     diagnostics_ = create_publisher<Diagnostics>("/sim/guard/diagnostics", 1);
@@ -184,7 +192,14 @@ class Monitor final : public rclcpp::Node {
     // A fault or clock reset may clear within one 20 ms reporting period.
     subscriptions_.push_back(create_subscription<Message>(topic, qos,
       [this, callback = std::move(callback)](const Message & msg) {
+#ifdef HN_BUILD_M5
+        // A new measurement must not hide an expired source during review.
+        if (recovery_fd_ >= 0 && decision_.held) assess(steady_now());
+#endif
         callback(msg);
+#ifdef HN_BUILD_M5
+        if (recovery_fd_ >= 0 && decision_.held) return assess(steady_now());
+#endif
         if (decision_.auto_eligible || inputs_.estop) assess(steady_now());
       }));
   }
@@ -270,14 +285,23 @@ class Monitor final : public rclcpp::Node {
 
   void assess(Time now) {
     const auto next = evaluate(decision_, inputs_, now);
+#ifdef HN_BUILD_M5
+    if (recovery_fd_ >= 0) review_.observe(decision_, next, inputs_, now);
+#endif
     if (next.held && !decision_.held) hold_cause_ = next.reason;
     if (next.reason == "ESTOP") hold_cause_ = "ESTOP";
     decision_ = next;
   }
 
   void tick() {
+#ifdef HN_BUILD_M5
+    const auto requested = recovery_fd_ < 0 ? 0 : receive_review(recovery_fd_);
+#endif
     const auto now = steady_now();
     assess(now);
+#ifdef HN_BUILD_M5
+    if (requested && review_.confirm(requested, decision_, inputs_, now)) hold_cause_.clear();
+#endif
     const auto & d = decision_;
     const auto time_ns = std::max<Time>(0, inputs_.at(S::Clock).stamp);
     robot_.header.stamp = rclcpp::Time(time_ns);
@@ -315,6 +339,7 @@ class Monitor final : public rclcpp::Node {
     assessment.estop_latched = d.estop_latched;
     assessment.reason = d.reason;
     assessment_->publish(assessment);
+    if (recovery_fd_ >= 0) review_.published(d, now);
 #endif
 
     Diagnostics report;
@@ -369,6 +394,8 @@ class Monitor final : public rclcpp::Node {
   tf2::Transform map_odom_, odom_body_, trunk_lidar_;
   std::vector<rclcpp::SubscriptionBase::SharedPtr> subscriptions_;
 #ifdef HN_BUILD_M5
+  int recovery_fd_ = -1;
+  LocalizationReview review_;
   using Assessment = hn_sim_interfaces::msg::GuardAssessment;
   rclcpp::Publisher<Assessment>::SharedPtr assessment_;
 #endif

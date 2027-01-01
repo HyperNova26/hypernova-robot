@@ -43,7 +43,7 @@ M35_SOURCES = tuple(
 M36_SOURCES = tuple(
     f"{directory}/{pattern}"
     for directory in ("ros_pkgs/hn_patrol/test", "ros_pkgs/hn_gateway/test")
-    for pattern in ("m33*.py", "m36*.py", "test_m36*.py")
+    for pattern in ("m33*.py", "m36*.py", "test_m36*.py", "m42*.py", "test_m42*.py")
 )
 ACTOR_INPUTS = ("policies/route_walk/*.py", "policies/urdf_v1/policy_io.yaml",
                 "policies/urdf_v1/pretrained/hn_hyperv1_rough_lidar_model_4999.pt")
@@ -86,6 +86,7 @@ def inputs(root, *, m33=False, m35=False, m36=False):
         if m36:
             policy = "CampusTrot"
             patterns += M36_SOURCES + ("ros_pkgs/hn_gateway/test/test_m36_ui.mjs",
+                                      "ros_pkgs/hn_gateway/test/test_m42_ui.mjs",
                                       "ros_pkgs/hn_gateway/test/m40_stability.py",
                                       "ros_pkgs/hn_patrol/test/m33_camera.py",
                                       "ros_pkgs/hn_patrol/test/m33_plant.py",

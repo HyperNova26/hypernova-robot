@@ -44,6 +44,18 @@ const labels = {
   ODOMETRY: "오도메트리",
   LOST: "위치 상실",
   LOCALIZATION_LOST: "위치 추정 실패",
+  POSITION_UNCONFIRMED: "같은 위치와 방위를 연속 관측하는 중입니다.",
+  POSITION_CHANGED: "위치 후보가 바뀌었습니다. 새 관측을 확인하세요.",
+  POSITION_DISAGREEMENT: "연속 관측한 위치 또는 방위가 어긋납니다.",
+  ANCHOR_COUNT: "3m 안에 식별된 기준점이 부족합니다.",
+  ANCHOR_RESIDUAL: "기준점 측정값이 서로 일치하지 않습니다.",
+  ANCHOR_GEOMETRY: "기준점 배치로는 방위를 확인할 수 없습니다.",
+  ANCHOR_POSITION: "추정 위치가 통행 가능 영역을 벗어납니다.",
+  SCAN_MAP_CONFLICT: "LiDAR 관측이 지도와 다릅니다.",
+  SCAN_INSUFFICIENT: "지도와 대조할 반사점이 부족합니다.",
+  REGISTRATION_FAILED: "위치를 지도에 맞출 수 없습니다.",
+  GUARD_HELD: "안전 감시기가 보류를 유지합니다.",
+  GUARD_UNAVAILABLE: "안전 감시기와 연결할 수 없습니다.",
   LOCALIZATION_ACQUIRING: "첫 지도 정합 대기",
   LOCALIZATION_STALE: "위치 추정 만료",
   LOCALIZATION_MISMATCH: "위치 추정 불일치",
@@ -292,6 +304,35 @@ const allowedButton = (b) => !forwardOnly() || b.dataset.alias === "KeyW";
 let preparing = false, manualGeneration = 0, manualEpoch = 0, sending = false;
 const inCampus = () => inSim() && grid.synthetic === false && grid.sim_nogo === true;
 const current = () => state?.session.mine && token && lastGood && performance.now() - lastGood < 900;
+function reviewProposal() {
+  const { recovery, detour, run_id } = state;
+  if (!recovery) return detour;
+  return recovery.stage === "REVIEW" && run_id && recovery.run_id === run_id && detour?.run_id === run_id && detour.token
+    ? detour : null;
+}
+function candidatePose(pose) {
+  if (!Array.isArray(pose) || pose.length !== 3 || !pose.every(Number.isFinite)) return "";
+  return `X ${pose[0].toFixed(2)} m · Y ${pose[1].toFixed(2)} m · 방위 ${(pose[2]*180/Math.PI).toFixed(1)}°`;
+}
+function canConfirmPosition() {
+  const r = state?.recovery;
+  // The guard must still be holding. Motion feedback is independent of permission to move.
+  return inSim() && r?.stage === "CONFIRM" && current() && frameTicket && frameTicket === state.session.ticket &&
+    state.phase === "HELD" && state.queue_state === "HELD" && state.run_id && state.run_id === r.run_id &&
+    state.nav2.motion_stopped === true && !state.nav2.active && !physicsEnded() && !state.robot.estop_latched &&
+    typeof r.token === "string" && r.token && candidatePose(r.pose) && !awaiting;
+}
+function renderRecovery(r) {
+  $("recovery").hidden = !r;
+  $("confirm-position").hidden = r?.stage !== "CONFIRM";
+  if (!r) return;
+  const names = { SEARCHING: "위치 상실 · 독립 관측 대기", CONFIRM: "위치와 방위 확인 대기",
+    INTERVENTION: "남은 경로 이용 불가 · 운영자 개입 필요",
+    GUARD: "위치 확인 완료 · 정지 상태 점검 중", REVIEW: "위치 복구 · 경로 재승인 대기" };
+  text("recovery-stage", names[r.stage] ?? "위치 복구 보류");
+  text("recovery-pose", candidatePose(r.pose) || "위치와 방위 미확인");
+  text("recovery-evidence", [`관측 ${r.samples}회 · 일치 ${r.matches}개`, r.reason && label(r.reason)].filter(Boolean).join(" · "));
+}
 function configureMode(meta) {
   if (!["MOCK", "SIM"].includes(meta.mode)) throw Error("실행 환경을 확인할 수 없습니다.");
   grid = meta;
@@ -386,6 +427,7 @@ function disconnected(message) {
   text("warning", message?.startsWith("실행 환경") ? message :
     "통신 중단 · 마지막 관측입니다. 현재 움직임과 정지는 미확인입니다.");
   $("warning").hidden = false;
+  $("recovery").hidden = true;
   if (inSim()) renderNav(null);
   $("observation").hidden = true;
   if (simManual()) {
@@ -448,6 +490,9 @@ async function command(action, params = {}, op = "command") {
   if (op === "inject" && grid?.mode !== "MOCK") throw Error("고장 주입은 MOCK에서만 지원합니다.");
   if (!current() && !(action === "stop" && token)) throw Error("먼저 조종권을 요청하세요.");
   if (awaiting && action !== "stop") throw Error("이전 요청을 처리 중입니다.");
+  if (state.recovery && ["arm", "resume", "return"].includes(action) &&
+      !(action === "resume" && params.detour_token && params.detour_token === reviewProposal()?.token))
+    throw Error(label("DETOUR_APPROVAL_REQUIRED"));
   const data = { request_id: crypto.randomUUID(), action, params, ticket: frameTicket };
   const targetsRun = ["resume", "pause", "return", "arm", "cancel"].includes(action);
   if (targetsRun || ["enqueue", "reorder", "schedule", "unschedule", "delete"].includes(action) ||
@@ -482,6 +527,17 @@ async function command(action, params = {}, op = "command") {
   }
 }
 $("stop").onclick = () => command("stop");
+$("confirm-position").onclick = async () => {
+  if (!canConfirmPosition()) return;
+  const { run_id, queue_version, recovery: { token, pose } } = state, owner = sessionId;
+  if (!(await ask("독립 관측 위치 확인", `<p>${candidatePose(pose)}</p>
+    <p>위치와 방위를 확인하세요. 이동하려면 별도로 경로를 재승인해야 합니다.</p>`, "위치만 확인"))) return;
+  await refresh();
+  if (!canConfirmPosition() || owner !== sessionId || state.run_id !== run_id ||
+      state.queue_version !== queue_version || state.recovery.token !== token)
+    throw Error("위치 후보 또는 조종권이 변경됐습니다. 다시 확인하세요.");
+  return command("confirm_position", { run_id, expected_queue_version: queue_version, token });
+};
 for (const b of all("[data-command]"))
   b.onclick = async () => {
     const action = b.dataset.command,
@@ -496,13 +552,16 @@ for (const b of all("[data-command]"))
       ))
     )
       return;
-    const proposal = action === "resume" && state.detour;
+    const proposal = action === "resume" && reviewProposal();
     if (proposal) {
-      const { token, name, remaining_m, sequence } = proposal;
+      const { token, name, remaining_m, sequence } = proposal, owner = sessionId, recovering = !!state.recovery;
       if (!(await ask("경로 확인 후 재개", `<p>${esc(name)} · 남은 거리 ${remaining_m.toFixed(2)} m</p>
         <p>지도에 표시된 기존 동선과 제안 경로를 확인하세요. 필수점 순서는 유지됩니다.</p>
         <p>검토 번호 ${sequence} · ${esc(token.slice(0, 10))}</p>`, "승인하고 재개"))) return;
-      if (state.detour?.token !== token || state.run_id !== run_id) throw Error(label("DETOUR_CHANGED"));
+      if (recovering) await refresh();
+      if (reviewProposal()?.token !== token || state.run_id !== run_id || owner !== sessionId ||
+          state.queue_version !== expected_queue_version || !!state.recovery !== recovering ||
+          (recovering && (!state.nav2.ready || state.alignment_required))) throw Error(label("DETOUR_CHANGED"));
       return command(action, { run_id, expected_queue_version, detour_token: token });
     }
     await command(action, { run_id, expected_queue_version });
@@ -545,7 +604,8 @@ function lockControls(enabled) {
   for (const b of all("[data-control]")) b.disabled = !enabled;
   $("stop").disabled = !token; // Allow the last known owner to request a stop even with a late view.
   $("scenario").disabled = !enabled || grid?.mode !== "MOCK";
-  $("enable").disabled = !enabled || !supportsManual() || preparing || physicsEnded() ||
+  $("confirm-position").disabled = !enabled || !canConfirmPosition();
+  $("enable").disabled = !enabled || !!state?.recovery || !supportsManual() || preparing || physicsEnded() ||
     (simManual() && (!state.teleop.ready || ready || !!state.teleop.generation));
   updateJobButton(enabled);
   const p = state?.nav2?.physics;
@@ -562,7 +622,7 @@ function lockControls(enabled) {
     }
   }
   for (const b of all("[data-v]"))
-    b.disabled = !enabled || !ready || !supportsManual() || physicsEnded() || !allowedButton(b);
+    b.disabled = !enabled || !!state?.recovery || !ready || !supportsManual() || physicsEnded() || !allowedButton(b);
 }
 function show(name) {
   if (tab === "manual" && name !== tab) resetManual(true);
@@ -605,7 +665,7 @@ function draw() {
     replay: replaying,
     stale: !lastGood,
     segments: replaying ? replay.segments : segments,
-    review: !replaying && !editing ? state.detour : null,
+    review: !replaying && !editing ? reviewProposal() : null,
     exclusions: replaying || editing ? [] : state.exclusions || [],
     track: replaying ? replay.samples.slice(0, Number($("scrub").value) + 1) : state.trajectory,
   });
@@ -818,6 +878,7 @@ function render() {
       fmt(alert.at) + " KST", "기록에서 확인하세요.",
     ].filter(Boolean).join(" · "),
     feed.recovering() && "누락된 사건 이력을 다시 받는 중입니다.",
+    s.recovery && "위치 복구 중 · 자동 주행, 수동 조종과 귀환은 경로 재승인 전까지 잠깁니다.",
     inSim() && s.nav2.physics?.fault && "기체 SIM · " + label(s.nav2.physics.fault),
     inSim() && !s.nav2.connected && "ROS 2 · Nav2 연결 대기",
     inCampus() && !s.nav2.campus?.ready && (s.nav2.campus?.reason && s.nav2.campus.reason !== "READY"
@@ -838,7 +899,8 @@ function render() {
   const warning = [...new Set(msg)].join(" · ");
   if ($("warning").textContent !== warning) text("warning", warning);
   $("warning").hidden = !msg.length;
-  const proposal = s.detour;
+  renderRecovery(s.recovery);
+  const proposal = reviewProposal();
   $("review").hidden = !proposal;
   if (proposal) {
     const kind = { DETOUR: "우회", REJOIN: "재합류", RELOCALIZED: "재위치 추정" }[proposal.kind];
@@ -887,6 +949,7 @@ function render() {
     );
     if (
       (blocked && ["arm", "resume", "return"].includes(a)) ||
+      (s.recovery && (a === "arm" || a === "return" || (a === "resume" && !proposal))) ||
       (s.phase === "STOPPING" && ["pause", "resume", "return", "cancel"].includes(a)) ||
       (a === "arm" && (s.run_id || s.queue_state === "ARMED")) ||
       (a === "resume" && (!s.run_id || s.queue_state !== "HELD" || s.alignment_required)) ||
@@ -1402,6 +1465,7 @@ document.querySelector("aside").addEventListener("click", async (e) => {
 
 function renderManual(s, r) {
   const sim = simManual(), m = s.teleop;
+  if (s.recovery && (ready || preparing || manualGeneration)) resetManual(true);
   if (!sim && document.body.dataset.teleop === "true") {
     resetManual();
     map.setPerspective(false);
@@ -1427,7 +1491,8 @@ function renderManual(s, r) {
       : label("CAMERA_EXPIRED")) : "지도 기반 모의 시점 · 기체와 장애물 높이는 예시입니다.");
     $("view").hidden = !r.sensor_fresh || !lastGood || (frame && !frame.fresh);
     const prompt = forwardOnly() ? "W 키나 전진 버튼을 누르세요." : "버튼 또는 방향키를 누르세요.";
-    text("manual-state", !current() ? "조종권을 요청하세요." : preparing ? label("TELEOP_PENDING") :
+    text("manual-state", s.recovery ? "위치 복구 중에는 수동 조종이 잠깁니다." :
+      !current() ? "조종권을 요청하세요." : preparing ? label("TELEOP_PENDING") :
       canPress ? `제어 세대 ${m.generation} · ${m.active ? "키를 놓으면 정지합니다." : prompt}` :
       m.ready ? "조종 준비를 눌러 새 입력을 허용하세요." : label(m.reason));
   } else {
@@ -1438,6 +1503,7 @@ function renderManual(s, r) {
 }
 
 async function manual(button, prepare = false, generation = manualGeneration) {
+  if (state?.recovery && (button || prepare)) throw Error(label("LOCALIZATION_LOST"));
   if (!supportsManual()) throw Error(label("SIM_CONTROL_UNAVAILABLE"));
   if (button && !allowedButton(button)) throw Error(label("UNSUPPORTED_MOTION"));
   const v = button?.dataset.v.split(",").map(Number);
@@ -1467,7 +1533,7 @@ function resetManual(notify = false) {
   manualGeneration = 0;
 }
 $("enable").onclick = async () => {
-  if (!supportsManual() || preparing || !current()) return;
+  if (!supportsManual() || state?.recovery || preparing || !current()) return;
   if (!simManual() && (!state.robot.camera_fresh || !state.robot.safe || !state.robot.stopped ||
       state.queue_state === "ARMED")) throw Error("자동 실행을 보류하고 가상 화면과 안정 정지를 확인하세요.");
   const epoch = ++manualEpoch;

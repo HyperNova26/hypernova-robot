@@ -130,6 +130,8 @@ class SystemGateway(PhysicsGateway):
 
     def manual_block(self):
         drive = self.sim.drive
+        if self.patrol.state.get("lost"):
+            return "LOCALIZATION_LOST"
         if drive.fault or drive.event is not None:
             return "SIM_RESTART_REQUIRED"
         if not getattr(self.driver, "station_available", True):

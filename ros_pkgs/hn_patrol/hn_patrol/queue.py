@@ -74,7 +74,7 @@ class Queue(Store):
             except (TypeError, KeyError, AttributeError, OverflowError) as exc:
                 raise ValueError("INVALID_ARGUMENT") from exc
             self.write("INSERT INTO requests VALUES(?,?,?)", request_id, body, encode(result))
-            scoped = action in ("stop", "pause", "return", "resume") or (
+            scoped = action in ("stop", "pause", "return", "resume", "confirm_position") or (
                 action == "cancel" and params.get("item_id", self.state["item"]) in
                 (self.state["item"], self.state["charge_id"]))
             self.event("REQUEST", scoped=scoped, request_id=request_id, action=action, result=result)

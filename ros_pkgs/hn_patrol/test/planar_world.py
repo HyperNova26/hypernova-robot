@@ -110,7 +110,7 @@ class World:
         self.procs = launch(stack, config, scratch, run_id, managed_shutdown=live,
                             campus_dir=campus_inputs.directory if campus_inputs else None, gait=gait is not None,
                             crossing=crossing is not None or sensors is not None, tracking=tracking,
-                            reversible=self.drive is not None)
+                            reversible=self.drive is not None, recovery_fd=getattr(sensors, "recovery_fd", None))
         self.solitary = False
         self.undock_ticks = 0
         self.docked = self.charging = False

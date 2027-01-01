@@ -11,8 +11,10 @@ from sim_support import require_local_domain, terminate
 
 
 def launch(stack, params, scratch, run_id, *, managed_shutdown=False, campus_dir=None, gait=False, crossing=False,
-           tracking="reference", reversible=False):
+           tracking="reference", reversible=False, recovery_fd=None):
     require_local_domain()
+    if recovery_fd is not None and (type(recovery_fd) is not int or not 3 <= recovery_fd < 2**31):
+        raise ValueError("invalid SIM recovery descriptor")
     if tracking not in ("reference", "margin") or (tracking == "margin" and not gait):
         raise ValueError("M12 tracking requires the isolated campus gait rig")
     # Keep pinned HYPER geometry, LiDAR and RPP. Even with a global costmap,
@@ -93,7 +95,11 @@ def launch(stack, params, scratch, run_id, *, managed_shutdown=False, campus_dir
         path = Path(get_package_prefix(package)) / "lib" / package / name
         # In the live console Ctrl+C must reach the parent first, so it can
         # revoke the lease and drain the goal before terminating the graph.
-        p = subprocess.Popen([str(path), "--ros-args", *args], start_new_session=managed_shutdown)
+        options = {}
+        if name == "guard_monitor" and recovery_fd is not None:
+            args = (*args, "-p", f"recovery_fd:={recovery_fd}")
+            options["pass_fds"] = (recovery_fd,)
+        p = subprocess.Popen([str(path), "--ros-args", *args], start_new_session=managed_shutdown, **options)
         stack.callback(terminate, p)
         processes[key or name] = p
 

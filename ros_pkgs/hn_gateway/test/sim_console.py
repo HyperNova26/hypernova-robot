@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Local M8/M9/M24/M25/M26/M32/M33/M34/M35/M36 web console and Nav2 trial in a fresh workspace."""
+"""Local M8/M9/M24/M25/M26/M32/M33/M34/M35/M36/M42 web console and Nav2 trial in a fresh workspace."""
 import argparse
 from contextlib import ExitStack
 import json
@@ -58,6 +58,7 @@ def check_empty_domain():
 
 def run(args, stack):
     require_local_domain()
+    recovery = args.m36 in ("recover", "mismatch", "survey")
     if args.m32 or args.m33 or args.m36:
         from m32_bundle import admit
         admit(args.root, args.nav2, args.bridge, args.work,
@@ -73,8 +74,12 @@ def run(args, stack):
         sensors = None
         if args.m36:
             from m36_plant import PatrolRig
-            sensors = PatrolRig(stack, campus, args.m36, args.work, args.root, args.data,
-                                args.bridge, record=not args.serve)
+            rig = PatrolRig
+            if recovery:
+                from m42_plant import RecoveryRig
+                rig = RecoveryRig
+            sensors = rig(stack, campus, args.m36, args.work, args.root, args.data, args.bridge,
+                          record=not args.serve)
             stack.callback(sensors.save)
         if args.m33 and args.m33 != "corridor":
             from m33_plant import PilotRig
@@ -101,6 +106,11 @@ def run(args, stack):
             if not sensors.m35:
                 raise ValueError("WRONG_ENVIRONMENT")
             patrol_factory = drawn_patrol
+            if recovery:
+                from functools import partial
+                from hn_patrol.recovery import RecoveryPatrol
+                from m42_plant import ANCHORS
+                patrol_factory = partial(RecoveryPatrol, anchors=ANCHORS)
         elif args.m33:
             from hn_patrol.corridor import CorridorPatrol
             from hn_patrol.sim_mission import strip_patrol
@@ -155,7 +165,11 @@ def run(args, stack):
         gc.collect()
         gc.set_threshold(*gc.get_threshold()[:2], 1_000_000)
     world.ready()
-    if args.m36:
+    if recovery:
+        from hn_gateway.recovery_gateway import RecoveryGateway
+        gateway = RecoveryGateway(patrol, world)
+        patrol.control_version = "M42-MuJoCo-Campus-v3"
+    elif args.m36:
         from hn_gateway.patrol_gateway import PatrolGateway
         gateway = PatrolGateway(patrol, world)
         patrol.control_version = "M36-MuJoCo-Campus-v3"
@@ -212,7 +226,7 @@ def run(args, stack):
             script, output = "m33_http_trial.py", "m33.json"
             extra = ["--map", inputs.directory, "--case", args.m33]
         if args.m36:
-            script, output = "m36_http_trial.py", "m36.json"
+            script, output = ("m42_http_trial.py", "m42.json") if recovery else ("m36_http_trial.py", "m36.json")
             extra = ["--map", inputs.directory, "--case", args.m36]
         if args.m26 == "soak":
             script, extra = "m26_load.py", []
@@ -270,7 +284,8 @@ if __name__ == "__main__":
     parser.add_argument("--m32", choices=("complete", "stall", "crossing", "handoff", "crc", "mid", "blocked"))
     parser.add_argument("--m34", choices=("complete", "early", "frame", "scan", "disconnect", "crc"))
     parser.add_argument("--m35", choices=("handoff", "complete", "crc"))
-    parser.add_argument("--m36", choices=("patrol", "blocked", "stall", "missing", "return", "serve"),
+    parser.add_argument("--m36", choices=("patrol", "blocked", "stall", "missing", "return", "serve",
+                                            "recover", "mismatch", "survey"),
                         nargs="?", const="serve")
     parser.add_argument("--m33", choices=("pilot", "freeze", "disconnect", "corridor"))
     parser.add_argument("--root", type=Path)
@@ -284,7 +299,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if args.m36 and (not args.campus or args.m24 or args.m25 or args.m26 or args.m32 or args.m33
                      or args.m34 or args.m35 or not args.root or not args.bridge
-                     or (args.m36 == "serve") != args.serve):
+                     or (args.m36 in ("serve", "survey")) != args.serve):
         parser.error("M36 requires a dedicated v3 SIM, root and bridge. Use --serve separately from recorded cases.")
     if args.m34 or args.m35:
         if args.m32 or args.serve or (args.m34 and args.m35):

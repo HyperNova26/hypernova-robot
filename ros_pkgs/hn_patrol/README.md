@@ -2,7 +2,7 @@
 
 # hn_patrol · HYPER 한 대의 순찰과 충전
 
-[인수 조건](../../docs/architecture/patrol-acceptance.md)의 M5·M8~M20과 M24~M27, M32~M36과 M38~M41에서 같은 승인 경로·실행 ID 규칙을 사용합니다.
+[인수 조건](../../docs/architecture/patrol-acceptance.md)의 M5·M8~M20과 M24~M27, M32~M36과 M38~M42에서 같은 승인 경로·실행 ID 규칙을 사용합니다.
 실물 CAN, STM32와 모터에 연결하는 코드는 없습니다.
 
 | 실행 | 확인하는 동작 | 시험 경계 |
@@ -36,6 +36,7 @@
 | [M39 코드 구조](../../docs/architecture/m39-layer-separation.md) | 관제·순찰·보행·장치 분리 후 통합 순찰과 재기동 | `bash ros_pkgs/hn_patrol/test/verify_sim.sh --m39`로 계층 검사와 M38의 동일한 판정·순찰 시나리오를 실행합니다. |
 | [M40 반복 순찰](../../docs/architecture/m40-patrol-stability.md) | 3회 순찰의 목표별 정지와 권한 복구 차단 | `bash ros_pkgs/hn_patrol/test/verify_sim.sh --m40`은 연속된 로컬 도메인 3개를 사용하며 계측 재생·DB 재기동까지 검증합니다. |
 | [M41 최종 통합 인수](../../docs/architecture/m41-final-acceptance.md) | 정상 3회와 예외 4회, 정지·재기동·입력 검증 | `bash tools/m41_sim/verify_sim.sh`로 가상 MCU와 통합 검사를 실행합니다. 로컬 ROS 도메인 7개를 순차 사용합니다. |
+| [M42 위치 복구](../../docs/architecture/m42-position-recovery.md) | 위치 단독 보류, 두 단계 승인과 측정 불일치 | `bash ros_pkgs/hn_patrol/test/verify_sim.sh --m42`로 두 예외와 기존 순찰을 확인합니다. |
 | [MuJoCo 재생](test/physics_replay.py) | SIM의 최종 속도 명령을 4999 정책에 넣고 물리 응답과 관절 목표를 기록 | 합성 평지에서 정책은 물리 관측을 받습니다. Nav2에 물리 위치를 되돌려 재계획하는 시험은 별도입니다. |
 
 ## MOCK 로컬 관제 시작

@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "hn_motion_guard/model.hpp"
+#include "hn_motion_guard/localization_review.hpp"
 
 #include <gtest/gtest.h>
 
+#include <cstring>
 #include <limits>
+#include <sys/socket.h>
+#include <unistd.h>
 
 namespace hn_motion_guard {
 namespace {
@@ -285,6 +289,172 @@ TEST(Model, EstopSurvivesSilenceRewindAndAFalseReport) {
   f.step();
   f.settle();
   expect_blocked(f.assess(stopped), "ESTOP");
+}
+
+class Review : public ::testing::Test {
+ protected:
+  Feed feed;
+  LocalizationReview review;
+  Decision current;
+
+  void observe() {
+    const auto next = feed.assess(current);
+    review.observe(current, next, feed.in, feed.now);
+    current = next;
+  }
+  void step(bool tracking) {
+    feed.in.tracking = tracking;
+    feed.step(20 * ms);
+    observe();
+  }
+  Time publish() {
+    review.published(current, feed.now);
+    return feed.now / ms;
+  }
+  bool request(Time stamp) {
+    return review.confirm(stamp, current, feed.in, feed.now);
+  }
+  void SetUp() override {
+    feed.settle();
+    observe();
+    ASSERT_TRUE(current.auto_eligible);
+    step(false);
+    ASSERT_EQ(current.reason, "LOCALIZATION_LOST");
+    ASSERT_TRUE(current.held);
+  }
+};
+
+TEST_F(Review, OnlyPublishedHealthyStopAfterLossCanReevaluateEligibility) {
+  const auto lost = publish();
+  step(true);
+  EXPECT_FALSE(request(lost));
+  EXPECT_FALSE(request(feed.now / ms));  // Not published yet.
+  const auto first = publish();
+  step(true);
+  publish();
+  EXPECT_FALSE(request(first + 1));
+  EXPECT_FALSE(request(feed.now / ms + 1));
+  ASSERT_TRUE(request(first));
+  EXPECT_TRUE(current.auto_eligible && current.teleop_eligible);
+  EXPECT_FALSE(current.held || current.resume_eligible);
+  EXPECT_EQ(current.velocity, (std::array<double, 3>{}));
+  EXPECT_FALSE(request(first));
+  step(false);
+  step(true);
+  const auto second = publish();
+  EXPECT_FALSE(request(first));
+  EXPECT_TRUE(request(second));
+}
+
+TEST_F(Review, ExpiresAtOneHundredMilliseconds) {
+  step(true);
+  const auto stamp = publish();
+  for (int i = 0; i < 5; ++i) step(true);
+  EXPECT_FALSE(request(stamp));
+  EXPECT_TRUE(request(publish()));
+}
+
+TEST_F(Review, FreshStopRequiredAfterMotionOrRenewedLoss) {
+  step(true);
+  const auto stamp = publish();
+  step(false);
+  step(true);
+  EXPECT_FALSE(request(stamp));
+  const auto next = publish();
+  feed.step(20 * ms, S::Count, .04);
+  EXPECT_FALSE(request(next));  // Changed since publication, before any timer pass.
+  EXPECT_TRUE(current.held);
+  step(true);  // The first stationary measurement starts a new dwell.
+  feed.settle();
+  observe();
+  EXPECT_TRUE(request(publish()));
+}
+
+TEST_F(Review, SecondaryFaultBehindLostTrackingPermanentlyBlocksReview) {
+  feed.in.samples[index(S::Scan)].valid = false;
+  observe();
+  ASSERT_EQ(current.reason, "LOCALIZATION_LOST");
+  step(true);
+  ASSERT_TRUE(current.resume_eligible);  // Generic advisory does not grant release.
+  EXPECT_FALSE(request(publish()));
+}
+
+TEST_F(Review, TransientDeviceFaultDuringHoldIsNotErased) {
+  step(true);
+  const auto first = publish();
+  feed.in.device_ok = false;
+  observe();
+  feed.in.device_ok = true;
+  step(true);
+  EXPECT_FALSE(request(first));
+  EXPECT_FALSE(request(publish()));
+}
+
+TEST_F(Review, RecheckRejectsEstopEvenIfParentSawHealthyStop) {
+  step(true);
+  const auto first = publish();
+  feed.in.estop = true;
+  EXPECT_FALSE(request(first));
+  observe();
+  feed.in.estop = false;
+  step(true);
+  EXPECT_TRUE(current.estop_latched);
+  EXPECT_FALSE(request(publish()));
+}
+
+TEST_F(Review, ClockEpochChangeCannotReuseRecovery) {
+  step(true);
+  const auto first = publish();
+  feed.sim = 0;
+  feed.in.clock(0, ++feed.now);
+  observe();
+  step(true);
+  feed.settle();
+  observe();
+  EXPECT_TRUE(current.resume_eligible);
+  EXPECT_FALSE(request(first));
+  EXPECT_FALSE(request(publish()));
+}
+
+TEST(Model, LossFollowingAnotherHoldCannotMakeItRecoverable) {
+  Feed f;
+  f.settle();
+  LocalizationReview review;
+  auto decision = f.assess();
+  for (int phase = 0; phase < 3; ++phase) {
+    f.in.link_connected = phase != 0;
+    f.in.tracking = phase == 2;
+    f.step(20 * ms);
+    const auto next = f.assess(decision);
+    review.observe(decision, next, f.in, f.now);
+    decision = next;
+  }
+  ASSERT_TRUE(decision.resume_eligible);
+  review.published(decision, f.now);
+  EXPECT_FALSE(review.confirm(f.now / ms, decision, f.in, f.now));
+}
+
+TEST(Model, PrivateReviewChannelAcceptsOnlyExactDatagrams) {
+  int pair[2];
+  ASSERT_EQ(socketpair(AF_UNIX, SOCK_DGRAM, 0, pair), 0);
+  ASSERT_TRUE(review_channel(pair[1]));
+  EXPECT_EQ(receive_review(pair[1]), 0);
+  for (const auto * text : {"CHECK 0", "CHECK 021", "CHECK +21", "CHECK -21", "CHECK 21\n",
+                            "CHECK 21 22", "CHECK 9223372036854775808", "RESET 21",
+                            "CHECK 124567890123456789012345678901234567890"}) {
+    ASSERT_GT(send(pair[0], text, std::strlen(text), 0), 0);
+    EXPECT_EQ(receive_review(pair[1]), 0);
+  }
+  ASSERT_EQ(send(pair[0], "CHECK 21", 9, 0), 9);  // Trailing NUL is not a digit.
+  EXPECT_EQ(receive_review(pair[1]), 0);
+  ASSERT_EQ(send(pair[0], "CHECK 21", 8, 0), 8);
+  EXPECT_EQ(receive_review(pair[1]), 21);
+  close(pair[0]);
+  close(pair[1]);
+  ASSERT_EQ(socketpair(AF_UNIX, SOCK_STREAM, 0, pair), 0);
+  EXPECT_FALSE(review_channel(pair[1]));
+  close(pair[0]);
+  close(pair[1]);
 }
 
 }  // namespace

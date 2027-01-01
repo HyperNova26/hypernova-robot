@@ -23,6 +23,7 @@ usage() {
     echo "       bash test/verify_sim.sh --m35 [handoff|complete|crc]" >&2
     echo "       bash test/verify_sim.sh --m36 [patrol|blocked|stall|missing|return|--serve [--port PORT]]" >&2
     echo "       bash test/verify_sim.sh --m38|--m39|--m40|--m41" >&2
+    echo "       bash test/verify_sim.sh --m42 [recover|mismatch|--serve [--port PORT]]" >&2
     echo "       bash test/verify_sim.sh --m27-1" >&2
     exit 2
 }
@@ -30,7 +31,19 @@ milestone=m5
 contracts=0
 stability=0
 acceptance=0
-if [[ ${1:-} == --m40 || ${1:-} == --m41 ]]; then
+recovery=0
+if [[ ${1:-} == --m42 ]]; then
+    shift
+    contracts=1
+    recovery=1
+    milestone=m36
+    trials=(recover mismatch patrol)
+    if [[ ${1:-} != --serve && $# != 0 ]]; then
+        [[ $# == 1 && $1 =~ ^(recover|mismatch)$ ]] || usage
+        trials=("$1")
+        shift
+    fi
+elif [[ ${1:-} == --m40 || ${1:-} == --m41 ]]; then
     (( $# == 1 )) || usage
     contracts=1
     stability=1
@@ -228,7 +241,10 @@ export PYTHONPATH="$root/runtime:$pkg:$gateway:${PYTHONPATH:-}"
 python3 -B -m pytest -p no:cacheprovider -q "$pkg/test" "$gateway/test"
 if [[ $milestone == m3[23456] ]]; then node "$gateway/test/test_m32_ui.mjs"; fi
 if [[ $milestone == m3[456] ]]; then node "$gateway/test/test_m34_diagnostics.mjs"; fi
-if [[ $milestone == m36 ]]; then node "$gateway/test/test_m36_ui.mjs"; fi
+if [[ $milestone == m36 ]]; then
+    node "$gateway/test/test_m36_ui.mjs"
+    node "$gateway/test/test_m42_ui.mjs"
+fi
 if [[ $milestone == m3[3456] ]]; then
     node "$gateway/test/test_m33_events.mjs"
     node "$gateway/test/test_m33_display.mjs"
@@ -321,6 +337,7 @@ if ((stage >= 10)); then
             if [[ $milestone == m36 ]]; then
                 demo=serve
                 port=8836
+                if (( recovery )); then demo=survey; port=8842; fi
             fi
             if [[ $milestone == m3[56] ]]; then
                 tests+=("$root"/runtime/test "$fw"/test_m39_*.py "$fw"/test_m35_*.py "$root"/policies/hn_policy/test/test_*.py)
@@ -365,6 +382,11 @@ if ((stage >= 10)); then
             mkdir "$folder"
             "${console[@]}" --work "$folder" "--$milestone" "$trial" 2>&1 | tee "$folder/web.log"
             if [[ $trial == soak ]]; then continue; fi
+            if (( recovery )) && [[ $trial == recover || $trial == mismatch ]]; then
+                ASAN_OPTIONS=detect_leaks=0 python3 -B "$gateway/test/m42_audit.py" "$folder" \
+                    --root "$work" --data "$data" --bridge "$build/sanitized/loop_bridge" --case "$trial"
+                continue
+            fi
             ASAN_OPTIONS=detect_leaks=0 python3 -B "$gateway/test/${audit}_audit.py" "$folder" \
                 --root "$work" --data "$data" --bridge "$build/sanitized/loop_bridge" "${audit_args[@]}"
             if [[ $milestone == m3[456] ]]; then

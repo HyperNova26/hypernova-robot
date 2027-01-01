@@ -130,6 +130,8 @@ class CorridorPatrol(Patrol):
                 # Requiring the patrol energy here would block the very
                 # charge needed to make that energy available.
                 s = self.state
+                # A scan from an earlier process cannot certify a new session.
+                s.pop("registration", None)
                 retry = s["charge_id"] and not s["started"] and not s["interrupted"]
                 self._invalidate("CHARGE_RETRY" if retry else "REJOIN")
 

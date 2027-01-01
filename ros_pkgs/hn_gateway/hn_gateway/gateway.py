@@ -10,7 +10,7 @@ import time
 from hn_patrol.control import keyboard
 
 
-RUN_ACTIONS = {"arm", "pause", "resume", "return", "cancel"}
+RUN_ACTIONS = {"arm", "pause", "resume", "return", "cancel", "confirm_position"}
 QUEUE_ACTIONS = RUN_ACTIONS | {"enqueue", "schedule", "unschedule", "reorder", "delete"}
 ACTIONS = {
     "save": {"name", "points", "home", "route_id"}, "approve": {"route_id", "token"},
@@ -18,6 +18,7 @@ ACTIONS = {
     "schedule": {"route_id", "scheduled_at", "weekdays"}, "unschedule": {"schedule_id"},
     "reorder": {"ids"}, "cancel": {"item_id", "run_id"},
     "ack": {"event_id", "note"},
+    "confirm_position": {"run_id", "token"},
     "arm": {"run_id"}, "pause": {"run_id"}, "resume": {"run_id", "detour_token"}, "stop": set(), "return": {"run_id"},
 }
 FAULTS = {"clear", "tilt", "collapse", "stale", "obstacle", "low_battery", "incident", "undock_failure",
@@ -39,7 +40,7 @@ def validate(action, params):
     check(action in ACTIONS and params.keys() <= allowed, "지원하지 않는 명령 또는 필드입니다.")
     if action in RUN_ACTIONS:
         check("run_id" in params, "RUN_ID_REQUIRED")
-        if action in ("resume", "return") or (action == "cancel" and "item_id" not in params):
+        if action in ("resume", "return", "confirm_position") or (action == "cancel" and "item_id" not in params):
             check(bool(params["run_id"]), "RUN_ID_REQUIRED")
     if versioned:
         check("expected_queue_version" in params, "QUEUE_VERSION_REQUIRED")
@@ -239,7 +240,7 @@ class Gateway:
                 self.ack_version += 1
         # A failed run/version/ID check must not disturb the current owner.
         # No motion tick can run between the command and this invalidation.
-        if action in {"stop", "pause", "cancel", "return", "resume", "arm"} or op == "inject":
+        if action in {"stop", "pause", "cancel", "return", "resume", "arm", "confirm_position"} or op == "inject":
             self._zero()
             self.tickets.clear()
         self.replies[request_id] = (key, reply)

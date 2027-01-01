@@ -1,13 +1,19 @@
 <!-- SPDX-License-Identifier: CC-BY-4.0 -->
 # hn_gateway · HYPER 로컬 모의 관제
 
-HYPER 한 대의 대기열과 실행 기록을 관리합니다. **MOCK**은 ROS 없이 가상 기체를 조작합니다. **SIM**은 ROS 2 Nav2를 합성 지도(M8) 또는 캠퍼스 v3 지도(M9·M24~M26·M32~M34)에 연결합니다.
+HYPER 한 대의 대기열과 실행 기록을 관리합니다. **MOCK**은 ROS 없이 가상 기체를 조작합니다. **SIM**은 ROS 2 Nav2를 합성 지도(M8) 또는 캠퍼스 v3 지도(M9·M24~M26·M32~M36·M42)에 연결합니다.
 실행마다 별도 프로세스와 DB를 사용합니다. 화면에서 환경을 전환할 수 없으며 실물 통신 경로가 없습니다.
 
 [M10 캠퍼스 3D 보행 시험](../../docs/architecture/m10-campus-gait.md)은 같은 게이트웨이 API를 프로세스 내부에서 사용합니다.
 `--gait`는 HTTP 서버를 열지 않습니다. 보행 모델 고장 시 조종 응답이 유지돼도 시작·재개·귀환을 거절합니다.
 [M11 횡단 시험](../../docs/architecture/m11-campus-stress.md)에서도 같은 API를 사용합니다.
 위험을 감지하면 보류하고, 정지 및 통로 확인 전에는 일시정지로 화면 사유가 바뀌어도 재개와 귀환을 거절합니다.
+
+## M42 위치 복구
+
+[위치 복구 SIM](../../docs/architecture/m42-position-recovery.md)에서는 위치와 방위를 확인한 뒤 남은 경로를 따로 승인합니다.
+화면에 표시하는 관측 횟수와 일치점 수는 가상 기준점과 LiDAR에서 얻습니다. 관측이 만료되거나 조종권이 바뀌면 새 승인이 필요합니다.
+`bash ros_pkgs/hn_patrol/test/verify_sim.sh --m42 --serve`로 관제를 열 수 있습니다. 자동 오류 주입은 기록 시험에서만 동작합니다.
 
 ## M34 보드 진단과 조종권
 
