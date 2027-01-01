@@ -31,6 +31,7 @@ SOURCES = (
     "ros_pkgs/hn_gateway/test/m24_http_trial.py", "ros_pkgs/hn_gateway/test/sim_http_trial.py",
     "ros_pkgs/hn_patrol/test/m32*.py", "ros_pkgs/hn_patrol/test/sensor_replay.py",
     "ros_pkgs/hn_patrol/test/m33_corridor.py", "ros_pkgs/hn_patrol/test/sim_recorder.py",
+    "ros_pkgs/hn_patrol/test/receive_cadence.py",
     "ros_pkgs/hn_patrol/test/state_service.py", "ros_pkgs/hn_patrol/test/planar_world.py", "ros_pkgs/hn_patrol/test/integrated_plant.py",
     "ros_pkgs/hn_patrol/test/sensor_plant.py", "ros_pkgs/hn_patrol/test/nav2_sim.py",
     "ros_pkgs/hn_patrol/test/gait_assets.py", "ros_pkgs/hn_motion_guard/test/sim_support.py",

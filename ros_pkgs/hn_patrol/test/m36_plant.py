@@ -5,7 +5,7 @@ import math
 import numpy as np
 
 from hn_patrol.patrol_scan import detect
-from hn_patrol.velocity_lease import sample_after
+from hn_patrol.velocity_lease import sample_once
 from integrated_plant import PhysicalSensors
 from m33_gait import OmniTrot
 from m33_plant import PilotRig
@@ -56,6 +56,9 @@ class RangeSensors(PhysicalSensors):
 
 
 class PatrolRig(PilotRig):
+    separate_receive = True
+    input_fault = ""
+
     def __init__(self, *args, timing=None, **kwargs):
         factory = actor if timing is None else lambda mode: TimedFixture(timing)
         super().__init__(*args, m35=True, policy=factory, **kwargs)
@@ -75,12 +78,11 @@ class PatrolRig(PilotRig):
 
     def sample_command(self, nav):
         consumed = getattr(self, "decision", {}).get("policy", {}).get("grant_seq")
-        if self.timing is None or self.timing.row is None:
-            return sample_after(nav, consumed)
-        trace = {}
-        sample = sample_after(nav, consumed, trace=trace)
-        self.timing.mark("velocity_done")
-        self.timing.row["velocity_read"] = trace
+        trace = {} if self.timing is not None and self.timing.row is not None else None
+        sample, self.input_fault = sample_once(nav, consumed, trace=trace)
+        if trace is not None:
+            self.timing.mark("velocity_done")
+            self.timing.row["velocity_read"] = trace
         return sample
 
     def path(self, goal):

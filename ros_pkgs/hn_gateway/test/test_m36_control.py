@@ -8,7 +8,7 @@ from hn_gateway.patrol_gateway import PatrolGateway
 from hn_patrol.corridor import CorridorPatrol, DrawnPatrol, drawn_aligned
 from hn_patrol.route import CampusMap
 from hn_patrol.sim_mission import drawn_patrol
-from hn_patrol.velocity_lease import sample_after
+from hn_patrol.velocity_lease import sample_once
 
 
 class Reader:
@@ -24,17 +24,20 @@ class Reader:
 
 
 @pytest.mark.parametrize("seq,velocity", [(43, .25), (43, 0), (42, 0)])
-def test_late_pair_or_stop_is_resampled_without_modification(seq, velocity):
+def test_same_grant_is_vetoed_without_reading_a_future_pair(seq, velocity):
     reader = Reader((42, 120, 180, .5), (seq, 121, 180, velocity))
-    assert sample_after(reader, 42) == ((velocity, 0, 0), 121, 100, 180, 7)
-    assert reader.sampled_decision["seq"] == seq
+    sample, fault = sample_once(reader, 42)
+    assert sample == ((.5, 0, 0), 120, 100, 180, 7)
+    assert reader.calls == 1 and fault == "MOTION_INPUT_GAP"
 
 
-@pytest.mark.parametrize("consumed,expires,count", [(None, 180, 1), (42, 143, 1), (42, 180, 2), (41, 180, 2)])
-def test_no_fabricated_grant_or_lease_extension(consumed, expires, count):
+@pytest.mark.parametrize("consumed,expires", [(None, 180), (42, 143), (42, 180), (41, 180)])
+def test_no_fabricated_grant_or_lease_extension(consumed, expires):
     reader = Reader((42, 120, expires, .5), (42, 128, expires, .5))
-    assert sample_after(reader, consumed) == ((.5, 0, 0), 120 if count == 1 else 128, 100, expires, 7)
-    assert reader.calls == count and reader.sampled_decision["seq"] == 42
+    sample, fault = sample_once(reader, consumed)
+    assert sample == ((.5, 0, 0), 120, 100, expires, 7)
+    assert reader.calls == 1 and reader.sampled_decision["seq"] == 42
+    assert bool(fault) == (consumed == 42)
 
 
 def test_new_route_is_checked_before_persistence():
@@ -70,11 +73,11 @@ def test_rejoin_requires_alignment_and_clear_approach():
     assert not drawn_aligned(campus, dict(review, obstacles=[[1., .5, .2]]), [0., 0., 0.])
 
 
-def test_fresh_pair_is_immediate_but_late_cycle_reads_stop_before_inference():
-    assert sample_after(Reader((42, 105, 180, .5)), 41)[0][0] == .5
-    reader = Reader((42, 119, 180, .5), (43, 121, 200, 0))
-    assert sample_after(reader, 41)[0][0] == 0
-    assert reader.calls == 2
+@pytest.mark.parametrize("now", [105, 119])
+def test_fresh_and_late_pairs_go_through_the_same_final_gate(now):
+    reader = Reader((42, now, 180, .5), (43, 121, 200, 0))
+    sample, fault = sample_once(reader, 41)
+    assert sample[0][0] == .5 and not fault and reader.calls == 1
 
 
 @pytest.mark.parametrize("change", [None, dict(accepted=24), dict(confirmed=22), dict(stop=12),
@@ -109,20 +112,19 @@ class SplitReader(Reader):
         return sample
 
 
-@pytest.mark.parametrize("vx", [-.33, 0.])
-def test_delayed_auto_pair_uses_only_the_new_complete_read_or_stop(vx):
-    reader = SplitReader((42, 121, 180, 0.), (43, 122, 200, vx))
-    assert sample_after(reader, 41) == ((vx, 0, 0), 122, 100, 200, 7)
-    assert reader.calls == 2 and reader.sampled_decision["seq"] == 43
-
-
-@pytest.mark.parametrize("fields", [dict(retired=True), dict(mode=2), dict(velocity=None),
-                                    dict(twist=[0., 0., 0.]), dict(twist=[.32, 0., 0.])])
-def test_zero_withdrawal_manual_or_reversal_never_waits_for_a_pair(fields):
+@pytest.mark.parametrize("fields,gap", [
+    (dict(retired=True), False), (dict(velocity=None), False), (dict(twist=[0., 0., 0.]), False),
+    (dict(mode=2), True), (dict(twist=[.32, 0., 0.]), True),
+    (dict(mode=2, twist=[-.32, 0., -.49], received_ms=99, issued_ms=100), True),
+])
+def test_stop_and_split_pair_are_distinguished_without_waiting(fields, gap):
     reader = SplitReader((42, 121, 180, 0.), **fields)
-    assert sample_after(reader, 41)[0] == (0., 0, 0) and reader.calls == 1
+    sample, fault = sample_once(reader, 41)
+    assert sample[0] == (0., 0, 0) and reader.calls == 1 and bool(fault) == gap
 
 
 def test_incomplete_auto_pair_cannot_borrow_time_from_a_later_deadline():
-    reader = SplitReader((42, 120, 143, 0.))
-    assert sample_after(reader, 41)[0] == (0., 0, 0) and reader.calls == 1
+    reader = SplitReader((42, 120, 143, 0.), (43, 122, 200, -.33))
+    sample, fault = sample_once(reader, 41)
+    assert sample == ((0., 0, 0), 120, 100, 143, 7) and reader.calls == 1
+    assert fault == "MOTION_INPUT_GAP"

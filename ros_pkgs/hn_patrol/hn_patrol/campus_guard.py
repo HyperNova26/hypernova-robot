@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Live global costmap checks for a single-threaded, local campus SIM."""
+"""Live global costmap checks with a single control owner in the campus SIM."""
+from copy import deepcopy
+from dataclasses import dataclass
 import math
 import time
 
@@ -33,6 +35,17 @@ def _writer(writers):
     return gid if any(gid) else None
 
 
+@dataclass(frozen=True)
+class _PreparedGrid:
+    gid: bytes | None
+    sim_ns: int
+    received_ms: int
+    grid: object
+    proof: dict | None = None
+    cost: np.ndarray | None = None
+    error: str = ''
+
+
 class CampusGuard:
     """Call receive on a full grid and ready on each control tick before clear.
 
@@ -48,7 +61,7 @@ class CampusGuard:
         self.reason, self.latched = 'NAV2_COSTMAP_WAITING', False
         self.grid = self.evidence = self._cost = self.age_ms = None
         self.first_block = None
-        self._gid = self._stamp = self._received = None
+        self._gid = self._stamp = self._received = self._received_sim = None
         self._wall_deadline = 0
         self._last_sim = self._last_now = -1
         # Same disk and cell-centre allowance as the static CampusMap sweep.
@@ -89,25 +102,52 @@ class CampusGuard:
         gid = _writer(writers)
         if not self._check(gid, sim_ns, now):
             return False
+        sample = self._validate(grid, gid, sim_ns, now)
+        return self._admit(sample, sim_ns, now, received)
+
+    def prepare(self, grid, writers, *, sim_ns, received_ms):
+        """Executor only. Capture the endpoint and own the message before validation."""
+        gid = _writer(writers)
+        return self._validate(deepcopy(grid), gid, sim_ns, received_ms)
+
+    def _validate(self, grid, gid, sim_ns, received_ms):
+        # Only the immutable campus layers are shared with the control owner.
         try:
             proof = self.campus.check_nav2_costmap(grid)
         except ValueError as exc:
-            return self._reject(str(exc))
-        stamp = proof['stamp_ns']
-        if not 0 < stamp <= sim_ns:
+            return _PreparedGrid(gid, sim_ns, received_ms, grid, error=str(exc))
+        cost = np.array(grid.data, dtype=np.int8, copy=True).reshape(
+            self.campus.height, self.campus.width)[::-1]
+        return _PreparedGrid(gid, sim_ns, received_ms, grid, proof, cost)
+
+    def apply(self, sample, *, sim_ns):
+        """Control owner only. Polls may have advanced while validation ran."""
+        now = _ms()
+        if not self._check(sample.gid, sim_ns, now):
+            return False
+        if (type(sample.sim_ns) is not int or type(sample.received_ms) is not int or
+                not 0 <= sample.sim_ns <= sim_ns or not 0 <= sample.received_ms <= now or
+                (self._received is not None and
+                 (sample.received_ms < self._received or sample.sim_ns < self._received_sim))):
+            return self._reject('NAV2_CLOCK_INVALID')
+        return self._admit(sample, sim_ns, now, sample.received_ms)
+
+    def _admit(self, sample, sim_ns, now, wall_received):
+        if sample.error:
+            return self._reject(sample.error)
+        stamp = sample.proof['stamp_ns']
+        if not 0 < stamp <= sample.sim_ns:
             return self._reject('NAV2_COSTMAP_STAMP')
         if self._stamp is not None and stamp <= self._stamp:
             return self._reject('NAV2_COSTMAP_REPLAY')
-        if sim_ns - stamp >= MAX_AGE_MS * 1_000_000:
+        age = max(now - sample.received_ms, (sim_ns - stamp) // 1_000_000)
+        if age >= MAX_AGE_MS:
             return self._reject('NAV2_COSTMAP_STALE')
-        # Keep the collision data independent of later changes to the ROS buffer.
-        # There is no serialization, hashing or full-grid copy at control rate.
-        self._cost = np.array(grid.data, dtype=np.int8, copy=True).reshape(
-            self.campus.height, self.campus.width)[::-1]
-        self._gid, self._stamp, self._received = gid, stamp, now
-        self._wall_deadline = received + MAX_AGE_MS
-        self.age_ms = (sim_ns - stamp) // 1_000_000
-        self.grid, self.evidence, self.reason = grid, proof, 'READY'
+        self._gid, self._stamp, self._cost = sample.gid, stamp, sample.cost
+        self._received, self._received_sim = sample.received_ms, sample.sim_ns
+        self._wall_deadline = wall_received + MAX_AGE_MS
+        self.age_ms = age
+        self.grid, self.evidence, self.reason = sample.grid, sample.proof, 'READY'
         return True
 
     def ready(self, writers, *, sim_ns, now_ms=None):

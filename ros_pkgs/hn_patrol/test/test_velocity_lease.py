@@ -80,19 +80,19 @@ def test_out_of_range_velocity_is_not_clipped_into_a_grant(vx, vy, wz):
     assert not lease.permits((vx, vy, wz), 1001, 1001)
 
 
-@pytest.mark.parametrize("previous,current,mode,poll", [
-    ((.45, 0., .1), (.38, 0., -.1), 1, True),
-    ((0., 0., .6), (0., 0., .5), 1, True),
-    ((0., 0., -.6), (0., 0., -.5), 1, True),
-    ((0., 0., .6), (0., 0., -.6), 1, False),
-    ((0., 0., .6), (.45, 0., .1), 1, False),
-    ((.45, 0., .1), (0., 0., .6), 1, False),
-    ((0., 0., .6), (0., 0., 0.), 1, False),
-    ((0., 0., .6), (0., .3, .5), 1, False),
-    ((0., 0., .6), (0., 0., .5), 2, False),
+@pytest.mark.parametrize("previous,current,mode", [
+    ((.45, 0., .1), (.38, 0., -.1), 1),
+    ((0., 0., .6), (0., 0., .5), 1),
+    ((0., 0., -.6), (0., 0., -.5), 1),
+    ((0., 0., .6), (0., 0., -.6), 1),
+    ((0., 0., .6), (.45, 0., .1), 1),
+    ((.45, 0., .1), (0., 0., .6), 1),
+    ((0., 0., .6), (0., 0., 0.), 1),
+    ((0., 0., .6), (0., .3, .5), 1),
+    ((0., 0., .6), (0., 0., .5), 2),
 ])
-def test_partial_dds_pair_can_only_wait_for_compatible_auto_update(previous, current, mode, poll):
-    from hn_patrol.velocity_lease import sample_after
+def test_partial_dds_pair_never_waits_or_resumes_same_grant(previous, current, mode):
+    from hn_patrol.velocity_lease import sample_once
 
     zero = (0., 0., 0.)
     nav = Fields(reads=0)
@@ -105,5 +105,6 @@ def test_partial_dds_pair_can_only_wait_for_compatible_auto_update(previous, cur
         return (zero if nav.reads == 1 else current, 1029+nav.reads, 1020, 1100, 2)
 
     nav.command_with_generation = read
-    assert sample_after(nav, 6)[0] == (current if poll else zero)
-    assert nav.reads == (2 if poll else 1)
+    sample, fault = sample_once(nav, 6)
+    assert sample[0] == zero and nav.reads == 1
+    assert fault == ("MOTION_INPUT_GAP" if any(current) else "")

@@ -165,16 +165,23 @@ class Server(ThreadingHTTPServer):
         deadline = time.monotonic()
         try:
             while not stopped.is_set():
+                # A paced SIM has already scheduled the next release, possibly
+                # during warmup. Wait on the inbox until then, so a withdrawal
+                # can wake us before control enters World.step().
+                sim = getattr(self.gateway, "sim", None) if getattr(self.gateway, "mode", None) == "SIM" else None
+                cadence = getattr(sim, "cadence", None)
+                due = cadence.next_ns if cadence is not None else None
+                release = deadline if due is None else due / 1_000_000_000
                 # Leave even the oldest regular job on the heap during a
                 # tick, so a withdrawal arriving mid-tick can overtake it.
                 with self.pending.not_empty:
                     self.pending.not_empty.wait_for(
-                        lambda: self.pending.queue, timeout=max(0, deadline - time.monotonic()))
+                        lambda: self.pending.queue, timeout=max(0, release - time.monotonic()))
                 now = time.monotonic()
-                if now >= deadline:
+                if now >= release:
                     # Never catch up lost wall time by replaying past motion.
                     deadline = now + self.gateway.period
-                    for _ in range(self.gateway.speed):
+                    for _ in range(1 if cadence is not None else self.gateway.speed):
                         self._withdrawals()
                         self.gateway.tick(self.gateway.period)
                 # Service one request even if the tick used its entire

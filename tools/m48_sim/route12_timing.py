@@ -6,6 +6,8 @@ import time
 
 from hn_patrol.control import CONTROL_MS, MIN_MOTION_MS, STATE_VALID_MS
 
+PERIOD_NS = CONTROL_MS * 1_000_000
+
 
 def budget(now, stamps, deadlines, safe):
     """Explain the original admission, before a possible switch to posture hold."""
@@ -24,16 +26,20 @@ def spans(row):
     m = row["marks"]
     times = {k: v[0] for k, v in m.items()}
     times.update(window=row["window_ns"], commit=row.get("commit_ns"))
+    paced = "release_ns" in row
     for key, start, end in (
             ("period", "begin", "next"), ("pre_sample", "begin", "sample"),
-            ("graph_check", "begin", "graph_done"), ("velocity_read", "sample", "velocity_done"),
+            ("handoff", "begin", "handoff"), ("graph_check", "handoff" if paced else "begin", "graph_done"),
+            ("velocity_read", "sample", "velocity_done"),
             ("to_window", "velocity_done", "window"), ("sample", "sample", "window"), ("to_actor", "window", "actor"),
             ("actor", "actor", "actor_done"), ("to_commit", "window", "commit"),
             ("after_commit", "commit", "sensors"), ("sensors", "sensors", "publish"),
-            ("publish", "publish", "patrol"), ("patrol", "patrol", "spin"),
+            ("publish", "publish", "patrol"), ("patrol", "patrol", "control_done" if paced else "spin"),
+            ("control_work", "begin", "control_done"),
             ("work_before_spin", "begin", "spin"), ("spin_and_top_up", "spin", "serviced"),
             ("spin", "spin", "spun"), ("top_up", "spun", "serviced"),
-            ("after_service", "serviced", "next"), ("camera_and_gateway", "serviced", "operator_done"),
+            ("post_control_and_wait" if paced else "after_service", "serviced", "next"),
+            ("camera_and_gateway", "serviced", "operator_done"),
             ("record", "record", "record_done")):
         if times.get(start) is not None and times.get(end) is not None:
             yield key, (times[end]-times[start])/1e6
@@ -47,6 +53,17 @@ def interval_parts(before, after):
     this interval, hence the signed differences in work before admission.
     """
     a, b = before["marks"], after["marks"]
+    if "release_ns" in before:
+        # Account for the actual control entry after each absolute release.
+        # Wake jitter, inbox handoff and sample costs may each decrease.
+        return dict(
+            tick_budget=PERIOD_NS,
+            skipped=after["release_ns"]-before["release_ns"]-PERIOD_NS,
+            wake_delta=(b["begin"][0]-after["release_ns"]) - (a["begin"][0]-before["release_ns"]),
+            handoff_delta=(b["handoff"][0]-b["begin"][0]) - (a["handoff"][0]-a["begin"][0]),
+            pre_sample_delta=(b["sample"][0]-b["handoff"][0]) - (a["sample"][0]-a["handoff"][0]),
+            velocity_read_delta=(b["velocity_done"][0]-b["sample"][0]) - (a["velocity_done"][0]-a["sample"][0]),
+            to_window_delta=(after["window_ns"]-b["velocity_done"][0]) - (before["window_ns"]-a["velocity_done"][0]))
     end = before["deadline_ns"]
     return dict(
         tick_budget=end-a["begin"][0],
@@ -63,10 +80,12 @@ def clocks(row):
     """Wall minus thread CPU includes waits and preemption, not just DDS latency."""
     m = row["marks"]
     result = {}
-    for phase, start, end in (("velocity_read", "sample", "velocity_done"), ("work", "begin", "spin"),
+    paced = "release_ns" in row
+    for phase, start, end in (("velocity_read", "sample", "velocity_done"), ("handoff", "begin", "handoff"),
+                              ("work", "begin", "control_done" if paced else "spin"),
                               ("spin", "spin", "spun"), ("top_up", "spun", "serviced"),
-                              ("after_service", "serviced", "next")):
-        if end in m:
+                              ("post_control_and_wait" if paced else "after_service", "serviced", "next")):
+        if start in m and end in m:
             wall, cpu = (m[end][i]-m[start][i] for i in (0, 1))
             result[phase] = dict(wall_ms=wall/1e6, cpu_ms=cpu/1e6, off_cpu_ms=max(0, wall-cpu)/1e6)
     return result
@@ -78,9 +97,10 @@ class Timing:
         self.recent = deque(maxlen=64)
         self.row = self.first_veto = self.slowest = self.worst_interval = None
         self.counts, self.max_ms = Counter(), {}
+        self.cadence = self.input_stop = None
         self.intervals = Counter(count=0, over_period=0, at_least_two_periods=0, velocity_retried=0,
                                  consumed_retried=0, aged_retried=0, pair_retried=0, retry_budget_reached=0,
-                                 work_overrun=0, top_up_polled=0, top_up_budget_hit=0)
+                                 work_overrun=0)
         self.largest_late_component = Counter()
         # Bounded 0.1 ms bins. Keep multi-period outliers in their own
         # overflow bin and retain the exact maximum separately.
@@ -111,13 +131,15 @@ class Timing:
         if self.row is not None:
             self.row["marks"][name] = (time.monotonic_ns(), time.thread_time_ns())
 
-    def begin(self, step, *, deadline_s=None):
+    def begin(self, step, *, deadline_s=None, release_ns=None):
         start = time.monotonic_ns(), time.thread_time_ns()
         if self.row is not None:
             self.row["marks"]["next"] = start
             self.finish()
         self.row = dict(step=step, marks=dict(begin=start))
-        if deadline_s is not None:
+        if release_ns is not None:
+            self.row.update(release_ns=release_ns, deadline_ns=release_ns+PERIOD_NS)
+        elif deadline_s is not None:
             self.row["deadline_ns"] = round(deadline_s*1e9)
 
     def spun(self, last_timeout):
@@ -137,12 +159,15 @@ class Timing:
         counters = self.intervals
         counters["count"] += 1
         self.histogram[min(ns//100_000, len(self.histogram)-1)] += 1
-        if parts["work_overrun"]:
-            counters["work_overrun"] += 1
-        if previous["service"]["polls"]:
-            counters["top_up_polled"] += 1
-        if previous["service"]["budget_hit"]:
-            counters["top_up_budget_hit"] += 1
+        if "release_ns" in previous:
+            counters["skipped_slots"] += parts["skipped"] // PERIOD_NS
+            if previous["marks"]["control_done"][0] > previous["deadline_ns"]:
+                counters["work_overrun"] += 1
+        else:
+            if parts["work_overrun"]:
+                counters["work_overrun"] += 1
+            counters["top_up_polled"] += int(bool(previous["service"]["polls"]))
+            counters["top_up_budget_hit"] += int(previous["service"]["budget_hit"])
         if read["retries"]:
             counters["velocity_retried"] += 1
             # One read loop can wait both for a newer sequence and for
@@ -194,6 +219,12 @@ class Timing:
         self.mark("serviced")
         d, rig = world.driver, world.sensors
         evidence = rig.decision["policy"]
+        failure = getattr(getattr(world, "inbox", None), "failure", None)
+        gap = getattr(rig, "input_fault", "")
+        if (failure or gap) and self.input_stop is None:
+            self.input_stop = dict(step=self.row["step"], reason="SIM_RECEIVER_FAULT" if failure else gap,
+                                   failure=failure, receiver=world.nav.sampled_decision,
+                                   grant_seq=evidence.get("grant_seq"), applied=world.drive.command)
         self.row.update(window_ns=rig.decision["window_ns"], commit_ns=evidence.get("commit_ns"),
                         grant_seq=evidence.get("grant_seq"), final_seq=evidence.get("final_seq"),
                         refusal=evidence.get("refusal"), veto_receipt=evidence.get("veto"), applied=world.drive.command,
@@ -209,6 +240,16 @@ class Timing:
             self.interval(self.recent[-1], row)
         self.recent.append(row)
         self.counts["ticks"] += 1
+        if "release_ns" in row:
+            service = row["service"]
+            if self.cadence is None:
+                self.cadence = dict(skipped_slots=0, max_late_ms=0., delivered=0, failed_ticks=0)
+            if len(self.recent) > 1:
+                elapsed = row["release_ns"]-self.recent[-2]["release_ns"]
+                self.cadence["skipped_slots"] += elapsed//PERIOD_NS - 1
+            self.cadence["max_late_ms"] = max(self.cadence["max_late_ms"], service["late_ns"]/1e6)
+            self.cadence["delivered"] += service["delivered"]
+            self.cadence["failed_ticks"] += int(service["failed"])
         if "record_done" in row["marks"]:
             start, end = (row["marks"][name][0] for name in ("record", "record_done"))
             elapsed = (end-start)/1e6
@@ -233,16 +274,17 @@ class Timing:
             if name == "period" and value > self.max_ms.get(name, -1):
                 self.slowest = row
             self.max_ms[name] = max(value, self.max_ms.get(name, -1))
-        if row["marks"]["spin"][0] - row["marks"]["begin"][0] >= CONTROL_MS*1_000_000:
+        end = "control_done" if "release_ns" in row else "spin"
+        if row["marks"][end][0] - row["marks"]["begin"][0] >= PERIOD_NS:
             self.counts["work_exceeded_period"] += 1
-        if not row["service"]["prior"]:
+        if "release_ns" not in row and not row["service"]["prior"]:
             self.counts["top_up_only"] += 1
 
     def report(self):
         self.finish()
         return dict(simulation_only=True, period_ms=CONTROL_MS, minimum_ms=MIN_MOTION_MS,
                     mark_clocks_ns=["monotonic", "thread_cpu"], counts=self.counts, motion_max_ms=self.max_ms,
-                    recording=self.recording,
+                    recording=self.recording, cadence=self.cadence, input_stop=self.input_stop,
                     intervals=dict(self.intervals, largest_late_component=self.largest_late_component,
                                    distribution=self.distribution()),
                     slowest_motion=self.slowest, worst_interval=self.worst_interval,
@@ -255,6 +297,7 @@ class ObserverGap:
         self.owner = None
         self.skipped = []
         self.armed_step = None
+        self.start_ns = 0
 
     def arm(self, world):
         d, cmd = world.driver, world.drive.command
@@ -264,24 +307,31 @@ class ObserverGap:
                 and "grant_seq" in world.drive.evidence):
             self.armed_step = world.steps
             self.owner = d.run, d.gen
-            self.until_ns = time.monotonic_ns() + 80_000_000
+            self.start_ns = time.monotonic_ns()
+            self.until_ns = self.start_ns + 80_000_000
 
     def observer(self, base):
         gap = self
 
         class Delayed(base):
-            def _decision(self, msg):
-                if gap.owner is not None:
+            def _decision(self, msg, received_ns=None):
+                at = time.monotonic_ns() if received_ns is None else received_ns
+                # A callback queued before arming must be delivered normally
+                # even if the inbox is drained during the loss window.
+                if gap.owner is not None and at >= gap.start_ns:
                     v = msg.twist
-                    if (time.monotonic_ns() < gap.until_ns and not self.canceling and msg.active
+                    if (at < gap.until_ns and not self.canceling and msg.active
                             and msg.mode == msg.AUTO and msg.seq > self.motion.seq
                             and (msg.run_id, msg.generation) == gap.owner and self.gen == msg.generation
                             and v.linear.x > 0 and v.linear.y == 0):
-                        gap.skipped.append(dict(seq=msg.seq, issued_ms=msg.issued_ms, at_ns=time.monotonic_ns()))
+                        gap.skipped.append(dict(seq=msg.seq, issued_ms=msg.issued_ms, at_ns=at))
                         return
                     # Never hide a withdrawal, zero, changed owner or mode.
                     gap.owner = None
-                super()._decision(msg)
+                if received_ns is None:
+                    super()._decision(msg)
+                else:
+                    super()._decision(msg, received_ns=received_ns)
 
         return Delayed
 

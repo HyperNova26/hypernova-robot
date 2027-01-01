@@ -4,8 +4,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from hn_patrol.velocity_lease import sample_after
-from route12_timing import Timing, interval_parts
+from hn_patrol.velocity_lease import sample_once
+from route12_timing import ObserverGap, Timing, interval_parts
 
 
 MS = 1_000_000
@@ -91,16 +91,16 @@ def test_quantile_bins_and_long_intervals_are_bounded_and_separate():
     assert timer.histogram[-1] == 1 and timer.worst_interval["ms"] == 90
 
 
-@pytest.mark.parametrize("consumed,seq,age,expires,velocity,retries", [
-    (None, 7, 18, 1080, MOVE, 0),   # no previous grant
-    (6, 7, 13, 1080, MOVE, 0),     # fresh
-    (6, 7, 14, 1080, MOVE, 1),     # late in period
-    (7, 7, 2, 1080, MOVE, 1),      # already consumed
-    (7, 7, 2, 1043, MOVE, 0),      # no room to wait
-    (6, 7, 2, 1080, ZERO, 1),      # compatible pair still in transit
-    (7, 7, 2, 1044, MOVE, 1),      # 1 ms left before the 23 ms floor
+@pytest.mark.parametrize("consumed,seq,age,expires,velocity,gap", [
+    (None, 7, 18, 1080, MOVE, False),
+    (6, 7, 13, 1080, MOVE, False),
+    (6, 7, 14, 1080, MOVE, False),
+    (7, 7, 2, 1080, MOVE, True),
+    (7, 7, 2, 1043, MOVE, True),
+    (6, 7, 2, 1080, ZERO, True),
+    (7, 7, 2, 1044, MOVE, True),
 ])
-def test_velocity_trace_never_adds_reads_sleeps_or_budget(monkeypatch, consumed, seq, age, expires, velocity, retries):
+def test_velocity_trace_never_adds_reads_sleeps_or_budget(monkeypatch, consumed, seq, age, expires, velocity, gap):
     def run(trace):
         nav = SimpleNamespace(calls=0)
         sleeps = []
@@ -115,16 +115,105 @@ def test_velocity_trace_never_adds_reads_sleeps_or_budget(monkeypatch, consumed,
 
         nav.command_with_generation = read
         monkeypatch.setattr("time.sleep", sleeps.append)
-        result = sample_after(nav, consumed, trace=trace)
+        result = sample_once(nav, consumed, trace=trace)
         return result, nav.calls, sleeps
 
     trace = {}
     actual = run(trace)
     assert actual == run(None)
-    assert actual[1:] == (1+retries, [.00025]*retries)
-    assert trace["retries"] == retries
-    assert trace["pair_retries"] == (1 if velocity == ZERO else 0)
-    if consumed is not None:
-        assert trace["first_seq"] == seq and trace["last_seq"] == seq+retries
-        assert trace["until_ms"] == min(1028, expires-23)
-        assert trace["elapsed_ms"] == retries
+    assert actual[1:] == (1, []) and bool(actual[0][1]) == gap
+    assert trace["retries"] == trace["pair_retries"] == 0
+    assert trace["first_seq"] == seq and trace["first_age_ms"] == age
+
+
+def paced(release, wake, handoff, *, skipped=0):
+    def mark(offset):
+        return (release+wake+offset)*MS, offset*MS
+
+    return dict(release_ns=release*MS, deadline_ns=(release+20)*MS, window_ns=mark(handoff+3)[0],
+                commit_ns=mark(handoff+4)[0], grant_seq=2, refusal=None, blockers=[],
+                receiver=dict(seq=2), patrol=dict(seq=1),
+                marks=dict(begin=mark(0), handoff=mark(handoff), graph_done=mark(handoff+1),
+                           sample=mark(handoff+1), velocity_done=mark(handoff+2), patrol=mark(8),
+                           control_done=mark(9), serviced=mark(9)),
+                velocity_read=dict(retries=0, pair_retries=0),
+                service=dict(separate=True, late_ns=wake*MS, skipped=skipped, delivered=5, failed=False))
+
+
+def test_absolute_cadence_has_a_signed_breakdown_without_polling_statistics():
+    timer = Timing()
+    a = paced(1000, 4, 1, skipped=7)  # Warmup losses are outside this trace.
+    b = paced(1060, 1, 3, skipped=9)
+    a["marks"]["next"] = b["marks"]["begin"]
+    b["service"]["failed"] = True
+    for row in (a, b):
+        timer.row = row
+        timer.finish()
+    result = timer.report()
+    period = result["worst_interval"]
+    assert period["ms"] == 59
+    parts = period["breakdown"]["parts_ms"]
+    assert sum(parts.values()) == period["ms"]
+    assert parts == dict(tick_budget=20, skipped=40, wake_delta=-3, handoff_delta=2,
+                         pre_sample_delta=0, velocity_read_delta=0, to_window_delta=0)
+    assert period["breakdown"]["after"]["handoff"]["wall_ms"] == 3
+    assert result["cadence"] == dict(skipped_slots=2, max_late_ms=4., delivered=10, failed_ticks=1)
+    assert result["intervals"]["skipped_slots"] == 2
+    assert result["intervals"]["largest_late_component"] == {"skipped": 1}
+    assert result["motion_max_ms"]["control_work"] == 9 and result["motion_max_ms"]["graph_check"] == 1
+    for item in (result["counts"], result["intervals"], result["motion_max_ms"], period["breakdown"]["before"]):
+        assert not any("spin" in k or "top_up" in k for k in item)
+
+
+def test_grid_offset_and_inbox_cost_can_shorten_an_admission_interval():
+    before, after = paced(1000, 2, 4), paced(1020, 1, 1)
+    parts = interval_parts(before, after)
+    assert parts["skipped"] == 0 and parts["wake_delta"] == -MS and parts["handoff_delta"] == -3*MS
+    assert sum(parts.values()) == after["window_ns"]-before["window_ns"] == 16*MS
+    timer = Timing()
+    timer.begin(1, release_ns=1000*MS, deadline_s=1.02)
+    assert timer.row["release_ns"] == 1000*MS and timer.row["deadline_ns"] == 1020*MS
+
+
+def test_callback_receipt_controls_the_gap_even_when_delivered_later(monkeypatch):
+    seen = []
+
+    class Reader:
+        gen, run, canceling = 2, 7, False
+        motion = SimpleNamespace(seq=1, active=True, mode=1, AUTO=1, generation=2)
+
+        def _decision(self, msg, received_ns):
+            seen.append((msg.seq, received_ns))
+
+    gap = ObserverGap()
+    d = gap.observer(Reader)()
+    world = SimpleNamespace(driver=d, drive=SimpleNamespace(command=MOVE, evidence=dict(grant_seq=1)),
+                            timing=SimpleNamespace(counts=dict(commits=50)), steps=123)
+    monkeypatch.setattr("route12_timing.time.monotonic_ns", lambda: 1000*MS)
+    gap.arm(world)
+    monkeypatch.setattr("route12_timing.time.monotonic_ns", lambda: 1100*MS)
+    for seq, at in enumerate((999, 1000, 1079, 1080), 2):
+        msg = SimpleNamespace(seq=seq, active=True, mode=1, AUTO=1, issued_ms=at, run_id=7, generation=2,
+                              twist=SimpleNamespace(linear=SimpleNamespace(x=.45, y=0.)))
+        d._decision(msg, received_ns=at*MS)
+    assert seen == [(2, 999*MS), (5, 1080*MS)]
+    assert gap.skipped == [dict(seq=3, issued_ms=1000, at_ns=1000*MS),
+                           dict(seq=4, issued_ms=1079, at_ns=1079*MS)]
+    assert gap.owner is None
+
+
+@pytest.mark.parametrize("failure,gap", [("overflow", ""), (None, "MOTION_INPUT_GAP")])
+def test_first_input_stop_survives_history_rollover_without_a_policy_veto(failure, gap):
+    timing = Timing()
+    driver = SimpleNamespace(motion=SimpleNamespace(seq=23), decision_received_ns=99,
+                             patrol=SimpleNamespace(state=dict(phase="HELD", reason="SIM_RESTART_REQUIRED")))
+    world = SimpleNamespace(driver=driver, drive=SimpleNamespace(command=ZERO), service={},
+                            inbox=SimpleNamespace(failure=failure), nav=SimpleNamespace(sampled_decision=dict(seq=24)),
+                            sensors=SimpleNamespace(input_fault=gap, decision=dict(policy={}, window_ns=120)))
+    for step in range(1, 72):
+        timing.begin(step)
+        timing.serviced(world)
+    report = timing.report()
+    assert report["history"][0]["step"] > 1 and not report["veto"]
+    assert report["input_stop"] == dict(step=1, reason=gap or "SIM_RECEIVER_FAULT", failure=failure,
+                                        receiver=dict(seq=24), grant_seq=None, applied=ZERO)

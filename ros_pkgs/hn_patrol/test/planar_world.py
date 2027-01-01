@@ -24,6 +24,7 @@ from nav2_sim import launch
 from hn_patrol.guarded_sim_nav import GuardedSimNav
 from hn_patrol.control import stationary_and_released
 from hn_patrol.sim_shutdown import veto_shutdown
+from hn_patrol.sim_receive import Inbox
 from hn_patrol.ros_nav import PatrolNav, identity, ms
 from hn_patrol.energy import Energy, RESERVE
 from hn_patrol.engine import Patrol
@@ -37,6 +38,8 @@ class World:
         if sensors and (not live or not campus_inputs or gait or crossing):
             raise ValueError("sensor trials require the isolated planar campus SIM")
         self.sensors = sensors
+        self.inbox = Inbox() if getattr(sensors, "separate_receive", False) else None
+        self.cadence = None
         self.timing = None
         self.drive = getattr(sensors, "drive", None)
         self.candidate = None
@@ -59,7 +62,7 @@ class World:
         self.policy_input = (0., 0., 0.)
         self.turn = None
         self.top_up = None
-        if self.drive:
+        if self.drive and self.inbox is None:
             # Keep the three state streams serviced even when physics uses
             # a full tick. This only polls pending callbacks, never extends a lease.
             from state_service import top_up
@@ -76,8 +79,13 @@ class World:
         run_id = secrets.randbelow(2**31 - 1) + 1
         self.node = rclpy.create_node("hn_patrol")
         if self.drive:
-            self.node.create_subscription(TwistStamped, "/cmd_vel_nav", lambda msg: setattr(self, "candidate",
-                                          [msg.twist.linear.x, msg.twist.angular.z]), 1)
+            def candidate(msg):
+                value = [msg.twist.linear.x, msg.twist.angular.z]
+                if self.inbox is None:
+                    self.candidate = value
+                else:
+                    self.inbox.put(setattr, self, "candidate", value)
+            self.node.create_subscription(TwistStamped, "/cmd_vel_nav", candidate, 1)
         stack.callback(self.node.destroy_node)
         if turn_first:
             if not self.drive or getattr(sensors, "scenario", None) != "route12":
@@ -111,6 +119,8 @@ class World:
         else:
             self.nav = GuardedSimNav(**receiver)
         stack.callback(self.nav.close)
+        if self.inbox is not None:
+            self.nav.inbox = self.inbox
         self.status = StatusPublisher()
         model = gait or (self.drive and self.drive.world)
         self.estimator = StateEstimator(scan_shape=model.io.hs_shape if model else None)
@@ -143,9 +153,13 @@ class World:
             if gait:
                 patrol.control_version = "M10-MuJoCo-Campus-v3"
         driver = freshness.observer(PatrolNav) if freshness else PatrolNav
-        self.driver = driver(self.node, patrol, run_id, live=live, latest_decision=bool(freshness or self.drive),
+        self.driver = driver(self.node, patrol, run_id, live=live, inbox=self.inbox,
+                             latest_decision=bool(freshness or self.drive),
                              joint_stop=(lambda: (gait or self.drive).still) if gait or self.drive else None,
                              **({"path_builder": sensors.path} if self.drive else {}))
+
+        if self.inbox is not None:
+            stack.callback(self.inbox.close)
 
     def graph(self):
         def writers(topic):
@@ -189,6 +203,7 @@ class World:
         vx, vy, wz = map(float, sample)
         if self.sensors:
             self.authorized = vx, vy, wz
+            veto = veto or bool(getattr(self.sensors, "input_fault", ""))
             # Validate the unscaled grant before the obstacle limiter. Only
             # the opt-in SIM owner can accept a matching manual generation.
             m = driver.motion
@@ -327,10 +342,18 @@ class World:
         return g.fault or grid_fault
 
     def step(self, drive=True, *, connected=True, app_deadline_ms=None):
-        end = time.monotonic() + .02
+        cadence = self.cadence
+        release = cadence.wait() if cadence else None
+        end = cadence.next_ns / 1e9 if cadence else time.monotonic() + .02
         timing = self.timing
         if timing:
-            timing.begin(self.steps + 1, deadline_s=end)
+            timing.begin(self.steps + 1, deadline_s=end, release_ns=release)
+        if cadence:
+            delivered = self.inbox.drain()
+            self.service = dict(separate=True, delivered=delivered, late_ns=cadence.late_ns,
+                                skipped=cadence.skipped, failed=bool(self.inbox.failure))
+            if timing:
+                timing.mark("handoff")
         for name, proc in self.procs.items():
             if proc.poll() is not None:
                 raise RuntimeError(f"{name} exited with {proc.returncode}")
@@ -353,6 +376,8 @@ class World:
                 fault = self.blocked_reason = status["reason"]
             elif self.blocked_reason.startswith("NAV2_"):
                 self.blocked_reason = ""
+        if self.inbox is not None and self.inbox.failure:
+            fault = self.blocked_reason = "SIM_RECEIVER_FAULT"
         if self.gait and self.gait.fault:
             fault = self.gait.fault
         if self.crossing and self.crossing.blocked and not fault:
@@ -379,6 +404,7 @@ class World:
             if timing:
                 timing.mark("sample")
             vx, vy, wz = self._move(phase, connected, veto=bool(fault), app_deadline_ms=app_deadline_ms)
+            fault = fault or getattr(self.sensors, "input_fault", "")
             if self.lease_trial and self.lease_trial.fault and not fault:
                 fault = self.blocked_reason = self.lease_trial.fault
         if self.gait:
@@ -440,6 +466,23 @@ class World:
             self.step_done_ns = time.monotonic_ns()
             self.source_ms = d.source_times()
         self.spins = 0
+        if cadence:
+            if timing:
+                timing.mark("control_done")
+        else:
+            self._spin_until(end, timing)
+        d = self.driver
+        if timing:
+            timing.serviced(self)
+        if self.sensors:
+            self.sensors.record(self, intent, before)
+        if d is None:
+            return
+        self.measured.append([t, self.x, self.y, self.yaw, d.motion.reason, d.diag.get("reason", ""),
+                              d.motion.generation, d.motion.mode, d.assessment.stop_confirmed])
+
+    def _spin_until(self, end, timing):
+        """Only legacy rigs and the stationary startup own a foreground executor."""
         if timing:
             timing.mark("spin")
             last_timeout = None
@@ -458,15 +501,8 @@ class World:
             # wait for a message or extend any freshness or velocity deadline.
             rclpy.spin_once(self.node, timeout_sec=0.)
             self.spins = 1
-        d = self.driver
-        if timing:
-            timing.serviced(self)
-        if self.sensors:
-            self.sensors.record(self, intent, before)
-        if d is None:
-            return
-        self.measured.append([t, self.x, self.y, self.yaw, d.motion.reason, d.diag.get("reason", ""),
-                              d.motion.generation, d.motion.mode, d.assessment.stop_confirmed])
+        if self.inbox is not None:
+            self.inbox.drain()
 
     def sensor_stop_confirmed(self):
         """A motion stop can be measured even when M1 has latched a pose fault."""
@@ -525,6 +561,13 @@ class World:
             raise RuntimeError(f"Campus SIM not ready: {self.campus_monitor.status()}")
         if any(any(row[1:]) for row in self.commands):
             raise RuntimeError("unexpected motion during startup")
+        if self.inbox is not None:
+            from receive_cadence import Cadence
+            # Phase once, halfway between periodic guard publications while stationary.
+            # Subsequent ticks never follow a callback, an individual grant or its expiry.
+            self.inbox.start(self.node)
+            self.cadence = Cadence()
+            self.cadence.align(d.motion.issued_ms * 1_000_000)
         if self.live:
             return
         spin = self.recovery.send_goal_async(Spin.Goal(target_yaw=.4, time_allowance=Duration(sec=5)))

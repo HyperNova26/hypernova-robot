@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""SIM-only Patrol ↔ Nav2 adapter. The 50 Hz caller owns the rclpy executor."""
+"""SIM-only Patrol ↔ Nav2 adapter. Only the 50 Hz caller mutates patrol state."""
 from dataclasses import replace
 import math
 import os
@@ -63,7 +63,8 @@ def approved_path(goal):
 class PatrolNav:
     """Only a terminal Nav2 result and fresh measured stop allow another owner."""
 
-    def __init__(self, node, patrol, run_id, *, live=False, joint_stop=None, latest_decision=False, path_builder=approved_path):
+    def __init__(self, node, patrol, run_id, *, live=False, joint_stop=None, latest_decision=False,
+                 path_builder=approved_path, inbox=None):
         if (os.getenv("ROS_AUTOMATIC_DISCOVERY_RANGE") != "LOCALHOST" or os.getenv("ROS_STATIC_PEERS")
                 or int(os.getenv("ROS_DOMAIN_ID", "0")) <= 0 or not 0 < run_id < 2**32
                 or node.get_fully_qualified_name() != "/hn_patrol" or patrol.mode != "SIM"):
@@ -73,14 +74,15 @@ class PatrolNav:
         self.requests = node.create_publisher(Request, "/sim/m5/request", 32)
         self.diag, self.robot, self.motion = {}, None, Motion()
         self.assessment = Assessment()
-        node.create_subscription(GuardAssessment, "/sim/guard/assessment", self._assessment, 1)
-        node.create_subscription(DiagnosticArray, "/sim/guard/diagnostics", self._health, 1)
-        node.create_subscription(RobotState, "/sim/guard/robot_state", self._robot, 1)
+        self._receive = inbox.stamped if inbox is not None else lambda handler: handler
+        node.create_subscription(GuardAssessment, "/sim/guard/assessment", self._receive(self._assessment), 1)
+        node.create_subscription(DiagnosticArray, "/sim/guard/diagnostics", self._receive(self._health), 1)
+        node.create_subscription(RobotState, "/sim/guard/robot_state", self._receive(self._robot), 1)
         # This reader only observes patrol state. The independent velocity
         # receiver must still process grants and withdrawals in order.
         self.decision_received_ns = 0
         self.decision_reader = node.create_subscription(
-            Motion, "/sim/m5/decision", self._decision, LATEST_DEPTH if latest_decision else DECISION_DEPTH)
+            Motion, "/sim/m5/decision", self._receive(self._decision), LATEST_DEPTH if latest_decision else DECISION_DEPTH)
         self.gen = self.seq = self.observed = 0
         self.goal = self.pending = self.handle = self.result = None
         self.canceling = self.cancel_requested = False
@@ -93,18 +95,18 @@ class PatrolNav:
         self.last_app = self.actions = self.canceled = self.feedback_count = 0
         self.events = []
 
-    def _assessment(self, msg):
-        self.assessment = self.assessment.receive(msg, ms())
+    def _assessment(self, msg, received_ns=None):
+        self.assessment = self.assessment.receive(msg, ms() if received_ns is None else received_ns // 1_000_000)
 
-    def _health(self, msg):
+    def _health(self, msg, received_ns=None):
         self.diag = {v.key: v.value for v in msg.status[0].values} if len(msg.status) == 1 else {}
 
-    def _robot(self, msg):
-        self.robot, self.observed = msg, ms()
+    def _robot(self, msg, received_ns=None):
+        self.robot, self.observed = msg, ms() if received_ns is None else received_ns // 1_000_000
 
-    def _decision(self, msg):
+    def _decision(self, msg, received_ns=None):
         if msg.run_id == self.run and msg.seq > self.motion.seq:
-            self.decision_received_ns = time.monotonic_ns()
+            self.decision_received_ns = time.monotonic_ns() if received_ns is None else received_ns
             self.motion = msg
 
     def source_times(self):
@@ -236,10 +238,10 @@ class PatrolNav:
                 self.result = self.handle.get_result_async()
                 self.last_feedback = ms()
 
-    def _feedback(self, gen, msg):
+    def _feedback(self, gen, msg, received_ns=None):
         if (self.goal and self.gen == gen and not self.canceling
                 and math.isfinite(msg.feedback.distance_to_goal) and math.isfinite(msg.feedback.speed)):
-            self.last_feedback = ms()
+            self.last_feedback = ms() if received_ns is None else received_ns // 1_000_000
             self.feedback_count += 1
 
     def _finish(self, success, reason):
@@ -305,7 +307,8 @@ class PatrolNav:
             command = FollowPath.Goal(path=path, controller_id="FollowPath", goal_checker_id=checker,
                                       progress_checker_id="progress_checker")
             gen = self.gen
-            self.pending = self.follow.send_goal_async(command, feedback_callback=lambda m: self._feedback(gen, m))
+            feedback = self._receive(lambda msg, ns=None: self._feedback(gen, msg, ns))
+            self.pending = self.follow.send_goal_async(command, feedback_callback=feedback)
             self.sent = ms()
             self._event("FollowPath", checker=checker)
         self._accept()

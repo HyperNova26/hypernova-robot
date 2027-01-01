@@ -17,6 +17,8 @@ DECISION = "/sim/m5/decision"
 class GuardedSimNav(SimNav):
     """Keep the existing /cmd_vel ABI and require its independent lease at use."""
 
+    inbox = None
+
     def __init__(self, *, run_id, mount_pos, mount_rot):
         if (os.getenv("ROS_AUTOMATIC_DISCOVERY_RANGE") != "LOCALHOST"
                 or os.getenv("ROS_STATIC_PEERS") or not 0 < int(os.getenv("ROS_DOMAIN_ID", "0")) <= 232):
@@ -98,7 +100,8 @@ class GuardedSimNav(SimNav):
         """Serialize revocation with admission to the local SIM bridge."""
         with self._lock:
             lease = self.lease
-            if (self._closed or lease.retired or lease.velocity is None or
+            if (self._closed or (self.inbox is not None and self.inbox.failure) or
+                    lease.retired or lease.velocity is None or
                     (lease.run_id, lease.generation, lease.mode) !=
                     (sample["run_id"], sample["generation"], sample["mode"]) or
                     lease.seq < sample["seq"] or not any(lease.velocity)):
