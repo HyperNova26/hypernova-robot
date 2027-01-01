@@ -470,6 +470,7 @@ setInterval(async () => {
   }
 }, 500);
 $("session").onclick = async () => {
+  if (transport && transport.role !== "operator") return;
   if (token) {
     resetManual(true);
     if (!(await ask("조종권 반납", "<p>진행 중인 자동 임무와 수동 입력이 보류됩니다.</p>", "반납"))) return;
@@ -477,7 +478,7 @@ $("session").onclick = async () => {
     token = "";
     resetManual();
   } else {
-    if (
+    if (!transport &&
       !(await ask(
         "조종권 요청",
         '<label>인계 기록에 남길 이름<input maxlength="32" id="operator" autocomplete="off" value="운영자"></label><p class="help">이 탭의 모의 운용만 허용합니다. 앱 응답이 1.5초간 없으면 조종권이 만료됩니다.</p>',
@@ -485,7 +486,7 @@ $("session").onclick = async () => {
       ))
     )
       return;
-    token = (await api("claim", { operator: $("operator").value })).token;
+    token = (await api("claim", { operator: transport?.username ?? $("operator").value })).token;
     heartbeat = inputSeq = 0;
   }
   frameTicket = null;
@@ -857,12 +858,14 @@ function render() {
   if (!s.routes.some((q) => q.id === selected)) selected = available[0]?.id ?? s.routes[0]?.id ?? null;
   text("time", `${fmt(s.now)} KST` + (inSim() ? "" : ` · ${s.session.speed}×`));
   text("session", s.session.mine ? "조종권 반납" : s.session.owner ? "다른 탭 조종 중" : "조종권 요청");
-  $("session").disabled = !!s.session.owner && !s.session.mine;
+  const readOnly = transport && transport.role !== "operator";
+  $("session").disabled = readOnly || (!!s.session.owner && !s.session.mine);
+  transport?.controlState(s.session);
   text(
     "owner",
     s.session.owner
       ? `${s.session.mine ? "조종권 보유" : "관찰 전용"} · ${s.session.owner} · ${s.mode}`
-      : "관찰 전용 · 조종권을 요청하면 조작할 수 있습니다.",
+      : readOnly ? "현재 조종권을 보유한 운영자가 없습니다." : "관찰 전용 · 조종권을 요청하면 조작할 수 있습니다.",
   );
   const stopped = systemSim() ? measuredStop(s.nav2) : inSim() ? s.nav2.stopped : r.stopped;
   if (inSim()) {

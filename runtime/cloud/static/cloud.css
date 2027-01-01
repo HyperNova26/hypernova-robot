@@ -17,7 +17,7 @@ body:not(.cloud-online) {
 #cloud-login {
   width: min(425px, 100% - 36px);
   color: #f0f5ff;
-  margin: 42px auto;
+  margin: 24px auto;
 }
 #cloud-login .brand {
   justify-content: center;
@@ -48,12 +48,17 @@ body:not(.cloud-online) {
   line-height: 1.6;
   margin: 0 0 26px;
 }
-#operator-key,
+#credentials {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+#credentials input,
 #connect-cloud {
   width: 100%;
   height: 48px;
 }
-#operator-key {
+#credentials input {
   background: #071022;
   border-color: #394e72;
   margin: 8px 0 20px;
@@ -69,6 +74,7 @@ body:not(.cloud-online) {
   background: #3b70eb;
 }
 header {
+  gap: 12px;
   background: #0c172b;
 }
 header .mock {
@@ -84,7 +90,126 @@ header .mock {
   color: white;
   background: #243653;
 }
-@media (max-width: 1110px) {
+#cloud-identity {
+  max-width: 15em;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+  color: #dce5fb;
+  font-size: 13px;
+}
+#open-clips {
+  background: #203863;
+  border-color: #39557e;
+  color: white;
+}
+#open-clips:hover {
+  background: #284c88;
+}
+#clip-archive {
+  flex: 1;
+  overflow: auto;
+  background: #f3f6fa;
+  padding: 24px clamp(16px, 5vw, 88px);
+}
+#clip-archive > * {
+  max-width: 1200px;
+  margin-inline: auto;
+}
+.clip-heading {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 20px;
+  align-items: center;
+}
+.clip-heading h1 {
+  margin: 0 auto 0 0;
+}
+#archive-offline, #clip-coverage.incomplete {
+  color: #8b4514;
+  background: #fff2d8;
+  padding: 10px 14px;
+  border-radius: 8px;
+}
+.clip-library {
+  display: grid;
+  grid-template-columns: minmax(240px, 30%) minmax(0, 1fr);
+  gap: 18px;
+}
+.clip-index, .clip-preview {
+  background: white;
+  border: 1px solid #d7e0eb;
+  border-radius: 14px;
+  padding: 20px;
+  min-width: 0;
+}
+#clip-status {
+  color: var(--muted);
+  margin-bottom: 14px;
+}
+#clip-list {
+  display: grid;
+  gap: 8px;
+  max-height: 54vh;
+  overflow-y: auto;
+}
+#clip-list button {
+  text-align: left;
+  padding: 12px;
+  white-space: normal;
+}
+#clip-list [aria-pressed="true"] {
+  background: #eaf2ff;
+  border-color: #658bdc;
+  color: #16448f;
+}
+#clip-list small {
+  margin-top: 3px;
+}
+#clip-prompt {
+  text-align: center;
+  margin: 11vh auto;
+  color: var(--muted);
+}
+#clip-name {
+  margin: 0 0 6px;
+  font-size: 19px;
+}
+#clip-at {
+  overflow-wrap: anywhere;
+}
+#clip-video {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16/9;
+  max-height: 43vh;
+  background: #091321;
+  margin: 16px 0;
+  border-radius: 8px;
+}
+#clip-error {
+  color: #9e4824;
+}
+#clip-coverage {
+  display: inline-block;
+  margin: 0 14px 8px 0;
+}
+@media (max-width: 1350px) {
   header time { display: none; }
-  header { gap: 8px; }
+  header { gap: 8px; padding-inline: 14px; }
+}
+@media (max-width: 1150px) {
+  header button { padding-inline: 8px; font-size: 13px; }
+  #cloud-identity { max-width: 10em; }
+  header .brand { font-size: 14px; }
+}
+@media (max-width: 1000px) {
+  header { flex-wrap: wrap; }
+  #clip-archive { padding: 18px; }
+  .clip-index, .clip-preview { padding: 14px; }
+}
+@media (max-width: 730px) {
+  .clip-library { grid-template-columns: 1fr; }
+  #clip-list { max-height: 25vh; }
 }

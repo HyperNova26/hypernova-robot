@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""TLS rendezvous for one MOCK robot and one laptop. No ROS, storage or motion authority."""
+"""Authenticated TLS rendezvous for one MOCK robot. No ROS or motion authority."""
 import argparse
 import asyncio
 from contextlib import suppress
@@ -8,17 +8,21 @@ import json
 from pathlib import Path
 import re
 import secrets
+import sqlite3
 import ssl
 from urllib.parse import urlsplit
 
 from aiohttp import web, WSMsgType
 
-from common import OPERATIONS, read_key
+from accounts import Accounts, Identity
+from archive import Archive
+from common import ALLOWED, MAX_CLIP, OPERATIONS, READ, read_key
 
 
 HERE = Path(__file__).resolve().parent
 WEB = HERE.parents[1] / "ros_pkgs/hn_gateway/hn_gateway/static"
-NETWORK_ERRORS = (ConnectionError, TimeoutError, ValueError, RecursionError, OverflowError)
+NETWORK_ERRORS = (ConnectionError, TimeoutError, ValueError, RecursionError, OverflowError, sqlite3.Error)
+PRIVATE = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer"}
 
 
 def parse(msg):
@@ -31,8 +35,9 @@ def parse(msg):
     return obj
 
 
-def matches(value, secret):
-    return isinstance(value, str) and value.isascii() and secrets.compare_digest(value, secret)
+def bearer(request, secret):
+    auth = request.headers.getall("Authorization", [])
+    return len(auth) == 1 and auth[0].isascii() and secrets.compare_digest(auth[0], "Bearer " + secret)
 
 
 async def send(ws, obj):
@@ -43,36 +48,45 @@ async def send(ws, obj):
 @dataclass
 class Link:
     web: web.WebSocketResponse
-    device: web.WebSocketResponse
+    device: web.WebSocketResponse | None
+    user: Identity
     session: str = field(default_factory=lambda: secrets.token_hex(16))
+    media_token: str = field(default_factory=lambda: secrets.token_urlsafe(32))
     last_id: int = 0
-    pending: set = field(default_factory=set)
+    pending: dict = field(default_factory=dict)
 
     def request(self, obj):
         seq = obj.get("id")
         if (set(obj) != {"type", "id", "op", "token", "body"} or obj["type"] != "rpc"
                 or type(seq) is not int or not self.last_id < seq < 2**53
-                or not isinstance(obj["op"], str) or obj["op"] not in OPERATIONS
+                or not isinstance(obj["op"], str) or obj["op"] not in OPERATIONS | {"revoke"}
                 or not isinstance(obj["token"], str) or len(obj["token"]) > 128
                 or len(self.pending) >= 16):
             raise ValueError("Invalid request or too many outstanding operations")
         self.last_id = seq
-        self.pending.add(seq)
+        if (not self.device or obj["op"] not in ALLOWED[self.user.role]
+                or (self.user.role != "operator" and obj["token"])):
+            return None
+        self.pending[seq] = obj["op"]
         return dict(obj, session=self.session)
 
 
 class Relay:
-    def __init__(self, device_key, operator_key):
-        if matches(device_key, operator_key):
-            raise ValueError("Device and operator must have different credentials")
+    def __init__(self, device_key, directory):
         self.device_key = device_key
-        self.operator_key = operator_key
-        self.device = self.link = None
+        self.accounts = Accounts(directory / "accounts.sqlite3")
+        self.archive = Archive(directory / "clips.sqlite3")
+        self.device = None
+        self.links = {}
+        self.logins = asyncio.Semaphore(2)
+        self.uploads = asyncio.Semaphore(1)
+
+    def require_device(self, request):
+        if "Origin" in request.headers or not bearer(request, self.device_key):
+            raise web.HTTPForbidden()
 
     async def robot(self, request):
-        auth = request.headers.getall("Authorization", [])
-        if "Origin" in request.headers or len(auth) != 1 or not matches(auth[0], "Bearer " + self.device_key):
-            raise web.HTTPForbidden()
+        self.require_device(request)
         if self.device is not None:
             raise web.HTTPConflict()
         ws = web.WebSocketResponse(heartbeat=3, timeout=1, compress=False, max_msg_size=4 * 1024**2)
@@ -85,14 +99,20 @@ class Relay:
             self.device = ws
             async for msg in ws:
                 reply = parse(msg)
-                link = self.link
-                # Ignore late replies from a previous operator, even when ids coincide.
-                if not link or link.device is not ws or reply.pop("session", None) != link.session:
-                    continue
+                link = self.links.get(reply.pop("session", None))
+                if not link or link.device is not ws:
+                    continue  # Late replies never cross a login boundary.
                 seq = reply.get("id")
                 if reply.get("type") != "reply" or type(seq) is not int or seq not in link.pending:
                     raise ValueError("Unmatched reply")
-                link.pending.remove(seq)
+                op = link.pending.pop(seq)
+                revoked = reply.pop("revoked_session", None)
+                if revoked and op == "revoke" and link.user.role == "supervisor":
+                    target = self.links.get(revoked)
+                    if target and target.user.role == "operator":
+                        # The robot already released this exact grant.
+                        await target.web.close(code=4003, message=b"Control revoked")
+                        await asyncio.to_thread(self.accounts.audit, link.user.username, "revoked", target.user.username)
                 try:
                     await send(link.web, reply)
                 except NETWORK_ERRORS:
@@ -102,75 +122,154 @@ class Relay:
         finally:
             if self.device is ws:
                 self.device = None
-                if self.link and self.link.device is ws:
-                    await self.link.web.close(code=1011, message=b"Robot disconnected")
+                await asyncio.gather(*(link.web.close(code=1011, message=b"Robot disconnected")
+                                       for link in list(self.links.values()) if link.device is ws))
             await ws.close()
         return ws
+
+    async def authenticate(self, ws):
+        async with asyncio.timeout(5):
+            login = parse(await ws.receive())
+            if set(login) != {"type", "username", "password"} or login["type"] != "login":
+                return None
+            async with self.logins:
+                return await asyncio.to_thread(self.accounts.authenticate, login["username"], login["password"])
+
+    async def valid(self, link):
+        try:
+            return (await asyncio.to_thread(self.accounts.valid, link.user)
+                    and not link.web.closed and link.session in self.links)
+        except sqlite3.Error:
+            return False
+
+    async def monitor(self, link):
+        # Changes through the local admin CLI also revoke idle sessions.
+        while await self.valid(link):
+            await asyncio.sleep(.25)
+        await link.web.close(code=4003, message=b"Account changed")
+
+    async def forward(self, link, obj):
+        frame = link.request(obj)
+        if not frame:
+            await asyncio.to_thread(self.accounts.audit, link.user.username, "denied", obj["op"])
+            await send(link.web, dict(type="reply", id=obj["id"], status=403, error="요청 권한이 없습니다."))
+            return
+        if not await self.valid(link):
+            raise ValueError("Account changed")
+        await send(link.device, frame)
+        if obj["op"] not in READ | {"teleop", "heartbeat"}:
+            action = (obj["body"].get("action") if obj["op"] in ("command", "inject")
+                      and isinstance(obj["body"], dict) else None)
+            label = action if isinstance(action, str) and re.fullmatch("[a-z_]{1,32}", action) else ""
+            await asyncio.to_thread(self.accounts.audit, link.user.username, "request." + obj["op"], label)
 
     async def operator(self, request):
         ws = web.WebSocketResponse(heartbeat=3, timeout=1, compress=False, max_msg_size=131072)
         await ws.prepare(request)
-        link = None
+        link = watcher = None
         try:
-            async with asyncio.timeout(5):
-                login = parse(await ws.receive())
-            if set(login) != {"type", "key"} or login["type"] != "login" or not matches(login["key"], self.operator_key):
-                await send(ws, {"type": "error", "error": "운영자 인증에 실패했습니다."})
-            elif self.device is None:
-                await send(ws, {"type": "error", "error": "로봇이 연결되지 않았습니다."})
-            elif self.link is not None:
-                await send(ws, {"type": "error", "error": "다른 관제 화면이 연결되어 있습니다."})
+            user = await self.authenticate(ws)
+            if not user:
+                await send(ws, {"type": "error", "error": "계정 인증에 실패했습니다."})
+            elif len(self.links) >= 8 or (user.role == "operator" and self.device is not None and any(
+                    x.user.role == "operator" and x.device is self.device for x in self.links.values())):
+                await send(ws, {"type": "error", "error": "현재 접속할 수 없습니다. 기존 관제 연결을 확인하세요."})
             else:
-                self.link = link = Link(ws, self.device)
-                await send(link.device, {"type": "open", "session": link.session})
-                await send(ws, {"type": "ready", "mode": "MOCK"})
-                # Only the operator can originate a gateway heartbeat. WS ping
-                # frames test transport health and cannot extend a motion lease.
+                link = Link(ws, self.device, user)
+                self.links[link.session] = link
+                watcher = asyncio.create_task(self.monitor(link))
+                if link.device is not None:
+                    await send(link.device, dict(type="open", session=link.session, username=user.username, role=user.role))
+                await send(ws, dict(type="ready", mode="MOCK", username=user.username, role=user.role,
+                                    online=link.device is not None, media_token=link.media_token))
                 async with asyncio.timeout(8 * 3600):
                     async for msg in ws:
-                        await send(link.device, link.request(parse(msg)))
+                        await self.forward(link, parse(msg))
         except NETWORK_ERRORS:
             pass
         finally:
-            if link is not None and self.link is link:
-                self.link = None
-                try:
-                    await send(link.device, {"type": "close", "session": link.session})
-                except NETWORK_ERRORS:
-                    await link.device.close()
+            if link:
+                self.links.pop(link.session, None)
+                watcher.cancel()
+                if link.device is not None:
+                    try:
+                        await send(link.device, {"type": "close", "session": link.session})
+                    except NETWORK_ERRORS:
+                        await link.device.close()
+                with suppress(asyncio.CancelledError, ConnectionError):
+                    await watcher
             await ws.close()
         return ws
 
+    async def upload(self, request):
+        self.require_device(request)
+        if (request.content_type != "video/webm" or "Content-Encoding" in request.headers
+                or not request.content_length or request.content_length > MAX_CLIP):
+            raise web.HTTPBadRequest()
+        try:
+            meta = json.loads(request.headers.get("X-HN-Clip", ""))
+            if not isinstance(meta, dict) or meta.get("id") != request.match_info["clip"]:
+                raise ValueError("Clip id mismatch")
+            async with self.uploads, asyncio.timeout(30):
+                data = await request.read()
+                await asyncio.to_thread(self.archive.save, meta, data)
+        except (ValueError, RecursionError, OverflowError):
+            raise web.HTTPBadRequest()
+        except (FileExistsError, sqlite3.IntegrityError):
+            raise web.HTTPConflict()
+        except BufferError:
+            return web.Response(status=507)
+        return web.json_response({"id": meta["id"], "sha256": meta["sha256"]}, headers=PRIVATE)
+
+    async def media(self, request):
+        link = next((x for x in self.links.values() if bearer(request, x.media_token)), None)
+        if not link or not await self.valid(link):
+            raise web.HTTPForbidden()
+        clip = request.match_info.get("clip")
+        if not clip:
+            return web.json_response({"clips": await asyncio.to_thread(self.archive.list)}, headers=PRIVATE)
+        try:
+            data = await asyncio.to_thread(self.archive.video, clip)
+        except ValueError:
+            raise web.HTTPConflict()
+        if data is None:
+            raise web.HTTPNotFound()
+        if not await self.valid(link):
+            raise web.HTTPForbidden()
+        await asyncio.to_thread(self.accounts.audit, link.user.username, "clip.read", clip)
+        return web.Response(body=data, content_type="video/webm", headers=PRIVATE)
+
     async def shutdown(self, app):
-        for ws in (self.link and self.link.web, self.device):
-            if ws is not None:
-                with suppress(ConnectionError):
-                    await ws.close(code=1001, message=b"Relay shutdown")
+        sockets = [x.web for x in self.links.values()] + [self.device]
+        await asyncio.gather(*(ws.close(code=1001, message=b"Relay shutdown") for ws in sockets if ws is not None))
 
 
-def build_app(origin, device_key, operator_key):
+def build_app(origin, device_key, directory):
     url = urlsplit(origin)
     if (not re.fullmatch(r"https://[a-z0-9.-]+(?::[0-9]{1,5})?", origin)
             or not url.hostname or url.port in (0, 443)):
         raise ValueError("Expected the exact browser origin, e.g. https://localhost:9443 or https://host")
-    relay = Relay(device_key, operator_key)
+    relay = Relay(device_key, directory)
 
     @web.middleware
     async def guard(request, handler):
         check_origin = "Origin" in request.headers or request.path == "/v1/operator"
         if (not request.secure or request.headers.getall("Host", []) != [url.netloc]
-                or request.query_string or request.method != "GET"
+                or request.query_string or request.method not in ("GET", "PUT")
                 or (check_origin and request.headers.getall("Origin", []) != [origin])):
             raise web.HTTPForbidden()
         return await handler(request)
 
-    app = web.Application(middlewares=[guard])
+    app = web.Application(middlewares=[guard], client_max_size=MAX_CLIP + 1)
     app.on_shutdown.append(relay.shutdown)
     app.router.add_get("/v1/robot", relay.robot)
     app.router.add_get("/v1/operator", relay.operator)
+    app.router.add_get("/v1/clips", relay.media)
+    app.router.add_get("/v1/clips/{clip:[0-9a-f]{32}}", relay.media)
+    app.router.add_put("/v1/clips/{clip:[0-9a-f]{32}}", relay.upload)
     headers = {
-        "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer",
-        "Content-Security-Policy": "default-src 'self'; img-src 'self' data:; "
+        **PRIVATE,
+        "Content-Security-Policy": "default-src 'self'; img-src 'self' data:; media-src 'self' blob:; "
                                    f"connect-src 'self' wss://{url.netloc}; frame-ancestors 'none'; "
                                    "object-src 'none'; base-uri 'none'; form-action 'none'",
     }
@@ -202,13 +301,13 @@ def main():
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=9443)
     parser.add_argument("--origin", required=True)
-    for arg in ("cert", "key", "device-key-file", "operator-key-file"):
+    for arg in ("cert", "key", "device-key-file", "data-dir"):
         parser.add_argument("--" + arg, type=Path, required=True)
     args = parser.parse_args()
     tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     tls.minimum_version = ssl.TLSVersion.TLSv1_2
     tls.load_cert_chain(args.cert, args.key)
-    app = build_app(args.origin, read_key(args.device_key_file), read_key(args.operator_key_file))
+    app = build_app(args.origin, read_key(args.device_key_file), args.data_dir)
     web.run_app(app, host=args.host, port=args.port, ssl_context=tls, access_log=None, shutdown_timeout=2)
 
 

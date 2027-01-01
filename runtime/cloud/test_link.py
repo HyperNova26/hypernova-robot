@@ -2,6 +2,8 @@
 """Two real WSS clients, a TLS relay and the MOCK patrol store, all on loopback."""
 import asyncio
 import base64
+import hashlib
+import json
 from pathlib import Path
 import socket
 import ssl
@@ -16,6 +18,7 @@ except ModuleNotFoundError:
         raise
     raise unittest.SkipTest("Install runtime/cloud/requirements.txt for the WSS integration suite")
 
+from accounts import Accounts
 from demo import credentials
 
 
@@ -41,9 +44,10 @@ class CloudLink(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         tmp = tempfile.TemporaryDirectory(prefix="hn-wss-")
         self.addCleanup(tmp.cleanup)
-        root = Path(tmp.name)
+        self.root = root = Path(tmp.name)
         tls, cert, device, operator = await asyncio.to_thread(credentials, root)
         self.key, self.device_key = operator.read_text(), device.read_text()
+        self.db = Accounts(root / "server" / "accounts.sqlite3")
         with socket.socket() as sock:
             sock.bind(("127.0.0.1", 0))
             port = str(sock.getsockname()[1])
@@ -53,10 +57,11 @@ class CloudLink(unittest.IsolatedAsyncioTestCase):
         self.http = aiohttp.ClientSession(connector=aiohttp.TCPConnector(ssl=ctx))
         self.addAsyncCleanup(self.http.close)
         self.relay_args = ("relay.py", "--origin", self.origin, "--port", port, "--cert", cert,
-                           "--key", tls, "--device-key-file", device, "--operator-key-file", operator)
+                           "--key", tls, "--device-key-file", device, "--data-dir", root / "server")
         await self.start_relay()
-        self.robot = await self.launch("robot.py", "--url", self.base + "robot", "--ca", cert,
+        self.robot_args = ("robot.py", "--url", self.base + "robot", "--ca", cert,
                                        "--device-key-file", device, "--data-dir", root / "data")
+        self.robot = await self.launch(*self.robot_args)
         self.token = ""
         await self.connect()
 
@@ -73,10 +78,10 @@ class CloudLink(unittest.IsolatedAsyncioTestCase):
                 except aiohttp.ClientConnectorError:
                     await asyncio.sleep(.05)
 
-    async def login(self, key):
+    async def login(self, key, username="operator"):
         ws = await self.http.ws_connect(self.base + "operator", origin=self.origin)
         self.addAsyncCleanup(ws.close)
-        await ws.send_json(dict(type="login", key=key))
+        await ws.send_json(dict(type="login", username=username, password=key))
         return ws, await ws.receive_json(timeout=3)
 
     async def connect(self):
@@ -84,11 +89,12 @@ class CloudLink(unittest.IsolatedAsyncioTestCase):
             while True:
                 self.assertIsNone(self.robot.returncode, "robot exited before WSS login")
                 self.ws, reply = await self.login(self.key)
-                if reply["type"] == "ready":
+                if reply["type"] == "ready" and reply["online"]:
+                    self.media = {"Authorization": "Bearer " + reply["media_token"]}
                     self.assertEqual(reply["mode"], "MOCK")
                     self.seq = 0
                     return
-                self.assertEqual(reply["type"], "error")
+                self.assertEqual(reply.get("online"), False, reply)
                 await self.ws.close()
                 await asyncio.sleep(.1)
 
@@ -187,8 +193,8 @@ class CloudLink(unittest.IsolatedAsyncioTestCase):
         async with self.http.ws_connect(self.base + "robot", headers=auth) as ws:
             await ws.send_json(dict(type="ready", mode="REAL"))
             self.assertIn((await ws.receive(timeout=3)).type, (aiohttp.WSMsgType.CLOSE, aiohttp.WSMsgType.CLOSED))
-        _, denial = await self.login(self.key)
-        self.assertEqual(denial["type"], "error")
+        _, response = await self.login(self.key)
+        self.assertFalse(response["online"])
 
     async def test_repeated_rpc_id_and_robot_loss_drop_operator(self):
         await self.claim()
@@ -199,6 +205,130 @@ class CloudLink(unittest.IsolatedAsyncioTestCase):
         self.robot.kill()
         await self.robot.wait()
         self.assertIn((await self.ws.receive(timeout=3)).type, (aiohttp.WSMsgType.CLOSE, aiohttp.WSMsgType.CLOSED))
+
+
+    async def reader(self, role):
+        ws, login = await self.login((self.root / role).read_text(), role)
+        self.assertEqual(login["role"], role)
+        self.assertTrue(login["online"])
+        seq = 0
+
+        async def rpc(op, body=None, status=200, token=""):
+            nonlocal seq
+            seq += 1
+            await ws.send_json(dict(type="rpc", id=seq, op=op, token=token, body=body))
+            reply = await ws.receive_json(timeout=3)
+            self.assertEqual(reply["id"], seq)
+            self.assertEqual(reply.get("status", 200), status, reply)
+            return reply.get("result")
+
+        return ws, rpc
+
+    async def test_roles_revoke_only_the_observed_grant(self):
+        observer, view = await self.reader("observer")
+        _, supervise = await self.reader("supervisor")
+        state = await self.claim()
+        self.assertEqual(state["session"]["owner"], "operator")
+        self.assertNotIn("grant", state["session"])
+        self.assertIsNone((await view("state"))["session"]["ticket"])
+        await view("state", token=self.token, status=403)
+        for operation in ("claim", "command", "teleop", "inject", "heartbeat", "release", "revoke"):
+            await view(operation, {}, status=403)
+        await supervise("claim", {}, status=403)
+        await self.rpc("revoke", {"grant": "fake"}, status=403)
+        await observer.close()
+        self.assertTrue((await self.rpc("state"))["session"]["mine"])
+        old = (await supervise("state"))["session"]["grant"]
+        await self.rpc("release", {})
+        await self.arm_patrol()
+        new = (await supervise("state"))["session"]["grant"]
+        self.assertNotEqual(old, new)
+        await supervise("revoke", {"grant": old}, status=400)
+        self.assertTrue((await self.rpc("state"))["session"]["mine"])
+        self.assertEqual(await supervise("revoke", {"grant": new}), {"revoked": True})
+        self.assertIn((await self.ws.receive(timeout=3)).type, (aiohttp.WSMsgType.CLOSE, aiohttp.WSMsgType.CLOSED))
+        held = await supervise("state")
+        self.assertIsNone(held["session"]["owner"])
+        self.assertEqual(held["queue_state"], "HELD")
+        self.assertTrue(any(x["actor"] == "supervisor" and x["action"] == "revoked"
+                            for x in self.db.history()))
+
+    async def test_account_change_drops_idle_controller_and_media_access(self):
+        _, view = await self.reader("observer")
+        await self.arm_patrol()
+        self.db.set_enabled("operator", False)
+        url = self.origin + "/v1/clips"
+        async with self.http.get(url, headers=self.media) as response:
+            self.assertEqual(response.status, 403)
+        self.assertIn((await self.ws.receive(timeout=2)).type, (aiohttp.WSMsgType.CLOSE, aiohttp.WSMsgType.CLOSED))
+        self.assertEqual((await view("state"))["queue_state"], "HELD")
+        _, denied = await self.login(self.key)
+        self.assertEqual(denied["type"], "error")
+        self.db.set_enabled("operator", True)
+        self.db.set_role("operator", "observer")
+        ws, login = await self.login(self.key)
+        self.assertEqual(login["role"], "observer")
+        await ws.send_json(dict(type="rpc", id=1, op="claim", body={}, token=""))
+        self.assertEqual((await ws.receive_json(timeout=2))["status"], 403)
+        async with self.http.get(url, headers=self.media) as response:
+            self.assertEqual(response.status, 403)
+
+    async def test_clip_spooled_across_outage_and_reboot(self):
+        url = self.origin + "/v1/clips"
+        # Like the browser, keep receiving state/WS pings while the pre-roll fills.
+        start = (await self.rpc("state"))["now"]
+        async with asyncio.timeout(12):
+            while (await self.rpc("state"))["now"] < start + 5.2:
+                await asyncio.sleep(.3)
+        state = await self.claim()
+        await self.rpc("inject", dict(action="estop", request_id="video-estop", ticket=state["session"]["ticket"]))
+        event = next(e for e in await self.rpc("events", 0) if e["kind"] == "MOCK_ESTOP_LATCHED")
+        self.relay.kill()
+        await self.relay.wait()
+        await self.ws.close()
+        outbox = self.root / "data/clip-outbox"
+        async with asyncio.timeout(15):
+            while not list(outbox.glob("*.json")):
+                await asyncio.sleep(.2)
+        marker = next(outbox.glob("*.json"))
+        saved = json.loads(marker.read_text())
+        self.assertEqual((saved["event_id"], saved["store_id"]), (event["id"], state["store_id"]))
+        self.assertEqual((saved["before_ms"], saved["after_ms"], saved["complete"]), (5000, 5000, True))
+        await self.shutdown(self.robot)
+        await self.start_relay()
+        self.robot = await self.launch(*self.robot_args)
+        await self.connect()
+        async with asyncio.timeout(8):
+            while marker.exists():
+                await asyncio.sleep(.1)
+        async with self.http.get(url, headers=self.media) as response:
+            self.assertEqual((await response.json())["clips"], [saved])
+        endpoint = url + "/" + saved["id"]
+        device = {"Authorization": "Bearer " + self.device_key}
+        for headers in ({}, device):
+            async with self.http.get(endpoint, headers=headers) as response:
+                self.assertEqual(response.status, 403)
+        async with self.http.get(endpoint, headers=self.media) as response:
+            self.assertEqual(response.content_type, "video/webm")
+            binary = await response.read()
+            self.assertEqual(hashlib.sha256(binary).hexdigest(), saved["sha256"])
+        for auth, data, meta, status in [(self.media, binary, saved, 403), (device, binary, saved, 200),
+                                         (device, binary[:-1], saved, 400),
+                                         (device, binary, dict(saved, event_id=saved["event_id"] + 10), 409)]:
+            headers = {**auth, "Content-Type": "video/webm", "X-HN-Clip": json.dumps(meta)}
+            async with self.http.put(endpoint, data=data, headers=headers) as response:
+                self.assertEqual(response.status, status)
+        await self.shutdown(self.robot)
+        await self.ws.close()
+        await self.shutdown(self.relay)
+        await self.start_relay()
+        _, viewer = await self.login((self.root / "observer").read_text(), "observer")
+        self.assertFalse(viewer["online"])
+        headers = {"Authorization": "Bearer " + viewer["media_token"]}
+        async with self.http.get(endpoint, headers=headers) as response:
+            self.assertEqual(await response.read(), binary)
+        async with self.http.get(url, headers=headers) as response:
+            self.assertEqual((await response.json())["clips"], [saved])
 
 
 if __name__ == "__main__":
