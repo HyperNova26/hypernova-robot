@@ -9,13 +9,19 @@
 namespace hn_device_protocol {
 namespace {
 
-TEST(Mapping, IndependentMcuTablesMatchEveryHostSlot) {
+TEST(Mapping, EveryHostSlotResolvesToItsPinnedLegPort) {
+  const std::array<hn_uart_id, HN_LEGS> pcba{HN_USART2, HN_USART3, HN_UART4, HN_UART5};
+  const std::array<hn_uart_id, HN_LEGS> r7{HN_UART4, HN_USART1, HN_USART3, HN_UART5};
   for (auto board : {HN_PCBA, HN_R7}) {
     const auto p = profile(board);
     ASSERT_TRUE(valid_profile(p));
+    const hn_identity id{p.board, p.config, 1, 2, 3};
+    const auto & ports = board == HN_PCBA ? pcba : r7;
     for (std::size_t i = 0; i < p.axes.size(); ++i) {
       const auto & host = p.axes[i];
       SCOPED_TRACE(testing::Message() << "board " << board << ", " << host.name);
+      EXPECT_EQ(hn_uart_route(id, i / 3), ports[i / 3]);
+      EXPECT_EQ(hn_uart_leg(id, ports[i / 3]), i / 3);
       const auto * mcu = hn_lookup_axis(p.board, p.config, i);
       ASSERT_NE(mcu, nullptr);
       EXPECT_EQ(host.bus, mcu->bus);
@@ -28,6 +34,15 @@ TEST(Mapping, IndependentMcuTablesMatchEveryHostSlot) {
 }
 
 TEST(Mapping, RejectsUnknownMismatchedAndOutOfRangeKeys) {
+  EXPECT_EQ(hn_board_config(0), 0u);
+  EXPECT_EQ(hn_board_config(0xff), 0u);
+  const hn_identity wrong{HN_PCBA, HN_CONFIG_R7, 1, 2, 3};
+  EXPECT_EQ(hn_uart_route(wrong, 0), HN_UART_NONE);
+  EXPECT_EQ(hn_uart_leg(wrong, HN_UART4), HN_LEGS);
+  const hn_identity id{HN_R7, HN_CONFIG_R7, 1, 2, 3};
+  EXPECT_EQ(hn_uart_route(id, std::numeric_limits<unsigned>::max()), HN_UART_NONE);
+  EXPECT_EQ(hn_uart_leg(id, HN_UART_NONE), HN_LEGS);
+  EXPECT_EQ(hn_uart_leg(id, HN_USART2), HN_LEGS);
   EXPECT_EQ(hn_lookup_axis(0, HN_CONFIG_PCBA, 0), nullptr);
   EXPECT_EQ(hn_lookup_axis(HN_PCBA, HN_CONFIG_R7, 0), nullptr);
   EXPECT_EQ(hn_lookup_axis(HN_R7, HN_CONFIG_PCBA, 0), nullptr);

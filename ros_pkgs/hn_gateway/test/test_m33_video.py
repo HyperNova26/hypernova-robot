@@ -5,7 +5,8 @@ from types import SimpleNamespace
 import pytest
 
 from hn_gateway.sim_teleop import SimTeleop
-from hn_gateway.video_gateway import VideoTeleop, aligned
+from hn_gateway.video_gateway import VideoTeleop
+from hn_patrol.corridor import strip_aligned as aligned
 from hn_patrol.route import CampusMap
 from m33_audit import telemetry
 from m33_camera import Camera, HEIGHT, LIFETIME_MS, WIDTH, render

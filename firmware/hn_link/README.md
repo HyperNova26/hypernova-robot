@@ -101,7 +101,8 @@ IMU 단위는 0.01 m/s²와 0.001 rad/s입니다. 실기 센서 장착 방향과
 | PCBA 0x81 | 0x50434201 | USART2 | USART3 | UART4 | UART5 |
 | R7 0x82 | 0x52370001 | UART4 | USART1 | USART3 | UART5 |
 
-[MCU 조회표](./src/mapping.c)와 [Jetson 설정](../../ros_pkgs/hn_device_protocol/src/host.cpp)을 독립적으로 작성하고 24개 슬롯을 대조합니다.
+[보드 매핑](./src/mapping.c)이 두 구성의 UART 포트, 모터 ID와 합성 보정값을 관리합니다.
+[호스트](../../ros_pkgs/hn_device_protocol/src/host.cpp)와 MCU가 이 표를 공유하며, [독립 시험값](../../ros_pkgs/hn_device_protocol/test/test_mapping.cpp)으로 24개 슬롯과 UART 양방향 조회를 대조합니다.
 각 버스의 모터 ID는 0, 1, 2입니다. 좌측 부호 +1, 우측 −1, 영점은 부호 × (ID + 1) mrad, 감속비는 6.33으로 둔 **합성 시험값**입니다.
 [변환 시험](../../ros_pkgs/hn_device_protocol/test/test_mapping.cpp)과 M22에서 이상적인 감속기를 가정합니다.
 실제 장착 방향·영점·배선·감속비를 확인하기 전에는 이 구성을 사용해 실물 모터를 구동할 수 없습니다.

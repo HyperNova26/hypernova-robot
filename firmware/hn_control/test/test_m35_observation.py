@@ -57,8 +57,8 @@ def at(world, seq):
 
 @pytest.fixture
 def world(monkeypatch):
-    # Use World.sensors itself. The staged gait checkout, the firmware build
-    # and the campus terrain are not needed to run these fault injections.
+    # The integrated SIM adapter runs here without the staged gait checkout,
+    # firmware build or campus terrain.
     monkeypatch.setattr(m23_world.mj, "mj_forward", lambda model, data: None)
     points = np.full((915, 3), np.inf)
     points[0] = [0., .3, 1.]

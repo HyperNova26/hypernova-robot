@@ -1,16 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 """M36 scan geometry and run-scoped approval tests without ROS or device access."""
+from contextlib import closing
 from dataclasses import replace
 import math
 
 import numpy as np
 import pytest
 
-from hn_patrol.corridor import CorridorPatrol, PLANNING_MARGIN, clear, valid_path
+from hn_patrol.corridor import DrawnPatrol, PLANNING_MARGIN, clear, valid_path
 from hn_patrol.engine import Observation, length
 from hn_patrol.localization import ANGLES, MOUNT_X, RANGE_M
 from hn_patrol.patrol_scan import detect, detour
 from hn_patrol.route import CampusMap
+from hn_patrol.sim_mission import drawn_patrol
 from m36_routes import first, intrusion
 from sensor_plant import SensorPlant
 
@@ -113,12 +115,11 @@ def test_clear_suffix_never_rewinds_or_skips_destination(campus, legs):
         detour(campus, path, [[2., -1.], path[-1]], [])
 
 
-@pytest.mark.parametrize("change", ["manual", "reserve", "blocked_home"])
+@pytest.mark.parametrize("change", ["manual", "reserve", "blocked_home", "misaligned"])
 def test_review_covers_remaining_route_and_needs_fresh_approval(campus, legs, change):
     now = 100.
-    patrol = CorridorPatrol(":memory:", campus, clock=lambda: now)
+    patrol = drawn_patrol(":memory:", campus, clock=lambda: now)
     try:
-        patrol.plan_detour = detour
         patrol.tick(Observation(*campus.station))
         saved = patrol.command("save", "save", **first(campus))
         patrol.command("approve", "approve", **saved)
@@ -136,12 +137,17 @@ def test_review_covers_remaining_route_and_needs_fresh_approval(campus, legs, ch
         patrol.set_exclusions([hit["disk"]])
         assert not patrol.arrive(w2["id"], w2["run_id"], w2["attempt"])
         assert not patrol.tick(obs) and patrol.state["phase"] == "WAIT_CLEAR"
+        if change == "misaligned":
+            obs = replace(obs, yaw=1.5)
         now += 3.05
         assert not patrol.tick(obs)
         proposal = patrol.snapshot()["detour"]
         assert proposal["remaining_m"] == pytest.approx(length(proposal["path"]) + length(legs[-1]["path"]))
         assert proposal["route_token"] == saved["token"] and proposal["name"] == "W2"
-        if change == "reserve":
+        if change == "misaligned":
+            with pytest.raises(ValueError, match="REJOIN_ALIGNMENT"):
+                patrol.command("turned", "resume", detour_token=proposal["token"])
+        elif change == "reserve":
             patrol.tick(replace(obs, soc=.101))
             with pytest.raises(ValueError, match="INSUFFICIENT_RESERVE"):
                 patrol.command("low", "resume", detour_token=proposal["token"])
@@ -166,3 +172,39 @@ def test_review_covers_remaining_route_and_needs_fresh_approval(campus, legs, ch
         assert not patrol.state["goal"] and patrol.state["attempt"] == 1 and not patrol.state.get("amendment")
     finally:
         patrol.close()
+
+
+@pytest.mark.parametrize("change", ["empty", "nonfinite", "skip", "erase"])
+def test_replacement_planner_cannot_rewrite_approval_or_clear_an_obstacle(campus, change):
+    called = []
+
+    def invalid_plan(campus_map, original, remaining, obstacles):
+        called.append(campus_map)
+        original[-1][0] += 1.
+        obstacles.clear()
+        if change == "empty":
+            return []
+        if change == "nonfinite":
+            return [remaining[0], [float("nan"), 0.], remaining[-1]]
+        if change == "skip":
+            return [remaining[-1]]
+        return remaining
+
+    now = 100.
+    with closing(DrawnPatrol(":memory:", campus, plan_detour=invalid_plan, clock=lambda: now)) as patrol:
+        obs = Observation(*campus.station)
+        patrol.tick(obs)
+        saved = patrol.command("save", "save", name="test", points=[[2., 0.]])
+        patrol.command("approve", "approve", **saved)
+        patrol.command("queue", "enqueue", route_id=saved["route_id"])
+        patrol.command("start", "arm")
+        goal = patrol.tick(obs)
+        disk = [1., .1, .2]
+        patrol.set_exclusions([disk])
+        assert not patrol.tick(obs)
+        now += 3.05
+        assert not patrol.tick(obs)
+        assert called == [campus]
+        assert patrol.state["reason"] == "INTERVENTION" and not patrol.snapshot()["detour"]
+        assert patrol.state["exclusions"] == [disk]
+        assert patrol.report(goal["run_id"])["segments"][0]["path"] == goal["path"]

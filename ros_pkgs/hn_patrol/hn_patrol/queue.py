@@ -88,13 +88,16 @@ class Queue(Store):
         require(not approved or r["approved"], "APPROVAL_REQUIRED")
         return r
 
+    def _route_segments(self, points, home):
+        return self.map.route(points, self.map.station if home is None else home)
+
     def _save(self, name, points, home=None, route_id=None):
         require(isinstance(name, str) and 0 < len(name.strip()) <= 100, "NAME")
         require(isinstance(points, list) and 0 < len(points) <= 200, "POINTS")
         prior = self._route(route_id, False, allow_old_map=True) if route_id is not None else None
         if prior:
             self._retire(route_id)
-        segments = self.map.route(points, self.map.station if home is None else home)
+        segments = self._route_segments(points, home)
         access = self.map.plan([segments[-1]["x"], segments[-1]["y"]], self.map.station)
         revision = prior["revision"] + 1 if prior else 1
         key = self.write("INSERT INTO routes(family,revision,name,map_version,segments,access) VALUES(?,?,?,?,?,?)",

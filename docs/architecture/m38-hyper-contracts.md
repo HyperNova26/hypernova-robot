@@ -46,7 +46,7 @@ flowchart TD
 | 자동·수동 → [이동 권한 판정기](../../ros_pkgs/hn_motion_guard/src/guard_nav.cpp) | [Request](../../ros_pkgs/hn_sim_interfaces/msg/Request.msg), Nav2 후보, 소유자와 세대. 최종 출력은 [Motion](../../ros_pkgs/hn_sim_interfaces/msg/Motion.msg)과 호환용 `/cmd_vel` | 두 출력의 속도·허가가 일치해야 사용. 철회한 세대는 재사용 불가 |
 | [보행 세션](../../policies/hn_policy/patrol.py) ↔ 정책 | `reset()`, `act(state)`, 기체 판본·축 이름·게인. 출력은 이름이 선언된 관절 12개의 위치 rad | 관측·명령·잔여 기한 재검사. 한계 초과와 전송 직전 철회는 해당 제안 폐기 |
 | 장치 → [가상 MCU](../../firmware/hn_control/include/hn_board.h) | [IF-12 v1](../../firmware/hn_link/README.md) 64바이트. 부팅 ID 쌍, 보드·설정 ID, 세대, 순번, 다리 4개, 기한, CRC | 누락·오염·세션 불일치 시 묶음 거부. 수락과 12축 응답 완료를 별도 기록 |
-| MCU → [장치 피드백](../../firmware/hn_control/test/m38_feedback.py) | 직전 주기의 STATUS 1개와 FB 4개를 검증해 불변 `DeviceFeedback` 생성. 위치 rad, 속도 rad/s, 토크 N·m, 선택 전압 V와 잔량 0~1 | 응답 불일치, 유효한 접촉기 열림, 도킹·충전·비상정지 등은 정책 입력 전에 거부. 미측정 전압·잔량은 `None` |
+| MCU → [장치 피드백](../../runtime/hn_runtime/feedback.py) | 직전 주기의 STATUS 1개와 FB 4개를 검증해 불변 `DeviceFeedback` 생성. 위치 rad, 속도 rad/s, 토크 N·m, 선택 전압 V와 잔량 0~1 | 응답 불일치, 유효한 접촉기 열림, 도킹·충전·비상정지 등은 정책 입력 전에 거부. 미측정 전압·잔량은 `None` |
 | MCU → [진단과 이력](../../ros_pkgs/hn_gateway/hn_gateway/diagnostics.py) | 최초 정지 원인, 추가 고장 축, 제동 응답·실패·취소, 별도 SIM 지지 관측 | IF-07 `emergency`로 공통 정지 표시. `motor_fault_codes`에는 해당 모터가 보고한 코드만 유지. 재출발 권한 없음 |
 
 기준 ROS 인터페이스는 정찬원의 `44c6847`에서 추출하고 [빌드 입력 대조](../../ros_pkgs/hn_patrol/test/m32_bundle.py)로 확인한다.
@@ -86,14 +86,14 @@ flowchart TD
 
 | 변경 | 수정할 곳 | 그대로 유지할 것 |
 | --- | --- | --- |
-| 동일 보드의 핀·버스 연결 | [보드 매핑](../../firmware/hn_link/src/mapping.c), UART 연결부, 호스트 구성 대조표와 설정 판본. 실제 GPIO·DMA 핀 설정은 실기 드라이버에 귀속 | 논리 축 순서 FL·FR·RL·RR, 다리마다 hip·thigh·calf. 임무·정책·관절 한계 |
+| 동일 보드의 핀·버스 연결 | [보드 매핑](../../firmware/hn_link/src/mapping.c), 설정 판본과 독립 시험 기대값. 실제 GPIO·DMA 핀 설정은 실기 드라이버에 귀속 | 논리 축 순서 FL·FR·RL·RR, 다리마다 hip·thigh·calf. 임무·정책·관절 한계 |
 | 경로·배터리 알고리즘 | 경로 계산기 또는 에너지 모델. 승인 통로, 필수점, 복귀와 예비량 10%p를 재검증 | 웹 요청 식별자, 취소·정지 절차, 보행·버스 형식 |
-| 보행 알고리즘 | 정책 구현과 [관측 변환](../../firmware/hn_control/test/m35_observation.py). 정지 확인 후 새 세대에서 초기화 | 몸체 속도·중력·높이, 지형 높이 187칸, 12축 위치·속도 입력과 명령. 팀 v0.1 한계와 최종 허가 검사 |
+| 보행 알고리즘 | 정책 구현과 [관측 변환](../../runtime/hn_runtime/observation.py). 정지 확인 후 새 세대에서 초기화 | 몸체 속도·중력·높이, 지형 높이 187칸, 12축 위치·속도 입력과 명령. 팀 v0.1 한계와 최종 허가 검사 |
 | 전압 등 선택 계측 추가 | 수집부와 장치 변환기에서 값·단위·유효 여부 지정. 알려지지 않은 상태는 미측정으로 전달 | 필수 피드백 12축과 기존 정책 입력. 선택값으로 이동을 허가할 수 없음 |
 | 새 안전 필수 센서 또는 단위·의미 변경 | 메시지 판본과 생산자·소비자를 함께 갱신하고 누락·지연·역순·미지원 판본 시험 | 기존 판본의 필드 의미를 바꾸거나 미지원 입력에 정상 기본값을 부여하지 않음 |
 
-현재 `PatrolGateway`가 구체적인 우회 계산기를 지정하며, 통합 실행기와 일부 장치 어댑터가 `test/` 아래에 있다.
-위 표는 변경 책임을 확정한다. 실행기 조립과 시험 도구의 물리적인 코드 분리는 후속 작업으로 남는다.
+M38 당시 관제에서 지정하던 우회 계산기는 [M39 임무 조립부](../../ros_pkgs/hn_patrol/hn_patrol/sim_mission.py)로 옮겼다.
+현재 경계와 SIM에 남은 입출력 코드는 [M39 코드 구조](./m39-layer-separation.md)를 따른다.
 
 ## 4. 재현과 판정
 

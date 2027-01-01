@@ -7,26 +7,6 @@ _Static_assert(HN_AXES == 3 * HN_LEGS, "expected three motors per leg");
 _Static_assert(HN_UART_DMA_US == (HN_MOTOR_TX_LEN - 1) * 5 / 2 &&
                HN_UART_TC_US == (HN_MOTOR_TX_LEN * 5 + 1) / 2, "unexpected UART fixture");
 
-static const char *const names[] = {NULL, "USART1", "USART2", "USART3", "UART4", "UART5"};
-
-hn_uart_id hn_uart_route(hn_identity identity, unsigned leg)
-{
-    if (leg >= HN_LEGS) return HN_UART_NONE;
-    const hn_axis_mapping *a = hn_lookup_axis(identity.board, identity.config, 3 * leg);
-    if (!a || !a->bus) return HN_UART_NONE;
-    for (unsigned i = 1; i < sizeof names / sizeof names[0]; ++i)
-        if (strcmp(names[i], a->bus) == 0) return (hn_uart_id)i;
-    return HN_UART_NONE;
-}
-
-unsigned hn_uart_leg(hn_identity identity, hn_uart_id id)
-{
-    if (id != HN_UART_NONE)
-        for (unsigned leg = 0; leg < HN_LEGS; ++leg)
-            if (hn_uart_route(identity, leg) == id) return leg;
-    return HN_LEGS;
-}
-
 static bool valid(hn_ticket t)
 {
     return t.identity.host_boot && t.identity.mcu_boot && t.identity.generation &&

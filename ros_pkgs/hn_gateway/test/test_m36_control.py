@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 """M36 SIM admission, alignment and one-use receiver sampling."""
-from types import SimpleNamespace
+from contextlib import closing
 
 import pytest
 
 from hn_gateway.patrol_gateway import PatrolGateway
-from hn_gateway.video_gateway import PilotGateway
+from hn_patrol.corridor import CorridorPatrol, DrawnPatrol, drawn_aligned
 from hn_patrol.route import CampusMap
+from hn_patrol.sim_mission import drawn_patrol
 from hn_patrol.velocity_lease import sample_after
 
 
@@ -36,27 +37,37 @@ def test_no_fabricated_grant_or_lease_extension(consumed, expires, count):
     assert reader.calls == count and reader.sampled_decision["seq"] == 42
 
 
-def test_new_route_is_checked_before_persistence(monkeypatch):
+def test_new_route_is_checked_before_persistence():
     campus = CampusMap.synthetic()
-    app = PatrolGateway.__new__(PatrolGateway)
-    app.patrol = SimpleNamespace(map=campus)
-    monkeypatch.setattr(PilotGateway, "_command", lambda self, request_id, action, params: params)
-    spec = dict(points=[dict(name="A", x=.75, y=.1, original=[[.4, .15]]), dict(name="B", x=1.5, y=0.)])
-    assert PatrolGateway._command(app, "1", "save", spec) == spec
-    with pytest.raises(ValueError, match="STATION_REQUIRED"):
-        PatrolGateway._command(app, "2", "save", dict(spec, home=[.2, 0.]))
-    spec["points"][1]["name"] = "A"
-    with pytest.raises(ValueError, match="DUPLICATE_WAYPOINT"):
-        PatrolGateway._command(app, "3", "save", spec)
+    spec = dict(name="trial", points=[dict(name="A", x=.75, y=.1, original=[[.4, .15]]),
+                                     dict(name="B", x=1.5, y=0.)])
+    with closing(drawn_patrol(":memory:", campus)) as patrol:
+        saved = patrol.command("1", "save", **spec)
+        patrol.command("approve", "approve", **saved)
+        with pytest.raises(ValueError, match="STATION_REQUIRED"):
+            patrol.command("2", "save", **spec, home=[.2, 0.], route_id=saved["route_id"])
+        spec["points"][1]["name"] = "A"
+        with pytest.raises(ValueError, match="DUPLICATE_WAYPOINT"):
+            patrol.command("3", "save", **spec)
+        assert patrol._route(saved["route_id"])["token"] == saved["token"]
+        assert len(patrol.rows("SELECT id FROM routes")) == 1
+
+
+def test_drawn_route_gateway_rejects_unconfigured_mission():
+    with closing(CorridorPatrol(":memory:", CampusMap.synthetic())) as patrol:
+        with pytest.raises(ValueError, match="WRONG_ENVIRONMENT"):
+            PatrolGateway(patrol, None)
+    with pytest.raises(ValueError, match="INVALID_ROUTE_POLICY"):
+        DrawnPatrol(":memory:", CampusMap.synthetic(), plan_detour=None)
 
 
 def test_rejoin_requires_alignment_and_clear_approach():
     campus = CampusMap.synthetic()
     path = [[0., 0.], [1., .1], [2., 0.]]
     review = dict(path=path, original=path, obstacles=[])
-    assert PatrolGateway.aligned(campus, review, [0., 0., 0.])
-    assert not PatrolGateway.aligned(campus, review, [0., 0., 1.])
-    assert not PatrolGateway.aligned(campus, dict(review, obstacles=[[1., .5, .2]]), [0., 0., 0.])
+    assert drawn_aligned(campus, review, [0., 0., 0.])
+    assert not drawn_aligned(campus, review, [0., 0., 1.])
+    assert not drawn_aligned(campus, dict(review, obstacles=[[1., .5, .2]]), [0., 0., 0.])
 
 
 def test_fresh_pair_is_immediate_but_late_cycle_reads_stop_before_inference():

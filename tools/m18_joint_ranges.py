@@ -18,46 +18,24 @@ else:
 
 
 ROOT = Path(__file__).resolve().parents[1]
-PROFILE = "policies/hyper/joint_limits_v0.1.json"
+sys.path.insert(0, str(ROOT / "policies"))
+from hn_policy.limits import PROFILE, PROFILE_SHA256, SLOTS, mrad, outside, profile, require, unique
+
+
 URDF = "description/hn_v1_hyper/hypernova_hyper.urdf"
 POLICY = "policies/urdf_v1/policy_io.yaml"
 SOURCE = "44c6847207db06d232d8eee19bccab473123f815"
 SHA256 = {
-    PROFILE: "0456ab38478efe4fffc26e02692b7f370ab42c3b0f19df0ff61ae5d9c5ae22a2",
+    PROFILE: PROFILE_SHA256,
     URDF: "4ccb21c80d3c1ca50e6e852d79ee5698ae4f24ed2c0bef006a622196199046e5",
     POLICY: "4ee706f6b1eec2845fd7f94250b7b726e0be457d88a786c05b1fbf93ec05dfbb",
 }
-SLOTS = tuple(f"{leg}_{part}_joint" for leg in ("FL", "FR", "RL", "RR")
-              for part in ("hip", "thigh", "calf"))
-
-
-def require(ok, message):
-    if not ok:
-        raise ValueError(message)
 
 
 def pinned(root, name):
     data = (root / name).read_bytes()
     require(hashlib.sha256(data).hexdigest() == SHA256[name], f"unexpected input digest: {name}")
     return data
-
-
-def unique(pairs):
-    result = {}
-    for name, value in pairs:
-        require(name not in result, f"duplicate key: {name}")
-        result[name] = value
-    return result
-
-
-def mrad(value):
-    scaled = Fraction(str(value)) * 1000
-    require(scaled.denominator == 1, "non-integral mrad boundary")
-    return int(scaled)
-
-
-def profile():
-    return json.loads(pinned(ROOT, PROFILE), object_pairs_hook=unique)
 
 
 def axes(config, robot, policy):
@@ -96,24 +74,6 @@ def axes(config, robot, policy):
                          physical_joint_rad=None, absolute_rotor_rad=None,
                          calibration=dict(direction=None, zero_rad=None, effective_ratio=None)))
     return rows
-
-
-def outside(rows, pose):
-    """Whole-group check on signed, joint-side IF-12 integer positions only."""
-    require(tuple(r["joint"] for r in rows) == SLOTS, "invalid IF-12 slots")
-    require(type(pose) is dict and set(pose) == set(SLOTS), "expected exactly 12 named positions")
-    require(all(type(q) is int and -32768 <= q <= 32767 for q in pose.values()),
-            "expected signed int16 mrad values")
-    bad = []
-    for row in rows:
-        lo, hi = row["command_mrad"]
-        if not lo <= pose[row["joint"]] <= hi:
-            bad.append(row["joint"])
-    for leg, sign in (("FL", 1), ("FR", -1)):
-        outward = max(0, sign * pose[leg+"_hip_joint"])
-        if 20*pose[leg+"_thigh_joint"] + 33*outward > 28000:
-            bad.append(leg+"_coupled")
-    return bad
 
 
 def _f32(x):

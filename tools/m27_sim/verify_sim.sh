@@ -62,7 +62,7 @@ if [[ -n ${HN_NAV2_PREFIX:-} ]]; then
     export LD_LIBRARY_PATH="$prefix/lib:$prefix/../../../usr/lib:$LD_LIBRARY_PATH"
     export PYTHONPATH="$prefix/lib/python3.12/site-packages:$prefix/local/lib/python3.12/dist-packages:$PYTHONPATH"
 fi
-export PYTHONPATH="$p:$g:$p/test:$g/test:$h/test:$root/policies:$root/tools:$fw:$root/ros_pkgs/hn_device/test:$work/policies/route_walk:$work/ros_pkgs/hn_robot_state:$PYTHONPATH"
+export PYTHONPATH="$p:$g:$p/test:$g/test:$h/test:$root/runtime:$root/policies:$root/tools:$fw:$root/ros_pkgs/hn_device/test:$work/policies/route_walk:$work/ros_pkgs/hn_robot_state:$PYTHONPATH"
 cd "$out"
 if [[ ! ${replay:-} ]]; then
     export ROS_DOMAIN_ID=$((base+21)) ROS_HOME="$out/ros-home" ROS_LOG_DIR="$out/ros-log"

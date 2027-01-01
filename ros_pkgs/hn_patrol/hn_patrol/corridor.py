@@ -10,7 +10,7 @@ from .engine import Patrol, STOP_FRESH_S, length
 from .localization import ANGLES, ScanLocalizer
 from .obstacle import CorridorGuard, SCAN_TTL_NS
 from .queue import require
-from .route import BODY_RADIUS, CORRIDOR
+from .route import BODY_RADIUS, CORRIDOR, _xy
 from .store import encode
 
 
@@ -93,13 +93,35 @@ def token(payload):
     return hashlib.sha256(encode(payload).encode()).hexdigest()
 
 
+def strip_aligned(campus, proposal, pose):
+    """Fixed SIM strips permit only short, nearly aligned re-entry.
+
+    Nav2 following a short strip backwards cannot correct arbitrary lateral
+    error or heading before it encounters the opposite endpoint.
+    """
+    a, b = proposal["original"][0], proposal["original"][-1]
+    if b[0] < a[0]:  # keep a forward body heading when backing home
+        a, b = b, a
+    yaw = math.atan2(b[1] - a[1], b[0] - a[0])
+    if abs(math.remainder(pose[2] - yaw, math.tau)) > .16:
+        return False
+    try:
+        campus.rejoin(pose[:2], dict(path=[a, b], map_version=proposal["map_version"]), corridor=.08)
+    except ValueError:
+        return False
+    return campus._clear(pose[:2], proposal["original"][-1])
+
+
 class CorridorPatrol(Patrol):
     """Opt-in SIM only. Closures are latched map exclusions, not LiDAR clearance grants."""
 
-    plan_detour = staticmethod(bypass)
+    drawn_routes = False
 
-    def __init__(self, db_path, campus, mode="SIM", **kwargs):
+    def __init__(self, db_path, campus, mode="SIM", *, plan_detour=bypass, alignment=None, **kwargs):
         require(mode == "SIM", "SIM_ONLY")
+        require(callable(plan_detour) and (alignment is None or callable(alignment)), "INVALID_ROUTE_POLICY")
+        self._plan_detour = plan_detour
+        self._alignment = alignment
         super().__init__(db_path, campus, mode, **kwargs)
         self._prior = None
         if self.state["run_id"]:
@@ -110,6 +132,12 @@ class CorridorPatrol(Patrol):
                 s = self.state
                 retry = s["charge_id"] and not s["started"] and not s["interrupted"]
                 self._invalidate("CHARGE_RETRY" if retry else "REJOIN")
+
+    def aligned(self, proposal, pose):
+        return self._alignment is None or self._alignment(self.map, proposal, pose)
+
+    def check_alignment(self, proposal, pose):
+        require(self.aligned(proposal, pose), "REJOIN_ALIGNMENT")
 
     def _invalidate(self, kind):
         s = self.state
@@ -214,6 +242,16 @@ class CorridorPatrol(Patrol):
                 self.event("RELOCALIZED", **s["registration"])
             return pose
 
+    def _candidate(self, original, remaining, obstacles):
+        # A planner may modify its working copy. Only the mission owns the
+        # approved leg, the closure set and the pose from which the leg resumes.
+        result = self._plan_detour(self.map, [p[:] for p in original], [p[:] for p in remaining],
+                                   [disk[:] for disk in obstacles])
+        require(isinstance(result, (tuple, list)) and result, "INTERVENTION")
+        path = [_xy(p) for p in result]
+        require(path[0] == remaining[0], "INTERVENTION")
+        return path
+
     def _check_remaining(self, path, route):
         s = self.state
         legs = route["segments"][s["idx"]:]
@@ -251,7 +289,7 @@ class CorridorPatrol(Patrol):
             if (self.clock() < s.get("detour_after", 0.) and
                     not clear(remaining, s.get("exclusions", []))):
                 return
-            path = self.plan_detour(self.map, original, remaining, s.get("exclusions", []))
+            path = self._candidate(original, remaining, s.get("exclusions", []))
             distance_m = self._check_remaining(path, route)
         except ValueError:
             self._hold("INTERVENTION")
@@ -288,6 +326,7 @@ class CorridorPatrol(Patrol):
                         and review["run_id"] == s["run_id"] and review["attempt"] == s["attempt"]
                         and review["index"] == s["idx"] and review["sequence"] == s["review_seq"]
                         and review["obstacles"] == s.get("exclusions", []), "DETOUR_CHANGED")
+                self.check_alignment(review, [*self.obs.xy, self.obs.yaw])
                 s["amendment"] = review
                 self._check_remaining(self._next_path(), route)
                 self.event("PATH_APPROVED", index=s["idx"], token=review["token"], kind_of_path=review["kind"])
@@ -350,3 +389,29 @@ class CorridorPatrol(Patrol):
             state.update(detour=json.loads(encode(self.state.get("detour"))),
                          exclusions=json.loads(encode(self.state.get("exclusions", []))))
             return state
+
+
+def drawn_aligned(campus, proposal, pose):
+    path = proposal["path"]
+    if not valid_path(campus, [pose[:2], *path], proposal["original"], proposal["obstacles"]):
+        return False
+    target = next((p for p in path if math.dist(p, pose[:2]) > .20), None)
+    if target is None:
+        return False
+    heading = math.atan2(target[1]-pose[1], target[0]-pose[0])
+    return abs(math.remainder(heading-pose[2], math.pi)) <= .30
+
+
+class DrawnPatrol(CorridorPatrol):
+    """Operator-drawn legs must include a unique visit list and return to the station."""
+
+    drawn_routes = True
+
+    def __init__(self, db_path, campus, mode="SIM", *, plan_detour, **kwargs):
+        super().__init__(db_path, campus, mode, plan_detour=plan_detour, alignment=drawn_aligned, **kwargs)
+
+    def _route_segments(self, points, home):
+        segments = super()._route_segments(points, home)
+        require([segments[-1]["x"], segments[-1]["y"]] == list(self.map.station), "STATION_REQUIRED")
+        require(len({s["name"] for s in segments}) == len(segments), "DUPLICATE_WAYPOINT")
+        return segments

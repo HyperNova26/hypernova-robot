@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# Offline M28–M31 and M37–M38. No board, bootloader, CAN/serial endpoint or DDS.
+# Offline M28–M31 and M37–M39. No board, bootloader, CAN/serial endpoint or DDS.
 set -eo pipefail
 milestone=m28
 if [[ ${1:-} == --board ]]; then
@@ -39,7 +39,7 @@ fi
 source /opt/ros/jazzy/setup.bash
 source "$assets/install/local_setup.bash"
 ln -s actor.npz "$assets/actor-4999.npz"
-export PYTHONPATH="$root/policies:$root/tools:$here:$root/ros_pkgs/hn_patrol/test:$root/ros_pkgs/hn_device/test:$assets/policies/route_walk:${PYTHONPATH:-}"
+export PYTHONPATH="$root/runtime:$root/policies:$root/tools:$here:$root/ros_pkgs/hn_patrol/test:$root/ros_pkgs/hn_device/test:$assets/policies/route_walk:${PYTHONPATH:-}"
 export ASAN_OPTIONS=detect_leaks=0
 sha256sum "$build"/{native,sanitized}/{loop_bridge,vectors.bin,runtime.jsonl,board.jsonl,support.jsonl,partial.jsonl} > "$work/builds.sha256"
 if [[ $milestone == m37 || $milestone == m38 ]]; then
@@ -51,7 +51,7 @@ if [[ $milestone == m37 || $milestone == m38 ]]; then
     "${trial[@]}" --bridge "$build/sanitized/loop_bridge" --replay
     echo "M37 native and ASan/UBSan evidence matched. See physical outcomes in $work/stops/summary.json"
     if [[ $milestone == m38 ]]; then
-        python3 -B -m pytest -q -p no:cacheprovider "$here"/test_m35_*.py "$here"/test_m38_*.py \
+        python3 -B -m pytest -q -p no:cacheprovider "$here"/test_m35_*.py "$here"/test_m38_*.py "$here"/test_m39_*.py "$root"/runtime/test \
             "$root"/ros_pkgs/hn_gateway/test/test_m38_*.py "$root"/ros_pkgs/hn_patrol/test/test_m38_*.py
         for trial in m38_contracts m38_faults; do
             for variant in native sanitized; do

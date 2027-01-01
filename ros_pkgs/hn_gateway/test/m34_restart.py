@@ -18,9 +18,10 @@ from sensor_replay import check
 def recover(folder, *, m36=False):
     directory = folder/"campus_v3"
     campus = CampusMap.load(directory, sim_nogo_yaml=directory/"sim_nogo.yaml")
+    engine = Patrol
     if m36:
-        from hn_patrol.corridor import CorridorPatrol
-    engine = CorridorPatrol if m36 else Patrol
+        from hn_patrol.sim_mission import drawn_patrol
+        engine = drawn_patrol
     trial = json.loads((folder/("m36.json" if m36 else "m32.json")).read_text())
     runs = [r["run"]["id"] for r in trial["reports"]]
     database = folder/"patrol.db"
@@ -64,8 +65,6 @@ def recover(folder, *, m36=False):
                 expected = "RESTART"
                 obs = {}
                 if m36:
-                    from hn_patrol.patrol_scan import detour
-                    p.plan_detour = detour
                     expected = {"patrol": "RESTART", "stall": "RESTART", "missing": "REJOIN_REVIEW",
                                 "blocked": "INTERVENTION", "return": "INTERVENTION"}[trial["case"]]
                     obs = dict(soc=trial["final"]["soc"])

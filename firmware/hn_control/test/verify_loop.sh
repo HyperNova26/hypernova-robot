@@ -17,7 +17,7 @@ assets=$(sed -n 's/^M2 build and logs: //p' "$work/m22.log")
 source /opt/ros/jazzy/setup.bash
 source "$assets/install/local_setup.bash"
 ln -s actor.npz "$assets/actor-4999.npz"
-export PYTHONPATH="$root/policies:$root/tools:$test_dir:$root/ros_pkgs/hn_patrol/test:$root/ros_pkgs/hn_device/test:$assets/policies/route_walk:${PYTHONPATH:-}"
+export PYTHONPATH="$root/runtime:$root/policies:$root/tools:$test_dir:$root/ros_pkgs/hn_patrol/test:$root/ros_pkgs/hn_device/test:$assets/policies/route_walk:${PYTHONPATH:-}"
 export ASAN_OPTIONS=detect_leaks=0
 python3 -B -m pytest -q -p no:cacheprovider "$test_dir"/test_m23_*.py
 if [[ $# == 0 ]]; then

@@ -1,16 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-"""M35 SIM-only policy supervisor for the M26 R7 free body and four motor buses."""
-import hashlib
+"""Connect the HYPER supervisor to the simulated R7, free body and recorded clocks."""
 import time
 
 import numpy as np
 
-from hn_patrol.control import STATE_VALID_MS, state_window
-from hn_policy.patrol import PatrolPolicy, check, compatible_window, matched_permit
-from hn_policy.session import KD, KP, SLOTS, _positions
+from hn_policy.session import KD, KP, SLOTS
+from hn_runtime.supervisor import ControlWindow, FinalVeto, Supervisor
 from m23_loop import brake_sweep, emergency, exchange
 from m23_world import require
-from m26_loop import Drive, StraightTrot, ZERO
+from m26_loop import Drive, ZERO
 from m32_gait import SteeringTrot
 from m33_gait import OmniTrot
 from m35_observation import JOINTS, Observations
@@ -39,117 +37,15 @@ def patrol_actor(mode):
     return Fixture(SteeringTrot() if mode == 1 else OmniTrot())
 
 
-def digest(state):
-    h = hashlib.sha256()
-    for key in sorted(state):
-        h.update(key.encode("ascii"))
-        h.update(np.asarray(state[key], dtype="<f8").tobytes())
-    return h.hexdigest()
-
-
-class Supervisor:
-    def __init__(self, root, world, factory):
-        self.source = Observations(root, world)
-        self.factory = factory
-        self.control = self.actor = self.previous_ns = None
-        self.scan_ms = self.scan_host_ms = None
-        self.rest = StraightTrot()
-        self.rest.reset()
-        self.walked = False
-
-    def revoke(self):
-        if self.control:
-            self.control.revoke()
-
-    def request_hold(self):
-        self.revoke()
-
-    def stand(self, report, seq, now):
-        # No plugin may choose the bootstrap target, run during a pause, or
-        # extend its lifetime with a zero command. Blend only the last accepted
-        # position toward neutral using the existing M26 10-tick stop law.
-        state = dict(command=ZERO)
-        if seq > 1:
-            state["dq"] = np.asarray(decode_feedback(report, seq, now).dq, float)
-        return _positions(self.rest.act(state), list(range(12)))
-
-    def prepare(self, drive):
-        r, evidence = drive.row, drive.evidence
-        sample, start = evidence["receiver"], r["window_ns"]
-        if sample is None:
-            check(not self.control and not any(drive.command), "NO_RECEIVER")
-            return
-        if self.control is None:
-            self.control = PatrolPolicy(evidence["run_id"])
-        c = self.control
-        s = c.session
-        gen = r["generation"]
-        check(s.run_id == evidence["run_id"] == sample["run_id"] and
-              gen == sample["generation"] and gen >= s.generation, "OWNER")
-        if self.walked and not any(drive.command):
-            self.revoke()
-            self.walked = False
-        c.advance(start)
-        if gen > s.generation and not any(drive.command) and not drive.event and not drive.fault:
-            if s.bound:
-                self.revoke()
-                return
-            if (not drive.still or gen != r["intent"]["generation"] or
-                    sample["retired"] or sample["mode"] not in (1, 2)):
-                return
-            check(not sample["velocity"] or not any(sample["velocity"]), "MOVING_INSTALL")
-            self.source.reset()
-            try:
-                self.actor = self.factory(sample["mode"])
-            except Exception as exc:
-                raise ValueError("POLICY_UNAVAILABLE") from exc
-            self.name = getattr(self.actor, "name", type(self.actor).__name__)
-            c.install(self.actor, gen, sample["mode"], sample["seq"], stopped=drive.still,
-                      assessed_ms=self.previous_ns // 1_000_000, finished=drive.finished)
-            evidence.update(installed_ns=c.ready_ns, stop_samples=drive.quiet, mode=c.mode,
-                            actor=self.name, generation=gen)
-        elif s.bound and sample["retired"]:
-            self.revoke()
-
-    def walk(self, drive, scale):
-        r, evidence = drive.row, drive.evidence
-        sample, c = evidence["receiver"], self.control
-        mode = 2 if r["manual"] else 1
-        owner = r["manual"] or r["intent"]["generation"]
-        check(c and c.session.bound and mode == c.mode and owner == r["generation"] == r["intent"]["generation"]
-              and r["intent"]["connected"] and not r["intent"]["canceling"], "OWNER")
-        check(r["lease"][0] <= r["window_ns"]/1.e6 and r["limit_ms"] <= r["intent"]["deadline_ms"]
-              and (not r["manual"] or r["limit_ms"] <= r["manual_until_ms"]), "DEADLINE")
-        grant = matched_permit(sample, r["lease"], drive.command, scale)
-        check(r["authorized"] == list(map(float, np.asarray(sample["velocity"], np.float32))), "TWIST")
-        state = self.source.sample(drive.report, drive.seq)
-        stamps = self.source.stamps
-        if self.scan_ms != stamps["scan_ms"]:
-            self.scan_ms, self.scan_host_ms = stamps["scan_ms"], r["window_ns"] // 1_000_000
-        # Report arrives during the preceding interval. Use its start as a
-        # conservative host lower bound. Preserve the original SIM timestamps.
-        observed = min(self.previous_ns // 1_000_000, self.scan_host_ms)
-        evidence.update(actor=self.name, generation=grant.generation, mode=grant.mode,
-                        observed_ms=observed, stamps=stamps, observation_sha256=digest(state))
-        if isinstance(self.actor, Fixture):
-            self.actor.scale = scale
-        proposal = c.propose(grant, state, observed)
-
-        def send(ns, seq, expires, velocity):
-            check(state_window(r["source_ms"], ns), "STALE_SOURCE")
-            limit = min(r["limit_ms"], min(r["source_ms"]) + STATE_VALID_MS)
-            ttl = min(compatible_window(sample, seq, velocity), c.consume(proposal, ns, seq, expires, limit))
-            evidence.update(commit_ns=ns, final_seq=seq, final_expires_ms=expires,
-                            final_velocity=list(velocity), grant_seq=grant.seq, if12_seq=drive.seq)
-            drive.send(ttl, proposal.position)
-
-        drive.awaiting_commit = True
-        drive.commit(sample, send)
-        drive.awaiting_commit = False
-        check(c.pending is None and "commit_ns" in evidence, "NOT_SENT")
-        self.rest.last = np.array(proposal.position)
-        self.rest.steps = 1
-        self.walked = True
+def control_window(row, run_id):
+    """Translate the recorded host boundary. A pre-start tick has no intent."""
+    intent = row["intent"] or {}
+    return ControlWindow(start_ns=row["window_ns"], run_id=run_id, generation=row["generation"],
+                         intent_generation=intent.get("generation", 0), connected=intent.get("connected", False),
+                         canceling=intent.get("canceling", True), deadline_ms=intent.get("deadline_ms", 0),
+                         manual=row["manual"], manual_until_ms=row["manual_until_ms"],
+                         limit_ms=row["limit_ms"], source_ms=tuple(row["source_ms"]),
+                         lease=tuple(row["lease"]), authorized=tuple(row["authorized"]))
 
 
 class _BoardStopped(ValueError):
@@ -159,7 +55,7 @@ class _BoardStopped(ValueError):
 class PolicyDrive(Drive):
     """A recorded host window and a separate MCU clock, joined only by remaining TTL."""
     def _controller(self, root, policy):
-        return Supervisor(root, self.world, patrol_actor if policy is None else policy)
+        return Supervisor(Observations(root, self.world), patrol_actor if policy is None else policy)
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -175,10 +71,10 @@ class PolicyDrive(Drive):
 
     def cycle(self, row, command, scale, *, run_id, receiver, commit, finished=time.monotonic_ns):
         self.row, self.commit, self.finished = row, commit, finished
+        self.run_id, self.receiver = run_id, receiver
         self.evidence = dict(run_id=run_id, receiver=receiver)
         self.step(tuple(command), row["generation"], row["terminal"], row["ttl_ms"], scale,
                   manual=bool(row["manual"]))
-        self.session.previous_ns = row["window_ns"]
         return self.evidence
 
     def send(self, ttl, position):
@@ -192,13 +88,18 @@ class PolicyDrive(Drive):
 
     def begin_round(self, ttl_ms, stride_scale):
         self.seq += 1
-        self.awaiting_commit = False
         try:
-            self.session.prepare(self)
-            if any(self.command):
-                self.session.walk(self, stride_scale)
-            else:
-                self.send(40, self.session.stand(self.report, self.seq, self.now))
+            feedback = decode_feedback(self.report, self.seq, self.now) if self.seq > 1 else None
+            if isinstance(self.session.actor, Fixture):
+                self.session.actor.scale = stride_scale
+            window = control_window(self.row, self.run_id)
+            try:
+                self.session.cycle(window, feedback, seq=self.seq, receiver=self.receiver,
+                                   command=self.command, scale=stride_scale, stopped=self.still, quiet=self.quiet,
+                                   inhibited=bool(self.event or self.fault), finished=self.finished,
+                                   commit=self.commit, dispatch=self.send)
+            finally:
+                self.evidence.update(self.session.receipt)
         except (ValueError, KeyError, TypeError, OverflowError, AttributeError, IndexError) as exc:
             # Only a final veto of a prepared proposal may surrender control.
             # The MCU does not consume the refused target or any host pose.
@@ -211,8 +112,7 @@ class PolicyDrive(Drive):
                 self.halt = dict(self.call("evidence", self.now), reason=self.fault, us=self.now)
                 return
             self.fault = "POLICY_REFUSED"
-            if (self.monitored and self.awaiting_commit and "commit_ns" not in self.evidence
-                    and str(exc) in ("REVOKED", "EXPIRED", "SHORT_LEASE", "STALE_SOURCE")):
+            if self.monitored and isinstance(exc, FinalVeto):
                 result = self.call("host_stop", self.now, self.seq-1)
                 require(result["stop"], "MCU did not retire walking")
                 self.halt = dict(result, reason=self.fault, us=self.now)

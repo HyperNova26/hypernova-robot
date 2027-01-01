@@ -24,11 +24,12 @@ from nav2_sim import launch
 from hn_patrol.guarded_sim_nav import GuardedSimNav
 from hn_patrol.ros_nav import PatrolNav, identity, ms
 from hn_patrol.energy import Energy, RESERVE
+from hn_patrol.engine import Patrol
 
 
 class World:
     def __init__(self, stack, patrol, config, scratch, *, live=False, campus_inputs=None, gait=None, crossing=None,
-                 forecast=None, tracking="reference", freshness=None, sensors=None, corridor=False, persist=False):
+                 forecast=None, tracking="reference", freshness=None, sensors=None, patrol_factory=Patrol, persist=False):
         require_local_domain()
         if sensors and (not live or not campus_inputs or gait or crossing):
             raise ValueError("sensor trials require the isolated planar campus SIM")
@@ -116,20 +117,17 @@ class World:
         self.blocked_reason = ""
         self.fault = None
         if campus_inputs:
-            from hn_patrol.engine import Patrol
             deadline = time.monotonic() + 35.
             while not self.campus_monitor.status()["ready"]:
                 if self.campus_monitor.guard.latched or time.monotonic() > deadline:
                     raise RuntimeError(f"Campus SIM startup blocked: {self.campus_monitor.status()}")
                 self.step(False, connected=False)
-            if corridor:
-                from hn_patrol.corridor import CorridorPatrol as Patrol
             # Never share a test database with another run or a deployed service.
             database = scratch/"patrol.db" if persist else ":memory:"
             if persist:
                 database.touch(exist_ok=False)
-            patrol = Patrol(database, campus_inputs.campus, mode="SIM", web_nav2=True,
-                            nav2_costmap=self.campus_monitor.guard.grid, energy=forecast or self.meter)
+            patrol = patrol_factory(database, campus_inputs.campus, mode="SIM", web_nav2=True,
+                                    nav2_costmap=self.campus_monitor.guard.grid, energy=forecast or self.meter)
             stack.callback(patrol.close)
             patrol.campus_status = self.campus_monitor.status
             if gait:

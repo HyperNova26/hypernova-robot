@@ -1,0 +1,193 @@
+# SPDX-License-Identifier: Apache-2.0
+"""One HYPER host control cycle. Only a synchronous receiver commit can admit motion."""
+from dataclasses import dataclass
+import hashlib
+import math
+from typing import Callable
+
+import numpy as np
+
+from hn_patrol.control import STATE_VALID_MS, state_window
+from hn_policy.patrol import PatrolPolicy, check, compatible_window, matched_permit
+from hn_policy.session import NOMINAL, SLOTS, checked_positions
+
+from .feedback import DeviceFeedback
+from .observation import ObservationSource
+
+
+@dataclass(frozen=True, slots=True)
+class ControlWindow:
+    """Host clock, owner and original grant limits sampled before inference."""
+    start_ns: int
+    run_id: int | None
+    generation: int
+    intent_generation: int
+    connected: bool
+    canceling: bool
+    deadline_ms: int
+    manual: int
+    manual_until_ms: int
+    limit_ms: int
+    source_ms: tuple
+    lease: tuple
+    authorized: tuple
+
+
+class FinalVeto(ValueError):
+    """A prepared walk was refused at the receiver before dispatch started."""
+
+
+class _Stance:
+    """Bootstrap and return to nominal over ten ticks using only accepted positions."""
+    def __init__(self):
+        self.last = np.array(NOMINAL)
+        self.filtered = np.zeros(len(SLOTS))
+        self.anchor = None
+        self.idle = 0
+
+    def accepted_walk(self, position):
+        self.anchor = np.array(position)
+        self.filtered.fill(0.)
+        self.idle = 0
+
+    def position(self, feedback):
+        if feedback is not None:
+            target = np.array(NOMINAL)
+            if self.anchor is not None:
+                self.idle += 1
+                target += .5 * (1. + math.cos(math.pi * min(1., self.idle/10.))) * (self.anchor-target)
+            self.filtered = .5*self.filtered + .5*np.asarray(feedback.dq, float)
+            rate = np.where(np.abs(self.filtered) > .055, self.filtered, 0.)
+            self.last = target - (.02 if self.anchor is None else .04)*np.clip(rate, -1., 1.)
+        return checked_positions(self.last, list(range(len(SLOTS))))
+
+
+def _digest(state):
+    h = hashlib.sha256()
+    for key in sorted(state):
+        h.update(key.encode("ascii"))
+        h.update(np.asarray(state[key], dtype="<f8").tobytes())
+    return h.hexdigest()
+
+
+class Supervisor:
+    def __init__(self, source: ObservationSource, factory: Callable):
+        self.source = source
+        self.factory = factory
+        self.control = self.actor = self.previous_ns = None
+        self.scan_ms = self.scan_host_ms = None
+        self.rest = _Stance()
+        self.walked = False
+        self.receipt = {}
+
+    def revoke(self):
+        self.source.invalidate()
+        if self.control:
+            self.control.revoke()
+
+    def request_hold(self):
+        self.revoke()
+
+    def cycle(self, window: ControlWindow, feedback: DeviceFeedback | None, *, seq, receiver,
+              command, scale, stopped, quiet, inhibited, finished, commit, dispatch):
+        """Dispatch at most once. Receipts describe a result and never authorize it."""
+        self.receipt = {}
+        try:
+            check((seq == 1 and feedback is None) or
+                  (seq > 1 and isinstance(feedback, DeviceFeedback) and feedback.applied == seq-1),
+                  "FEEDBACK")
+            moving = any(command)
+            check(not moving or not inhibited, "INHIBITED")
+            self._prepare(window, receiver, moving, stopped, quiet, inhibited, finished)
+            if moving:
+                self._walk(window, receiver, command, scale, feedback, seq, commit, dispatch)
+            else:
+                dispatch(40, self.rest.position(feedback))
+            self.previous_ns = window.start_ns
+        except Exception:
+            self.revoke()
+            raise
+
+    def _prepare(self, w, sample, moving, stopped, quiet, inhibited, finished):
+        if sample is None:
+            check(not self.control and not moving, "NO_RECEIVER")
+            return
+        if self.control is None:
+            self.control = PatrolPolicy(w.run_id)
+        c = self.control
+        s = c.session
+        gen = w.generation
+        check(s.run_id == w.run_id == sample["run_id"] and
+              gen == sample["generation"] and gen >= s.generation, "OWNER")
+        if self.walked and not moving:
+            self.revoke()
+            self.walked = False
+        c.advance(w.start_ns)
+        if gen > s.generation and not moving and not inhibited:
+            if s.bound:
+                self.revoke()
+                return
+            if (not stopped or gen != w.intent_generation or
+                    sample["retired"] or sample["mode"] not in (1, 2)):
+                return
+            check(quiet >= 401 and self.previous_ns is not None, "STOP_UNCONFIRMED")
+            check(not sample["velocity"] or not any(sample["velocity"]), "MOVING_INSTALL")
+            self.source.reset()
+            try:
+                self.actor = self.factory(sample["mode"])
+            except Exception as exc:
+                raise ValueError("POLICY_UNAVAILABLE") from exc
+            self.name = getattr(self.actor, "name", type(self.actor).__name__)
+            c.install(self.actor, gen, sample["mode"], sample["seq"], stopped=stopped,
+                      assessed_ms=self.previous_ns // 1_000_000, finished=finished)
+            self.receipt.update(installed_ns=c.ready_ns, stop_samples=quiet, mode=c.mode,
+                            actor=self.name, generation=gen)
+        elif s.bound and sample["retired"]:
+            self.revoke()
+
+    def _walk(self, w, sample, command, scale, feedback, axis_seq, commit, dispatch):
+        c = self.control
+        mode = 2 if w.manual else 1
+        owner = w.manual or w.intent_generation
+        check(c and c.session.bound and mode == c.mode and owner == w.generation == w.intent_generation
+              and w.connected and not w.canceling, "OWNER")
+        check(w.lease[0] <= w.start_ns/1.e6 and w.limit_ms <= w.deadline_ms
+              and (not w.manual or w.limit_ms <= w.manual_until_ms), "DEADLINE")
+        grant = matched_permit(sample, w.lease, command, scale)
+        check(w.authorized == tuple(map(float, np.asarray(sample["velocity"], np.float32))), "TWIST")
+        state = self.source.observe(feedback, axis_seq)
+        stamps = self.source.stamps
+        if self.scan_ms != stamps["scan_ms"]:
+            self.scan_ms, self.scan_host_ms = stamps["scan_ms"], w.start_ns // 1_000_000
+        # Keep host lower bounds separate from the original sensor clocks.
+        observed = min(self.previous_ns // 1_000_000, self.scan_host_ms)
+        self.receipt.update(actor=self.name, generation=grant.generation, mode=grant.mode,
+                        observed_ms=observed, stamps=stamps, observation_sha256=_digest(state))
+        proposal = c.propose(grant, state, observed)
+        active, started, sent = True, False, False
+
+        def send(ns, seq, expires, velocity):
+            nonlocal active, started, sent
+            check(active, "COMMIT_CLOSED")
+            active = False
+            check(state_window(w.source_ms, ns), "STALE_SOURCE")
+            limit = min(w.limit_ms, min(w.source_ms) + STATE_VALID_MS)
+            ttl = min(compatible_window(sample, seq, velocity), c.consume(proposal, ns, seq, expires, limit))
+            started = True
+            dispatch(ttl, proposal.position)
+            sent = True
+            self.receipt.update(commit_ns=ns, final_seq=seq, final_expires_ms=expires,
+                            final_velocity=list(velocity), grant_seq=grant.seq, if12_seq=axis_seq)
+
+        # The receiver holds its revocation lock throughout send, including dispatch.
+        try:
+            commit(sample, send)
+        except ValueError as exc:
+            if not started and str(exc) in ("REVOKED", "EXPIRED", "SHORT_LEASE", "STALE_SOURCE"):
+                raise FinalVeto(str(exc)) from exc
+            raise
+        finally:
+            active = False
+        check(sent and c.pending is None, "NOT_SENT")
+        self.rest.accepted_walk(proposal.position)
+        self.walked = True

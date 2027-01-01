@@ -103,7 +103,7 @@ def approvals(trial, campus):
               and events[by_kind["PATH_PROPOSED"][-1]]["detail"]["proposal"] == p,
               "approval not bound to last proposed path")
         if physical:
-            from hn_gateway.video_gateway import aligned
+            from hn_patrol.corridor import strip_aligned as aligned
             check(aligned(campus, p, p["pose"]) and not report["missed"] and
                   [(v["name"], v["result"]) for v in report["visits"]] == [("W1","INCIDENT"),("HOME","ARRIVED")],
                   "unsupported re-entry or skipped inspection")

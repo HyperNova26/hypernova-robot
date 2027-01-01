@@ -95,8 +95,18 @@ def run(args, stack):
             from sensor_plant import SensorRig
             stream = None if args.serve else stack.enter_context((args.work / "ticks.jsonl").open("x"))
             sensors = SensorRig(campus, args.m25, stream)
+        patrol_factory = Patrol
+        if args.m36:
+            from hn_patrol.sim_mission import drawn_patrol
+            if not sensors.m35:
+                raise ValueError("WRONG_ENVIRONMENT")
+            patrol_factory = drawn_patrol
+        elif args.m33:
+            from hn_patrol.corridor import CorridorPatrol
+            from hn_patrol.sim_mission import strip_patrol
+            patrol_factory = CorridorPatrol if args.m33 == "corridor" else strip_patrol
         world = World(stack, None, args.nav2, args.work, live=True, campus_inputs=inputs, sensors=sensors,
-                      corridor=bool(args.m33 or args.m36), persist=bool(args.m34 or args.m35 or args.m36))
+                      patrol_factory=patrol_factory, persist=bool(args.m34 or args.m35 or args.m36))
         if args.m35 or args.m36:
             sensors.source["guard_run_id"] = world.driver.run
         patrol = world.driver.patrol
@@ -148,6 +158,7 @@ def run(args, stack):
     if args.m36:
         from hn_gateway.patrol_gateway import PatrolGateway
         gateway = PatrolGateway(patrol, world)
+        patrol.control_version = "M36-MuJoCo-Campus-v3"
     elif args.m33:
         from hn_gateway.video_gateway import CorridorGateway, PilotGateway
         if args.m33 == "corridor":

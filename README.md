@@ -21,6 +21,7 @@ HyperNova는 스스로 움직이는 로봇을 직접 설계해서 만드는 팀 
 | [`docs/`](./docs/) | 프로젝트 범위, 아키텍처, 개발·운용 지침, 결정 기록 |
 | [`description/`](./description/) | URDF·Xacro, frame·joint와 실행에 필요한 mesh |
 | [`firmware/`](./firmware/) | 보드별 펌웨어, 플래시 및 진단 도구 |
+| [`runtime/`](./runtime/) | [HYPER 호스트 제어](./docs/architecture/m39-layer-separation.md), 장치 피드백과 정책 관측 변환 |
 | [`ros_pkgs/`](./ros_pkgs/) | 기능별 ROS 2 package와 관제 애플리케이션 |
 | [`sim_scenes/`](./sim_scenes/) | 시뮬레이션 환경과 검증 시나리오 |
 | [`policies/`](./policies/) | 학습 기반 policy의 학습·평가·export 코드와 설정 |

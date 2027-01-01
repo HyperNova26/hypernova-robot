@@ -10,7 +10,7 @@ import time
 
 import numpy as np
 
-from m18_joint_ranges import SLOTS, mrad, outside, profile
+from .limits import SLOTS, mrad, outside, profile
 
 
 _PROFILE = profile()
@@ -64,7 +64,7 @@ def _layout(actor):
     return names
 
 
-def _positions(raw, order):
+def checked_positions(raw, order):
     q = np.asarray(raw)
     if q.shape != (len(SLOTS),) or q.dtype not in (np.float32, np.float64):
         raise Refused("AXES")
@@ -185,7 +185,7 @@ class Session:
         phase = min(1., (grant.issued_ms - start + 20) / 200.)
         blend = .5 * (1. + math.cos(math.pi * phase))
         q = NOMINAL + blend * (anchor - NOMINAL) - .04 * np.clip(rate, -1., 1.)
-        return _positions(q, list(range(len(SLOTS))))
+        return checked_positions(q, list(range(len(SLOTS))))
 
     def infer(self, grant, *, observed_ms, state):
         """Consume once. Recheck both the previous watchdog and this grant on return."""
@@ -224,7 +224,7 @@ class Session:
                 raise Refused("REVOKED")
             if _layout(actor) != self._names:
                 raise Refused("AXES")
-            position = (_positions(raw, self._order) if hold is None else
+            position = (checked_positions(raw, self._order) if hold is None else
                         self._hold_position(grant, state, previous_observation))
             end = self.tick()
             if end >= grant.expires_ms:

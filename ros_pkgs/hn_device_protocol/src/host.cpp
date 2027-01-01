@@ -3,19 +3,23 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <limits>
 
+#include <hn_mapping.h>
 #include <hn_receiver.h>
 
 namespace hn_device_protocol {
 namespace {
 constexpr std::uint64_t skew_ms = 2;
 constexpr Scale wire_scale{1000, 1000, 1000, 100, 1000};
-constexpr std::array<const char *, HN_LEGS> legs{"FL", "FR", "RL", "RR"};
-constexpr std::array<const char *, 3> joints{"hip", "thigh", "calf"};
-constexpr std::array<const char *, HN_LEGS> pcba{"USART2", "USART3", "UART4", "UART5"};
-constexpr std::array<const char *, HN_LEGS> r7{"UART4", "USART1", "USART3", "UART5"};
-static_assert(HN_AXES == HN_LEGS * joints.size());
+// ROS names are fixed in logical IF-12 order, independent of UART routing.
+constexpr std::array axis_names{
+  "FL_hip_joint", "FL_thigh_joint", "FL_calf_joint",
+  "FR_hip_joint", "FR_thigh_joint", "FR_calf_joint",
+  "RL_hip_joint", "RL_thigh_joint", "RL_calf_joint",
+  "RR_hip_joint", "RR_thigh_joint", "RR_calf_joint"};
+static_assert(HN_AXES == axis_names.size());
 
 Error deadline(const hn_identity & identity, const Timing & t,
                std::uint64_t & expiry, std::uint32_t & mcu_deadline) {
@@ -78,40 +82,35 @@ Error targets(const Profile & p, const hn_interfaces::msg::JointTargets & t,
 }  // namespace
 
 Profile profile(std::uint8_t board) {
-  if (board != HN_PCBA && board != HN_R7) return {};
   Profile p;
+  p.config = hn_board_config(board);
+  if (!p.config) return {};
   p.board = board;
-  p.config = board == HN_PCBA ? HN_CONFIG_PCBA : HN_CONFIG_R7;
   p.units = HN_UNITS;
   p.scale = wire_scale;
-  const auto & buses = board == HN_PCBA ? pcba : r7;
-  for (std::size_t leg = 0; leg < legs.size(); ++leg) {
-    const std::int8_t direction = leg % 2 == 0 ? 1 : -1;
-    for (std::uint8_t id = 0; id < joints.size(); ++id) {
-      p.axes[leg * joints.size() + id] = {
-        std::string(legs[leg]) + "_" + joints[id] + "_joint", buses[leg], id,
-        direction, direction * (id + 1), 633};
-    }
+  for (std::size_t i = 0; i < p.axes.size(); ++i) {
+    const auto * a = hn_lookup_axis(board, p.config, i);
+    if (!a || !a->bus) return {};
+    p.axes[i] = {axis_names[i], a->bus, a->motor_id, a->direction, a->zero_mrad, a->gear_centi};
   }
   return p;
 }
 
 bool valid_profile(const Profile & p) {
-  if (p.board != HN_PCBA && p.board != HN_R7) return false;
-  static const auto canonical_pcba = profile(HN_PCBA);
-  static const auto canonical_r7 = profile(HN_R7);
-  const auto & expected = p.board == HN_PCBA ? canonical_pcba : canonical_r7;
   const auto & s = p.scale;
-  if (p.config != expected.config || p.units != HN_UNITS ||
+  if (!p.config || p.config != hn_board_config(p.board) || p.units != HN_UNITS ||
       s.position != wire_scale.position || s.velocity != wire_scale.velocity ||
       s.effort != wire_scale.effort || s.kp != wire_scale.kp || s.kd != wire_scale.kd)
     return false;
   // Matching every slot also excludes duplicate names and (bus, motor ID) pairs.
-  return std::equal(p.axes.begin(), p.axes.end(), expected.axes.begin(),
-    [](const Axis & a, const Axis & b) {
-      return a.name == b.name && a.bus == b.bus && a.motor_id == b.motor_id &&
-        a.direction == b.direction && a.zero_mrad == b.zero_mrad && a.gear_centi == b.gear_centi;
-    });
+  for (std::size_t i = 0; i < p.axes.size(); ++i) {
+    const auto & a = p.axes[i];
+    const auto * b = hn_lookup_axis(p.board, p.config, i);
+    if (!b || !b->bus || a.name != axis_names[i] || a.bus != b->bus ||
+        a.motor_id != b->motor_id || a.direction != b->direction ||
+        a.zero_mrad != b->zero_mrad || a.gear_centi != b->gear_centi) return false;
+  }
+  return true;
 }
 
 Error encode_command(const Profile & p, const hn_identity & identity, std::uint32_t seq,
@@ -146,7 +145,9 @@ Error encode_command(const Profile & p, const hn_identity & identity, std::uint3
     message.body.cmd.group_crc = hn_group_crc(axes.data());
     for (std::uint8_t part = 0; part < HN_LEGS; ++part) {
       message.part = part;
-      std::copy_n(axes.data() + part * joints.size(), joints.size(), message.body.cmd.axes);
+      constexpr auto per_leg = std::size(message.body.cmd.axes);
+      static_assert(HN_AXES == HN_LEGS * per_leg);
+      std::copy_n(axes.data() + part * per_leg, per_leg, message.body.cmd.axes);
       if (!hn_encode(&message, &batch.frames[part])) return Error::Encode;
     }
     batch.count = HN_LEGS;

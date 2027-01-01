@@ -17,6 +17,7 @@ SOURCES = (
     "firmware/hn_control/src/*.c", "firmware/hn_control/include/*.h", "firmware/hn_link/include/**/*.h",
     "firmware/hn_link/src/*.c", "firmware/hn_control/test/loop_bridge.cpp", "firmware/hn_control/test/m*.py",
     "firmware/hn_control/test/CMakeLists.txt", "ros_pkgs/hn_device_protocol/include/**/*",
+    "runtime/hn_runtime/*.py", "ros_pkgs/hn_device/src/authority.cpp", "ros_pkgs/hn_device/include/hn_device/authority.hpp",
     "policies/hn_policy/*.py", "policies/hyper/joint_limits_v0.1.json", "tools/m18_joint_ranges.py",
     "tools/generate_hn_sim_limits.py", "tools/fastdds_sim.sh", "tools/check_hyper_joint_limits.py",
     "ros_pkgs/hn_motion_guard/CMakeLists.txt", "ros_pkgs/hn_device_protocol/CMakeLists.txt",

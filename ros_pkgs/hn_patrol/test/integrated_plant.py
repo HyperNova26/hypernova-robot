@@ -10,7 +10,7 @@ import mujoco as mj
 import numpy as np
 
 from gait_assets import SCENE, validate_assets
-from hn_patrol.control import state_window
+from hn_patrol.control import motion_budget
 from hn_patrol.energy import RESERVE
 from hn_patrol.perception import Perception
 from m23_loop import bridge
@@ -108,12 +108,14 @@ class IntegratedRig(SensorRig):
         now = time.monotonic_ns()
         stamps = d.source_times() if d else ()
         _, _, expires = world.last_lease
-        limit = min(expires, intent["deadline_ms"], d.motion.expires_ms) if any(cmd) else 0
-        if any(cmd) and world.manual and world.manual.generation:
-            limit = min(limit, int(world.manual.app.motion * 1000))
-        ttl = min(40, limit - math.ceil(now / 1e6)) if any(cmd) else 40
-        if any(cmd) and (ttl < 23 or not state_window(stamps, now) or not d.observation().safe):
-            cmd, fault, ttl = ZERO, "MOTION_LEASE_EXPIRED", 40
+        limit, ttl = 0, 40
+        if any(cmd):
+            manual = world.manual
+            limit, ttl = motion_budget(
+                now, stamps, lease_ms=expires, operator_ms=intent["deadline_ms"], motion_ms=d.motion.expires_ms,
+                manual_ms=int(manual.app.motion * 1000) if manual and manual.generation else None)
+            if not ttl or not d.observation().safe:
+                cmd, fault, ttl = ZERO, "MOTION_LEASE_EXPIRED", 40
         terminal = self.terminal(d, intent, fault)
         self.decision = dict(window_ns=now, source_ms=stamps, limit_ms=limit, ttl_ms=ttl, terminal=terminal,
                              authority=d.motion.reason if d else None, candidate=world.candidate)

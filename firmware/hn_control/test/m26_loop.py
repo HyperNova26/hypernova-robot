@@ -6,7 +6,8 @@ import numpy as np
 
 from check_hyper_joint_limits import violations
 from hn_policy.session import KD, KP, NOMINAL, SLOTS, Permit, Session
-from m18_joint_ranges import profile
+from hn_policy.limits import profile
+from hn_runtime.motion import MotionOwner
 from m23_loop import emergency, exchange
 from m23_world import PERIOD, START, STEP, require
 from m231_stop import Scenario, StopWorld
@@ -81,9 +82,8 @@ class Drive:
         self.fault = ""
         self.support_failure = ""
         self.last_sample = self.last_grid = START
-        self.quiet = self.seq = self.generation = self.direction = 0
-        self.manual_key = None
-        self.manual_closed = False
+        self.quiet = self.seq = 0
+        self.owner = MotionOwner()
         self.command = ZERO
         self.state = "STANDING"
 
@@ -91,6 +91,14 @@ class Drive:
         session = Session(1, clock=lambda: self.now // 1000)
         session.install(StraightTrot() if policy is None else policy, 1, stopped=True, assessed_ms=self.now // 1000)
         return session
+
+    @property
+    def generation(self):
+        return self.owner.generation
+
+    @property
+    def direction(self):
+        return self.owner.direction
 
     @property
     def still(self):
@@ -145,32 +153,15 @@ class Drive:
         if self.halt or self.event is not None:
             require(not any(command), "motion after terminal hold")
             return ZERO
-        if self.manual_key is not None and not manual:
-            self.manual_closed = True
-        if any(command):
-            vx, vy, wz = command
-            sign = (1 if vx > 0. else -1) if vx else 0
-            if vy:
-                sign = 2 if vy > 0. else -2
-            key = tuple(np.sign(command)) if manual else None
-            # Auto may correct the sign of yaw while following a path. A
-            # manual grant owns just one signed axis until the key is lifted.
-            owner_changed = self.manual_closed or key != self.manual_key
-            if ((not vx and not self.allow_turn) or (vy and (not self.allow_lateral or vx or wz))
-                    or abs(wz) > 1. or generation <= 0
-                    or (manual and sum(bool(value) for value in command) != 1)
-                    or (generation == self.generation and owner_changed)
-                    or (generation == self.generation and (abs(self.direction) == 2) != bool(vy))
-                    or (generation == self.generation and self.direction and sign and self.direction != sign)
-                    or (generation != self.generation and (generation < self.generation or not self.still))):
-                self.fault = "UNSUPPORTED_MOTION"
-            elif not terminal and not self.fault:
-                self.manual_closed, self.manual_key = False, key
-                if generation != self.generation or sign:
-                    self.generation, self.direction = generation, sign
+        try:
+            if self.owner.admit(command, generation, manual=manual, stopped=self.still,
+                                allow_turn=self.allow_turn, allow_lateral=self.allow_lateral,
+                                inhibited=terminal or bool(self.fault)):
                 if self.first is None:
                     self.first = self.now
                 return command
+        except ValueError:
+            self.fault = "UNSUPPORTED_MOTION"
         if (terminal or self.fault) and self.first is not None:
             self.session.request_hold()
             self.event = self.now

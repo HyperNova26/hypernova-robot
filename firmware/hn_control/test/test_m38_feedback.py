@@ -56,7 +56,7 @@ def test_validity_controls_measurement_availability(valid, mv, battery, volts, f
 def test_unsafe_or_ambiguous_status_never_reaches_policy(world, change):
     at(world, 2)
     source = Observations(Path(), world)
-    with pytest.raises(ValueError, match="R7 STATUS"):
+    with pytest.raises(ValueError, match="invalid IF-12 STATUS"):
         source.sample(powered(**change), 2)
     assert not source.stamps and world.lidar.count == 0
 

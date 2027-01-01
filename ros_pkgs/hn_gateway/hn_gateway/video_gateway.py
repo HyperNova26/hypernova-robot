@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Opt-in M33 localhost SIM. The camera can veto motion but cannot issue a grant."""
 from collections import OrderedDict
-import math
 
 from .gateway import check
 from .sensor_gateway import SystemGateway
@@ -66,29 +65,9 @@ def observation(driver, now):
                 snapshot_ms=now, age_ms=now-driver.observed, frame=driver.robot.header.frame_id)
 
 
-def aligned(campus, proposal, pose):
-    """Fixed SIM strips permit only short, nearly aligned re-entry.
-
-    Nav2 following a short strip backwards cannot correct arbitrary lateral
-    error or heading before it encounters the opposite endpoint.
-    """
-    a, b = proposal["original"][0], proposal["original"][-1]
-    if b[0] < a[0]:  # keep a forward body heading when backing home
-        a, b = b, a
-    yaw = math.atan2(b[1] - a[1], b[0] - a[0])
-    if abs(math.remainder(pose[2] - yaw, math.tau)) > .16:
-        return False
-    try:
-        campus.rejoin(pose[:2], dict(path=[a, b], map_version=proposal["map_version"]), corridor=.08)
-    except ValueError:
-        return False
-    return campus._clear(pose[:2], proposal["original"][-1])
-
-
 class PilotGateway(SystemGateway):
     forward_only = False
     manual_type = VideoTeleop
-    aligned = staticmethod(aligned)
 
     def __init__(self, patrol, world):
         super().__init__(patrol, world)
@@ -98,7 +77,7 @@ class PilotGateway(SystemGateway):
         proposal = self.patrol.state.get("detour")
         if action == "resume" and proposal and params.get("detour_token") == proposal["token"]:
             o = self._observation(True)
-            check(self.aligned(self.patrol.map, proposal, [o.x, o.y, o.yaw]), "REJOIN_ALIGNMENT")
+            self.patrol.check_alignment(proposal, [o.x, o.y, o.yaw])
         return super()._command(request_id, action, params)
 
     def manual_block(self):
@@ -113,7 +92,7 @@ class PilotGateway(SystemGateway):
         state["teleop"]["forward_only"] = False
         if state["detour"]:
             pose = [state["robot"][k] for k in ("x", "y", "yaw")]
-            state["alignment_required"] = not self.aligned(self.patrol.map, state["detour"], pose)
+            state["alignment_required"] = not self.patrol.aligned(state["detour"], pose)
         state["camera"] = view
         state["robot"]["camera_fresh"] = bool(view and view["fresh"])
         state["observation"] = observation(self.driver, now)

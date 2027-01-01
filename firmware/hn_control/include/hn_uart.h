@@ -3,13 +3,13 @@
 #define HN_UART_H
 
 #include "hn_control.h"
+#include "hn_mapping.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
 // One memory-only half-duplex lane per leg. No HAL, registers or pin numbers.
-typedef enum { HN_UART_NONE, HN_USART1, HN_USART2, HN_USART3, HN_UART4, HN_UART5 } hn_uart_id;
 typedef enum { HN_UART_IDLE, HN_UART_TX, HN_UART_WAIT_TC, HN_UART_RX } hn_uart_phase;
 typedef enum { HN_UART_DMA_DONE, HN_UART_TC, HN_UART_ERROR } hn_uart_irq;
 typedef enum { HN_UART_OK, HN_UART_STALE, HN_UART_FAULT } hn_uart_result;
@@ -25,11 +25,6 @@ typedef struct {
     bool de;
     uint8_t used;
 } hn_uart;
-
-// Resolve only the pinned hn_link board/config mappings. Invalid results
-// are HN_UART_NONE in the forward direction and HN_LEGS in reverse.
-hn_uart_id hn_uart_route(hn_identity identity, unsigned leg);
-unsigned hn_uart_leg(hn_identity identity, hn_uart_id id);
 
 // Zero-init. Keep a copy of the dispatch ticket with each IRQ. Driver-enable
 // stays asserted through DMA_DONE until the UART transmission-complete event.

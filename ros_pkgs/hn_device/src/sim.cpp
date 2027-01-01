@@ -7,6 +7,8 @@
 #include <cstdlib>
 #include <stdexcept>
 
+#include <hn_mapping.h>
+
 namespace hn_device {
 
 std::uint64_t now_ms() {
@@ -27,7 +29,8 @@ std::uint32_t run_id(rclcpp::Node & node) {
 
 hn_identity identity(std::uint32_t run, std::uint32_t generation) {
   // One supervisor run represents one pair of fresh simulated boots.
-  return {HN_R7, HN_CONFIG_R7, run, run, generation};
+  constexpr auto board = HN_R7;
+  return {board, hn_board_config(board), run, run, generation};
 }
 
 hn_frame unpack(const Frame & msg) {

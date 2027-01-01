@@ -16,6 +16,15 @@ def state_window(source_ms, now_ns):
                     for stamp in source_ms))
 
 
+def motion_budget(now_ns, source_ms, *, lease_ms, operator_ms, motion_ms, manual_ms=None):
+    """Return the original ceiling and remaining whole ms. A zero budget vetoes motion."""
+    limit = min(lease_ms, operator_ms, motion_ms)
+    if manual_ms is not None:
+        limit = min(limit, manual_ms)
+    ttl = min(40, limit - (now_ns + 999_999) // 1_000_000)
+    return limit, ttl if ttl >= 23 and state_window(source_ms, now_ns) else 0
+
+
 def stop():
     """Zero body velocity. Revoking ownership remains the guard's job."""
     return 0., 0., 0.

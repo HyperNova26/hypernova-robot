@@ -57,7 +57,7 @@ if [[ -n ${HN_NAV2_PREFIX:-} ]]; then
     export AMENT_PREFIX_PATH="$prefix:$AMENT_PREFIX_PATH" LD_LIBRARY_PATH="$prefix/lib:$prefix/../../../usr/lib:$LD_LIBRARY_PATH"
     export PYTHONPATH="$prefix/lib/python3.12/site-packages:$prefix/local/lib/python3.12/dist-packages:$PYTHONPATH"
 fi
-export PYTHONPATH="$patrol:$gateway:$patrol/test:$gateway/test:$root/ros_pkgs/hn_motion_guard/test:$root/policies:$root/tools:$fw:$root/ros_pkgs/hn_device/test:$work/policies/route_walk:$root/tools/m27_sim:$work/ros_pkgs/hn_robot_state:$PYTHONPATH"
+export PYTHONPATH="$patrol:$gateway:$patrol/test:$gateway/test:$root/ros_pkgs/hn_motion_guard/test:$root/runtime:$root/policies:$root/tools:$fw:$root/ros_pkgs/hn_device/test:$work/policies/route_walk:$root/tools/m27_sim:$work/ros_pkgs/hn_robot_state:$PYTHONPATH"
 export ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1
 bash "$here/replay_m27.sh" "$m27" "$work" "$data" "$bridge" "$out/m27"
 python3 -B "$fw/m31_verify.py" "$m31"

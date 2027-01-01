@@ -22,13 +22,13 @@ usage() {
     echo "       bash test/verify_sim.sh --m34 [complete|early|frame|scan|disconnect|crc]" >&2
     echo "       bash test/verify_sim.sh --m35 [handoff|complete|crc]" >&2
     echo "       bash test/verify_sim.sh --m36 [patrol|blocked|stall|missing|return|--serve [--port PORT]]" >&2
-    echo "       bash test/verify_sim.sh --m38" >&2
+    echo "       bash test/verify_sim.sh --m38|--m39" >&2
     echo "       bash test/verify_sim.sh --m27-1" >&2
     exit 2
 }
 milestone=m5
 contracts=0
-if [[ ${1:-} == --m38 ]]; then
+if [[ ${1:-} == --m38 || ${1:-} == --m39 ]]; then
     (( $# == 1 )) || usage
     contracts=1
     set -- --m36 patrol
@@ -214,7 +214,7 @@ fi
 if [[ -n ${HN_NAV2_PREFIX:-} ]]; then
     HN_NAV2_PREFIX=$(realpath -m "$HN_NAV2_PREFIX")
 fi
-export PYTHONPATH="$pkg:$gateway:${PYTHONPATH:-}"
+export PYTHONPATH="$root/runtime:$pkg:$gateway:${PYTHONPATH:-}"
 python3 -B -m pytest -p no:cacheprovider -q "$pkg/test" "$gateway/test"
 if [[ $milestone == m3[23456] ]]; then node "$gateway/test/test_m32_ui.mjs"; fi
 if [[ $milestone == m3[456] ]]; then node "$gateway/test/test_m34_diagnostics.mjs"; fi
@@ -313,7 +313,7 @@ if ((stage >= 10)); then
                 port=8836
             fi
             if [[ $milestone == m3[56] ]]; then
-                tests+=("$fw"/test_m35_*.py "$root"/policies/hn_policy/test/test_*.py)
+                tests+=("$root"/runtime/test "$fw"/test_m39_*.py "$fw"/test_m35_*.py "$root"/policies/hn_policy/test/test_*.py)
             fi
         fi
         python3 -B -m pytest -p no:cacheprovider -q "${tests[@]}"
