@@ -86,6 +86,7 @@ def inputs(root, *, m33=False, m35=False, m36=False):
         if m36:
             policy = "CampusTrot"
             patterns += M36_SOURCES + ("ros_pkgs/hn_gateway/test/test_m36_ui.mjs",
+                                      "ros_pkgs/hn_gateway/test/m40_stability.py",
                                       "ros_pkgs/hn_patrol/test/m33_camera.py",
                                       "ros_pkgs/hn_patrol/test/m33_plant.py",
                                       "ros_pkgs/hn_gateway/test/m33_http_trial.py",

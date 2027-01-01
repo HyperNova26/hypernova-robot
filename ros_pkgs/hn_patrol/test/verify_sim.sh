@@ -22,13 +22,19 @@ usage() {
     echo "       bash test/verify_sim.sh --m34 [complete|early|frame|scan|disconnect|crc]" >&2
     echo "       bash test/verify_sim.sh --m35 [handoff|complete|crc]" >&2
     echo "       bash test/verify_sim.sh --m36 [patrol|blocked|stall|missing|return|--serve [--port PORT]]" >&2
-    echo "       bash test/verify_sim.sh --m38|--m39" >&2
+    echo "       bash test/verify_sim.sh --m38|--m39|--m40" >&2
     echo "       bash test/verify_sim.sh --m27-1" >&2
     exit 2
 }
 milestone=m5
 contracts=0
-if [[ ${1:-} == --m38 || ${1:-} == --m39 ]]; then
+stability=0
+if [[ ${1:-} == --m40 ]]; then
+    (( $# == 1 )) || usage
+    contracts=1
+    stability=1
+    set -- --m36 patrol
+elif [[ ${1:-} == --m38 || ${1:-} == --m39 ]]; then
     (( $# == 1 )) || usage
     contracts=1
     set -- --m36 patrol
@@ -53,6 +59,7 @@ elif [[ ${1:-} == --m36 ]]; then
         trials=("$1")
         shift
     fi
+    if (( stability )); then trials=(patrol patrol patrol); fi
 elif [[ ${1:-} == --m35 ]]; then
     shift
     milestone=m35
@@ -350,15 +357,20 @@ if ((stage >= 10)); then
         for i in "${!trials[@]}"; do
             trial=${trials[i]}
             export ROS_DOMAIN_ID=$((base + i))
-            mkdir "$work/$trial"
-            "${console[@]}" --work "$work/$trial" "--$milestone" "$trial" 2>&1 | tee "$work/$trial/web.log"
+            folder="$work/$trial"
+            if (( stability )); then folder="$work/patrol-$((i+1))"; fi
+            mkdir "$folder"
+            "${console[@]}" --work "$folder" "--$milestone" "$trial" 2>&1 | tee "$folder/web.log"
             if [[ $trial == soak ]]; then continue; fi
-            ASAN_OPTIONS=detect_leaks=0 python3 -B "$gateway/test/${audit}_audit.py" "$work/$trial" \
+            ASAN_OPTIONS=detect_leaks=0 python3 -B "$gateway/test/${audit}_audit.py" "$folder" \
                 --root "$work" --data "$data" --bridge "$build/sanitized/loop_bridge" "${audit_args[@]}"
             if [[ $milestone == m3[456] ]]; then
-                python3 -B "$gateway/test/m34_restart.py" "$work/$trial" "${restart_args[@]}"
+                python3 -B "$gateway/test/m34_restart.py" "$folder" "${restart_args[@]}"
             fi
         done
+        if (( stability )); then
+            python3 -B "$gateway/test/m40_stability.py" "$work"
+        fi
         if (( fault_support )); then
             support=(python3 -Bu "$fw/m271_trial.py" --root "$work" --data "$data" --output "$work/m271.json")
             "${support[@]}" --bridge "$build/native/loop_bridge"

@@ -22,6 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "hn_motion_guard/te
 from sim_support import SimDevices, require_local_domain
 from nav2_sim import launch
 from hn_patrol.guarded_sim_nav import GuardedSimNav
+from hn_patrol.control import stationary_and_released
 from hn_patrol.ros_nav import PatrolNav, identity, ms
 from hn_patrol.energy import Energy, RESERVE
 from hn_patrol.engine import Patrol
@@ -440,11 +441,18 @@ class World:
 
     def sensor_stop_confirmed(self):
         """A motion stop can be measured even when M1 has latched a pose fault."""
-        d, now = self.driver, ms()
-        return bool(self.sensors and (not self.drive or self.drive.still) and d and not d.goal and not d.canceling and not d.motion.active
-                    and d.assessment.stop_confirmed
-                    and all(0 <= now - stamp < 120 for stamp in d.source_times())
-                    and not any(self.commands[-1][1:]))
+        return (not self.drive or self.drive.still) and self._stationary_and_released()
+
+    def fault_shutdown_confirmed(self):
+        """Only the disconnected console may use this evidence to finish a failed trial."""
+        return bool(self.drive and self.drive.fault_hold_settled() and self._stationary_and_released())
+
+    def _stationary_and_released(self):
+        d = self.driver
+        return bool(self.sensors and d and self.commands and stationary_and_released(
+            d.source_times(), ms(), self.commands[-1][1:], goal=d.goal,
+            canceling=d.canceling or d.cancel_unconfirmed, active=d.motion.active,
+            stop_confirmed=d.assessment.stop_confirmed))
 
     def _planar_state(self, t, vx, vy, wz):
         c, s = math.cos(self.yaw), math.sin(self.yaw)

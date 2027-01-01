@@ -12,6 +12,7 @@ from m23_loop import emergency, exchange
 from m23_world import PERIOD, START, STEP, require
 from m231_stop import Scenario, StopWorld
 from m271_support import CatchWorld
+from m38_feedback import decode_feedback
 
 LIMITS = profile()
 BOARD = "R7"
@@ -103,6 +104,20 @@ class Drive:
     @property
     def still(self):
         return self.quiet >= 401 and not self.halt and not self.fault and self.command == ZERO
+
+    def fault_hold_settled(self):
+        """Shutdown evidence only. Never satisfy the healthy stop used for motion."""
+        if (self.fault != "UNSUPPORTED_MOTION" or self.halt is not None or self.event is None
+                or self.now - self.event < 5_000_000 or self.command != ZERO or self.support_failure
+                or self.last_sample != self.now or self.last_grid != self.now or self.quiet < 401):
+            return False
+        # A rejected direction keeps the R7 stance loop alive. Confirm the last
+        # complete round independently of the SIM body's contact and speed checks.
+        try:
+            feedback = decode_feedback(self.report, self.seq + 1, self.now)
+        except ValueError:
+            return False
+        return all(abs(rate) <= .02 for rate in feedback.dq)
 
     def _observe(self, samples):
         for us, pose, v, q, dq, _, _, internal, contact, feet in samples:

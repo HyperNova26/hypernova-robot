@@ -14,6 +14,7 @@ from nav2_msgs.action import FollowPath
 from nav_msgs.msg import Path
 from rclpy.action import ActionClient
 
+from .approach import goal_checker
 from .assessment import Assessment
 from .control import STATE_VALID_MS, keyboard
 
@@ -176,11 +177,13 @@ class PatrolNav:
         self.request(Request.ACQUIRE_AUTO if mode == Motion.AUTO else Request.ACQUIRE_TELEOP,
                      issued_ms=self.started)
 
-    def _event(self, event):
+    def _event(self, event, *, checker=None):
         stamp = self.robot.header.stamp
         entry = dict(event=event, elapsed_ms=ms() - self.started, generation=self.gen,
                      sim_time_s=stamp.sec + stamp.nanosec / 1e9,
                      name=self.goal["name"], identity=identity(self.goal))
+        if checker is not None:
+            entry["goal_checker"] = checker
         self.events.append(entry)
         self.actions += int(event == "FollowPath")
         self.canceled += int(event == "canceled")
@@ -297,14 +300,14 @@ class PatrolNav:
             self.request(Request.APP)  # Standalone M5 fixture
         if not self.pending:
             path = self.path_builder(goal)
-            position_only = self.joint_stop is not None and goal["yaw"] is None and goal["radius"] >= .2
-            command = FollowPath.Goal(path=path, controller_id="FollowPath",
-                                      goal_checker_id="gait_position_checker" if position_only else "general_goal_checker",
+            checker = goal_checker(goal, measured_joints=self.joint_stop is not None,
+                                   drawn_route=getattr(self.patrol, "drawn_routes", False))
+            command = FollowPath.Goal(path=path, controller_id="FollowPath", goal_checker_id=checker,
                                       progress_checker_id="progress_checker")
             gen = self.gen
             self.pending = self.follow.send_goal_async(command, feedback_callback=lambda m: self._feedback(gen, m))
             self.sent = ms()
-            self._event("FollowPath")
+            self._event("FollowPath", checker=checker)
         self._accept()
         if not self.handle:
             if ms() - self.sent >= 1500:

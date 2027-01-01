@@ -16,6 +16,15 @@ def state_window(source_ms, now_ns):
                     for stamp in source_ms))
 
 
+def stationary_and_released(source_ms, now_ms, command, *, goal, canceling, active, stop_confirmed):
+    """Read-only stop evidence. Inactive decisions may retain the last owner's mode."""
+    return (goal is None and canceling is False and active is False and stop_confirmed is True
+            and isinstance(command, (tuple, list)) and len(command) == 3
+            and all(isinstance(v, Real) and not isinstance(v, bool) and v == 0 for v in command)
+            and type(now_ms) is int and isinstance(source_ms, (tuple, list)) and len(source_ms) == 3
+            and all(type(t) is int and t > 0 and 0 <= now_ms - t < STATE_VALID_MS for t in source_ms))
+
+
 def motion_budget(now_ns, source_ms, *, lease_ms, operator_ms, motion_ms, manual_ms=None):
     """Return the original ceiling and remaining whole ms. A zero budget vetoes motion."""
     limit = min(lease_ms, operator_ms, motion_ms)

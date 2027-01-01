@@ -232,3 +232,62 @@ def test_independent_support_never_authorizes_movement(ready):
     ready._observe(sample(ready.now+i*STEP) for i in range(403, 805))
     assert ready.stop_observation()["state"] == "UNSAFE"
     assert ready.fault == "MOTOR_CRC" and not ready.still
+
+
+@pytest.fixture
+def fault_hold(ready):
+    from test_m35_observation import feedback
+
+    ready.step(FORWARD, 2, False, 40, 1.)
+    ready.step(REVERSE, 2, False, 40, 1.)
+    # Hold the synthetic body stationary for the full five-second window.
+    for _ in range(249):
+        ready.step(ZERO, 0, True, 40, 1.)
+    ready.report = feedback(ready.seq + 1)
+    assert ready.fault_hold_settled() and not ready.still and ready.state == "FAULT"
+    return ready
+
+
+@pytest.mark.parametrize("change", [
+    dict(quiet=400), dict(command=FORWARD), dict(halt={"stop": 12}),
+    dict(fault="MOTOR_CRC"), dict(support_failure="UNSAFE"), dict(support_failure="INVALID"),
+    dict(last_sample=0), dict(last_grid=0), dict(event=None),
+])
+def test_fault_quiescence_never_substitutes_for_health(fault_hold, change):
+    fault_hold.__dict__.update(change)
+    assert not fault_hold.fault_hold_settled() and not fault_hold.still
+
+
+@pytest.mark.parametrize("change", [
+    dict(valid=False), dict(answered=4094), dict(confirmed=0), dict(sample_ms=0),
+    dict(if12=[]), dict(faults=1), dict(dq=[0.]*12),
+])
+def test_fault_quiescence_needs_independent_current_feedback(fault_hold, change):
+    fault_hold.report.update(change)
+    assert not fault_hold.fault_hold_settled() and not fault_hold.still
+
+
+def test_fault_hold_needs_five_seconds_and_does_not_restore_authority(fault_hold):
+    d = fault_hold
+    d.event += 1
+    assert not d.fault_hold_settled()
+    d.event -= 1
+    assert d.fault_hold_settled()
+    with pytest.raises(ValueError, match="terminal hold"):
+        d.step(REVERSE, 3, False, 40, 1.)
+
+
+@pytest.mark.parametrize("change", [
+    dict(source_ms=()), dict(source_ms=(1000,)), dict(source_ms=(1000,)*2), dict(source_ms=(1000,)*4),
+    dict(source_ms=(0, 999, 999)), dict(source_ms=(1000, 880, 999)), dict(source_ms=(1000, 999, 1001)),
+    dict(source_ms=(1000, 999., 999)), dict(source_ms=None), dict(command=FORWARD),
+    dict(command=[]), dict(command=(0., 0., None)), dict(goal={"id": "W3"}),
+    dict(active=True), dict(canceling=True), dict(stop_confirmed=False),
+])
+def test_shutdown_needs_three_current_sources_and_released_motion(change):
+    from hn_patrol.control import stationary_and_released
+
+    inputs = dict(source_ms=(881, 999, 1000), now_ms=1000, command=ZERO, goal=None,
+                  active=False, canceling=False, stop_confirmed=True)
+    assert stationary_and_released(**inputs)
+    assert not stationary_and_released(**(inputs | change))

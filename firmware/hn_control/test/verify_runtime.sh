@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# Offline M28–M31 and M37–M39. No board, bootloader, CAN/serial endpoint or DDS.
+# Offline M28–M31 and M37–M40. No board, bootloader, CAN/serial endpoint or DDS.
 set -eo pipefail
 milestone=m28
 if [[ ${1:-} == --board ]]; then
@@ -51,16 +51,16 @@ if [[ $milestone == m37 || $milestone == m38 ]]; then
     "${trial[@]}" --bridge "$build/sanitized/loop_bridge" --replay
     echo "M37 native and ASan/UBSan evidence matched. See physical outcomes in $work/stops/summary.json"
     if [[ $milestone == m38 ]]; then
-        python3 -B -m pytest -q -p no:cacheprovider "$here"/test_m35_*.py "$here"/test_m38_*.py "$here"/test_m39_*.py "$root"/runtime/test \
+        python3 -B -m pytest -q -p no:cacheprovider "$here"/test_m26_loop.py "$here"/test_m35_*.py "$here"/test_m38_*.py "$here"/test_m39_*.py "$root"/runtime/test \
             "$root"/ros_pkgs/hn_gateway/test/test_m38_*.py "$root"/ros_pkgs/hn_patrol/test/test_m38_*.py
-        for trial in m38_contracts m38_faults; do
+        for trial in m38_contracts m38_faults m40_reversal; do
             for variant in native sanitized; do
                 python3 -Bu "$here/$trial.py" --root "$assets" --data "${HN_DATA_DIR:-$HOME/hypernova-data}" \
                     --bridge "$build/$variant/loop_bridge" --out "$work/$trial-$variant.json"
             done
             cmp "$work/$trial-native.json" "$work/$trial-sanitized.json"
         done
-        echo "M38 contracts and fault evidence matched in $work"
+        echo "M38 contracts, faults and M40 reversal evidence matched in $work"
     fi
     exit 0
 fi

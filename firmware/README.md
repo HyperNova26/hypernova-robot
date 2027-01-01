@@ -60,6 +60,7 @@ Cortex-M4 객체는 보드에 올릴 수 있는 이미지가 아닙니다. [M34 
 [M39 코드 구조](../docs/architecture/m39-layer-separation.md)에서 펌웨어와 호스트는 [보드 매핑](./hn_link/src/mapping.c)을 함께 읽습니다.
 호스트의 피드백 해석과 보행 제어는 [hn_runtime](../runtime/hn_runtime/)에 있습니다.
 `bash firmware/hn_control/test/verify_runtime.sh --contracts`로 M37 15건과 배선 대조, 정책 교체, 전원·제동 고장 시험을 실행합니다.
+[M40 방향 반전 시험](../docs/architecture/m40-patrol-stability.md)도 함께 실행해 고장 정지 관측과 재출발 차단을 대조합니다.
 `--arm`은 Cortex-M4 CPU 에뮬레이션을 추가합니다. 실제 보드와 모터는 사용하지 않습니다.
 
 ## 보드별 기록

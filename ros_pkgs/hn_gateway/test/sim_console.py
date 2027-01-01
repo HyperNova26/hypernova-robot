@@ -242,6 +242,8 @@ def run(args, stack):
                     # Shutdown after an unsupported stop is a failure record,
                     # never a motion-stopped or restart authorization.
                     break
+                if world.fault_shutdown_confirmed():
+                    raise RuntimeError(f"SIM trial failed: {drive.fault}, shutdown hold settled, restart denied")
                 if world.sensor_stop_confirmed():
                     break
                 continue

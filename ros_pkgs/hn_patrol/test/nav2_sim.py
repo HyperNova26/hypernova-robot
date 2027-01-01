@@ -6,6 +6,7 @@ import subprocess
 from ament_index_python.packages import get_package_prefix
 import yaml
 
+from hn_patrol.approach import CAMPUS_CHECKER, TRACKING_RADIUS_M
 from sim_support import require_local_domain, terminate
 
 
@@ -31,6 +32,11 @@ def launch(stack, params, scratch, run_id, *, managed_shutdown=False, campus_dir
         controller["goal_checker_plugins"].append("gait_position_checker")
         controller["gait_position_checker"] = dict(controller["general_goal_checker"],
                                                    xy_goal_tolerance=.095, yaw_goal_tolerance=3.142)
+        # End tracking before RPP chases the endpoint in the opposite direction.
+        # Patrol still requires a terminal result, measured stop and a fresh pose.
+        controller["goal_checker_plugins"].append(CAMPUS_CHECKER)
+        controller[CAMPUS_CHECKER] = dict(controller["gait_position_checker"],
+                                          xy_goal_tolerance=TRACKING_RADIUS_M)
     if gait:
         # The approved 2D path has z=0. Transforming it into a pitched trunk
         # high above the map would shift its XY targets by metres.
