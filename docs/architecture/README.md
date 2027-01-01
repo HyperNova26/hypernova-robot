@@ -4,6 +4,7 @@
 
 ## 문서 안내
 
+- [M1~M44 최초 목표 대비 평가](./m44-goal-review.md) — 누적 인수 결과, 원시 기록 재검증, 실물 구동 전에 남은 SW 과제
 - [M44 실행과 인수인계](./m44-handoff.md) — 첫 검사, 통합 SIM 준비, 결과 판독, 실패 지점별 재현과 로컬 관제
 - [M43 실물 연동 준비](./m43-device-readiness.md) — 보드별 핀 설정, Cortex-M4 수신 객체, Jetson용 관측기 빌드와 Fast DDS 모의 진단
 - [M42 위치 복구와 예외 대응](./m42-position-recovery.md) — 정지 후 독립 관측, 위치와 남은 경로의 분리 승인, 불일치 시 보류
@@ -16,7 +17,7 @@
 - [HYPER v1 한 대의 캠퍼스 순찰 시스템](./single-robot-patrol.md) — Jetson의 네 프로세스, 이동 권한, ROS 2 호환 기준과 실행 환경
 - [장치 연동과 비상정지](./device-integration.md) — `hn_device`, CAN FD 계약, 보드별 차이, MCU 독립 감시와 차단 확인
 - [임무 큐와 충전·복구 규칙](./patrol-execution.md) — 예약, 충전 우선순위, 보류와 재개
-- [개발 순서와 인수 조건](./patrol-acceptance.md) — M1~M42 산출물, F01~F20의 구현 순서와 회귀 시험
+- [개발 순서와 인수 조건](./patrol-acceptance.md) — M1~M44 산출물, F01~F20의 구현 순서와 회귀 시험
 - [M7 시뮬레이션 회귀 시험](./m7-simulation.md) — M1~M6 점검에서 재현한 11개 결함과 수정 후 판정
 - [M8 웹 관제와 Nav2](./m8-web-nav2.md) — 임무 등록부터 자동 순찰, 단절 시 정지와 실행별 결과 확인까지
 - [M9 캠퍼스 v3와 Nav2](./m9-campus-nav2.md) — 두 금지층을 포함한 캠퍼스 웹 순찰, 비용지도 감시와 정지 확인
