@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Host control invariants, using only HYPER packages and in-memory ports."""
 import ast
+from dataclasses import replace
 from pathlib import Path
 import subprocess
 import sys
@@ -13,7 +14,7 @@ from hn_policy.session import KD, KP, NOMINAL, SLOTS
 from hn_runtime.feedback import DeviceFeedback
 from hn_runtime.motion import MotionOwner
 from hn_runtime.observation import ObservationSource, SensorSample
-from hn_runtime.supervisor import ControlWindow, FinalVeto, Supervisor
+from hn_runtime.supervisor import ControlWindow, FinalVeto, Posture, PosturePermit, Supervisor
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -80,7 +81,8 @@ class Actor:
         return np.array(NOMINAL)
 
 
-def tick(host, seq, commit=None, dispatch=None, quiet=401):
+def tick(host, seq, commit=None, dispatch=None, quiet=401, *, connected=True, inhibited=False,
+         permit=True, change_feedback=None):
     now = 1000 + 20 * (seq - 1)
     moving = commit is not None
     command = MOVE if moving else ZERO
@@ -88,12 +90,16 @@ def tick(host, seq, commit=None, dispatch=None, quiet=401):
                   issued_ms=now-4, expires_ms=now+70, received_ms=now-2,
                   twist=list(command), velocity=list(command))
     window = ControlWindow(start_ns=now*MS, run_id=7, generation=1, intent_generation=1,
-                           connected=True, canceling=False, deadline_ms=now+250, manual=0,
+                           connected=connected, canceling=not connected, deadline_ms=now+250, manual=0,
                            manual_until_ms=0, limit_ms=now+70, source_ms=(now-5,)*3,
                            lease=(now, now-4, now+70), authorized=command)
     feedback = DeviceFeedback(now-20, now-18, seq-1, NOMINAL, (0.,)*12, (0.,)*12, None, None)
-    host.cycle(window, feedback if seq > 1 else None, seq=seq, receiver=sample if seq > 1 else None,
-               command=command, scale=1., stopped=not moving, quiet=quiet, inhibited=False,
+    if change_feedback:
+        feedback = replace(feedback, **change_feedback)
+    if permit is True:
+        permit = None if moving else PosturePermit(seq, Posture.SIM_BOOTSTRAP if seq == 1 else Posture.HOLD)
+    host.cycle(window, feedback if seq > 1 else None, seq=seq, receiver=sample if seq > 1 and connected else None,
+               command=command, scale=1., stopped=not moving, quiet=quiet, inhibited=inhibited, posture=permit,
                finished=lambda: (now+1)*MS, commit=commit, dispatch=dispatch or (lambda *args: None))
 
 
@@ -108,6 +114,71 @@ def host():
 
 def send_once(sample, send):
     send(1063*MS, sample["seq"], sample["expires_ms"], MOVE)
+
+
+@pytest.mark.parametrize("inhibited,permit", [
+    (True, None), (True, PosturePermit(1, Posture.SIM_BOOTSTRAP)), (False, None),
+    (False, PosturePermit(1, Posture.HOLD)), (False, PosturePermit(2, Posture.SIM_BOOTSTRAP)),
+])
+def test_no_implicit_first_pose_or_boot_retry(inhibited, permit):
+    host = Supervisor(ObservationSource(Sensors(), start_us=1_000_000), lambda _: pytest.fail("installed"))
+    calls = []
+    with pytest.raises(ValueError, match="INHIBITED|POSTURE_DENIED"):
+        tick(host, 1, connected=False, inhibited=inhibited, permit=permit, dispatch=lambda *a: calls.append(a))
+    with pytest.raises(ValueError, match="INHIBITED"):
+        tick(host, 1, dispatch=lambda *a: calls.append(a))
+    assert not calls
+
+
+@pytest.mark.parametrize("kwargs", [
+    dict(inhibited=True), dict(permit=None), dict(permit=PosturePermit(3, Posture.HOLD)),
+    dict(permit=PosturePermit(4, Posture.SIM_BOOTSTRAP)),
+    dict(change_feedback=dict(sample_ms=1020)), dict(change_feedback=dict(status_ms=1060)),
+    dict(change_feedback=dict(status_ms=1040.5)),
+    dict(change_feedback=dict(dq=(float("inf"),)*12)), dict(change_feedback=dict(tau=(0.,)*11)),
+])
+def test_standing_also_requires_authority_and_current_complete_feedback(host, kwargs):
+    with pytest.raises(ValueError, match="INHIBITED|POSTURE_DENIED|stale joint"):
+        tick(host, 4, dispatch=lambda *a: pytest.fail("pose emitted"), **kwargs)
+    assert not host.control.session.bound and not host.actor.calls
+
+
+def test_local_stop_support_survives_loss_of_receiver_but_cannot_restart(host):
+    tick(host, 4, send_once)
+    host.request_hold()
+    calls = []
+    for seq in (5, 6):
+        tick(host, seq, connected=False, dispatch=lambda *args: calls.append(args))
+    assert len(calls) == 2 and all(ttl == 40 and len(q) == 12 for ttl, q in calls)
+    with pytest.raises(ValueError, match="WALK_INHIBITED"):
+        tick(host, 7, send_once, lambda *args: pytest.fail("walk after hold"))
+    assert host.actor.calls == 1 and not host.control.session.bound
+
+
+def test_used_posture_round_cannot_be_replayed(host):
+    with pytest.raises(ValueError, match="ROUND"):
+        tick(host, 3, dispatch=lambda *args: pytest.fail("duplicate dispatch"))
+
+
+@pytest.mark.parametrize("rotation", [
+    np.diag([0., 0., 1.]), np.diag([1., -1., 1.]), np.diag([2., .5, 1.]),
+    np.eye(3) + np.eye(3, k=1)*.01, np.full((3, 3), np.nan), np.eye(2),
+])
+def test_corrupt_rotation_cannot_reach_actor_or_dispatch(host, monkeypatch, rotation):
+    sample = Sensors().read(1_060_000)
+    monkeypatch.setattr(Sensors, "read", lambda self, now: replace(
+        sample, world_from_body=rotation, linear_world=np.array([2., 0., 0.])))
+    with pytest.raises(ValueError, match="invalid body rotation"):
+        tick(host, 4, send_once, lambda *a: pytest.fail("unsafe target"))
+    assert not host.actor.calls and not host.source.stamps and not host.control.session.bound
+
+
+def test_rotated_float32_measurement_is_accepted(host, monkeypatch):
+    rotation = np.array([[.7071068, -.7071068, 0], [.7071068, .7071068, 0], [0, 0, 1]], np.float32)
+    sample = replace(Sensors().read(1_060_000), world_from_body=rotation)
+    monkeypatch.setattr(Sensors, "read", lambda self, now: sample)
+    tick(host, 4, send_once)
+    assert host.actor.calls == 1 and host.receipt["if12_seq"] == 4
 
 
 def test_receiver_must_cover_dispatch_and_callback_expires(host):

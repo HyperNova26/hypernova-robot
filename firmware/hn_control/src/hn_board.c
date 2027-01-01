@@ -34,9 +34,22 @@ static void abort_support(hn_board *b)
     }
 }
 
+static bool fresh(const hn_board *b, uint64_t sample_us, uint64_t now_us)
+{
+    return sample_us <= b->now_us && now_us >= b->now_us &&
+           now_us - sample_us < HN_POWER_FRESH_US;
+}
+
+bool hn_board_inputs_valid(const hn_board *b, uint64_t now_us)
+{
+    return b && !b->runtime.inhibited && b->power_monitored && b->power_good &&
+           b->safety == HN_SAFETY_ALL &&
+           fresh(b, b->power_us, now_us) && fresh(b, b->safety_us, now_us);
+}
+
 static bool supplied(const hn_board *b)
 {
-    return b->power_good && b->now_us - b->power_us < HN_POWER_FRESH_US;
+    return hn_board_inputs_valid(b, b->now_us);
 }
 
 // Cancel all retired transfers, including any that were waiting for UART TC.
@@ -49,7 +62,8 @@ static void sync_ports(hn_board *b)
     }
     // A request for independent mechanical support is not an acknowledgement
     // of its presence or engagement. Never wait for the brake sweep to finish.
-    if (r->halted && (r->control.failed_slot < HN_AXES || r->control.brake_failed))
+    if ((b->armed_us && r->inhibited) ||
+        (r->halted && (r->control.failed_slot < HN_AXES || r->control.brake_failed)))
         request_catch(b);
     if ((r->halted && !b->halt_seen) || (r->inhibited && !b->inhibit_seen)) {
         hn_fdcan_purge(&b->can);
@@ -76,7 +90,9 @@ static bool stamp(hn_board *b, uint32_t now)
     b->now_us += elapsed;
     // Check the previous sample before any effect, including an RX completion
     // (which bypasses poll) or a new sample arriving exactly at expiry.
-    if (b->power_monitored && !b->runtime.inhibited && !supplied(b)) {
+    if (!b->runtime.inhibited &&
+        ((b->power_monitored && !fresh(b, b->power_us, b->now_us)) ||
+         (b->safety && !fresh(b, b->safety_us, b->now_us)))) {
         hn_runtime_interlock(&b->runtime, true, b->now_us);
         sync_ports(b);
     }
@@ -137,7 +153,7 @@ bool hn_board_flushed(hn_board *b, hn_uart_id port, uint32_t now)
 
 bool hn_board_arm(hn_board *b, bool local_clear, uint32_t now)
 {
-    if (!poll(b, now) || b->can.count || b->can.fault != HN_FDCAN_OK ||
+    if (!poll(b, now) || !supplied(b) || b->can.count || b->can.fault != HN_FDCAN_OK ||
         !hn_runtime_arm(&b->runtime, local_clear, b->now_us)) return false;
     b->armed_us = b->now_us;
     return true;
@@ -164,6 +180,18 @@ void hn_board_power(hn_board *b, bool good, uint32_t now)
     b->power_us = b->now_us;
 }
 
+void hn_board_safety(hn_board *b, uint8_t confirmed, uint32_t now)
+{
+    if (confirmed != HN_SAFETY_ALL) {
+        hn_board_interlock(b, true, now);
+        if (b) b->safety = 0;
+        return;
+    }
+    if (!poll(b, now) || b->runtime.inhibited) return;
+    b->safety = confirmed;
+    b->safety_us = b->now_us;
+}
+
 bool hn_board_service(hn_board *b, uint32_t now)
 {
     return poll(b, now) && hn_runtime_service(&b->runtime, b->now_us);
@@ -186,22 +214,28 @@ void hn_board_can_error(hn_board *b, hn_fdcan_fault reason, uint32_t now)
     if (!poll(b, now)) return;
     const bool isolated = reason == HN_FDCAN_BUS_OFF && b->can.fault == HN_FDCAN_OK &&
                           b->runtime.armed && !b->runtime.halted && !b->runtime.inhibited &&
-                          b->runtime.control.rx.active && supplied(b);
+                          b->runtime.control.rx.active && !b->bus_off_brake_only && supplied(b);
     hn_fdcan_fail(&b->can, reason);
     fault(b, HN_LEGS);
     if (isolated) hn_support_start(&b->support, &b->runtime.control, b->now_us);
 }
 
-bool hn_board_host_stop(hn_board *b, hn_identity id, uint32_t confirmed, uint32_t now)
+static hn_fdcan_result handover(hn_board *b, const hn_frame *frame, uint64_t captured)
 {
-    if (!poll(b, now)) return false;
-    hn_runtime *r = &b->runtime;
-    if (r->halted) {
-        if (!b->support.active) request_catch(b);
-        return false;
+    hn_message msg;
+    if (!hn_decode(frame, &msg) || msg.kind != HN_HANDOVER) {
+        hn_fdcan_fail(&b->can, HN_FDCAN_FORMAT);
+        fault(b, HN_LEGS);
+        request_catch(b);
+        return HN_FDCAN_FAULT;
     }
+    hn_runtime *r = &b->runtime;
+    // A duplicate cannot refresh a local timeout or restart a cancelled hold.
+    if (r->halted) return HN_FDCAN_FILTERED;
     hn_control *c = &r->control;
-    const bool boundary = r->armed && !r->inhibited && hn_same_identity(id, identity(b)) &&
+    const uint32_t confirmed = msg.seq;
+    const bool boundary = r->armed && !r->inhibited && hn_same_identity(msg.identity, identity(b)) &&
+        captured >= b->armed_us && captured >= c->last_callback_us &&
         b->can.fault == HN_FDCAN_OK && !b->can.count && !b->can.stop_pending &&
         !c->busy && c->rx.active && !c->rx.ready && !c->rx.next_part &&
         confirmed && confirmed == c->confirmed && confirmed == c->rx.accepted &&
@@ -210,12 +244,13 @@ bool hn_board_host_stop(hn_board *b, hn_identity id, uint32_t confirmed, uint32_
     // handover cannot renew walking, rebind, or upgrade a previous stop.
     hn_control_host_stop(c, b->now_us);
     hn_runtime_watch(r, b->now_us);
-    // Even legacy comparisons require independent power for a handover.
+    // The handover itself cannot qualify the local safety inputs.
     if (!supplied(b)) hn_runtime_interlock(r, true, b->now_us);
     sync_ports(b);
-    if (boundary && !r->inhibited && hn_support_start(&b->support, c, b->now_us)) return true;
+    if (boundary && !r->inhibited && hn_support_start(&b->support, c, b->now_us))
+        return HN_FDCAN_HANDOVER;
     request_catch(b);
-    return false;
+    return HN_FDCAN_FAULT;
 }
 
 hn_result hn_board_process(hn_board *b, uint32_t now)
@@ -248,6 +283,7 @@ hn_fdcan_result hn_board_push(hn_board *b, const hn_fdcan_packet *packet,
         return HN_FDCAN_FAULT;
     }
     const hn_fdcan_result result = hn_fdcan_push(&b->can, packet, us, b->now_us);
+    if (result == HN_FDCAN_HANDOVER) return handover(b, &packet->frame, us);
     if (result == HN_FDCAN_FAULT) fault(b, HN_LEGS);
     if (local) {
         // Keep the priority stop path alive even though the host receiver is
@@ -317,7 +353,7 @@ bool hn_board_deliver(hn_board *b, hn_frame out[1 + HN_LEGS], uint32_t now)
 bool hn_board_take(hn_board *b, hn_uart_id port, bool brake, uint32_t now, hn_transmission *out)
 {
     if (out) *out = (hn_transmission){0};
-    if (!poll(b, now) || !out || b->support.active) return false;
+    if (!poll(b, now) || !out || !b->armed_us || !supplied(b) || b->support.active) return false;
     const unsigned leg = hn_uart_leg(identity(b), port);
     if (leg >= HN_LEGS) {
         fault(b, leg);
@@ -383,7 +419,7 @@ uint8_t hn_board_protect(hn_board *b, uint32_t now, hn_transmission out[HN_LEGS]
 bool hn_board_support_take(hn_board *b, hn_uart_id port, uint32_t now, hn_transmission *out)
 {
     if (out) *out = (hn_transmission){0};
-    if (!poll(b, now) || !out || !b->support.active) return false;
+    if (!poll(b, now) || !out || !supplied(b) || !b->support.active) return false;
     hn_support *s = &b->support;
     hn_round *r = &s->round;
     const unsigned leg = hn_uart_leg(identity(b), port);

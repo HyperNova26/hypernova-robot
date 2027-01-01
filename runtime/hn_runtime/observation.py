@@ -52,8 +52,13 @@ def checked_scan(points):
 
 def _state(body, feedback):
     rotation = body.world_from_body
-    _check(rotation.shape == (3, 3) and rotation.dtype.kind == "f"
-           and np.isfinite(rotation).all(), "invalid body rotation")
+    _check(isinstance(rotation, np.ndarray) and rotation.shape == (3, 3)
+           and rotation.dtype.kind == "f" and np.isfinite(rotation).all()
+           and np.max(np.abs(rotation)) <= 1.00001, "invalid body rotation")
+    # A unit gravity row alone admits collapsed axes, shear and reflections.
+    r = rotation.astype(np.float64, copy=False)
+    _check(np.max(np.abs(r.T @ r - np.eye(3))) < 1e-5
+           and abs(np.linalg.det(r) - 1.) < 1e-5, "invalid body rotation")
     state = dict(base_lin_vel_b=rotation.T @ body.linear_world, base_ang_vel_b=body.angular_body.copy(),
                  projected_gravity_b=-rotation[2].copy(), base_pos_z=np.array([body.height_m]),
                  height_scan=body.terrain_m.copy(), joint_pos=np.asarray(feedback.q)[_ORDER],
@@ -86,6 +91,19 @@ class ObservationSource:
         self._first_seq = None
         self._ready = True
 
+    def check_feedback(self, feedback: DeviceFeedback, seq: int):
+        """Share the device-clock checks between standing and walking."""
+        now = self._start_us + (seq - 1) * ROUND_US
+        _check(isinstance(feedback, DeviceFeedback)
+               and all(type(n) is int for n in (feedback.applied, feedback.sample_ms, feedback.status_ms))
+               and feedback.applied == seq - 1
+               and feedback.sample_ms == (now - ROUND_US) // 1000
+               and feedback.sample_ms <= feedback.status_ms < now // 1000
+               and all(isinstance(values, tuple) and len(values) == 12
+                       and np.asarray(values).dtype.kind == "f" and np.isfinite(values).all()
+                       for values in (feedback.q, feedback.dq, feedback.tau)), "stale joint observation")
+        return now
+
     def observe(self, feedback: DeviceFeedback, seq: int):
         _check(self._ready, "observation source requires reset")
         previous_scan = self.stamps.get("scan_ms")
@@ -93,12 +111,8 @@ class ObservationSource:
         try:
             _check(type(seq) is int and self._last_seq < seq <= 0xffffffff and
                    (self._first_seq is None or seq == self._last_seq + 1), "observation sequence")
-            now = self._start_us + (seq - 1) * ROUND_US
+            now = self.check_feedback(feedback, seq)
             body_ms = now // 1000
-            _check(isinstance(feedback, DeviceFeedback) and feedback.applied == seq - 1
-                   and feedback.sample_ms == (now - ROUND_US) // 1000
-                   and feedback.sample_ms <= feedback.status_ms < body_ms
-                   and len(feedback.q) == len(feedback.dq) == len(feedback.tau) == 12, "stale joint observation")
             body = self._port.read(now)
             _check(isinstance(body, SensorSample) and type(body.stamp_us) is int
                    and body.stamp_us == now, "stale body clock")

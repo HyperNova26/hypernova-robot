@@ -30,10 +30,8 @@ def check_case(case, audit, restart, db_sha):
             and audit["policy_approved"] is False and audit["outcome"] == ("SUCCEEDED" if case == "patrol" else "HELD")
             and audit["fault"] == HOLDS.get(case, "") and restart["run_ids"] == ids
             and len(ids) == (2 if case in ("patrol", "stall") else 1), case+" wrong outcome")
+    safety.check_physical_evidence(case, audit)
     steps, wire, observer = audit["steps"], audit["wire"], audit["observer"]
-    require(wire["completed"] == steps > 0 and wire["go_active"] == wire["go_replies"] == 12*steps
-            and wire["crc_errors"] == 0 and observer["state"] == "SUPPORTED" and observer["samples"] == 4001
-            and observer["fault_latched"] is False and observer["automatic"] is False, case+" physical evidence")
     reason = {"missing": "REJOIN_REVIEW", "blocked": "INTERVENTION", "return": "INTERVENTION"}.get(case, "RESTART")
     require(restart["database_sha256"] == db_sha and len(restart["restarts"]) == 2
             and all(r["drive_enabled"] is False and r["stale_denied"] is True and r["active_goals"] == 0

@@ -24,7 +24,7 @@ def _nearest(value):
 
 def _if12(text, board, kind, part, seq):
     wire = bytes.fromhex(text)
-    bus_id = {0x10: 0x080, 0x11: 0x120, 0x20: 0x110, 0x21: 0x130}[kind] + part
+    bus_id = {0x10: 0x080, 0x11: 0x120, 0x13: 0x081, 0x20: 0x110, 0x21: 0x130}[kind] + part
     code, config = _BOARDS[board]
     header = struct.pack("<4B5I2B", 1, kind, code, 1, config, 123, 456, 1, seq,
                          part, 0xa5 if kind == 0x11 else 0)

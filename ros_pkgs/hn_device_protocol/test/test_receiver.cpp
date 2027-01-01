@@ -204,6 +204,16 @@ TEST_F(Receiver, DeadlineEnforcedBeforeEveryPartAndAgainAtApply) {
   EXPECT_EQ(rx.applied, 0u);
 }
 
+TEST_F(Receiver, OrdinaryCommandReceiverCannotActivateHandoverOrRenewMotion) {
+  deliver(group(1));
+  ASSERT_TRUE(hn_apply(&rx, 100));
+  EXPECT_EQ(send(message(HN_HANDOVER, 1), 110), HN_DIRECTION);
+  EXPECT_EQ(rx.active_until, 140u);
+  EXPECT_EQ(hn_tick(&rx, 140), HN_DEADLINE);
+  EXPECT_FALSE(rx.bound);
+  EXPECT_FALSE(rx.active);
+}
+
 TEST_F(Receiver, HeartbeatsCannotKeepMotionAliveAndClockRollbackBlocks) {
   deliver(group(1));
   ASSERT_TRUE(hn_apply(&rx, 100));

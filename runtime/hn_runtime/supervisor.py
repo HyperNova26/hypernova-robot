@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """One HYPER host control cycle. Only a synchronous receiver commit can admit motion."""
 from dataclasses import dataclass
+from enum import Enum, auto
 import hashlib
 import math
 from typing import Callable
@@ -13,6 +14,18 @@ from hn_policy.session import NOMINAL, SLOTS, checked_positions
 
 from .feedback import DeviceFeedback
 from .observation import ObservationSource
+
+
+class Posture(Enum):
+    SIM_BOOTSTRAP = auto()
+    HOLD = auto()
+
+
+@dataclass(frozen=True, slots=True)
+class PosturePermit:
+    """Local permission for exactly one IF-12 round. Never grants walking."""
+    seq: int
+    kind: Posture
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,6 +91,8 @@ class Supervisor:
         self.scan_ms = self.scan_host_ms = None
         self.rest = _Stance()
         self.walked = False
+        self._last_seq = 0
+        self._hold_only = self._retired = False
         self.receipt = {}
 
     def revoke(self):
@@ -86,29 +101,46 @@ class Supervisor:
             self.control.revoke()
 
     def request_hold(self):
+        self._hold_only = True
         self.revoke()
 
     def cycle(self, window: ControlWindow, feedback: DeviceFeedback | None, *, seq, receiver,
-              command, scale, stopped, quiet, inhibited, finished, commit, dispatch):
+              command, scale, stopped, quiet, inhibited, finished, commit, dispatch, posture=None):
         """Dispatch at most once. Receipts describe a result and never authorize it."""
         self.receipt = {}
         try:
-            check((seq == 1 and feedback is None) or
-                  (seq > 1 and isinstance(feedback, DeviceFeedback) and feedback.applied == seq-1),
-                  "FEEDBACK")
+            check(inhibited is False and not self._retired, "INHIBITED")
+            check(type(seq) is int and seq == self._last_seq + 1 <= 0xffffffff, "ROUND")
+            self._last_seq = seq
+            check(len(command) == 3 and all(math.isfinite(v) for v in command), "TWIST")
             moving = any(command)
-            check(not moving or not inhibited, "INHIBITED")
-            self._prepare(window, receiver, moving, stopped, quiet, inhibited, finished)
+            if moving:
+                check(not self._hold_only and posture is None and seq > 1, "WALK_INHIBITED")
+            else:
+                kind = Posture.SIM_BOOTSTRAP if seq == 1 else Posture.HOLD
+                check(isinstance(posture, PosturePermit) and type(posture.seq) is int
+                      and posture.seq == seq and posture.kind is kind, "POSTURE_DENIED")
+                if seq == 1:
+                    check(feedback is None and not self._hold_only, "BOOTSTRAP")
+                else:
+                    self.source.check_feedback(feedback, seq)
+            self._prepare(window, receiver, moving, stopped, quiet, finished)
             if moving:
                 self._walk(window, receiver, command, scale, feedback, seq, commit, dispatch)
             else:
                 dispatch(40, self.rest.position(feedback))
             self.previous_ns = window.start_ns
         except Exception:
+            # A rejected or partially dispatched round cannot be retried in this boot.
+            self._retired = True
             self.revoke()
             raise
 
-    def _prepare(self, w, sample, moving, stopped, quiet, inhibited, finished):
+    def _prepare(self, w, sample, moving, stopped, quiet, finished):
+        if not moving and (self._hold_only or not w.connected or w.canceling):
+            self.revoke()
+            self.walked = False
+            return
         if sample is None:
             check(not self.control and not moving, "NO_RECEIVER")
             return
@@ -123,7 +155,7 @@ class Supervisor:
             self.revoke()
             self.walked = False
         c.advance(w.start_ns)
-        if gen > s.generation and not moving and not inhibited:
+        if gen > s.generation and not moving:
             if s.bound:
                 self.revoke()
                 return

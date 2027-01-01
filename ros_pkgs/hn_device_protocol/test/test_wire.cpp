@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <iterator>
 #include <string>
 
 namespace {
@@ -21,6 +22,8 @@ constexpr Example examples[] = {
           "0000550100003f000a00cc5b22035060708003000000000000000000000093e2"},
   {0x080, "01108101014243500102030405060708090a0b0c0d0e0f100000000000000000"
           "000000000000000000000000000000000000000000000000000000000000931c"},
+  {0x081, "01138101014243500102030405060708090a0b0c0d0e0f100000000000000000"
+          "0000000000000000000000000000000000000000000000000000000000001128"},
   {0x100, "01128101014243500102030405060708090a0b0c0d0e0f100000000000000000"
           "0000000000000000000000000000000000000000000000000000000000004608"}
 };
@@ -104,6 +107,7 @@ TEST(Wire, IndependentVectorsInBothDirections) {
         break;
       }
       case 0x080: EXPECT_EQ(msg.kind, HN_STOP); break;
+      case 0x081: EXPECT_EQ(msg.kind, HN_HANDOVER); break;
       case 0x100: EXPECT_EQ(msg.kind, HN_HOST_HB); break;
     }
     hn_frame encoded{};
@@ -159,7 +163,7 @@ TEST(Wire, InvalidSemanticsEvenWithRecomputedChecksum) {
   auto f = bytes(examples[0]);
   f.id = 0x121;
   reject(f);
-  for (int i = 1; i < 6; ++i) {
+  for (std::size_t i = 1; i < std::size(examples); ++i) {
     f = bytes(examples[i]);
     f.data[61] = 1;
     reject(f);

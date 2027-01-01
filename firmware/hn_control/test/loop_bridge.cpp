@@ -2,6 +2,7 @@
 // M23 SIM only. One controller per process. Python owns the physics clock and
 // the remote ends of the four simulated buses. No ROS node, sockets or HAL.
 #include "hn_board.h"
+#include "sim_safety.h"
 #include "hn_support_evidence.h"
 #include "hn_device_protocol/telemetry.hpp"
 #include "stop_bridge.hpp"
@@ -67,7 +68,15 @@ public:
       if (op == "boot") {
         end_of_request(in);
         ok = us <= UINT32_MAX && hn_board_boot(&board_, id_, us);
-        if (ok) next_service_ = us + HN_SERVICE_US;
+        if (ok) {
+          // The virtual plant starts with known, healthy local inputs. This
+          // fixture is the sole source of both observations, including at boot.
+          hn_sim_supply(&board_, us);
+          ok = hn_board_inputs_valid(&board_, us);
+          powered_ = safety_observed_ = true;
+          board_.bus_off_brake_only = true;  // M29 baseline until "supply".
+          next_service_ = us + HN_SERVICE_US;
+        }
       } else if (c_.rx.identity.generation != 1) {
         throw std::invalid_argument("boot required");
       } else if (op == "begin" || op == "cut") {
@@ -78,9 +87,13 @@ public:
         const auto confirmed = number<uint32_t>(in);
         end_of_request(in);
         service_until(us);
-        ok = !frozen_ && hn_board_host_stop(&board_, id_, confirmed, us);
+        hn_fdcan_packet packet{{}, HN_FDCAN_DLC, true, false, false};
+        const bool emitted = !frozen_ && encode_handover(profile_, id_, confirmed, packet.frame) == Error::Ok;
+        ok = emitted && hn_board_push(&board_, &packet, us, us) == HN_FDCAN_HANDOVER;
         std::cout << "\"local_active\":" << board_.support.active
-                  << ",\"inhibited\":" << runtime_.inhibited << ',';
+                  << ",\"inhibited\":" << runtime_.inhibited;
+        payloads(&packet.frame, emitted ? 1 : 0);
+        std::cout << ',';
       } else if (op == "assess") {
         ok = observer_.assess(in, us, c_);
       } else {
@@ -110,12 +123,20 @@ public:
         } else if (op == "supply_lost") {
           powered_ = false;  // Sensor silence. The board must detect expiry itself.
           ok = true;
+        } else if (op == "safety_lost") {
+          safety_observed_ = false;
+          ok = true;
+        } else if (op == "estop" || op == "contactor_open") {
+          const auto missing = op == "estop" ? HN_ESTOP_CLEAR : HN_CONTACTOR_CLOSED;
+          hn_board_safety(&board_, HN_SAFETY_ALL & ~missing, us);
+          ok = runtime_.inhibited;
         } else if (op == "supply" || op == "rail_down") {
           // Independent, simulated local rail observation. Never infer it
           // from a CAN heartbeat, a motor acknowledgment or the stop oracle.
           powered_ = op == "supply";
           hn_board_power(&board_, powered_, us);
-          ok = powered_ ? board_.power_good && !runtime_.inhibited : runtime_.inhibited;
+          ok = powered_ ? hn_board_inputs_valid(&board_, us) && !runtime_.inhibited : runtime_.inhibited;
+          if (ok && powered_) board_.bus_off_brake_only = false;
         } else if (op == "support") {
           ok = send(us, false, true);
           const auto &s = board_.support;
@@ -214,6 +235,7 @@ private:
       }
       if (!hn_board_service(&board_, next)) throw std::runtime_error("foreground");
       if (powered_) hn_board_power(&board_, true, next);
+      if (safety_observed_) hn_board_safety(&board_, HN_SAFETY_ALL, next);
       if (!startup_checked_) {
         startup_checked_ = true;
         if (!runtime_.halted && !hn_board_arm(&board_, true, next))
@@ -364,7 +386,7 @@ private:
   hn_runtime &runtime_ = board_.runtime;
   hn_control &c_ = runtime_.control;
   uint64_t next_service_{};
-  bool startup_checked_{}, frozen_{}, powered_{};
+  bool startup_checked_{}, frozen_{}, powered_{}, safety_observed_{};
   M231Observer observer_;
   std::array<hn_ticket, HN_AXES> tickets_{};
   uint32_t last_seq_{}, reports_{};

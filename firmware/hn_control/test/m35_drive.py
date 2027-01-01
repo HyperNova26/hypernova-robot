@@ -5,7 +5,7 @@ import time
 import numpy as np
 
 from hn_policy.session import KD, KP, SLOTS
-from hn_runtime.supervisor import ControlWindow, FinalVeto, Supervisor
+from hn_runtime.supervisor import ControlWindow, FinalVeto, Posture, PosturePermit, Supervisor
 from m23_loop import brake_sweep, emergency, exchange
 from m23_world import require
 from m26_loop import Drive, ZERO
@@ -64,7 +64,10 @@ class PolicyDrive(Drive):
         self.hold_timed_out = False
 
     def monitor_supply(self):
-        """Enable an independent simulated rail sampler before any motion."""
+        """Select monitored handover and bus-off support before the first round.
+
+        Both safety and power inputs are sampled from boot in either SIM mode.
+        """
         require(not self.seq and not self.monitored and self.call("supply", self.now)["ok"],
                 "invalid supply setup")
         self.monitored = True
@@ -93,10 +96,20 @@ class PolicyDrive(Drive):
             if isinstance(self.session.actor, Fixture):
                 self.session.actor.scale = stride_scale
             window = control_window(self.row, self.run_id)
+            # Drive.__init__ requires a successful virtual board boot. Only the
+            # first SIM round may stand without the previous complete IF-12 set.
+            cut = (self.halt is not None or bool(self.support_failure)
+                   or self.fault not in ("", "UNSUPPORTED_MOTION"))
+            posture = None
+            if not cut and not any(self.command):
+                if self.seq > 1:
+                    posture = PosturePermit(self.seq, Posture.HOLD)
+                elif self.event is None and not self.fault and not self.row["terminal"]:
+                    posture = PosturePermit(self.seq, Posture.SIM_BOOTSTRAP)
             try:
                 self.session.cycle(window, feedback, seq=self.seq, receiver=self.receiver,
                                    command=self.command, scale=stride_scale, stopped=self.still, quiet=self.quiet,
-                                   inhibited=bool(self.event or self.fault), finished=self.finished,
+                                   inhibited=cut, posture=posture, finished=self.finished,
                                    commit=self.commit, dispatch=self.send)
             finally:
                 self.evidence.update(self.session.receipt)
@@ -112,7 +125,7 @@ class PolicyDrive(Drive):
                 self.halt = dict(self.call("evidence", self.now), reason=self.fault, us=self.now)
                 return
             self.fault = "POLICY_REFUSED"
-            if self.monitored and isinstance(exc, FinalVeto):
+            if self.monitored and self.seq > 1 and isinstance(exc, FinalVeto):
                 result = self.call("host_stop", self.now, self.seq-1)
                 require(result["stop"], "MCU did not retire walking")
                 self.halt = dict(result, reason=self.fault, us=self.now)

@@ -96,6 +96,9 @@ static bool message_id(const hn_message *m, uint16_t *id)
     case HN_STOP:
         *id = 0x080;
         return true;
+    case HN_HANDOVER:
+        *id = HN_HANDOVER_ID;
+        return true;
     case HN_HOST_HB:
         *id = 0x100;
         return true;
@@ -178,7 +181,7 @@ bool hn_encode(const hn_message *m, hn_frame *frame)
             put_u16(p + 30 + 2 * i, (uint16_t)m->body.imu.values[i]);
         p[42] = m->body.imu.valid;
         break;
-    default: /* STOP and HOST_HB have no payload. */
+    default: /* STOP, HANDOVER and HOST_HB have no payload. */
         break;
     }
     put_u16(p + CRC_OFFSET, frame_crc(frame));

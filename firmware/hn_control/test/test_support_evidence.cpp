@@ -17,10 +17,11 @@ hn_board holding() {
   hn_board b{};
   auto &r = b.runtime;
   auto &s = b.support;
-  r.halted = b.power_good = s.active = true;
+  r.halted = b.power_monitored = b.power_good = s.active = true;
+  b.safety = HN_SAFETY_ALL;
   r.control.stop = HN_IO_FAULT;
   r.control.failed_slot = s.failed_slot = HN_NO_AXIS;
-  r.serviced_us = b.power_us = b.now_us = r.now_us = now;
+  r.serviced_us = b.power_us = b.safety_us = b.now_us = r.now_us = now;
   s.phase = HN_SUPPORT_HOLD;
   s.completed = 64;
   s.round.sent = s.round.answered = HN_ALL_AXES;
@@ -63,6 +64,13 @@ int main() {
   b = holding();
   b.power_good = false;
   expect(b, HN_EVIDENCE_INHIBITED);
+  b = holding();
+  b.safety &= ~HN_CONTACTOR_CLOSED;
+  expect(b, HN_EVIDENCE_INHIBITED);
+  b = holding();
+  b.safety_us = now - HN_POWER_FRESH_US + 1;
+  expect(b, HN_EVIDENCE_QUIET);
+  expect(b, HN_EVIDENCE_INHIBITED, now + 1);
   b = holding();
   b.runtime.control.interlocked = true;
   expect(b, HN_EVIDENCE_INHIBITED);

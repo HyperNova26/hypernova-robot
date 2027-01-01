@@ -23,6 +23,7 @@ HERE = Path(__file__).resolve().parent
 WEB = HERE.parents[1] / "ros_pkgs/hn_gateway/hn_gateway/static"
 NETWORK_ERRORS = (ConnectionError, TimeoutError, ValueError, RecursionError, OverflowError, sqlite3.Error)
 PRIVATE = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer"}
+RESERVED = frozenset({"stop", "revoke", "release", "key_up"})
 
 
 def parse(msg):
@@ -60,14 +61,26 @@ class Link:
         if (set(obj) != {"type", "id", "op", "token", "body"} or obj["type"] != "rpc"
                 or type(seq) is not int or not self.last_id < seq < 2**53
                 or not isinstance(obj["op"], str) or obj["op"] not in OPERATIONS | {"revoke"}
-                or not isinstance(obj["token"], str) or len(obj["token"]) > 128
-                or len(self.pending) >= 16):
-            raise ValueError("Invalid request or too many outstanding operations")
+                or not isinstance(obj["token"], str) or len(obj["token"]) > 128):
+            raise ValueError("Invalid request")
         self.last_id = seq
         if (not self.device or obj["op"] not in ALLOWED[self.user.role]
                 or (self.user.role != "operator" and obj["token"])):
             return None
-        self.pending[seq] = obj["op"]
+        # Pending RPCs have already left the relay. Retain their IDs so even
+        # a late response still matches the right login and request.
+        op, body = obj["op"], obj["body"]
+        if op == "command" and isinstance(body, dict) and body.get("action") == "stop":
+            op = "stop"
+        elif (op == "teleop" and isinstance(body, dict) and body.get("pressed") is False
+              and body.get("prepare") is not True):
+            op = "key_up"
+        if op in RESERVED:
+            if sum(item == op for item in self.pending.values()) >= 4:
+                raise asyncio.QueueFull
+        elif sum(item not in RESERVED for item in self.pending.values()) >= 16:
+            raise asyncio.QueueFull
+        self.pending[seq] = op
         return dict(obj, session=self.session)
 
 
@@ -149,7 +162,13 @@ class Relay:
         await link.web.close(code=4003, message=b"Account changed")
 
     async def forward(self, link, obj):
-        frame = link.request(obj)
+        try:
+            frame = link.request(obj)
+        except asyncio.QueueFull:
+            # Keep reading this socket so a following stop can still pass.
+            await send(link.web, dict(type="reply", id=obj["id"], status=503,
+                                      error="처리 대기 중인 요청이 많아 전송하지 못했습니다."))
+            return
         if not frame:
             await asyncio.to_thread(self.accounts.audit, link.user.username, "denied", obj["op"])
             await send(link.web, dict(type="reply", id=obj["id"], status=403, error="요청 권한이 없습니다."))

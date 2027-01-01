@@ -206,6 +206,67 @@ class CloudLink(unittest.IsolatedAsyncioTestCase):
         await self.robot.wait()
         self.assertIn((await self.ws.receive(timeout=3)).type, (aiohttp.WSMsgType.CLOSE, aiohttp.WSMsgType.CLOSED))
 
+    async def test_stop_with_full_rpc_window_and_delayed_replies(self):
+        from robot import Robot
+
+        # Keep the TLS relay and login flow. Drive the MOCK adapter ourselves
+        # so we can withhold real replies without delaying the test by a lease.
+        await self.shutdown(self.robot)
+        await self.ws.receive(timeout=3)
+        mock = Robot(self.root / "pressure")
+        self.addCleanup(mock.close)
+        mock.gateway.clock = lambda: 10.
+        auth = {"Authorization": "Bearer " + self.device_key}
+        async with self.http.ws_connect(self.base + "robot", headers=auth) as device:
+            await device.send_json(dict(type="ready", mode="MOCK"))
+            client, login = await self.login(self.key)
+            self.assertTrue(login["online"])
+            mock.receive(await device.receive_json(timeout=3))
+            token, seq = "", 0
+
+            async def send(op, body=None, *, reject=False):
+                nonlocal seq
+                seq += 1
+                await client.send_json(dict(type="rpc", id=seq, op=op, token=token, body=body))
+                if reject:
+                    reply = await client.receive_json(timeout=3)
+                    self.assertEqual((reply["id"], reply["status"]), (seq, 503))
+                    return
+                frame = await device.receive_json(timeout=3)
+                self.assertEqual(frame["id"], seq)
+                return mock.receive(frame)
+
+            async def deliver(reply):
+                await device.send_json(reply)
+                received = await client.receive_json(timeout=3)
+                self.assertEqual(received["id"], reply["id"])
+                return received
+
+            token = (await deliver(await send("claim", {})))["result"]["token"]
+            mock.gateway.tick(.05)
+            ticket = (await deliver(await send("state")))["result"]["session"]["ticket"]
+            await deliver(await send("teleop", dict(pressed=False, ticket=ticket, seq=1)))
+            press = dict(pressed=True, ticket=ticket, vx=.45, vy=0., wz=0.)
+            await deliver(await send("teleop", dict(press, seq=2)))
+            mock.gateway.tick(.05)
+            self.assertGreater(mock.gateway.sim.speed, 0)
+
+            held = [await send("state") for _ in range(16)]
+            await send("teleop", dict(pressed=False, prepare=True, seq=3), reject=True)
+            stop = await deliver(await send("command", dict(action="stop", request_id="m45-stop")))
+            self.assertTrue(stop["result"]["ok"])
+            self.assertEqual(mock.gateway.patrol.state["reason"], "STOP")
+            self.assertFalse(mock.gateway.motion)
+            for i in range(4):
+                held.append(await send("teleop", dict(pressed=False, ticket=ticket, seq=3+i)))
+            await send("teleop", dict(pressed=False, seq=7), reject=True)
+            for reply in reversed(held):
+                self.assertIn("result", await deliver(reply))
+            self.assertEqual((await deliver(await send("teleop", dict(press, seq=8))))["status"], 400)
+            mock.gateway.tick(.05)
+            self.assertEqual(mock.gateway.sim.speed, 0)
+            self.assertIn("result", await deliver(await send("release", {})))
+
 
     async def reader(self, role):
         ws, login = await self.login((self.root / role).read_text(), role)

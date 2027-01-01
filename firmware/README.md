@@ -2,6 +2,12 @@
 
 MCU, 모터 컨트롤러, 센서 인터페이스처럼 보드에 올라가는 저수준 소프트웨어를 둡니다.
 
+## M45 가상 보드 안전 제어
+
+[기동과 정지 인계](../docs/architecture/m45-safety-control.md)는 전원과 안전 입력이 모두 확인된 보드에서만 출력을 허용합니다.
+기존 긴급 차단 프레임은 유지하며, 별도 가상 IF-12 인계 프레임을 검증한 MCU가 자세 제어 가능 여부를 판정합니다.
+`bash firmware/hn_control/test/verify_runtime.sh --contracts --arm`으로 PCBA·R7 회귀와 Cortex-M4 에뮬레이션을 실행합니다.
+
 ## M43 보드별 수신 객체
 
 [배선표](./hn_control/m43_pins/)를 C 매핑과 대조하고 [Cortex-M4 수신 객체](./hn_control/m43_arm/)를 PCBA와 R7에 각각 생성합니다.

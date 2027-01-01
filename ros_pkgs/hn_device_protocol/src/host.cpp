@@ -113,13 +113,31 @@ bool valid_profile(const Profile & p) {
   return true;
 }
 
-Error encode_command(const Profile & p, const hn_identity & identity, std::uint32_t seq,
-                     const Command & command, const Timing & timing, Batch & out) {
-  out = {};
+static Error validate_session(const Profile & p, const hn_identity & identity, std::uint32_t seq) {
   if (!valid_profile(p)) return Error::Profile;
   if (identity.board != p.board || identity.config != p.config || identity.host_boot == 0 ||
       identity.mcu_boot == 0 || identity.generation == 0 || seq == 0)
     return Error::Identity;
+  return Error::Ok;
+}
+
+Error encode_handover(const Profile & p, const hn_identity & identity, std::uint32_t confirmed,
+                      hn_frame & out) {
+  out = {};
+  const auto error = validate_session(p, identity, confirmed);
+  if (error != Error::Ok) return error;
+  hn_message message{};
+  message.identity = identity;
+  message.seq = confirmed;
+  message.kind = HN_HANDOVER;
+  return hn_encode(&message, &out) ? Error::Ok : Error::Encode;
+}
+
+Error encode_command(const Profile & p, const hn_identity & identity, std::uint32_t seq,
+                     const Command & command, const Timing & timing, Batch & out) {
+  out = {};
+  const auto session = validate_session(p, identity, seq);
+  if (session != Error::Ok) return session;
 
   hn_message message{};
   message.identity = identity;

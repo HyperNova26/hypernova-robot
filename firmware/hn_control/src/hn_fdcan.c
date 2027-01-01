@@ -61,7 +61,9 @@ hn_fdcan_result hn_fdcan_push(hn_fdcan *f, const hn_fdcan_packet *p,
         }
         return HN_FDCAN_STOP;
     }
-    if (f->stop_pending || (id != HEARTBEAT_ID && (id < HN_FDCAN_COMMAND || id >= HN_FDCAN_COMMAND + HN_LEGS)))
+    if (f->stop_pending) return HN_FDCAN_FILTERED;
+    if (id == HN_HANDOVER_ID) return HN_FDCAN_HANDOVER;
+    if (id != HEARTBEAT_ID && (id < HN_FDCAN_COMMAND || id >= HN_FDCAN_COMMAND + HN_LEGS))
         return HN_FDCAN_FILTERED;
     if (f->count == HN_FDCAN_DEPTH) {
         hn_fdcan_fail(f, HN_FDCAN_OVERFLOW);

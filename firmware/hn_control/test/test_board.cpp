@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // M29 SIM. All commands and replies pass through the virtual peripherals.
 #include "hn_board.h"
+#include "sim_safety.h"
 #include "virtual_motor.hpp"
 
 #include <array>
@@ -53,6 +54,71 @@ struct Exchange {
 constexpr uint64_t boot = UINT32_MAX - 490u;
 constexpr uint64_t first = boot + 300, service = boot + 1000, second = service + 100;
 
+void startup(uint8_t board) {
+  const hn_identity id{board, board == HN_R7 ? HN_CONFIG_R7 : HN_CONFIG_PCBA, 11, 22, 1};
+  hn_board initial{};
+  CHECK(hn_board_boot(&initial, id, boot));
+  for (unsigned leg = 0; leg < HN_LEGS; ++leg)
+    CHECK(hn_board_flushed(&initial, hn_uart_route(id, leg), boot));
+  const uint32_t t = boot + 250;
+  hn_board_interlock(&initial, false, t);
+  CHECK(!hn_board_arm(&initial, true, t) && !initial.runtime.armed);
+  CHECK(!hn_board_inputs_valid(&initial, initial.now_us));
+  {
+    // A pre-arm abort must not grant even a brake sweep when sensors return.
+    auto b = initial;
+    hn_board_can_error(&b, HN_FDCAN_LOSS, t);
+    CHECK(b.runtime.halted && !b.armed_us);
+    for (unsigned leg = 0; leg < HN_LEGS; ++leg)
+      CHECK(hn_board_flushed(&b, hn_uart_route(id, leg), t));
+    hn_transmission out[HN_LEGS]{};
+    CHECK(!hn_board_protect(&b, t + 250, out));
+    hn_sim_supply(&b, t + 250);
+    CHECK(!hn_board_arm(&b, true, t + 250) && !hn_board_protect(&b, t + 250, out));
+    CHECK(!b.runtime.control.brake.sent);
+  }
+  for (bool power_first : {false, true}) {
+    auto b = initial;
+    if (power_first) hn_board_power(&b, true, t);
+    else hn_board_safety(&b, HN_SAFETY_ALL, t);
+    CHECK(!hn_board_arm(&b, true, t));
+    CHECK(!hn_board_begin(&b, t) && !b.runtime.armed);
+    auto late = b;
+    CHECK(hn_board_service(&late, t + HN_SERVICE_US));
+    // The second stream and a simultaneous refresh cannot cover a gap in the first.
+    hn_sim_supply(&late, t + HN_POWER_FRESH_US);
+    CHECK(late.runtime.inhibited && !late.runtime.watchdog);
+    CHECK(!hn_board_arm(&late, true, t + HN_POWER_FRESH_US));
+    hn_sim_supply(&b, t);
+    CHECK(!hn_board_arm(&b, false, t) && hn_board_arm(&b, true, t));
+    CHECK(hn_board_service(&b, t + HN_SERVICE_US));
+    if (power_first) hn_board_safety(&b, HN_SAFETY_ALL, t + HN_SERVICE_US);
+    else hn_board_power(&b, true, t + HN_SERVICE_US);
+    hn_board_watch(&b, t + HN_POWER_FRESH_US - 1);
+    CHECK(b.runtime.armed && hn_board_inputs_valid(&b, b.now_us));
+    hn_sim_supply(&b, t + HN_POWER_FRESH_US);
+    CHECK(b.runtime.inhibited && !b.runtime.watchdog && !b.runtime.armed);
+    CHECK(b.catch_requested && b.requested_us == boot + 250 + HN_POWER_FRESH_US);
+    CHECK(!hn_board_arm(&b, true, t + HN_POWER_FRESH_US));
+  }
+  for (unsigned mask = 0; mask <= UINT8_MAX; ++mask) {
+    if (mask == HN_SAFETY_ALL) continue;
+    for (bool armed : {false, true}) {
+      auto b = initial;
+      hn_board_power(&b, true, t);
+      if (armed) {
+        hn_board_safety(&b, HN_SAFETY_ALL, t);
+        CHECK(hn_board_arm(&b, true, t));
+      }
+      hn_board_safety(&b, mask, t);
+      hn_board_interlock(&b, false, t);
+      hn_sim_supply(&b, t);
+      CHECK(b.runtime.inhibited && !b.runtime.armed && b.catch_requested == armed);
+      CHECK(!hn_board_arm(&b, true, t) && !hn_board_inputs_valid(&b, b.now_us));
+    }
+  }
+}
+
 struct Rig {
   hn_board b{};
   hn_control &c = b.runtime.control;
@@ -65,6 +131,8 @@ struct Rig {
   : id{board, board == HN_R7 ? HN_CONFIG_R7 : HN_CONFIG_PCBA, 11, epoch, 1} {
     CHECK(hn_board_boot(&b, id, boot));
     CHECK(b.now_us == boot);
+    b.bus_off_brake_only = true;  // Original M29 brake-sweep comparison.
+    hn_sim_supply(&b, boot);
     for (unsigned i = 0; i < HN_AXES; ++i) motors[i].id = i % 3;
     for (unsigned leg = 0; leg < HN_LEGS; ++leg) {
       CHECK(!hn_board_arm(&b, true, boot));
@@ -166,6 +234,7 @@ struct Rig {
     CHECK(b.now_us == first+320 && c.confirmed == 1 && c.motion.answered == HN_ALL_AXES);
     report(1, first+320, true);
     CHECK(hn_board_service(&b, uint32_t(service)));
+    hn_sim_supply(&b, uint32_t(service));
   }
 
   Exchange victim(unsigned slot) {
@@ -204,6 +273,20 @@ struct Rig {
         << ",\"timer_fault\":" << b.timer_fault << ",\"inhibited\":" << b.runtime.inhibited << "}\n";
   }
 };
+
+void safety_in_motion(uint8_t board) {
+  for (auto lost : {HN_ESTOP_CLEAR, HN_CONTACTOR_CLOSED, HN_INTERLOCK_CLEAR}) {
+    Rig x(board);
+    x.prime();
+    x.begin(2, second);
+    for (unsigned leg = 0; leg < HN_LEGS; ++leg) x.launch(3*leg, second);
+    hn_board_safety(&x.b, HN_SAFETY_ALL & ~lost, uint32_t(second+1));
+    CHECK(x.b.runtime.inhibited && x.c.stop == HN_INTERLOCK);
+    CHECK(x.b.catch_requested && x.b.requested_us == second+1);
+    hn_sim_supply(&x.b, uint32_t(second+2));
+    x.blocked();
+  }
+}
 
 void axis_trial(uint8_t board, unsigned slot, const std::string &name, std::ostream &out) {
   Rig x(board);
@@ -272,7 +355,7 @@ void axis_trial(uint8_t board, unsigned slot, const std::string &name, std::ostr
   } else if (name == "interlock") {
     hn_board_interlock(&b, true, t+1);
     hn_board_interlock(&b, false, t+2);
-    CHECK(b.runtime.inhibited && x.c.stop == HN_INTERLOCK);
+    CHECK(b.runtime.inhibited && x.c.stop == HN_INTERLOCK && !hn_board_inputs_valid(&b, b.now_us));
   } else if (name == "bus_off") {
     for (unsigned i = 0; i < HN_LEGS; ++i)
       if (i != slot/3) x.launch(3*i+slot%3, t);
@@ -421,6 +504,8 @@ int main(int argc, char **argv) {
     out.exceptions(std::ios::failbit | std::ios::badbit);
     unsigned axes = 0, gates = 0;
     for (uint8_t board : {HN_PCBA, HN_R7}) {
+      startup(board);
+      safety_in_motion(board);
       for (unsigned i = 0; i < HN_AXES; ++i)
         for (const auto &name : {"old_boot", "wrong_port", "tx_error", "early_tc", "missing_tc",
                                  "rx_error", "short", "late", "crc", "interlock", "bus_off", "brake_duplicate"}) {
@@ -435,6 +520,7 @@ int main(int argc, char **argv) {
       }
     }
     out.close();
+    std::cout << "M45 startup and independent input expiry passed on PCBA and R7\n";
     std::cout << "M29 board SIM passed: " << axes << " axis and " << gates << " system trials\n";
   } catch (const std::exception &e) {
     std::cerr << e.what() << '\n';

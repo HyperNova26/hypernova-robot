@@ -48,6 +48,21 @@ struct Host : testing::Test {
   }
 };
 
+TEST_F(Host, HandoverIsNeitherCutNorAnActiveCommand) {
+  hn_frame frame{};
+  ASSERT_EQ(encode_handover(p, id, 42, frame), Error::Ok);
+  EXPECT_EQ(frame.id, 0x081);
+  hn_message m{};
+  ASSERT_TRUE(hn_decode(&frame, &m));
+  EXPECT_EQ(m.kind, HN_HANDOVER);
+  EXPECT_EQ(m.seq, 42u);
+  EXPECT_EQ(encode_handover(p, id, 0, frame), Error::Identity);
+  EXPECT_EQ(frame.len, 0u);
+  ++id.config;
+  EXPECT_EQ(encode_handover(p, id, 42, frame), Error::Identity);
+  EXPECT_EQ(frame.len, 0u);
+}
+
 TEST(Manifest, BothBoardsHaveCanonicalLegsBusesAndMotorIds) {
   const std::array<std::string, 4> leg_names{"FL", "FR", "RL", "RR"};
   const std::array<std::string, 3> joint_names{"hip", "thigh", "calf"};

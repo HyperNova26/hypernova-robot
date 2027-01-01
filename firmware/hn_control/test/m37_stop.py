@@ -14,7 +14,7 @@ from hn_policy.session import NOMINAL
 from m23_audit import metrics
 from m23_loop import ALL, bridge
 from m23_trial import dump, load
-from m23_wire_audit import audit
+from m23_wire_audit import _if12, audit
 from m23_world import PERIOD, require
 from m231_stop import Scenario, observer_input
 from m231_trial import compare_or_record
@@ -74,6 +74,11 @@ def trial(args, case, refusal, mode, phase, kg, second):
         require(veto["refusal"] == FAULTS[refusal] and "commit_ns" not in veto and
                 d.halt and d.event == event and not d.session.control.session.bound and
                 d.halt["stop"] == (1 if legacy else 2 if inhibited else 14) and d.command == ZERO, "bad handover")
+        if not legacy and not inhibited:
+            requests = [r for r in rows[prefix:] if r["op"] == "host_stop"]
+            require(len(requests) == 1 and requests[0]["ok"] and len(requests[0]["if12"]) == 1 and
+                    not any(_if12(requests[0]["if12"][0], BOARD, 0x13, 0, seq)),
+                    "invalid IF-12 handover")
         history.observe(case, BOARD, d.now, d.halt, d.stop_observation())
         trip = event + 30*PERIOD
         for n in range(1, 250):

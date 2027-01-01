@@ -14,6 +14,8 @@ enum {
     HN_VERSION = 1, HN_UNITS = 1, HN_LEN = 64, HN_LEGS = 4, HN_AXES = 12,
     HN_PCBA = 0x81, HN_R7 = 0x82, HN_ACTIVE = 0xa5, HN_MAX_TTL_MS = 100,
     HN_STOP = 0x10, HN_CMD = 0x11, HN_HOST_HB = 0x12,
+    // Optional SIM handover. seq refers to the last confirmed CMD, never a new grant.
+    HN_HANDOVER = 0x13, HN_HANDOVER_ID = 0x081,
     HN_STATUS = 0x20, HN_FB = 0x21, HN_IMU = 0x22,
     HN_ESTOP = 1, HN_CONTACTOR = 2, HN_DOCKED = 4, HN_CHARGING = 8,
     HN_VMOT = 16, HN_BATTERY = 32
@@ -58,7 +60,7 @@ typedef struct {
     } body;
 } hn_message;
 
-// 11-bit IDs STOP 080, HOST_HB 100, STATUS 110, CMD 120+part, FB 130+part, IMU 140.
+// 11-bit IDs STOP 080, HANDOVER 081, HOST_HB 100, STATUS 110, CMD 120+part, FB 130+part, IMU 140.
 // All multibyte fields LE. See README for offsets. Only two board codes, nonzero
 // config/boots/generation/seq. Validate group CRC (including zero) at assembly.
 // STATUS valid <=63, flags <=15, battery <=1000. FB valid <=7, IMU valid <=1.

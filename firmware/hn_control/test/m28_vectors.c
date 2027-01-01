@@ -2,6 +2,7 @@
 // Identical memory-only C vectors for native and Cortex-M4 Thumb emulation.
 // No operating system, addresses of peripherals, bootloader or board startup.
 #include "hn_board.h"
+#include "sim_safety.h"
 
 #include <string.h>
 
@@ -54,7 +55,10 @@ static int silent_leg(hn_board b, const hn_uart_id port[HN_LEGS], uint32_t start
             CHECK(hn_board_flushed(&b, port[3], now));
             missing |= 1u << (9 + step/4);
         }
-        if (step % 8 == 0) CHECK(hn_board_service(&b, now));
+        if (step % 8 == 0) {
+            CHECK(hn_board_service(&b, now));
+            hn_sim_supply(&b, now);
+        }
         hn_transmission tx[HN_LEGS];
         const unsigned ports = step == 0 ? 15 : step <= 2 ? 7 : step % 4 == 0 ? 8 : 0;
         CHECK(hn_board_protect(&b, now, tx) == ports);
@@ -97,7 +101,7 @@ static int powered_stop(hn_board b, const hn_uart_id port[HN_LEGS], uint32_t sta
     hn_transmission tx[HN_LEGS];
     for (unsigned round = 0; round < 2; ++round) {
         if (round) {
-            hn_board_power(&b, true, trip);
+            hn_sim_supply(&b, trip);
             hn_board_can_error(&b, HN_FDCAN_BUS_OFF, trip);
             CHECK(b.support.active && b.runtime.control.stop == HN_IO_FAULT);
             for (unsigned leg = 0; leg < HN_LEGS; ++leg)
@@ -133,7 +137,7 @@ static int powered_stop(hn_board b, const hn_uart_id port[HN_LEGS], uint32_t sta
     CHECK(b.runtime.control.confirmed == 1 && !b.runtime.control.rx.bound);
     const uint32_t next = local + HN_SUPPORT_PERIOD_US;
     for (uint32_t t = local + HN_SERVICE_US; t <= next; t += HN_SERVICE_US) {
-        hn_board_power(&b, true, t);
+        hn_sim_supply(&b, t);
         CHECK(hn_board_service(&b, t));
     }
     CHECK(hn_board_support_take(&b, port[0], next, tx) && b.uart[0].de && tx[0].ticket.seq == 3);
@@ -162,6 +166,10 @@ static int scenario(hn_identity id, uint32_t *words)
     reply_bytes(0, HN_MOTOR_FOC, NULL, old);
     CHECK(hn_board_rx(&b, port[0], prior, t+150, old, sizeof old, true, false, t+150) == HN_SERIAL_STALE);
     CHECK(!hn_board_arm(&b, true, t+399) && !hn_board_arm(&b, false, t+400));
+    CHECK(!hn_board_arm(&b, true, t+400));
+    hn_board_power(&b, true, t+400);
+    CHECK(!hn_board_arm(&b, true, t+400));
+    hn_board_safety(&b, HN_SAFETY_ALL, t+400);
     CHECK(hn_board_arm(&b, true, t+400));
     hn_target axes[HN_AXES] = {0};
     for (unsigned i = 0; i < HN_AXES; ++i) {
@@ -215,6 +223,7 @@ static int scenario(hn_identity id, uint32_t *words)
     }
     CHECK(r->control.confirmed == 1 && r->control.motion.answered == HN_ALL_AXES);
     CHECK(hn_board_service(&b, t+1000));
+    hn_sim_supply(&b, t+1000);
     hn_frame report[1 + HN_LEGS];
     CHECK(hn_board_stage(&b, 1, t+1000) && hn_board_deliver(&b, report, t+1000));
     for (unsigned i = 0; i <= HN_LEGS; ++i) {

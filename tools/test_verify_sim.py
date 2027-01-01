@@ -57,7 +57,8 @@ def test_existing_directory_never_reused(monkeypatch, tmp_path):
 @pytest.fixture
 def held():
     audit = dict(case="mismatch", run_id="held", policy_approved=False, robots=1, board="R7",
-                 observer=dict(state="SUPPORTED"), wire=dict(crc_errors=0, go_replies=120), steps=10,
+                 observer=dict(state="SUPPORTED", samples=4001, fault_latched=False, automatic=False),
+                 wire=dict(crc_errors=0, go_replies=120, go_active=120, completed=10), steps=10,
                  nonzero_while_held=0, outcome="HELD", rejected_scans=3, installed_step=None,
                  position_confirmed_step=None, m1_released_step=None, resumed_step=None)
     restart = dict(case="mismatch", run_ids=["held"], restarts=[
@@ -75,6 +76,11 @@ def test_matching_hold_is_not_reported_as_a_completed_mission(held):
     lambda a, r: a.update(position_confirmed_step=3),
     lambda a, r: a.update(outcome="SUCCEEDED"),
     lambda a, r: a["wire"].update(go_replies=119),
+    lambda a, r: a["wire"].update(completed=0),
+    lambda a, r: a["wire"].pop("go_active"),
+    lambda a, r: a["observer"].update(automatic=True),
+    lambda a, r: a["observer"].pop("fault_latched"),
+    lambda a, r: a["observer"].update(samples=4000),
     lambda a, r: a.update(policy_approved=True),
     lambda a, r: r.update(run_ids=["another"]),
     lambda a, r: r["restarts"].pop(),

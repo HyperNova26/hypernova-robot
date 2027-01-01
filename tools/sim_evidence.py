@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import sys
 
-from m41_sim.safety import require
+from m41_sim.safety import check_physical_evidence, require
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ros_pkgs/hn_patrol/test"))
 from gait_assets import SOURCE
@@ -26,11 +26,10 @@ def verify_runs(case, audit, restart):
     require(len(restart["restarts"]) == 2 and all(
         r["active_goals"] == 0 and r["drive_enabled"] is False and r["stale_denied"] is True
         for r in restart["restarts"]), f"{case} restart granted motion")
-    require(audit["policy_approved"] is False and audit["robots"] == 1 and audit["board"] == "R7"
-            and audit["observer"]["state"] == "SUPPORTED", f"{case} patrol boundary")
+    require(audit["policy_approved"] is False and audit["robots"] == 1 and audit["board"] == "R7",
+            f"{case} patrol boundary")
+    check_physical_evidence(case, audit)
     wire = audit["wire"]
-    require(wire["crc_errors"] == 0 and wire["go_replies"] == 12 * audit["steps"] > 0,
-            f"{case} axis evidence")
     if case == "patrol":
         require(audit["outcome"] == "SUCCEEDED" and audit["manual_steps"] > 0 and audit["charged_steps"] > 0,
                 "missing handover or charge")

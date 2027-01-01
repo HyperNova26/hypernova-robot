@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // SIM. Local stop acknowledgments never complete an interrupted host goal.
 #include "hn_board.h"
+#include "sim_safety.h"
 #include "virtual_motor.hpp"
 
+#include <algorithm>
 #include <array>
 #include <fstream>
 #include <iostream>
@@ -31,8 +33,8 @@ struct Rig {
 
   hn_uart_id port(unsigned leg) const { return hn_uart_route(id, leg); }
 
-  explicit Rig(uint8_t board)
-  : id{board, board == HN_R7 ? HN_CONFIG_R7 : HN_CONFIG_PCBA, 11, 22, 1} {
+  explicit Rig(uint8_t board, uint32_t mcu_boot = 22)
+  : id{board, board == HN_R7 ? HN_CONFIG_R7 : HN_CONFIG_PCBA, 11, mcu_boot, 1} {
     CHECK(hn_board_boot(&b, id, boot));
     for (unsigned i = 0; i < HN_AXES; ++i) {
       const auto *a = hn_lookup_axis(id.board, id.config, i);
@@ -40,6 +42,7 @@ struct Rig {
       motor[i].q = (a->zero_mrad + a->direction * 6.33 * pose[i%3]) / 1000.;
     }
     flush();
+    hn_sim_supply(&b, boot+250);
     CHECK(hn_board_arm(&b, true, boot+250));
   }
 
@@ -52,6 +55,7 @@ struct Rig {
     for (uint32_t t = b.runtime.serviced_us + HN_SERVICE_US; t <= until; t += HN_SERVICE_US) {
       CHECK(hn_board_service(&b, t));
       if (t <= last_power) hn_board_power(&b, true, t);
+      hn_board_safety(&b, HN_SAFETY_ALL, t);
     }
   }
 
@@ -110,8 +114,8 @@ struct Rig {
     for (const auto &e : wave) CHECK(receive(e, now+100) == HN_SERIAL_COMPLETE);
   }
 
-  void prime(bool power = true, bool invalid = false) {
-    service(first, power ? first : 0);
+  void prime(bool invalid = false) {
+    service(first);
     command(1, first);
     if (invalid) motor[0].q = 5.;  // Valid CRC, measured hip beyond its command envelope.
     for (unsigned axis = 0; axis < 3; ++axis) complete(axis, first+110*axis, false);
@@ -178,10 +182,11 @@ void rail_monitor(uint8_t board) {
   constexpr uint32_t sample = second - HN_POWER_FRESH_US;
   {
     Rig x(board);
-    x.prime(false);
+    x.prime();
     x.service(second, 0);
-    x.command(2, second);
-    CHECK(!x.b.power_monitored && !x.b.runtime.inhibited && x.c.busy);
+    CHECK(x.b.runtime.inhibited && x.c.stop == HN_INTERLOCK && !x.c.busy);
+    CHECK(x.b.catch_requested && x.b.requested_us == first + HN_POWER_FRESH_US);
+    x.locked();
   }
   for (uint32_t arrival : {second-1, second, second+1}) {
     Rig x(board);
@@ -238,38 +243,47 @@ void rail_monitor(uint8_t board) {
   }
 }
 
+hn_fdcan_packet control_packet(hn_identity id, uint8_t kind, uint32_t seq) {
+  hn_message m{};
+  m.identity = id;
+  m.kind = kind;
+  m.seq = seq;
+  hn_fdcan_packet packet{{}, HN_FDCAN_DLC, true, false, false};
+  CHECK(hn_encode(&m, &packet.frame));
+  return packet;
+}
+
 void handover(uint8_t board, const std::string &name) {
   Rig x(board);
   auto &b = x.b;
-  x.prime(name != "missing_power", name == "range");
+  x.prime(name == "range");
   const uint32_t t = second + (name == "stale" ? 3000 : 0);
-  x.service(t, name == "missing_power" ? 0 : name == "old_power" ? t-HN_POWER_FRESH_US : t);
+  x.service(t, name == "old_power" ? t-HN_POWER_FRESH_US : t);
   auto id = x.id;
   if (name == "boot") ++id.host_boot;
+  if (name == "mcu_boot") ++id.mcu_boot;
   if (name == "generation") ++id.generation;
   if (name == "busy") x.command(2, t);
-  hn_message m{};
-  m.identity = x.id;
-  m.kind = HN_HOST_HB;
-  m.seq = 2;
-  hn_fdcan_packet packet{};
-  packet.fd = true;
-  packet.dlc = HN_FDCAN_DLC;
-  CHECK(hn_encode(&m, &packet.frame));
-  if (name == "fifo") CHECK(hn_board_push(&b, &packet, t, t) == HN_FDCAN_QUEUED);
-  const bool ok = hn_board_host_stop(&b, id, name == "seq" ? 2 : 1, t);
+  auto packet = control_packet(x.id, HN_HOST_HB, 2);
+  if (name == "fifo")
+    for (unsigned n = 0; n < HN_FDCAN_DEPTH; ++n)
+      CHECK(hn_board_push(&b, &packet, t, t) == HN_FDCAN_QUEUED);
+  const auto request = control_packet(id, HN_HANDOVER, name == "seq" ? 2 : 1);
+  // Arrival during a pending round must not become eligible at a later callback.
+  const uint32_t captured = name == "early" ? first+319 : t;
+  const bool ok = hn_board_push(&b, &request, captured, t) == HN_FDCAN_HANDOVER;
   CHECK(ok == (name == "cut" || name == "can" || name == "interlock"));
   CHECK(b.runtime.halted && !b.runtime.armed &&
         x.c.stop == (name == "old_power" ? HN_INTERLOCK : HN_HOST_STOP) &&
         !x.c.rx.bound && !b.can.count && x.c.confirmed == 1);
-  CHECK(!hn_board_host_stop(&b, x.id, 1, t) && !hn_board_arm(&b, true, t));
+  const auto retry = control_packet(x.id, HN_HANDOVER, 1);
+  CHECK(hn_board_push(&b, &retry, t, t) != HN_FDCAN_HANDOVER && !hn_board_arm(&b, true, t));
   if (ok) {
     CHECK(hn_board_push(&b, &packet, t, t) == HN_FDCAN_FILTERED && !b.can.count);
     x.flush();
     x.start(0, t+250, true);
     if (name == "cut") {
-      m.kind = HN_STOP;
-      CHECK(hn_encode(&m, &packet.frame));
+      packet = control_packet(x.id, HN_STOP, 2);
       CHECK(hn_board_push(&b, &packet, t+251, t+251) == HN_FDCAN_STOP);
     } else if (name == "can") {
       hn_board_can_error(&b, HN_FDCAN_BUS_OFF, t+251);
@@ -278,8 +292,84 @@ void handover(uint8_t board, const std::string &name) {
     }
   }
   CHECK(b.catch_requested && b.requested_us == t + (ok ? 251 : 0));
-  CHECK(b.runtime.inhibited == (name == "missing_power" || name == "old_power" || name == "interlock"));
+  CHECK(b.runtime.inhibited == (name == "old_power" || name == "interlock"));
   x.locked();
+}
+
+void handover_transport(uint8_t board) {
+  {
+    // A buffered frame from the old MCU boot is still invalid when the new
+    // controller has independently confirmed the same numerical group.
+    Rig previous(board);
+    previous.prime();
+    const auto buffered = control_packet(previous.id, HN_HANDOVER, previous.c.confirmed);
+    Rig rebooted(board, previous.id.mcu_boot + 1);
+    rebooted.prime();
+    rebooted.service(second);
+    CHECK(hn_board_push(&rebooted.b, &buffered, second, second) == HN_FDCAN_FAULT);
+    CHECK(rebooted.c.stop == HN_HOST_STOP && rebooted.b.catch_requested);
+    rebooted.locked();
+  }
+  // No other wire field may request a posture, change a deadline, or carry targets.
+  for (auto offset : {1, 25, 26, 61, 62}) {
+    Rig x(board);
+    x.prime();
+    x.service(second);
+    auto p = control_packet(x.id, HN_HANDOVER, 1);
+    CHECK(p.frame.id == 0x081 && p.frame.data[1] == 0x13);
+    p.frame.data[offset] ^= 1;
+    if (offset != 62) {
+      uint8_t bytes[HN_LEN] = {0x81, 0};
+      std::copy_n(p.frame.data, HN_LEN-2, bytes+2);
+      const auto crc = hn_crc16(bytes, HN_LEN);
+      p.frame.data[62] = uint8_t(crc);
+      p.frame.data[63] = uint8_t(crc >> 8);
+    }
+    CHECK(hn_board_push(&x.b, &p, second, second) == HN_FDCAN_FAULT);
+    CHECK(x.b.can.fault == HN_FDCAN_FORMAT && x.c.stop == HN_IO_FAULT && x.b.catch_requested);
+    x.locked();
+  }
+  {
+    // With no handover delivered, the last grant expires on the MCU's clock.
+    Rig x(board);
+    x.prime();
+    const uint32_t expiry = x.c.rx.active_until * 1000;
+    const auto lost = control_packet(x.id, HN_HANDOVER, 1);
+    x.service(expiry-1);
+    hn_board_watch(&x.b, expiry-1);
+    CHECK(x.b.runtime.armed && x.c.rx.active && !x.b.support.active);
+    hn_board_watch(&x.b, expiry);
+    CHECK(x.c.stop == HN_LINK_FAULT && x.c.confirmed == 1);
+    CHECK(hn_board_push(&x.b, &lost, second, expiry) == HN_FDCAN_FAULT);
+    x.locked();
+  }
+  {
+    // Accept a small transport delay, but a replay must not buy a second dispatch window.
+    Rig x(board);
+    x.prime();
+    const auto p = control_packet(x.id, HN_HANDOVER, 1);
+    const uint32_t t = second + 100;
+    x.service(t);
+    CHECK(hn_board_push(&x.b, &p, second, t) == HN_FDCAN_HANDOVER);
+    CHECK(hn_board_push(&x.b, &p, t+100, t+100) == HN_FDCAN_FILTERED);
+    CHECK(x.b.support.first_us == t && x.b.support.active && !x.b.runtime.armed);
+    x.service(t+HN_GROUP_US);
+    hn_board_watch(&x.b, t+HN_GROUP_US);
+    CHECK(!x.b.support.active && x.b.catch_requested && x.b.requested_us == t+HN_GROUP_US);
+    CHECK(hn_board_push(&x.b, &p, t+HN_GROUP_US, t+HN_GROUP_US) == HN_FDCAN_FAULT);
+    x.locked();
+  }
+  {
+    Rig x(board);
+    x.prime();
+    x.service(second);
+    const auto cut = control_packet(x.id, HN_STOP, 2);
+    const auto p = control_packet(x.id, HN_HANDOVER, 1);
+    CHECK(hn_board_push(&x.b, &cut, second, second) == HN_FDCAN_STOP);
+    CHECK(hn_board_push(&x.b, &p, second, second) == HN_FDCAN_FAULT);
+    CHECK(x.c.stop == HN_CUT && !x.b.support.completed);
+    x.locked();
+  }
 }
 
 void axis_trial(uint8_t board, unsigned slot, const std::string &name, std::ostream &out) {
@@ -319,7 +409,7 @@ void axis_trial(uint8_t board, unsigned slot, const std::string &name, std::ostr
 void gate(uint8_t board, const std::string &name, std::ostream &out) {
   Rig x(board);
   auto &b = x.b;
-  if (name != "missing") x.prime(name != "no_power", name == "invalid");
+  if (name != "missing") x.prime(name == "invalid");
   const auto event = name == "stale" ? second+3000 : second;
   x.service(event, name == "no_power" ? 0 : name == "old_power" ? second-2000 : event);
   if (name == "mixed" || name == "dma") {
@@ -330,7 +420,8 @@ void gate(uint8_t board, const std::string &name, std::ostream &out) {
     else CHECK(hn_board_irq(&b, x.port(0), wave[0].tx.ticket, HN_UART_ERROR, event+60) == HN_UART_FAULT);
   }
   if (name != "dma") hn_board_can_error(&b, name == "loss" ? HN_FDCAN_LOSS : HN_FDCAN_BUS_OFF, b.now_us);
-  CHECK(x.c.stop == (name == "old_power" ? HN_INTERLOCK : HN_IO_FAULT) && !b.support.active);
+  const bool rail_fault = name == "no_power" || name == "old_power";
+  CHECK(x.c.stop == (rail_fault ? HN_INTERLOCK : HN_IO_FAULT) && !b.support.active);
   x.locked();
   // A fresh power observation and a second CAN error cannot upgrade a stop.
   hn_board_can_error(&b, HN_FDCAN_BUS_OFF, b.now_us);
@@ -410,8 +501,9 @@ int main(int argc, char **argv) {
     unsigned axes = 0, gates = 0;
     for (uint8_t board : {HN_PCBA, HN_R7}) {
       rail_monitor(board);
-      for (const auto &name : {"seq", "boot", "generation", "fifo", "busy", "range", "stale",
-                               "missing_power", "old_power", "cut", "can", "interlock"})
+      handover_transport(board);
+      for (const auto &name : {"seq", "boot", "mcu_boot", "generation", "fifo", "busy", "range",
+                               "early", "stale", "old_power", "cut", "can", "interlock"})
         handover(board, name);
       for (unsigned slot = 0; slot < HN_AXES; ++slot) {
         for (const auto &name : {"crc", "motor_error", "timeout"}) {
@@ -431,7 +523,7 @@ int main(int argc, char **argv) {
     }
     out.close();
     std::cout << "M38 rail monitor passed on PCBA and R7\n";
-    std::cout << "M37 host handover passed on PCBA and R7\n";
+    std::cout << "M45 IF-12 host handover passed on PCBA and R7\n";
     std::cout << "M30 support SIM passed: " << axes << " axis and " << gates << " system trials\n";
   } catch (const std::exception &e) {
     std::cerr << e.what() << '\n';

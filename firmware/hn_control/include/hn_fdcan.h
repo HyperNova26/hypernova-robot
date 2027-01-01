@@ -19,7 +19,8 @@ typedef struct {
 } hn_fdcan_packet;
 
 typedef enum {
-    HN_FDCAN_EMPTY, HN_FDCAN_QUEUED, HN_FDCAN_STOP, HN_FDCAN_FILTERED, HN_FDCAN_FAULT
+    HN_FDCAN_EMPTY, HN_FDCAN_QUEUED, HN_FDCAN_STOP, HN_FDCAN_FILTERED, HN_FDCAN_FAULT,
+    HN_FDCAN_HANDOVER
 } hn_fdcan_result;
 
 typedef enum {
@@ -37,6 +38,8 @@ typedef struct {
 
 // A STOP uses a dedicated slot and purges even a full FIFO. Pop it immediately
 // into hn_runtime_receive. The runtime validates payload, CRC and authority.
+// HANDOVER is a synchronous indication to check the received frame in-place.
+// It cannot discard a pending STOP or hide queued traffic from the board.
 hn_fdcan_result hn_fdcan_push(hn_fdcan *f, const hn_fdcan_packet *packet,
                               uint64_t captured_us, uint64_t now_us);
 hn_fdcan_result hn_fdcan_pop(hn_fdcan *f, hn_frame *out, uint64_t now_us);

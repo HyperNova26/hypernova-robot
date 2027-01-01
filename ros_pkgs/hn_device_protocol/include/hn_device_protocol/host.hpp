@@ -74,6 +74,11 @@ enum class Error { Ok, Profile, Identity, Mode, Shape, Name, Value, Time, Beacon
                                   std::uint32_t seq, const Command & command,
                                   const Timing & timing, Batch & out);
 
+// SIM extension. Reference the previous confirmed group without issuing a
+// command or a new lease. Only the MCU can decide to enter local control.
+[[nodiscard]] Error encode_handover(const Profile & manifest, const hn_identity & identity,
+                                   std::uint32_t confirmed, hn_frame & out);
+
 // Retry an ACTIVE batch verbatim, with the original source and TTL and the latest
 // beacon. Re-encoding an existing sequence against a newer clock is forbidden.
 [[nodiscard]] bool can_retry(const Batch & batch, const Timing & timing);

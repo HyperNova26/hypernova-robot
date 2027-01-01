@@ -21,7 +21,7 @@ hn_support_evidence hn_support_assess(const hn_board *b, uint64_t now)
     if (now < b->now_us || b->timer_fault || r->clock_fault || r->watchdog ||
         r->inhibited || c->interlocked || r->armed || c->rx.bound || c->rx.active ||
         c->stop == HN_RUN || b->now_us < r->serviced_us || now - r->serviced_us >= HN_WATCHDOG_US ||
-        !b->power_good || b->now_us < b->power_us || now - b->power_us >= HN_POWER_FRESH_US ||
+        !hn_board_inputs_valid(b, now) ||
         p.catch_requested || e.fault_axes || c->motor_fault) return e;
 
     if (!s->active) {

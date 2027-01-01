@@ -52,6 +52,7 @@ bash ros_pkgs/hn_device_protocol/test/verify_sim.sh --physics
 - [송신 변환](./include/hn_device_protocol/host.hpp)은 [IF-21 JointCommand](https://github.com/HyperNova26/hypernova-robot/blob/44c6847207db06d232d8eee19bccab473123f815/ros_pkgs/hn_interfaces/msg/JointCommand.msg)와 별도의 세션·시각 입력을 받습니다. 원본 승인 시각은 시험 실행기가 제공합니다. ROS 메시지에 없는 허가 세대를 추정하지 않습니다.
 - `MODE_ACTIVE`는 이름으로 12축을 찾습니다. 여섯 배열의 길이, 중복·누락, 유한성, 표현 범위, 보드·구성·배율을 검사합니다. 이름 배열이 달라도 같은 축으로 복원합니다. 정수 변환은 가장 가까운 값으로 반올림하며 정확히 절반이면 0에서 먼 쪽을 택합니다.
 - 목표가 비어 있는 `MODE_CUT`만 독립적인 STOP으로 바꿉니다. 숫자 2를 모터로 전달하지 않습니다. DAMP, HOLD와 미정의 모드는 거부합니다. 실패한 변환은 이전 출력 묶음도 비웁니다.
+- M45의 `encode_handover`는 직전 12축 확인 순번으로 [모의 정지 인계](../../firmware/hn_link/README.md#m45--모의-정지-인계)를 요청합니다. ROS 명령 모드와 기존 STOP은 그대로 유지합니다.
 - `can_retry`는 원본 기한·세션과 네 프레임 전체를 다시 검사합니다. 재시도는 원래 바이트를 그대로 사용합니다. 이미 수신기가 관측해 폐기한 순번을 다시 수락하지 않습니다.
 - [역방향 변환](./include/hn_device_protocol/telemetry.hpp)은 원본 MCU 시각, 호스트 단조 수신 시각과 순번을 보관합니다. `fresh`는 수신 경과 시간과 같은 세션에서 확인한 MCU 시간 진행을 함께 검사합니다. `complete`는 동일 순번·측정 시각의 12축이 모두 최신이고 정상인지 확인합니다. 한 다리 관측은 개별 조회할 수 있습니다.
 - `ingest`의 반환값은 측정값 갱신 여부입니다. 같은 밀리초에 들어온 비상정지·고장과 응답 순번 모순은 별도 `hazards()`에 유지합니다. 이런 상태에서는 `beacon()`을 제공하지 않습니다. 정상 측정만으로 기록을 지울 수 없습니다.
@@ -62,7 +63,7 @@ bash ros_pkgs/hn_device_protocol/test/verify_sim.sh --physics
 
 | 시험 | 검증 항목 |
 | --- | --- |
-| [프레임](./test/test_wire.cpp) | 별도 계산한 6종 예제, 데이터 3,072개 단일 비트 반전, 길이·ID·예약 영역·단위·모드 오류 |
+| [프레임](./test/test_wire.cpp) | 별도 계산한 7종 예제, 데이터 3,584개 단일 비트 반전, 길이·ID·예약 영역·단위·모드 오류 |
 | [설정 대조](./test/test_mapping.cpp) 및 [호스트](./test/test_host.cpp) | 두 보드별 12축, 합성 부호·영점·감속비, 정책 순서, 전 모드 값, 잘못된 배열과 범위, 만료와 재전송 |
 | [MCU 수신](./test/test_receiver.cpp) | 네 조각의 수신 순서 24가지, 유실·중복·혼합, 일괄 교체, STOP 우선, heartbeat, 재기동과 재사용 차단 |
 | [상태 수신](./test/test_telemetry.cpp) | 전원 신호 미확인과 0 구별, 수락·적용 순번, 지연 관측, 같은 시각의 위험 신호, 축별 고장·누락과 IMU |

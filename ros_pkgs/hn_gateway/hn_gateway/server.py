@@ -83,6 +83,28 @@ class Request(BaseHTTPRequestHandler):
     do_POST = do_GET
 
 
+class _Inbox(PriorityQueue):
+    """One consumer, with admission checked under the queue's producer lock."""
+
+    def __init__(self):
+        # 96 regular, 32 withdrawals, four extra slots per safety operation.
+        super().__init__(128 + 4 * 4)
+
+    def _put(self, job):
+        priority, _, _, op, _, _ = job
+        if priority == 2 and self._qsize() >= 96:
+            raise Full
+        if self._qsize() >= 128:
+            # At this point the only priority-1 commands are pause/cancel.
+            # They cannot use the stop reserve. Nor can key-up or logout
+            # retries consume one another's last slots.
+            if priority == 1 and op == "command":
+                raise Full
+            if sum(item[0] == priority and item[3] == op for item in self.queue) >= 4:
+                raise Full
+        super()._put(job)
+
+
 class Server(ThreadingHTTPServer):
     daemon_threads = True
     response_timeout = 4.
@@ -91,7 +113,7 @@ class Server(ThreadingHTTPServer):
 
     def __init__(self, gateway, campus, port, synthetic):
         self.gateway = gateway
-        self.pending, self.serial = PriorityQueue(128), count()
+        self.pending, self.serial = _Inbox(), count()
         self.assets = {path: ((STATIC / file).read_bytes(), mime) for path, (file, mime) in ASSETS.items()}
         self.assets["/map.png"] = campus.png(), "image/png"
         self.assets["/api/map"] = encode(dict(campus.metadata(), synthetic=synthetic, mode=gateway.mode)), "application/json"
@@ -106,13 +128,11 @@ class Server(ThreadingHTTPServer):
         if action == "stop" or op == "revoke":
             priority = 0
         elif op == "release" or action in ("pause", "cancel") or (
-                op == "teleop" and isinstance(body, dict) and body.get("pressed") is False):
+                op == "teleop" and isinstance(body, dict) and body.get("pressed") is False
+                and body.get("prepare") is not True):
             priority = 1
         else:
             priority = 2
-            # Keep room for withdrawal even if routine requests have backed up.
-            if self.pending.qsize() >= 96:
-                raise Full
         future = Future()
         self.pending.put_nowait((priority, next(self.serial), future, op, token, body))
         try:
@@ -130,36 +150,40 @@ class Server(ThreadingHTTPServer):
             except (LookupError, TypeError, ValueError, OverflowError, PermissionError) as exc:
                 future.set_exception(exc)
 
+    def _withdrawals(self):
+        # Only this thread dequeues. Never hold the producer lock while
+        # validating credentials or changing the patrol state.
+        # A continuous producer must not starve the lease/deadman tick.
+        for _ in range(self.pending.qsize()):
+            with self.pending.mutex:
+                if not self.pending.queue or self.pending.queue[0][0] >= 2:
+                    return
+            self._dispatch(self.pending.get_nowait())
+
     def run(self, stopped):
         threading.Thread(target=self.serve_forever, args=(.025,), daemon=True).start()
         deadline = time.monotonic()
         try:
             while not stopped.is_set():
-                try:
-                    job = self.pending.get(timeout=max(0, deadline - time.monotonic()))
-                except Empty:
-                    job = None
-                if job is not None and job[0] < 2:
-                    # A stop waiting behind a slow operation precedes the next
-                    # movement tick, including when a browser already timed out.
-                    self._dispatch(job)
-                    continue
+                # Leave even the oldest regular job on the heap during a
+                # tick, so a withdrawal arriving mid-tick can overtake it.
+                with self.pending.not_empty:
+                    self.pending.not_empty.wait_for(
+                        lambda: self.pending.queue, timeout=max(0, deadline - time.monotonic()))
                 now = time.monotonic()
                 if now >= deadline:
                     # Never catch up lost wall time by replaying past motion.
                     deadline = now + self.gateway.period
                     for _ in range(self.gateway.speed):
+                        self._withdrawals()
                         self.gateway.tick(self.gateway.period)
-                    # A full-period tick can leave an HTTP request waiting.
-                    # Service one now instead of pulling it out of the queue
-                    # and making it wait through another tick. The priority
-                    # queue still delivers stop and withdrawal first.
-                    if job is None and not stopped.is_set():
-                        try:
-                            job = self.pending.get_nowait()
-                        except Empty:
-                            continue
-                if job is not None:
+                # Service one request even if the tick used its entire
+                # period. The heap still prioritizes a newly arrived stop.
+                if not stopped.is_set():
+                    try:
+                        job = self.pending.get_nowait()
+                    except Empty:
+                        continue
                     self._dispatch(job)
         finally:
             self.shutdown()

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // M31 SIM. Independent brake timing on four virtual half-duplex lanes.
 #include "hn_board.h"
+#include "sim_safety.h"
 #include "virtual_motor.hpp"
 
 #include <fstream>
@@ -40,6 +41,7 @@ struct Rig {
     }
     for (unsigned leg = 0; leg < HN_LEGS; ++leg)
       CHECK(hn_board_flushed(&b, port(leg), boot));
+    hn_sim_supply(&b, boot+250);
     CHECK(hn_board_arm(&b, true, boot+250));
   }
 
@@ -47,7 +49,7 @@ struct Rig {
     while (b.runtime.serviced_us + HN_SERVICE_US <= now) {
       const uint32_t t = b.runtime.serviced_us + HN_SERVICE_US;
       CHECK(hn_board_service(&b, t));
-      hn_board_power(&b, true, t);
+      hn_sim_supply(&b, t);
     }
   }
 

@@ -63,12 +63,12 @@ void filters() {
     hn_fdcan f{};
     auto p = packet(id);
     const auto tx = p.frame;
-    const auto expected = id == 0x080 ? HN_FDCAN_STOP :
+    const auto expected = id == 0x080 ? HN_FDCAN_STOP : id == 0x081 ? HN_FDCAN_HANDOVER :
         (id == 0x100 || (id >= 0x120 && id <= 0x123)) ? HN_FDCAN_QUEUED : HN_FDCAN_FILTERED;
     CHECK(hn_fdcan_push(&f, &p, now - 3, now) == expected);
     p.frame.data[0] ^= 1;
     hn_frame got{};
-    if (expected != HN_FDCAN_FILTERED) {
+    if (expected == HN_FDCAN_STOP || expected == HN_FDCAN_QUEUED) {
       CHECK(hn_fdcan_pop(&f, &got, now + 1) == expected && equal(got, tx));
     }
     CHECK(hn_fdcan_pop(&f, &got, now + 2) == HN_FDCAN_EMPTY && equal(got, {}));
@@ -112,8 +112,12 @@ void queues(hn_identity id) {
     blocked(failed, reason);
   }
   auto stop = packet(0x080);
+  auto handover = packet(0x081);
+  CHECK(hn_fdcan_push(&f, &handover, now, now) == HN_FDCAN_HANDOVER);
+  CHECK(f.count == HN_FDCAN_DEPTH && f.tx_pending);
   CHECK(hn_fdcan_push(&f, &stop, now, now) == HN_FDCAN_STOP);
   CHECK(!f.count && !f.tx_pending && f.stop_pending);
+  CHECK(hn_fdcan_push(&f, &handover, now, now) == HN_FDCAN_FILTERED);
   CHECK(hn_fdcan_push(&f, &cmd, now, now) == HN_FDCAN_FILTERED);
   CHECK(!hn_fdcan_stage(&f, frames.data(), now));
   CHECK(hn_fdcan_pop(&f, &got, now) == HN_FDCAN_STOP && equal(got, stop.frame));

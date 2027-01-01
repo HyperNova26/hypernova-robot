@@ -17,6 +17,16 @@ def require(ok, reason):
         raise ValueError(reason)
 
 
+def check_physical_evidence(case, audit):
+    """A supported stop needs every axis reply and the independent dwell check."""
+    steps, wire, observer = audit["steps"], audit["wire"], audit["observer"]
+    require(type(steps) is int and wire.get("completed") == steps > 0
+            and wire.get("go_active") == wire.get("go_replies") == 12 * steps
+            and wire.get("crc_errors") == 0 and observer.get("state") == "SUPPORTED"
+            and observer.get("samples") == 4001 and observer.get("fault_latched") is False
+            and observer.get("automatic") is False, case+" physical evidence")
+
+
 def report(work, name):
     if name == "stops":
         raw = (work/"stops/summary.json").read_bytes()
