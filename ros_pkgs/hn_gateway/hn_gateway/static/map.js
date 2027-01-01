@@ -25,11 +25,11 @@ let grid,
   onPick;
 let visibility = { segments: [], track: [], editing: false };
 
-export async function setup(pick) {
+export async function setup(pick, atlas) {
   onPick = pick;
-  grid = await (await fetch("/api/map")).json();
+  grid = atlas ? atlas.grid : await (await fetch("/api/map")).json();
   campus = grid.mode === "SIM" && grid.synthetic === false && grid.sim_nogo === true;
-  img.src = "/map.png";
+  img.src = atlas ? "data:image/png;base64," + atlas.png : "/map.png";
   await img.decode();
   if (img.width !== grid.width || img.height !== grid.height) throw Error("지도 격자가 일치하지 않습니다.");
   $("mapname").textContent = grid.synthetic ? "합성 시험 지도" : campus ? "캠퍼스 v3 · 평면 지도" : "전정대 · PAIR360 v3";

@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 import * as map from "/map.js";
 
+// Optional bootstrap for an authenticated remote session. The local console
+// keeps its HTTP API and never falls back to it after a remote disconnect.
+const transport = window.hnTransport;
 const $ = (id) => document.getElementById(id),
   all = (s) => [...document.querySelectorAll(s)];
 const text = (id, value) => {
@@ -376,6 +379,7 @@ function ask(title, content, ok = "확인") {
   });
 }
 async function api(path, data) {
+  if (transport) return transport.request(path, data, token);
   const resp = await fetch("/api/" + path, {
     method: data ? "POST" : "GET",
     cache: "no-store",
@@ -415,11 +419,12 @@ async function refresh() {
   if (state.session.mine && state.teleop?.generation && !preparing && !ready && !manualGeneration)
     manual(null, false, state.teleop.generation).catch(() => {});
   text("latency", Math.round(lastGood - start) + " ms");
-  text("link", inSim() ? "웹 연결" : "로컬 연결");
+  text("link", transport ? "클라우드 연결" : inSim() ? "웹 연결" : "로컬 연결");
   $("link").classList.remove("bad");
   render();
 }
 function disconnected(message) {
+  if (transport && !transport.signal.aborted) return transport.close();
   frameTicket = null;
   lastGood = 0;
   text("link", inSim() ? "웹 연결 끊김" : "연결 끊김");
@@ -449,7 +454,8 @@ async function poll() {
   } catch (e) {
     disconnected(e.message);
   }
-  setTimeout(poll, tab === "manual" && supportsManual() ? 60 : inSim() ? 150 : 240);
+  if (!transport?.signal.aborted)
+    setTimeout(poll, tab === "manual" && supportsManual() ? 60 : inSim() ? 150 : 240);
 }
 setInterval(async () => {
   if (lastGood && performance.now() - lastGood >= 900) disconnected();
@@ -508,7 +514,7 @@ async function command(action, params = {}, op = "command") {
     try {
       result = await api(op, data);
     } catch (e) {
-      if ((e.status && e.status !== 503) || !current()) throw e;
+      if (transport || (e.status && e.status !== 503) || !current()) throw e;
       result = await api(op, data); // An uncertain response always reuses the original ID.
     }
     if (action === "ack") {
@@ -1650,7 +1656,13 @@ window.addEventListener("blur", () => resetManual(true));
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) resetManual(true);
 });
+transport?.signal.addEventListener("abort", () => {
+  token = "";
+  sessionId++;
+  disconnected();
+});
 window.addEventListener("pagehide", () => {
+  if (transport) return transport.close();
   if (token)
     fetch("/api/release", {
       method: "POST",
@@ -1667,12 +1679,13 @@ window.addEventListener("unhandledrejection", (e) => {
 });
 lockControls(false);
 map
-  .setup(pick)
+  .setup(pick, transport?.map)
   .then((meta) => {
     configureMode(meta);
     poll();
   })
   .catch((e) => {
+    if (transport) return transport.close("지도를 불러올 수 없습니다.");
     text("warning", "지도를 불러올 수 없습니다. " + e.message);
     $("warning").hidden = false;
   });
