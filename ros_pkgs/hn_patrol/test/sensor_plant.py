@@ -103,7 +103,6 @@ class SensorRig:
                                 acquired=bool(self.estimator.localizer.fix))
 
     def record(self, world, intent, before):
-        import json
         if self.stream is None:
             return
         plant, d, step = self._plant, world.driver, world.steps
@@ -119,4 +118,4 @@ class SensorRig:
                        stopped=world.sensor_stop_confirmed(), **self.decision)
             if self.drive.halt:
                 row["stop_observation"] = self.drive.stop_observation()
-        self.stream.write(json.dumps(row, separators=(",", ":"), allow_nan=False) + "\n")
+        self.stream.submit(row)

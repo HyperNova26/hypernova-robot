@@ -3,7 +3,6 @@
 """Local M8/M9/M24/M25/M26/M32/M33/M34/M35/M36/M42 web console and Nav2 trial in a fresh workspace."""
 import argparse
 from contextlib import ExitStack
-import json
 import os
 from pathlib import Path
 import signal
@@ -20,6 +19,7 @@ from hn_gateway.sim_gateway import SimGateway
 from hn_patrol.engine import Patrol
 from hn_patrol.route import CampusMap
 from planar_world import World
+from sim_recorder import Recorder
 from sim_support import require_local_domain, terminate
 
 
@@ -42,7 +42,7 @@ class RecordedGateway(SimGateway):
                    velocity=world.commands[-1][1:], lease=world.last_lease, applied=world.lease_generation,
                    charging=world.charging, docked=world.docked, blocked=world.blocked_reason,
                    stopped=self.driver.diag.get("stop_confirmed") == "true")
-        self.stream.write(json.dumps(row, separators=(",", ":"), allow_nan=False) + "\n")
+        self.stream.submit(row)
 
 
 def check_empty_domain():
@@ -73,6 +73,8 @@ def run(args, stack):
         inputs = CampusInputs.prepare(args.map, args.terrain, args.work, fault_trial=not (args.serve or recorded))
         campus = inputs.campus
         sensors = None
+        if args.m24 or args.m25:
+            stream = None if args.serve else stack.enter_context(Recorder(args.work/"ticks.jsonl"))
         if args.m36:
             from m36_plant import PatrolRig
             rig = PatrolRig
@@ -99,7 +101,6 @@ def run(args, stack):
             stack.callback(sensors.save)
         if args.m25:
             from sensor_plant import SensorRig
-            stream = None if args.serve else stack.enter_context((args.work / "ticks.jsonl").open("x"))
             sensors = SensorRig(campus, args.m25, stream)
         patrol_factory = Patrol
         if args.m36:
@@ -197,7 +198,6 @@ def run(args, stack):
         if args.serve:
             gateway = SimGateway(patrol, world, teleop=True)
         else:
-            stream = stack.enter_context((args.work / "ticks.jsonl").open("x", encoding="utf8"))
             gateway = RecordedGateway(patrol, world, stream)
         patrol.control_version = "M24-Web-Campus-v3"
     else:

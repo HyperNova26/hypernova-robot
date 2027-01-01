@@ -122,6 +122,23 @@ class SimGateway(Gateway):
                                    captured_at=self.patrol.clock(), run_id=g["run_id"],
                                    attempt=g["attempt"], goal_id=g["id"])
 
+    def _nav_sample(self, o):
+        """Current motion and any readiness veto shared with the SIM recorder."""
+        world, d = self.sim, self.driver
+        phase = ("CANCEL_UNCONFIRMED" if d.cancel_unconfirmed else "CANCELING" if d.canceling
+                 else "FOLLOWING" if d.handle and d.handle.accepted
+                 else "ACQUIRING" if d.goal else "IDLE")
+        now = int(self.clock() * 1000)
+        active = d.motion.active and d.motion.issued_ms <= now < d.motion.expires_ms
+        nav = dict(phase=phase, goal=d.goal["name"] if d.goal else None, clock_s=world.steps / 50,
+                   reason=o.fault or o.nav_fault or d.diag.get("reason", "STATE_STALE"), motion_reason=d.motion.reason,
+                   generation=d.motion.generation, active=active, stopped=o.still,
+                   actions=d.actions, canceled=d.canceled)
+        if getattr(world, "crossing_pending", False) and not world.crossing_clear(o.still):
+            nav["reason"] = o.fault or o.nav_fault or "WAIT_FOR_CLEARANCE"
+            return nav, True
+        return nav, False
+
     def snapshot(self):
         world, d = self.sim, self.driver
         o = self._observation(bool(self.token))
@@ -135,21 +152,11 @@ class SimGateway(Gateway):
             robot["control"] = "ESTOP" if robot["estop_latched"] else "ERROR"
         elif o.control == "NONE":
             robot["control"] = "PAUSED" if state["queue_state"] == "HELD" else "IDLE"
-        phase = ("CANCEL_UNCONFIRMED" if d.cancel_unconfirmed else "CANCELING" if d.canceling
-                 else "FOLLOWING" if d.handle and d.handle.accepted
-                 else "ACQUIRING" if d.goal else "IDLE")
         connected = d.follow.server_is_ready()
-        now = int(self.clock() * 1000)
-        active = d.motion.active and d.motion.issued_ms <= now < d.motion.expires_ms
-        nav = dict(connected=connected, ready=connected and o.safe and not o.nav_fault
-                   and not d.canceling and not self.patrol.storage_fault,
-                   phase=phase, goal=d.goal["name"] if d.goal else None, clock_s=world.steps / 50,
-                   reason=o.fault or o.nav_fault or d.diag.get("reason", "STATE_STALE"), motion_reason=d.motion.reason,
-                   generation=d.motion.generation, active=active, stopped=o.still,
-                   actions=d.actions, canceled=d.canceled, events=d.events[-24:],
-                   blocked_reason=world.blocked_reason)
-        if getattr(world, "crossing_pending", False) and not world.crossing_clear(o.still):
-            nav.update(ready=False, reason=o.fault or o.nav_fault or "WAIT_FOR_CLEARANCE")
+        nav, veto = self._nav_sample(o)
+        nav.update(connected=connected, ready=connected and o.safe and not o.nav_fault
+                   and not d.canceling and not self.patrol.storage_fault and not veto,
+                   events=d.events[-24:], blocked_reason=world.blocked_reason)
         if self.patrol.campus_status:
             nav["campus"] = self.patrol.campus_status()
             nav["ready"] = nav["ready"] and nav["campus"]["ready"]

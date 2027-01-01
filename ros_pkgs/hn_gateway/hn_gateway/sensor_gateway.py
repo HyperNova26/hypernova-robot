@@ -83,6 +83,13 @@ class PhysicsGateway(SensorGateway):
         o = super()._observation(connected)
         return replace(o, nav_fault=self.sim.drive.fault) if self.sim.drive.fault else o
 
+    def _nav_sample(self, o):
+        nav, veto = super()._nav_sample(o)
+        if self.sim.drive.event is not None:
+            nav["reason"] = self.sim.drive.fault or "SIM_RESTART_REQUIRED"
+            return nav, True
+        return nav, veto
+
     def snapshot(self):
         state = super().snapshot()
         nav = state["nav2"]
@@ -91,8 +98,6 @@ class PhysicsGateway(SensorGateway):
             nav["stop_observation"] = self.sim.drive.stop_observation()
             if self._diagnostics:
                 nav["diagnostics"] = self._diagnostics.current
-        if self.sim.drive.event is not None:
-            nav.update(ready=False, reason=self.sim.drive.fault or "SIM_RESTART_REQUIRED")
         return state
 
 
@@ -118,14 +123,19 @@ class SystemGateway(PhysicsGateway):
         super().__init__(patrol, world, teleop=True)
         patrol.control_version = "M32-MuJoCo-Campus-v3"
 
+    def _nav_sample(self, o):
+        nav, veto = super()._nav_sample(o)
+        if not o.station_available:
+            nav["reason"] = "INTERVENTION"
+            return nav, True
+        return nav, veto
+
     def snapshot(self):
         state = super().snapshot()
         state["nav2"]["system_sim"] = True
         if getattr(self.driver, "robot", None) is not None:
             state["robot"]["pose_validity"] = self.driver.robot.pose_validity.value
         state["teleop"]["forward_only"] = True
-        if not state["robot"]["station_available"]:
-            state["nav2"].update(ready=False, reason="INTERVENTION")
         return state
 
     def manual_block(self):

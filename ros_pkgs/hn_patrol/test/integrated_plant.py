@@ -18,6 +18,7 @@ from m23_world import START, require
 from m26_loop import BOARD, Drive, ZERO
 from m271_support import Catch
 from sensor_plant import SensorPlant, SensorRig, dock_prior
+from sim_recorder import Recorder
 
 
 def route(campus):
@@ -59,7 +60,7 @@ class IntegratedRig(SensorRig):
     def __init__(self, stack, campus, case, work, root, data, binary, *, record, policy=None, m35=False):
         self.work, self.case, self.campus = work, case, campus
         self.source = source(root, data)
-        self.stream = stack.enter_context((work/"ticks.jsonl").open("x")) if record else None
+        self.stream = stack.enter_context(Recorder(work/"ticks.jsonl")) if record else None
         self.rows = [] if record else deque(maxlen=1)
         call = stack.enter_context(bridge(binary, BOARD, self.rows))
         self.m35 = m35
@@ -171,7 +172,6 @@ class IntegratedRig(SensorRig):
 
     def save(self):
         if self.stream:
-            self.stream.flush()
             (self.work/"source.json").write_text(json.dumps(self.source, indent=2) + "\n")
             with gzip.open(self.work/"bus.jsonl.gz", "wt", compresslevel=2) as stream:
                 for row in self.rows:

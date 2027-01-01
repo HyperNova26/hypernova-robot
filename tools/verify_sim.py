@@ -24,7 +24,7 @@ from gait_assets import SCENE_FILES, SOURCE, TERRAIN
 QUICK = (FW.parent / "m43_pins", FW / "test_sim_workspace.py", FW / "test_m39_feedback.py",
          "runtime/test", "tools/m41_sim", "tools/m46_sim/test_offline.py", "tools/test_verify_sim.py",
          "tools/m47_sim", "tools/m48_sim", "tools/m6_sim/test_handoff.py", GATEWAY / "test_m48_gateway.py",
-         PATROL / "test_settle_cli.py",
+         PATROL / "test_settle_cli.py", PATROL / "test_sim_recorder.py", GATEWAY / "test_patrol_sample.py",
          PATROL / "test_engine.py", PATROL / "test_m42_absolute_fix.py", PATROL / "test_m42_recovery.py",
          GATEWAY / "test_m41_dispatch.py", GATEWAY / "test_m42_gateway.py")
 ASSETS = ("nav2_v3/map.yaml", "nav2_v3/map.png", "nav2_v3/keepout_mask.yaml", "nav2_v3/keepout_mask.png",

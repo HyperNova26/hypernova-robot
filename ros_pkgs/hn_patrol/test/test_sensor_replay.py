@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Unlabelled SIM streams and negative controls for the M25 offline auditor."""
 import json
-from io import StringIO
 from types import SimpleNamespace
 
 import numpy as np
@@ -23,8 +22,8 @@ def campus():
 
 def trace(campus, case):
     """Drive the real recorder using only a stand-in for the ROS lease and goal."""
-    output = StringIO()
-    rig = SensorRig(campus, case, output)
+    output = []
+    rig = SensorRig(campus, case, SimpleNamespace(submit=output.append))
     world = SimpleNamespace(driver=SimpleNamespace(diag={}))
     attempt, held, done, held_steps = 1, False, False, 0
     for k in range(1, 600):
@@ -54,7 +53,7 @@ def trace(campus, case):
             break
         if rig.estimator.status(k/50)["latched"]:
             held = True
-    return [json.loads(line) for line in output.getvalue().splitlines()]
+    return json.loads(json.dumps(output, allow_nan=False))
 
 
 def audit(folder, campus, rows, case="patrol"):

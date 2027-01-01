@@ -87,6 +87,17 @@ def test_gc_observer_is_removed_even_on_failed_run():
     assert start <= end and generation == 2
 
 
+def test_handoff_cost_only_counts_collections_overlapping_the_sample():
+    trace = Timing()
+    trace.begin(1)
+    trace.row.update(window_ns=NOW, commit_ns=None,
+                     collections=[(10, 30, 1), (90, 110, 2), (120, 130, 0)])
+    trace.row["marks"].update(record=(20, 0), record_done=(100, 0))
+    trace.begin(2)
+    trace.row.update(window_ns=NOW+20_000_000, commit_ns=None)
+    assert trace.report()["recording"] == dict(samples=1, peak_ms=80/1e6, total_ms=80/1e6, gc_overlap_ms=20/1e6)
+
+
 def test_same_reason_or_zero_command_alone_is_insufficient():
     p = dict(seq=300, run_id=4, mode=1, generation=2)
     r = dict(p, seq=303, retired=False, velocity=[.45, 0, 0], twist=[.45, 0, 0], issued_ms=997, received_ms=998.)

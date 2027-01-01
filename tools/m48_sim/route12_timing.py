@@ -44,6 +44,7 @@ class Timing:
         self.row = self.first_veto = self.slowest = self.worst_interval = None
         self.counts, self.max_ms = Counter(), {}
         self.gc_start = None
+        self.recording = dict(samples=0, peak_ms=0., total_ms=0., gc_overlap_ms=0.)
 
     def __enter__(self):
         gc.callbacks.append(self.collection)
@@ -106,6 +107,15 @@ class Timing:
                                            from_commit_ms=(row["window_ns"] - previous["commit_ns"])/1e6)
         self.recent.append(row)
         self.counts["ticks"] += 1
+        if "record_done" in row["marks"]:
+            start, end = (row["marks"][name][0] for name in ("record", "record_done"))
+            elapsed = (end-start)/1e6
+            stats = self.recording
+            stats["samples"] += 1
+            stats["total_ms"] += elapsed
+            stats["peak_ms"] = max(stats["peak_ms"], elapsed)
+            for a, b, _ in row.get("collections", ()):
+                stats["gc_overlap_ms"] += max(0, min(b, end) - max(a, start))/1e6
         if "patrol" not in row:
             return
         self.counts["motion_requests"] += 1
@@ -130,6 +140,7 @@ class Timing:
         self.finish()
         return dict(simulation_only=True, period_ms=CONTROL_MS, minimum_ms=MIN_MOTION_MS,
                     mark_clocks_ns=["monotonic", "thread_cpu"], counts=self.counts, motion_max_ms=self.max_ms,
+                    recording=self.recording,
                     slowest_motion=self.slowest, worst_interval=self.worst_interval,
                     veto=bool(self.first_veto), history=self.first_veto or list(self.recent))
 
