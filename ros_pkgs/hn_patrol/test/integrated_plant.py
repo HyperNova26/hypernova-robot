@@ -111,10 +111,14 @@ class IntegratedRig(SensorRig):
         limit, ttl = 0, 40
         if any(cmd):
             manual = world.manual
+            manual_ms = int(manual.app.motion * 1000) if manual and manual.generation else None
             limit, ttl = motion_budget(
                 now, stamps, lease_ms=expires, operator_ms=intent["deadline_ms"], motion_ms=d.motion.expires_ms,
-                manual_ms=int(manual.app.motion * 1000) if manual and manual.generation else None)
-            if not ttl or not d.observation().safe:
+                manual_ms=manual_ms)
+            safe = d.observation().safe if ttl else None
+            if world.timing:
+                world.timing.admission(world, now, stamps, intent["deadline_ms"], manual_ms, limit, ttl, safe)
+            if not ttl or not safe:
                 cmd, fault, ttl = ZERO, "MOTION_LEASE_EXPIRED", 40
         terminal = self.terminal(d, intent, fault)
         self.decision = dict(window_ns=now, source_ms=stamps, limit_ms=limit, ttl_ms=ttl, terminal=terminal,
@@ -128,6 +132,8 @@ class IntegratedRig(SensorRig):
                 row, cmd, world.speed_scale, run_id=d.run if d else None,
                 receiver=world.nav.sampled_decision if d else None, commit=world.nav.commit_motion)
             self.decision["ttl_ms"] = row["ttl_ms"]
+            if world.timing:
+                world.timing.mark("sensors")
         else:
             drive.step(cmd, world.lease_generation, terminal, ttl, world.speed_scale,
                        manual=bool(getattr(self, "omni", False) and world.manual and world.manual.generation))

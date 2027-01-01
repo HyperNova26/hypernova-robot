@@ -23,7 +23,7 @@ usage() {
     echo "       bash test/verify_sim.sh --m35 [handoff|complete|crc]" >&2
     echo "       bash test/verify_sim.sh --m36 [patrol|blocked|stall|missing|return|--serve [--port PORT]]" >&2
     echo "       bash test/verify_sim.sh --m38|--m39|--m40|--m41" >&2
-    echo "       bash test/verify_sim.sh --m48|--route12" >&2
+    echo "       bash test/verify_sim.sh --m48|--route12|--timing-probe" >&2
     echo "       bash test/verify_sim.sh --m42 [recover|mismatch|--serve [--port PORT]]" >&2
     echo "       bash test/verify_sim.sh --m27-1" >&2
     exit 2
@@ -35,13 +35,15 @@ acceptance=0
 recovery=0
 remote=0
 route12=0
+route_args=()
 if [[ ${1:-} == --m48 ]]; then
     [[ $# == 1 ]] || usage
     remote=1
     set -- --m42
-elif [[ ${1:-} == --route12 ]]; then
+elif [[ ${1:-} == --route12 || ${1:-} == --timing-probe ]]; then
     [[ $# == 1 ]] || usage
     route12=1
+    if [[ $1 == --timing-probe ]]; then route_args=(--timing-probe); fi
     set -- --m36 patrol
 fi
 if [[ ${1:-} == --m42 ]]; then
@@ -365,7 +367,7 @@ if ((stage >= 10)); then
             exec "${console[@]}" --work "$work" "--$milestone" "$demo" "$@"
         fi
         if (( route12 )); then
-            exec python3 -Bu "$root/tools/m48_sim/route12.py" --root "$work" --out "$work/route12" --data "$data"
+            exec python3 -Bu "$root/tools/m48_sim/route12.py" --root "$work" --out "$work/route12" --data "$data" "${route_args[@]}"
         fi
         if (( remote )); then
             console+=(--remote)

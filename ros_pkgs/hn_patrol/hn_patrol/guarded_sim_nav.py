@@ -22,6 +22,7 @@ class GuardedSimNav(SimNav):
                 or os.getenv("ROS_STATIC_PEERS") or not 0 < int(os.getenv("ROS_DOMAIN_ID", "0")) <= 232):
             raise ValueError("GuardedSimNav requires a dedicated localhost SIM domain")
         self.lease = VelocityLease(run_id)
+        self._decision_ns = 0
         self._guard_gid = None
         super().__init__(mount_pos=mount_pos, mount_rot=mount_rot, cmd_timeout_s=.08)
         try:
@@ -46,7 +47,11 @@ class GuardedSimNav(SimNav):
                 self.lease.revoke()
                 return
             self._guard_gid = gid
-            self.lease.observe(msg, time.monotonic_ns() // 1_000_000)
+            seq = self.lease.seq
+            received = time.monotonic_ns()
+            self.lease.observe(msg, received // 1_000_000)
+            if self.lease.seq != seq:
+                self._decision_ns = received
 
     def command(self):
         return self.command_sample()[0]
@@ -80,6 +85,8 @@ class GuardedSimNav(SimNav):
             # M35 consumes the exact decision paired with this Twist, never
             # the potentially newer sample on the patrol's other subscription.
             lease = self.lease
+            # Keep Motion receipt distinct from the compatibility Twist timestamp.
+            self.sampled_decision_ns = self._decision_ns
             self.sampled_decision = dict(run_id=lease.run_id, generation=lease.generation, mode=lease.mode,
                                          seq=lease.seq, issued_ms=lease.issued, expires_ms=lease.expires,
                                          velocity=list(lease.velocity) if lease.velocity is not None else None,

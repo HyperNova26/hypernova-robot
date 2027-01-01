@@ -12,6 +12,29 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]/"runtime/jetson"))
 from l3_run import MODE, check, digest
 
 
+def stream_evidence(jetson, report, steps):
+    """Cross-check the three reader builds and the silent, still-open SIM pipe."""
+    checks, probe = report.get("stream_checks"), report.get("stream")
+    require(type(steps) is int and steps > 0 and isinstance(checks, dict) and isinstance(probe, dict),
+            "missing L3 stream evidence")
+    cases = checks.get("checks")
+    require(type(cases) is int and cases >= 25 and equal(checks, dict(checks=cases, watchdog_ms=120,
+            simulation_only=True, hardware_approved=False, tx_frames=0))
+            and all(equal(read(jetson/(target+".stream.json")), checks)
+                    for target in ("native", "sanitized", "l3-observer")), "L3 stream checks differ")
+    groups = min(25, steps)
+    terminal = dict(board="L3", simulation_only=True, hardware_approved=False, tx_frames=0,
+                    motion_allowed=False, restart_allowed=False, body_support="UNKNOWN", bus_mv=None,
+                    estop=None, contactor_closed=None, event="REJECT", reason="TIMEOUT", valid=False,
+                    complete=groups)
+    # The watchdog starts at STATUS, before the last leg frame completes.
+    written, received = probe.get("silent_us_from_last_write"), probe.get("silent_us_after_last_frame")
+    require(type(written) is type(received) is int and 120_000 <= written <= 3_000_000
+            and 0 <= received <= written and equal(probe, dict(groups=groups, matched_axes=12*groups,
+                silent_us_from_last_write=written, silent_us_after_last_frame=received,
+                terminal=terminal, stale_session_rejected=True)), "invalid L3 stream timeout")
+
+
 def verify(folder, bus, steps):
     report = read(folder/"summary.json")
     chain = read(folder/"chain.json")
@@ -22,6 +45,7 @@ def verify(folder, bus, steps):
             and report["native_match"] is True and report["reset_verified"] is True
             and report["observer_checks"] >= 84 and report["mcu_rejections"] >= 26
             and report["disturbed_streams"] >= 14 and report["damaged_files_rejected"] == 6, "L3 checks")
+    stream_evidence(folder/"jetson", report, steps)
     manifest = check(folder/"L3", report["manifest_sha256"])
     require(report["session"] == manifest["session"] == [123, 456, 1]
             and manifest["files"]["stm32-sim.elf"] == digest(folder/"arm/l3-observer.elf")

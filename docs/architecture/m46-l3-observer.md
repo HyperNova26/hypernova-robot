@@ -45,13 +45,29 @@ J7~J10의 다리 배치는 임시로 정했다. 모터 ID 0~2, 방향, 영점, �
    각 축은 위치(mrad), 속도(mrad/s), 토크(mN·m), 온도(0.1 °C), 고장 코드 순이다. `valid=true`는 해당 관측만 유효하다는 뜻이다.
    안전 상태와 전압은 미확인으로 남기고 기체 지지는 `UNKNOWN`으로 표시한다.
 5. 시간 초과, 고장, 세션 변경이나 입력 종료 시 이전 축 값을 지운 종료 기록을 낸다. 재접속 시 호출자가 새 세션을 지정해야 한다.
-   시험용 세션은 `123 / 456 / 1`이다. 세션 발급과 실제 통신 단절 감시는 검증 범위 밖이다.
+   시험용 세션은 `123 / 456 / 1`이다. 세션 발급과 물리 통신선 단절은 검증 범위 밖이다.
 6. [호스트 진단기](../../tools/m46_sim/diagnostics.py)가 별도 프로세스에서 로컬 ROS 2 Fast DDS의 `/sim/l3/diagnostics`를 구독한다.
    기본 표본은 WARN 3건과 종료 STALE 1건이다. ARM64 수신기는 ROS에 의존하지 않는다.
 
-시간은 가상 시계로 진행한다. 20 ms마다 응답 12개를 40 µs 간격으로 배치하고 10 µs 뒤 DMA 콜백을 호출한다.
+기록 재생은 가상 시계로 진행한다. 20 ms마다 응답 12개를 40 µs 간격으로 배치하고 10 µs 뒤 DMA 콜백을 호출한다.
 500 µs 안에 한 묶음을 완성한다. ARM64 수신기는 각 기록과 무응답 시각을 나타내는 빈 기록에서 120 ms 만료를 검사한다.
 32비트 µs 시계가 넘치기 전까지만 재생한다. 이 수치들은 물리 버스 지연이나 Jetson 실시간 성능 측정값으로 사용할 수 없다.
+
+## 연결을 유지한 채 수신이 멎는 경우
+
+실행기의 `--stream HOST_BOOT MCU_BOOT GENERATION` 옵션은 표준 입력으로 연결된 로컬 파이프 또는
+Unix 스트림 소켓에서 72바이트 CAN FD 형식을 읽는다. 80바이트 재생 기록 앞의 가상 시각 8바이트는 제거한다.
+세션은 호출자가 지정하고 관측 결과는 한 줄에 JSON 한 건씩 즉시 출력한다. `--diagnostics`는 기존 유한 재생에만 사용한다.
+
+- 수신기는 `CLOCK_MONOTONIC`과 `poll`을 사용한다. 시작 후 120 ms 안에 첫 12축 묶음이 완성되어야 한다.
+  이후에는 직전 완성 묶음의 STATUS 첫 바이트 수신 시각에서 120 ms가 지나면 만료된다.
+  다음 STATUS만 받거나 프레임 일부를 받아도 이전 관측의 기한은 늘어나지 않는다.
+- MCU 시각은 묶음마다 20 ms씩 증가해야 한다. 연속 프레임을 한꺼번에 읽을 수 있지만,
+  첫 STATUS 기준으로 MCU 진행보다 120 ms 이상 뒤처진 묶음은 폐기한다.
+  수신 시각은 로컬 프로세스가 읽은 시각이다. 송신 전에 쌓인 대기 시간은 측정할 수 없다.
+- 무응답이면 `REJECT/TIMEOUT`, 정상 입력 종료면 `END/EOF`로 끝난다. 두 경우 모두 `valid=false`이며 축 값은 없다.
+  출력 파이프가 막혀 종료 기록을 쓸 수 없으면 오류 종료한다. 소비자는 종료·읽기 오류에도 마지막 관측을 폐기해야 한다.
+  재접속 시 새 세션을 지정해 새 수신기를 실행한다. 이전 프로세스의 식별자 이력은 보관하지 않는다.
 
 ## 로컬 재현
 
@@ -80,6 +96,23 @@ expected=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["mani
 python3 -IB runtime/jetson/l3_run.py "$work/L3" --sha256 "$expected" --emulate
 ~~~
 
+전용 검사는 위 패키지를 스트림 모드로도 실행한다. [시험 코드](../../tools/m46_sim/verify.py)가 가상 MCU의 출력을
+최대 25주기까지 20 ms 간격으로 공급한 뒤 송신 측을 닫지 않고 만료 기록을 기다린다.
+`summary.json`의 `stream`에 비교한 축 수, 마지막 쓰기와 마지막 프레임부터 종료 관측까지의 시간, 이전 세션 거부 여부가 남는다.
+기본 표본으로 아래 명령을 실행하면 완성 기록 세 건 다음에 `TIMEOUT`이 출력되고 수신기는 종료 코드 1을 반환한다.
+
+~~~bash
+python3 - "$work/L3/sample.bin" <<'PY' | python3 -IB runtime/jetson/l3_run.py "$work/L3" --sha256 "$expected" --emulate --stream 123 456 1
+import pathlib, sys, time
+data = pathlib.Path(sys.argv[1]).read_bytes()
+for start in range(0, len(data), 400):
+    sys.stdout.buffer.write(b"".join(data[i+8:i+80] for i in range(start, start+400, 80)))
+    sys.stdout.buffer.flush()
+    time.sleep(.02)
+time.sleep(.5)
+PY
+~~~
+
 기존 R7 SIM의 정상 모터 응답을 길게 재생하려면 동일한 검사 명령의 두 번째 인자로 `recover/bus.jsonl.gz`, `mismatch/bus.jsonl.gz` 또는 `patrol/bus.jsonl.gz`를 준다.
 출력 경로는 새로 지정한다. [대조 코드](../../tools/m46_sim/m46_capture.py)는 원래 명령을 제외하고 응답 바이트에 가상 시각을 다시 부여한다.
 원본이 없으면 기본 표본만 확인하고 `summary.json`의 `recorded`가 `null`로 남는다.
@@ -90,7 +123,7 @@ python3 -IB runtime/jetson/l3_run.py "$work/L3" --sha256 "$expected" --emulate
 | --- | --- |
 | 배선과 호스트 빌드 분리 | L3 26건, 기존 보드 35건, 오프라인 4건 통과 |
 | 가상 MCU | 기본 3주기에서 GO 응답 36개와 IF-12 기록 15개 대조. 오류 26종 거부. 호스트와 Cortex-M4 결과 일치 |
-| Jetson용 수신기 | 호스트, ASan·UBSan, QEMU ARM64에서 동일한 84건 통과 |
+| Jetson용 수신기 | 호스트, ASan·UBSan, QEMU ARM64에서 각각 기록 재생 84건과 [스트림 검사](../../runtime/jetson/l3/check_stream.py) 25건 |
 | 가상 MCU 출력 교란 | 유실·중복·절단·시간 초과·세션 변경 14건 차단. 패키지 파일 6개를 각각 손상시킨 경우 모두 실행 거부 |
 | M45 위치 복구 기록 재생 | 1,508주기, GO 응답 18,096개, IF-12 기록 7,540개. 원시값으로 다시 계산한 축별 관측과 일치 |
 | 이번 R7 회귀 기록 3건 재생 | 정상 순찰 4,925주기, 위치 복구 1,475주기, 위치 불일치 774주기. GO 응답 86,088개와 IF-12 기록 35,870개 대조 |

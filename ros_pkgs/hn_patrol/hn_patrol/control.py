@@ -6,6 +6,7 @@ from numbers import Real
 
 STATE_VALID_MS = 120
 CONTROL_MS = 20
+MIN_MOTION_MS = 23
 
 
 def state_window(source_ms, now_ns):
@@ -31,7 +32,7 @@ def motion_budget(now_ns, source_ms, *, lease_ms, operator_ms, motion_ms, manual
     if manual_ms is not None:
         limit = min(limit, manual_ms)
     ttl = min(40, limit - (now_ns + 999_999) // 1_000_000)
-    return limit, ttl if ttl >= 23 and state_window(source_ms, now_ns) else 0
+    return limit, ttl if ttl >= MIN_MOTION_MS and state_window(source_ms, now_ns) else 0
 
 
 def stop():

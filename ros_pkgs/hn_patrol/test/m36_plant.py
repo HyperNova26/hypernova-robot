@@ -21,6 +21,19 @@ class CampusTrot(OmniTrot):
         return ramp * min(scale, .65 + abs(vx))
 
 
+class TimedFixture(Fixture):
+    def __init__(self, timing):
+        super().__init__(CampusTrot())
+        self.timing = timing
+
+    def act(self, state):
+        self.timing.mark("actor")
+        try:
+            return super().act(state)
+        finally:
+            self.timing.mark("actor_done")
+
+
 def actor(mode):
     return Fixture(CampusTrot())
 
@@ -43,8 +56,9 @@ class RangeSensors(PhysicalSensors):
 
 
 class PatrolRig(PilotRig):
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, m35=True, policy=actor, **kwargs)
+    def __init__(self, *args, timing=None, **kwargs):
+        factory = actor if timing is None else lambda mode: TimedFixture(timing)
+        super().__init__(*args, m35=True, policy=factory, **kwargs)
         self.drive.monitor_supply()
         self._plant = RangeSensors(self.campus, self.case)
         self.scenario = self.case

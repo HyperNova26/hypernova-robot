@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A valid observation grants no authority, including after EOF."""
+"""A valid observation grants no authority, including after EOF or silence."""
+import json
+
 import pytest
 
-from .l3 import observations
+from .l3 import observations, stream_evidence
 
 
 @pytest.mark.parametrize("index, change", [
@@ -19,3 +21,68 @@ def test_passive_records(index, change):
     rows[index].update(change)
     with pytest.raises(ValueError):
         observations(rows, 1)
+
+
+def live_report(folder, groups):
+    checks = dict(checks=25, watchdog_ms=120, hardware_approved=False, simulation_only=True, tx_frames=0)
+    for target in ("native", "sanitized", "l3-observer"):
+        (folder/(target+".stream.json")).write_text(json.dumps(checks))
+    terminal = dict(board="L3", simulation_only=True, hardware_approved=False, tx_frames=0,
+                    motion_allowed=False, restart_allowed=False, body_support="UNKNOWN", bus_mv=None,
+                    estop=None, contactor_closed=None, event="REJECT", reason="TIMEOUT", valid=False,
+                    complete=groups)
+    return dict(stream_checks=checks, stream=dict(groups=groups, matched_axes=12*groups, terminal=terminal,
+                stale_session_rejected=True, silent_us_from_last_write=120_050, silent_us_after_last_frame=119_990))
+
+
+@pytest.mark.parametrize("steps, groups", [(1, 1), (2, 2), (25, 25), (1562, 25)])
+def test_stream_recording_length(tmp_path, steps, groups):
+    stream_evidence(tmp_path, live_report(tmp_path, groups), steps)
+    with pytest.raises(ValueError):
+        stream_evidence(tmp_path, live_report(tmp_path, 3), steps)
+
+
+@pytest.mark.parametrize("change", [
+    dict(groups=True), dict(matched_axes=24), dict(stale_session_rejected=1), dict(stale_session_rejected=False),
+    dict(silent_us_from_last_write=119_999), dict(silent_us_from_last_write=3_000_001),
+    dict(silent_us_after_last_frame=-1), dict(silent_us_after_last_frame=120_051),
+    dict(silent_us_after_last_frame=False), dict(silent_us_from_last_write=120_050.0),
+])
+def test_stream_tampering(tmp_path, change):
+    report = live_report(tmp_path, 1)
+    report["stream"].update(change)
+    with pytest.raises(ValueError):
+        stream_evidence(tmp_path, report, 1)
+
+
+@pytest.mark.parametrize("change", [
+    dict(event="END"), dict(reason="EOF"), dict(valid=True), dict(complete=0), dict(axes=[]),
+    dict(restart_allowed=True), dict(motion_allowed=True), dict(tx_frames=False), dict(hardware_approved=True),
+    dict(estop=False), dict(body_support="SUPPORTED"),
+])
+def test_stream_terminal_tampering(tmp_path, change):
+    report = live_report(tmp_path, 1)
+    report["stream"]["terminal"].update(change)
+    with pytest.raises(ValueError):
+        stream_evidence(tmp_path, report, 1)
+
+
+@pytest.mark.parametrize("change", [
+    dict(checks=24), dict(checks=25.0), dict(watchdog_ms=121), dict(simulation_only=1),
+    dict(hardware_approved=True), dict(tx_frames=False),
+])
+def test_consistently_unsafe_builds(tmp_path, change):
+    report = live_report(tmp_path, 1)
+    report["stream_checks"].update(change)
+    for path in tmp_path.glob("*.stream.json"):
+        path.write_text(json.dumps(report["stream_checks"]))
+    with pytest.raises(ValueError):
+        stream_evidence(tmp_path, report, 1)
+
+
+@pytest.mark.parametrize("target", ["native", "sanitized", "l3-observer"])
+def test_mixed_stream_builds(tmp_path, target):
+    report = live_report(tmp_path, 1)
+    (tmp_path/(target+".stream.json")).write_text(json.dumps(dict(report["stream_checks"], checks=26)))
+    with pytest.raises(ValueError):
+        stream_evidence(tmp_path, report, 1)

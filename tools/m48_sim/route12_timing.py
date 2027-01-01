@@ -1,0 +1,198 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Bounded SIM-only flight recorder. No writes to the guard, clocks or grants."""
+from collections import Counter, deque
+import gc
+import time
+
+from hn_patrol.control import CONTROL_MS, MIN_MOTION_MS, STATE_VALID_MS
+
+
+def budget(now, stamps, deadlines, safe):
+    """Explain the original admission, before a possible switch to posture hold."""
+    remaining = {k: v - (now + 999_999)//1_000_000 for k, v in deadlines.items() if v is not None}
+    short = [k for k, v in remaining.items() if v < MIN_MOTION_MS]
+    for key, stamp in zip(("robot", "assessment", "decision"), stamps, strict=True):
+        if type(stamp) is not int or stamp <= 0 or not 0 <= now - stamp*1_000_000 < (STATE_VALID_MS - CONTROL_MS)*1_000_000:
+            short.append(key + "_window")
+    if safe is False:
+        short.append("unsafe_observation")
+    return dict(deadlines_ms=deadlines, remaining_ms=remaining, blockers=short)
+
+
+def spans(row):
+    """Durations include waits. A spin poll is not proof of callback delivery."""
+    m = row["marks"]
+    times = {k: v[0] for k, v in m.items()}
+    times.update(window=row["window_ns"], commit=row.get("commit_ns"))
+    for key, start, end in (
+            ("period", "begin", "next"), ("pre_sample", "begin", "sample"),
+            ("sample", "sample", "window"), ("to_actor", "window", "actor"),
+            ("actor", "actor", "actor_done"), ("to_commit", "window", "commit"),
+            ("after_commit", "commit", "sensors"), ("sensors", "sensors", "publish"),
+            ("publish", "publish", "patrol"), ("patrol", "patrol", "spin"),
+            ("work_before_spin", "begin", "spin"), ("spin_and_top_up", "spin", "serviced"),
+            ("after_service", "serviced", "next"), ("camera_and_gateway", "serviced", "operator_done"),
+            ("record", "record", "record_done")):
+        if times.get(start) is not None and times.get(end) is not None:
+            yield key, (times[end]-times[start])/1e6
+
+
+class Timing:
+    """Keep recent samples, the first veto and the worst moving period in memory."""
+    def __init__(self):
+        self.recent = deque(maxlen=64)
+        self.row = self.first_veto = self.slowest = self.worst_interval = None
+        self.counts, self.max_ms = Counter(), {}
+        self.gc_start = None
+
+    def __enter__(self):
+        gc.callbacks.append(self.collection)
+        return self
+
+    def __exit__(self, *exc):
+        gc.callbacks.remove(self.collection)
+        self.finish()
+
+    def collection(self, phase, info):
+        # Observe pauses on any Python thread. Never trigger or disable GC.
+        if phase == "start":
+            self.gc_start = time.monotonic_ns()
+        elif self.gc_start is not None and self.row is not None:
+            end = time.monotonic_ns()
+            self.row.setdefault("collections", []).append((self.gc_start, end, info["generation"]))
+            self.gc_start = None
+
+    def mark(self, name):
+        if self.row is not None:
+            self.row["marks"][name] = (time.monotonic_ns(), time.thread_time_ns())
+
+    def begin(self, step):
+        start = time.monotonic_ns(), time.thread_time_ns()
+        if self.row is not None:
+            self.row["marks"]["next"] = start
+            self.finish()
+        self.row = dict(step=step, marks=dict(begin=start))
+
+    def admission(self, world, now, stamps, operator, manual, limit, ttl, safe):
+        d = world.driver
+        m = d.motion
+        deadlines = dict(receiver=world.last_lease[2], patrol=m.expires_ms, operator=operator, manual=manual)
+        self.row.update(patrol=dict(run_id=m.run_id, generation=m.generation, mode=m.mode, seq=m.seq,
+                                    issued_ms=m.issued_ms, received_ns=d.decision_received_ns),
+                        receiver=world.nav.sampled_decision, receiver_ns=world.nav.sampled_decision_ns,
+                        source_ms=stamps, sample_ms=world.last_lease[0], limit_ms=limit, motion_ttl_ms=ttl,
+                        safe=safe, **budget(now, stamps, deadlines, safe))
+
+    def serviced(self, world):
+        self.mark("serviced")
+        d, rig = world.driver, world.sensors
+        evidence = rig.decision["policy"]
+        self.row.update(window_ns=rig.decision["window_ns"], commit_ns=evidence.get("commit_ns"),
+                        grant_seq=evidence.get("grant_seq"), final_seq=evidence.get("final_seq"),
+                        refusal=evidence.get("refusal"), applied=world.drive.command,
+                        service=world.service, serviced_seq=d.motion.seq, serviced_ns=d.decision_received_ns,
+                        phase=d.patrol.state["phase"], reason=d.patrol.state["reason"])
+
+    def finish(self):
+        row = self.row
+        self.row = None
+        if not row or "window_ns" not in row:
+            return
+        if self.recent and self.recent[-1]["commit_ns"] is not None:
+            previous = self.recent[-1]
+            interval = (row["window_ns"] - previous["window_ns"])/1e6
+            if self.worst_interval is None or interval > self.worst_interval["ms"]:
+                self.worst_interval = dict(ms=interval, before=previous, after=row,
+                                           from_commit_ms=(row["window_ns"] - previous["commit_ns"])/1e6)
+        self.recent.append(row)
+        self.counts["ticks"] += 1
+        if "patrol" not in row:
+            return
+        self.counts["motion_requests"] += 1
+        if row["grant_seq"] is not None:
+            self.counts["commits"] += 1
+        if row["receiver"]["seq"] > row["patrol"]["seq"]:
+            self.counts["receiver_ahead"] += 1
+        for start, end, _ in row.get("collections", ()):
+            self.max_ms["gc"] = max(self.max_ms.get("gc", 0), (end-start)/1e6)
+        if (row["blockers"] or row["refusal"]) and self.first_veto is None:
+            self.first_veto = list(self.recent)
+        for name, value in spans(row):
+            if name == "period" and value > self.max_ms.get(name, -1):
+                self.slowest = row
+            self.max_ms[name] = max(value, self.max_ms.get(name, -1))
+        if row["marks"]["spin"][0] - row["marks"]["begin"][0] >= CONTROL_MS*1_000_000:
+            self.counts["work_exceeded_period"] += 1
+        if not row["service"]["prior"]:
+            self.counts["top_up_only"] += 1
+
+    def report(self):
+        self.finish()
+        return dict(simulation_only=True, period_ms=CONTROL_MS, minimum_ms=MIN_MOTION_MS,
+                    mark_clocks_ns=["monotonic", "thread_cpu"], counts=self.counts, motion_max_ms=self.max_ms,
+                    slowest_motion=self.slowest, worst_interval=self.worst_interval,
+                    veto=bool(self.first_veto), history=self.first_veto or list(self.recent))
+
+
+class ObserverGap:
+    """One bounded loss of positive AUTO updates on the patrol subscription alone."""
+    def __init__(self):
+        self.owner = None
+        self.skipped = []
+        self.armed_step = None
+
+    def arm(self, world):
+        d, cmd = world.driver, world.drive.command
+        m = d.motion
+        if (self.armed_step is None and world.timing.counts["commits"] >= 50 and cmd[0] > .2
+                and not d.canceling and m.active and m.mode == m.AUTO and m.generation == d.gen
+                and "grant_seq" in world.drive.evidence):
+            self.armed_step = world.steps
+            self.owner = d.run, d.gen
+            self.until_ns = time.monotonic_ns() + 80_000_000
+
+    def observer(self, base):
+        gap = self
+
+        class Delayed(base):
+            def _decision(self, msg):
+                if gap.owner is not None:
+                    v = msg.twist
+                    if (time.monotonic_ns() < gap.until_ns and not self.canceling and msg.active
+                            and msg.mode == msg.AUTO and msg.seq > self.motion.seq
+                            and (msg.run_id, msg.generation) == gap.owner and self.gen == msg.generation
+                            and v.linear.x > 0 and v.linear.y == 0):
+                        gap.skipped.append(dict(seq=msg.seq, issued_ms=msg.issued_ms, at_ns=time.monotonic_ns()))
+                        return
+                    # Never hide a withdrawal, zero, changed owner or mode.
+                    gap.owner = None
+                super()._decision(msg)
+
+        return Delayed
+
+    def assessed(self, stamp):
+        pass  # World freshness hook. The normal M1 check is unchanged.
+
+
+def reproduced(report, result):
+    """This verdict only covers the injected cause and the stop, never route completion."""
+    if not report["veto"] or not report["skipped"] or len(report["history"]) < 2:
+        return False
+    prior, row = report["history"][-2:]
+    r, p = row["receiver"], row["patrol"]
+    derived = budget(row["window_ns"], row["source_ms"], row["deadlines_ms"], row["safe"])
+    return bool(report["counts"]["commits"] >= 50 and prior["grant_seq"] and any(prior["applied"])
+                and prior["step"] + 1 == row["step"] > report["armed_step"]
+                and row["phase"] == "HELD" and row["limit_ms"] == row["deadlines_ms"]["patrol"]
+                and all(row[k] == v for k, v in derived.items())
+                and (r["run_id"], r["generation"], r["mode"]) == (p["run_id"], p["generation"], 1)
+                and r["seq"] > p["seq"] and not r["retired"] and r["velocity"] == r["twist"] and any(r["velocity"])
+                and r["issued_ms"] <= r["received_ms"] <= row["sample_ms"]
+                and any(p["seq"] < m["seq"] <= r["seq"] and m["at_ns"] < row["window_ns"]
+                        for m in report["skipped"])
+                and row["blockers"] == ["patrol"] and 0 < row["remaining_ms"]["patrol"] < MIN_MOTION_MS
+                and row["motion_ttl_ms"] == 0 and row["grant_seq"] is row["commit_ns"] is None
+                and not any(row["applied"]) and row["reason"] == "MOTION_LEASE_EXPIRED"
+                and result["held_steps"] >= 75 and not result["post_hold_motion"]
+                and result.get("resume_denied") == "SIM_RESTART_REQUIRED"
+                and result["stop_confirmed"] and not result["passed"])

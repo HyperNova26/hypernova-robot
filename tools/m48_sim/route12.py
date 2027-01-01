@@ -23,6 +23,7 @@ from sim_console import check_empty_domain
 from sim_http_trial import Trial, stopped, summary
 from sim_support import require_local_domain
 from route12_audit import acceptance
+from route12_timing import ObserverGap, Timing, reproduced
 
 
 class Operator(Trial):
@@ -72,7 +73,7 @@ def record(op, world):
                 truth=list(world.sensors._plant.pose))
 
 
-def observe(op, world, out, result):
+def observe(op, world, out, result, gap):
     history = deque(maxlen=50)
     result.update(min_soc=1., boots=[world.driver.run], walking=[], charging_motion=False, arrivals=[])
     previous, since = None, None
@@ -80,6 +81,11 @@ def observe(op, world, out, result):
     with (out / "route12.jsonl").open("x", buffering=1) as stream:
         while time.monotonic() < end:
             op.step()
+            world.timing.mark("operator_done")
+            if gap:
+                gap.arm(world)
+                if world.steps > 1500 and since is None:
+                    raise TimeoutError("observer gap did not produce a hold")
             state = world.driver.patrol.state
             drive = world.drive
             result["min_soc"] = min(result["min_soc"], world.devices.power.percentage)
@@ -99,8 +105,10 @@ def observe(op, world, out, result):
                                 window_ns=world.sensors.decision["window_ns"]))
             sig = tuple(state[k] for k in ("phase", "reason", "run_id", "idx", "charge_id"))
             if sig != previous or world.steps % 25 == 0:
+                world.timing.mark("record")
                 row = record(op, world)
                 stream.write(json.dumps(row, allow_nan=False)+"\n")
+                world.timing.mark("record_done")
                 if sig != previous or world.steps % 250 == 0:
                     print(world.steps, sig, row["xy"], row["truth"], row["soc"], row["nav"])
                 # Purely retrospective. Navigation and inspection never see the truth pose.
@@ -164,14 +172,16 @@ def run(args, stack, result):
     check_empty_domain()
     inputs = CampusInputs.prepare(data/"nav2_v3", data/"pair360_map_v3/derived/nav2_sim_nogo/sim_nogo.yaml", out)
     campus = inputs.campus
-    sensors = PatrolRig(stack, campus, "route12", out, root, data, binary, record=False)
+    timing = Timing()
+    gap = ObserverGap() if args.timing_probe else None
+    sensors = PatrolRig(stack, campus, "route12", out, root, data, binary, record=False, timing=timing)
     sensors.routes = [dict(name=name, points=points) for name, points in
                       zip(("전정대 한 바퀴", "도서관 왕복"), campus.demo_points(), strict=True)]
     sensors.panels = {(p["x"], p["y"]): level for spec in sensors.routes
                       for p, level in zip(spec["points"], (220, 40), strict=True)}
     result.update(routes=sensors.routes, map_version=campus.version)
     world = World(stack, None, root/NAV, out, live=True, campus_inputs=inputs, sensors=sensors,
-                  patrol_factory=drawn_patrol, persist=True, turn_first=True)
+                  patrol_factory=drawn_patrol, persist=True, turn_first=True, freshness=gap)
     sensors.source["guard_run_id"] = world.driver.run
     world.devices.power.percentage = .55
     world.ready()
@@ -181,8 +191,11 @@ def run(args, stack, result):
     try:
         op = Operator(app)
         result["jobs"] = op.launch(sensors.routes)
-        return observe(op, world, out, result)
+        with timing:
+            world.timing = timing
+            return observe(op, world, out, result, gap)
     finally:
+        world.timing = None
         app._disconnect()
         end = time.monotonic() + 10.
         while time.monotonic() < end:
@@ -196,6 +209,13 @@ def run(args, stack, result):
                 break
         result.update(stop_confirmed=world.sensor_stop_confirmed(), fault_hold=world.fault_shutdown_confirmed(),
                       halt=world.drive.halt, fault=world.drive.fault)
+        report = timing.report()
+        if gap:
+            report.update(armed_step=gap.armed_step, skipped=gap.skipped)
+        (out/"timing.json").write_text(json.dumps(report, allow_nan=False, indent=2)+"\n")
+        result["timing"] = {k: v for k, v in report.items() if k not in ("history", "slowest_motion", "worst_interval")}
+        if gap:
+            result["probe_passed"] = reproduced(report, result)
 
 
 if __name__ == "__main__":
@@ -203,19 +223,21 @@ if __name__ == "__main__":
     cli.add_argument("--root", required=True, type=Path)
     cli.add_argument("--out", required=True, type=Path)
     cli.add_argument("--data", required=True, type=Path)
+    cli.add_argument("--timing-probe", action="store_true")
     args = cli.parse_args()
     args.out.mkdir()
     result = dict(passed=False, sources={name: hashlib.sha256(Path(__file__).with_name(name).read_bytes()).hexdigest()
-                                         for name in ("route12.py", "route12_audit.py")})
+                                         for name in ("route12.py", "route12_audit.py", "route12_timing.py")})
     try:
         with ExitStack() as stack:
             passed = run(args, stack, result)
-        result["passed"] = passed and acceptance(result)
-        print("Campus 12-axis SIM", "PASS" if result["passed"] else "FAILED",
+        result["passed"] = not args.timing_probe and passed and acceptance(result)
+        success = result["probe_passed"] if args.timing_probe else result["passed"]
+        print("Observer gap SIM" if args.timing_probe else "Campus 12-axis SIM", "PASS" if success else "FAILED",
               result.get("last", {}).get("reason"), args.out/"route12.json", flush=True)
     except Exception as exc:
         result["error"] = f"{type(exc).__name__}: {exc}"
         raise
     finally:
         (args.out/"route12.json").write_text(json.dumps(result, allow_nan=False, ensure_ascii=False, indent=2)+"\n")
-    raise SystemExit(0 if result["passed"] else 1)
+    raise SystemExit(0 if success else 1)

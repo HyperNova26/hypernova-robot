@@ -36,6 +36,7 @@ for target in native sanitized l3-observer; do
         exit 1
     fi
     python3 -IB "$here/l3/check.py" "${app[@]}" > "$out/$target.json"
+    python3 -IB "$here/l3/check_stream.py" "${app[@]}" > "$out/$target.stream.json"
 done
 (cd "$out" && sha256sum native sanitized l3-observer > verified.sha256)
 echo "PASS L3 Jetson observer, static Linux ARM64 under QEMU and native with sanitizers."

@@ -89,6 +89,9 @@ def test_both_owners_call_forward_only_with_exact_live_grant(adapters, monkeypat
     _, receiver = adapters
     nav = object.__new__(receiver)
     nav._lock, nav._closed = Lock(), False
+    nav._guard_gid, nav._decision_ns = None, 0
+    writer = Fields(node_name="hn_motion_guard", node_namespace="/", endpoint_gid=[1])
+    nav._node = Fields(get_publishers_info_by_topic=lambda _: [writer])
     nav._cmd, nav._cmd_wall = np.array(SPEED), 1.001
     nav.lease = VelocityLease(41)
     now = 1002
@@ -98,12 +101,17 @@ def test_both_owners_call_forward_only_with_exact_live_grant(adapters, monkeypat
     forward = control.forward
     monkeypatch.setattr(control, "forward", lambda v: calls.append(v) or forward(v))
     assert not nav.command().any()  # Twist alone
-    nav.lease.observe(decision(mode=mode), now)
+    nav._on_motion(decision(mode=mode))
+    assert nav.sampled_decision_ns == 0
+    now += 1
+    nav._on_motion(decision(mode=mode))  # An ignored duplicate cannot refresh receipt.
     nav._cmd[0] = float(np.float32(.45))  # Equal after rounding alone is insufficient.
     assert not nav.command().any() and not calls
     nav._cmd[0] = .45
     velocity, stamp, issued, expiry, generation = nav.command_with_generation()
-    assert calls == [.45] and (stamp, issued, expiry, generation) == (1002, 1000, 1080, 1)
+    assert calls == [.45] and (stamp, issued, expiry, generation) == (1003, 1000, 1080, 1)
+    assert nav.sampled_decision_ns == 1002_000_000
+    assert nav.sampled_decision["received_ms"] == pytest.approx(1001)
     assert velocity.dtype == np.float32 and np.array_equal(velocity, np.asarray(SPEED, np.float32))
     nav._closed = True
     assert not nav.command().any()
@@ -127,6 +135,7 @@ def test_commit_serializes_revocation_with_the_original_twist(adapters, monkeypa
     _, receiver = adapters
     nav = object.__new__(receiver)
     nav._lock, nav._closed = Lock(), False
+    nav._decision_ns = 0
     nav._cmd, nav._cmd_wall = np.array(SPEED), 1.001
     nav.lease = VelocityLease(41)
     monkeypatch.setitem(receiver.command_with_generation.__globals__, "time",

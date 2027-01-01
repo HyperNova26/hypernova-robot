@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Verify a local L3 observer bundle and replay its pinned, finite SIM recording."""
+"""Verify a local L3 SIM bundle and run a passive recording or stream reader."""
 import argparse
 import hashlib
 import json
@@ -61,11 +61,24 @@ def check(bundle, expected):
     return m
 
 
+def command(bundle, emulate):
+    require(emulate or platform.machine() == "aarch64", "use --emulate on a non-ARM64 machine")
+    return (["qemu-aarch64"] if emulate else []) + [str((bundle / "l3-observer").resolve())]
+
+
+def stream(bundle, expected, emulate, session):
+    check(bundle, expected)
+    require(len(session) == 3 and all(type(n) is int and 0 < n < 2**32 for n in session),
+            "invalid stream session")
+    # Preserve stdin and publish each snapshot immediately, including terminal
+    # invalidation on a silent, still-open connection. No automatic reconnect.
+    cmd = [*command(bundle, emulate), "--stream", *map(str, session)]
+    os.execvp(cmd[0], cmd)
+
+
 def replay(bundle, expected, emulate):
     manifest = check(bundle, expected)
-    require(emulate or platform.machine() == "aarch64", "use --emulate on a non-ARM64 machine")
-    cmd = (["qemu-aarch64"] if emulate else []) + [str((bundle / "l3-observer").resolve()),
-                                                *map(str, manifest["session"])]
+    cmd = [*command(bundle, emulate), *map(str, manifest["session"])]
     with (bundle / "sample.bin").open("rb") as src:
         result = subprocess.run(cmd, stdin=src, stdout=subprocess.PIPE, check=True, timeout=10)
     records = [json.loads(line) for line in result.stdout.splitlines()]
@@ -125,13 +138,18 @@ if __name__ == "__main__":
     cli.add_argument("bundle", type=Path)
     cli.add_argument("--sha256", required=True, help="expected manifest hash from the build report")
     cli.add_argument("--emulate", action="store_true", help="run the Linux ARM64 binary in qemu-aarch64")
-    cli.add_argument("--diagnostics", action="store_true", help="also replay on local ROS 2 Fast DDS")
+    mode = cli.add_mutually_exclusive_group()
+    mode.add_argument("--diagnostics", action="store_true", help="also replay on local ROS 2 Fast DDS")
+    mode.add_argument("--stream", nargs=3, type=int, metavar=("HOST_BOOT", "MCU_BOOT", "GENERATION"),
+                      help="read 72-byte SIM envelopes from a local pipe or Unix stream on stdin")
     args = cli.parse_args()
     try:
+        if args.stream:
+            stream(args.bundle, args.sha256, args.emulate, args.stream)
         records = replay(args.bundle, args.sha256, args.emulate)
         if args.diagnostics:
             diagnostics(records)
         for item in records:
             print(json.dumps(item, separators=(",", ":")))
     except (OSError, KeyError, TypeError, ValueError, subprocess.SubprocessError) as exc:
-        sys.exit(f"L3 replay refused: {exc}")
+        sys.exit(f"L3 observer refused: {exc}")

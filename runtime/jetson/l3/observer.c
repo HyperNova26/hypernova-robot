@@ -1,15 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-// L3 passive SIM receiver. One externally pinned session per capture process.
-// stdin records: LE receiver clock (us) followed by 72 Linux CAN FD bytes.
-// A zero 72-byte envelope advances virtual time even in the absence of CAN.
+// L3 passive SIM receiver. One externally pinned session per process.
+// Replay adds an LE virtual timestamp (us) to each Linux CAN FD envelope.
+// --stream uses only the local monotonic clock and an inherited local pipe.
+#define _POSIX_C_SOURCE 200809L
 #include "hn_link.h"
 
+#include <errno.h>
+#include <fcntl.h>
 #include <inttypes.h>
+#include <poll.h>
+#include <signal.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <time.h>
+#include <unistd.h>
 
 enum {
-    RECORD_SIZE = 80, CANFD_BRS = 1, CANFD_FDF = 4,
+    ENVELOPE_SIZE = 72, RECORD_SIZE = 8 + ENVELOPE_SIZE, CANFD_BRS = 1, CANFD_FDF = 4,
     PERIOD_MS = 20, FRESH_US = 120000, SKEW_US = 2000
 };
 
@@ -60,30 +69,30 @@ static void publish(const observer *o)
     puts("]}");
 }
 
-static const char *ingest(observer *o, const uint8_t *record)
+static const char *ingest(observer *o, const uint8_t *wire, uint64_t now, bool stream)
 {
-    const uint64_t now = le32(record) | (uint64_t)le32(record + 4) << 32;
-    if (o->clock_set && now <= o->now) return "RX_CLOCK";
+    if (!stream && o->clock_set && now <= o->now) return "RX_CLOCK";
     o->now = now;
     o->clock_set = true;
     // Check the previous sample before accepting another STATUS. A late
     // arrival cannot hide an expired session, even if a timer was skipped.
-    if (o->complete || o->next) {
+    if (!stream && (o->complete || o->next)) {
         const uint64_t offset = (uint64_t)(o->complete - (o->next == 0)) * PERIOD_MS * 1000;
         if (now - o->status_rx >= FRESH_US || now - o->first_rx >= offset + FRESH_US)
             return "TIMEOUT";
     }
-    const uint32_t id = le32(record + 8);
+    const uint32_t id = le32(wire);
     if (!id) {
-        for (unsigned i = 12; i < RECORD_SIZE; ++i)
-            if (record[i]) return "ENVELOPE";
+        if (stream) return "ENVELOPE"; // No synthetic timer messages on the stream.
+        for (unsigned i = 4; i < ENVELOPE_SIZE; ++i)
+            if (wire[i]) return "ENVELOPE";
         return NULL;
     }
     // Reject error, extended, remote, ESI, unknown flags and nonzero padding.
-    if (id > 0x7ff || record[12] != HN_LEN || record[13] & ~(CANFD_BRS | CANFD_FDF) ||
-        record[14] || record[15]) return "ENVELOPE";
+    if (id > 0x7ff || wire[4] != HN_LEN || wire[5] & ~(CANFD_BRS | CANFD_FDF) ||
+        wire[6] || wire[7]) return "ENVELOPE";
     hn_frame frame = {.id = (uint16_t)id, .len = HN_LEN};
-    memcpy(frame.data, record + 16, HN_LEN);
+    memcpy(frame.data, wire + 8, HN_LEN);
     hn_message m;
     if (!hn_decode(&frame, &m)) return "FRAME";
     const hn_identity *e = &o->session, *r = &m.identity;
@@ -99,7 +108,7 @@ static const char *ingest(observer *o, const uint8_t *record)
         if (s->valid || s->flags || s->bus_mv || s->battery_permille) return "UNQUALIFIED";
         if (!o->complete) o->first_rx = now;
         else if (s->mcu_ms <= o->mcu_ms || s->mcu_ms - o->mcu_ms != PERIOD_MS ||
-                 now - o->first_rx + SKEW_US < (uint64_t)o->complete * PERIOD_MS * 1000)
+                 (!stream && now - o->first_rx + SKEW_US < (uint64_t)o->complete * PERIOD_MS * 1000))
             return "MCU_CLOCK";
         o->status_rx = now;
         o->mcu_ms = s->mcu_ms;
@@ -123,27 +132,111 @@ static const char *ingest(observer *o, const uint8_t *record)
     return NULL;
 }
 
+static const char *end_of_input(const observer *o, size_t partial)
+{
+    if (partial) return "TRUNCATED";
+    if (o->next) return "INCOMPLETE";
+    return o->complete ? NULL : "EMPTY";
+}
+
+static const char *replay(observer *o)
+{
+    uint8_t record[RECORD_SIZE];
+    for (;;) {
+        const size_t n = fread(record, 1, sizeof record, stdin);
+        if (n != sizeof record) return ferror(stdin) ? "INPUT" : end_of_input(o, n);
+        const uint64_t now = le32(record) | (uint64_t)le32(record + 4) << 32;
+        const char *reason = ingest(o, record + 8, now, false);
+        if (reason) return reason;
+    }
+}
+
+static bool local_input(void)
+{
+    struct stat st;
+    if (fstat(STDIN_FILENO, &st)) return false;
+    if (S_ISFIFO(st.st_mode)) return true;
+    struct sockaddr_storage peer;
+    int type;
+    socklen_t size = sizeof peer, len = sizeof type;
+    return S_ISSOCK(st.st_mode) && !getpeername(STDIN_FILENO, (struct sockaddr *)&peer, &size)
+        && peer.ss_family == AF_UNIX && !getsockopt(STDIN_FILENO, SOL_SOCKET, SO_TYPE, &type, &len)
+        && type == SOCK_STREAM;
+}
+
+static bool nonblocking(int fd)
+{
+    const int flags = fcntl(fd, F_GETFL);
+    return flags >= 0 && fcntl(fd, F_SETFL, flags | O_NONBLOCK) == 0;
+}
+
+static bool monotonic_us(uint64_t *now)
+{
+    struct timespec ts;
+    if (clock_gettime(CLOCK_MONOTONIC, &ts)) return false;
+    *now = (uint64_t)ts.tv_sec * 1000000 + ts.tv_nsec / 1000;
+    return true;
+}
+
+static const char *receive_stream(observer *o)
+{
+    if (!local_input() || !nonblocking(STDIN_FILENO)) return "INPUT";
+    // A stalled diagnostic consumer must not suspend the input watchdog.
+    struct stat output;
+    if (fstat(STDOUT_FILENO, &output) || signal(SIGPIPE, SIG_IGN) == SIG_ERR ||
+        ((S_ISFIFO(output.st_mode) || S_ISSOCK(output.st_mode)) && !nonblocking(STDOUT_FILENO)))
+        return "OUTPUT";
+    struct pollfd input = {.fd = STDIN_FILENO, .events = POLLIN};
+    uint8_t wire[ENVELOPE_SIZE];
+    size_t used = 0;
+    uint64_t now, started = 0;
+    if (!monotonic_us(&now)) return "RX_CLOCK";
+    uint64_t deadline = now + FRESH_US;
+    for (;;) {
+        if (!monotonic_us(&now)) return "RX_CLOCK";
+        if (now >= deadline) return "TIMEOUT";
+        const int wait_ms = (int)((deadline - now + 999) / 1000);
+        int ready = poll(&input, 1, wait_ms);
+        if (ready < 0 && errno == EINTR) continue;
+        if (ready < 0 || (input.revents & (POLLERR | POLLNVAL))) return "INPUT";
+        if (!ready) continue;
+        const ssize_t n = read(STDIN_FILENO, wire + used, sizeof wire - used);
+        if (n < 0 && (errno == EAGAIN || errno == EINTR)) continue;
+        if (n < 0) return "INPUT";
+        // A wakeup can be serviced late, including when bytes arrived before a stall.
+        if (!monotonic_us(&now)) return "RX_CLOCK";
+        if (now >= deadline) return "TIMEOUT";
+        if (!n) return end_of_input(o, used);
+        if (!used && !o->next) started = now;
+        used += (size_t)n;
+        if (used != sizeof wire) continue;
+        used = 0;
+        const char *reason = ingest(o, wire, now, true);
+        if (reason) return reason;
+        // A partial STATUS or a slow drip of leg reports cannot extend the
+        // previous sample. Only completed groups advance the absolute limit.
+        if (!o->next) {
+            deadline = started + FRESH_US;
+            // Bursts may arrive together. A stream of old, slowly drained
+            // groups must not keep the receiver alive indefinitely either.
+            const uint64_t latest = o->first_rx + (uint64_t)o->complete * PERIOD_MS * 1000 + FRESH_US;
+            if (latest < deadline) deadline = latest;
+        }
+    }
+}
+
 int main(int argc, char **argv)
 {
     observer o = {.session = {.board = HN_L3, .config = HN_CONFIG_L3}};
-    if (argc != 4 || !parse_id(argv[1], &o.session.host_boot) ||
-        !parse_id(argv[2], &o.session.mcu_boot) || !parse_id(argv[3], &o.session.generation)) {
-        fputs("Usage: observer HOST_BOOT MCU_BOOT GENERATION < capture.bin\n", stderr);
+    const bool stream = argc > 1 && !strcmp(argv[1], "--stream");
+    const int first = stream ? 2 : 1;
+    if (argc != first + 3 || !parse_id(argv[first], &o.session.host_boot) ||
+        !parse_id(argv[first + 1], &o.session.mcu_boot) || !parse_id(argv[first + 2], &o.session.generation)) {
+        fputs(stream ? "Usage: observer --stream HOST_BOOT MCU_BOOT GENERATION\n" :
+                       "Usage: observer HOST_BOOT MCU_BOOT GENERATION < capture.bin\n", stderr);
         return 2;
     }
-    const char *reason = NULL;
-    uint8_t record[RECORD_SIZE];
-    while (!reason) {
-        const size_t n = fread(record, 1, sizeof record, stdin);
-        if (n == sizeof record) reason = ingest(&o, record);
-        else {
-            if (ferror(stdin)) reason = "INPUT";
-            else if (n) reason = "TRUNCATED";
-            else if (o.next) reason = "INCOMPLETE";
-            else if (!o.complete) reason = "EMPTY";
-            break;
-        }
-    }
+    const char *reason = stream ? receive_stream(&o) : replay(&o);
     // No packet can clear a rejection or start a new session. Both normal
     // disconnect and failure invalidate the latest snapshot unconditionally.
     printf("{\"event\":\"%s\",\"valid\":false,\"reason\":\"%s\",\"complete\":%" PRIu32 ",%s}\n",

@@ -7,11 +7,13 @@ import gzip
 import json
 import os
 from pathlib import Path
+import select
 import shutil
 import struct
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+import time
 
 ROOT = Path(__file__).resolve().parents[2]
 CONTROL = ROOT / "firmware/hn_control"
@@ -119,10 +121,53 @@ def bundle(work, arm, baseline):
     return expected
 
 
+def live_check(work, expected, capture, observations):
+    """Feed MCU output through the verified launcher. Leave the pipe open on silence."""
+    cmd = [sys.executable, "-IB", JETSON/"l3_run.py", work/"L3", "--sha256", expected, "--emulate", "--stream"]
+    count = min(25, len(observations)-1)
+    frames = [capture[i+8:i+80] for i in range(0, count*400, 80)]
+    require(count > 0, "missing MCU output for live check")
+    with subprocess.Popen([*cmd, *map(str, SESSION)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                          bufsize=0) as child:
+        def receive():
+            require(select.select([child.stdout], [], [], 3)[0], "missing live diagnostic")
+            return json.loads(child.stdout.readline())
+
+        try:
+            for i in range(count):
+                if i:
+                    time.sleep(max(0, (first_rx + 20000*i - time.monotonic_ns()//1000)/1e6))
+                data = b"".join(frames[5*i:5*i+5])
+                write_us = time.monotonic_ns()//1000
+                require(child.stdin.write(data) == len(data), "short SIM pipe write")
+                row = receive()
+                require(row == dict(observations[i], rx_us=row["rx_us"]), "stream/replay mismatch")
+                if not i:
+                    first_rx = row["rx_us"]
+            terminal = receive()
+            observed_us = time.monotonic_ns()//1000
+            require(120000 <= observed_us - write_us <= 3000000, "unexpected SIM watchdog latency")
+            require(child.wait(timeout=3) == 1 and terminal == dict(observations[-1], event="REJECT",
+                    reason="TIMEOUT", complete=count), "silent stream retained previous observation")
+        finally:
+            if child.poll() is None:
+                child.kill()
+    stale = subprocess.run([*cmd, "123", "456", "2"], input=frames[0], capture_output=True, timeout=5)
+    require(stale.returncode == 1 and json.loads(stale.stdout) == dict(observations[-1], event="REJECT",
+            reason="SESSION", complete=0), "old stream session reused")
+    return dict(groups=count, matched_axes=count*12, silent_us_after_last_frame=observed_us-row["rx_us"],
+                silent_us_from_last_write=observed_us-write_us,
+                terminal=terminal, stale_session_rejected=True)
+
+
 def run(work, bus):
     jets, arm = work/"jetson", work/"arm"
     subprocess.run(["sha256sum", "--check", "--quiet", "verified.sha256"], cwd=jets, check=True)
     checks = [json.loads((jets/(t+".json")).read_bytes()) for t in TARGETS]
+    live = [json.loads((jets/(t+".stream.json")).read_bytes()) for t in TARGETS]
+    require(live[0] == live[1] == live[2] and live[0]["checks"] >= 25 and live[0]["watchdog_ms"] == 120
+            and live[0]["simulation_only"] is True and live[0]["hardware_approved"] is False
+            and live[0]["tx_frames"] == 0, "unverified stream reader")
     require(checks[0] == checks[1] == checks[2] and checks[0]["checks"] >= 84 and
             checks[0]["simulation_only"] is True and checks[0]["hardware_approved"] is False
             and checks[0]["tx_frames"] == 0, "unverified observer")
@@ -149,7 +194,9 @@ def run(work, bus):
         recorded = dict(source_sha256=digest(bus), raw_go_sha256=digest(go), capture_sha256=digest(capture),
                         groups=len(observed)-1, matched_axes=len(raw)//16, if12_frames=capture.stat().st_size//80)
     expected = bundle(work, cpu, baseline)
+    probe = live_check(work, expected, capture.read_bytes() if bus else blob, observed if bus else baseline)
     save(work/"chain.json", dict(MODE, manifest_sha256=expected, sample_axes=len(baseline[:-1])*12,
+                                 stream=probe, stream_checks=live[0],
                                  recorded=recorded, session=SESSION, observer_checks=checks[0]["checks"],
                                  disturbed_streams=rejected, reset_verified=True, native_match=True,
                                  mcu_rejections=len(cpu["rejected"]), damaged_files_rejected=len(FILES)+1))

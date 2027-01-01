@@ -36,6 +36,7 @@ class World:
         if sensors and (not live or not campus_inputs or gait or crossing):
             raise ValueError("sensor trials require the isolated planar campus SIM")
         self.sensors = sensors
+        self.timing = None
         self.drive = getattr(sensors, "drive", None)
         self.candidate = None
         if gait is not None and not campus_inputs:
@@ -326,6 +327,9 @@ class World:
 
     def step(self, drive=True, *, connected=True, app_deadline_ms=None):
         end = time.monotonic() + .02
+        timing = self.timing
+        if timing:
+            timing.begin(self.steps + 1)
         for name, proc in self.procs.items():
             if proc.poll() is not None:
                 raise RuntimeError(f"{name} exited with {proc.returncode}")
@@ -369,6 +373,8 @@ class World:
                 raise RuntimeError("unexpected motion before admission")
             vx, vy, wz = 0., 0., 0.
         else:
+            if timing:
+                timing.mark("sample")
             vx, vy, wz = self._move(phase, connected, veto=bool(fault), app_deadline_ms=app_deadline_ms)
             if self.lease_trial and self.lease_trial.fault and not fault:
                 fault = self.blocked_reason = self.lease_trial.fault
@@ -400,6 +406,8 @@ class World:
             if self.drive:
                 fault = self.sensors.integrate(self, (vx, vy, wz), intent, fault)
                 vx, vy, wz = self.drive.command
+                if timing:
+                    timing.mark("publish")
             else:
                 pose, twist = self.sensors.measure(self.steps, (vx, vy, wz))
                 self.x, self.y, self.yaw = pose
@@ -417,6 +425,8 @@ class World:
                 self.nav.publish_scan(t, np.array([[3., 0., -.4]]), [False])
             self.devices.publish(Time(sec=self.steps // 50, nanosec=self.steps % 50 * 20_000_000))
         if drive:
+            if timing:
+                timing.mark("patrol")
             self.driver.step(connected=connected, applied=(vx, vy, wz),
                              docked=self.docked, charging=self.charging, app_deadline_ms=app_deadline_ms,
                              nav_fault=fault)
@@ -427,6 +437,8 @@ class World:
             self.step_done_ns = time.monotonic_ns()
             self.source_ms = d.source_times()
         self.spins = 0
+        if timing:
+            timing.mark("spin")
         while (remaining := end - time.monotonic()) > 0:
             rclpy.spin_once(self.node, timeout_sec=remaining)
             self.spins += 1
@@ -439,6 +451,8 @@ class World:
             rclpy.spin_once(self.node, timeout_sec=0.)
             self.spins = 1
         d = self.driver
+        if timing:
+            timing.serviced(self)
         if self.sensors:
             self.sensors.record(self, intent, before)
         if d is None:

@@ -35,3 +35,16 @@ def test_observer_process(tmp_path):
     report = json.loads(subprocess.check_output([sys.executable, "-IB", READER / "check.py", binary]))
     assert report["checks"] >= 84 and report["simulation_only"] is True
     assert report["hardware_approved"] is False and report["tx_frames"] == 0
+    # The quick, native-only suite must cover a connected but silent writer.
+    # communicate() would close stdin and test EOF instead.
+    with subprocess.Popen([binary, "--stream", "123", "456", "1"], stdin=subprocess.PIPE,
+                          stdout=subprocess.PIPE) as child:
+        try:
+            assert child.wait(timeout=3) == 1
+            terminal = json.loads(child.stdout.read())
+        finally:
+            if child.poll() is None:
+                child.kill()
+    assert terminal["event"] == "REJECT" and terminal["reason"] == "TIMEOUT"
+    assert terminal["valid"] is False and terminal["complete"] == 0 and "axes" not in terminal
+    assert terminal["motion_allowed"] is terminal["restart_allowed"] is False and terminal["tx_frames"] == 0
