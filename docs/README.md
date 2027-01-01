@@ -6,6 +6,7 @@
 - [아키텍처](./architecture/README.md)
 - [한 대 순찰 시스템 설계 v2](./architecture/single-robot-patrol.md) · [장치 연동과 비상정지](./architecture/device-integration.md)
 - [개발 순서와 F01~F20 인수 조건](./architecture/patrol-acceptance.md)
+- [M41 단일 기체 최종 통합 인수 평가](./architecture/m41-final-acceptance.md)
 - [SW 아키텍처 이해하기](./architecture/software-architecture-overview.md)
 
 ## 개발

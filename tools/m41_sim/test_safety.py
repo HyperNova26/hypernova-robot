@@ -1,0 +1,96 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Small synthetic report files exercise the acceptance checks without a simulator."""
+import hashlib
+import json
+
+import pytest
+
+from safety import HANDOVERS, PASSIVE, POWER, STOPS, summarize
+
+
+SIM = dict(simulation_only=True, hardware_approved=False, policy_approved=False)
+ASSETS = dict(scene_sha256="a"*64, urdf_sha256="b"*64)
+
+
+def event(name, supported=False):
+    return dict(event_us=10, diagnosis=dict(
+        simulation_only=True, board="R7", run_id=name, observed_us=5_000_010, accepted=1, confirmed=1,
+        support="SUPPORTED" if supported else "UNSAFE", support_source="SIM_OBSERVER",
+        passive_model=name in PASSIVE, hardware_support="UNKNOWN", restart_allowed=False,
+        joint_motion="QUIET", fault="INTERLOCK", brake_axes=0))
+
+
+@pytest.fixture
+def work(tmp_path):
+    stops = {}
+    for name in STOPS:
+        good = name in HANDOVERS or name == "late_catch"
+        row = event(name, good)
+        row.update(case=name, wire=dict(completed=1), metrics=dict(supported_stop=good),
+                   final=dict(support_confirmed=False, restart_allowed=False, accepted=1, confirmed=1,
+                              completed=250, fresh_axes=4095, local_active=True, brake_sent=0),
+                   observer=dict(ok=True, fault_latched=True, state=row["diagnosis"]["support"], samples=4001,
+                                 early=False, old=False, automatic=False, eligible=False, repeat=False, rebound=False))
+        folder = tmp_path/"stops"/name
+        folder.mkdir(parents=True)
+        (folder/"session.json").write_text(json.dumps(row))
+        (folder/"physics.npz").write_bytes(b"trace")
+        (folder/"bus.jsonl.gz").write_bytes(b"bus")
+        stops[name] = dict(row, sha256={p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in folder.iterdir()})
+    (tmp_path/"stops/summary.json").write_text(json.dumps(dict(SIM, trials=stops, assets=ASSETS, board="R7", robots=1)))
+    motion = dict(displacement_m=.2, joint_samples=100, go_sha256="a"*64, trajectory_sha256="b"*64,
+                  audit=dict(completed=5, go_active=60, go_replies=60, crc_errors=0))
+    swap = dict(motion, board="R7", actors=["SteeringTrot", "OmniTrot"], generations=[11, 14],
+                boot_count=1, stopped=True)
+    faults = {n: dict(event(n), motion="UNSAFE", stop=2, traffic_sha256="b"*64) for n in POWER | {"persistent_crc"}}
+    faults["persistent_crc"]["stop"] = 14
+    faults["persistent_crc"]["diagnosis"].update(brake_axes=11, brake_failed_axes=["RR_calf"],
+                                                  local_fault_axes=["RR_calf"])
+    hold = dict(fault="UNSUPPORTED_MOTION", observed_us=5_000_000, quiet_samples=401, max_joint_rate_rad_s=.02,
+                shutdown_settled=True, healthy_stop=False, restart_allowed=False, traffic_sha256="c"*64)
+    for build in ("native", "sanitized"):
+        for name, data in (
+                ("m38_contracts", dict(ASSETS, replacement=swap, wiring=dict(PCBA=motion, R7=motion))),
+                ("m38_faults", dict(trials=faults)),
+                ("m40_reversal", dict(trials=dict(forward_reverse=dict(hold, generation=6),
+                                                  reverse_forward=dict(hold, generation=7))))):
+            (tmp_path/f"{name}-{build}.json").write_text(json.dumps(dict(SIM, **data)))
+    return tmp_path
+
+
+def test_expected_failures_are_not_approvals(work):
+    result = summarize(work)
+    assert result["f15"] == "FAIL" and not result["restart_allowed"]
+    assert (result["handover_supported"], result["passive_supported"], result["stop_unsafe"]) == (5, 1, 9)
+    assert result["fault_unsafe"] == 4 and result["reversal_holds"] == 2
+
+
+@pytest.mark.parametrize("name,path,key,value", [
+    ("m38_contracts", "wiring.PCBA", "trajectory_sha256", "f"*64),
+    ("m38_contracts", "replacement", "stopped", False),
+    ("m38_faults", "trials.persistent_crc.diagnosis", "brake_axes", 12),
+    ("m38_faults", "trials.interlock.diagnosis", "restart_allowed", True),
+    ("m38_faults", "trials", "rail_down", None),
+    ("m40_reversal", "", "hardware_approved", True),
+    ("m40_reversal", "trials.forward_reverse", "healthy_stop", True),
+    ("m40_reversal", "trials.reverse_forward", "quiet_samples", 400),
+])
+def test_matching_builds_can_both_be_wrong(work, name, path, key, value):
+    for file in work.glob(name+"-*.json"):
+        row = data = json.loads(file.read_text())
+        for field in path.split(".") if path else []:
+            row = row[field]
+        if value is None:
+            del row[key]
+        else:
+            row[key] = value
+        file.write_text(json.dumps(data))
+    with pytest.raises(ValueError):
+        summarize(work)
+
+
+@pytest.mark.parametrize("file", ["stops/partial_catch/physics.npz", "m38_faults-sanitized.json"])
+def test_changed_evidence(work, file):
+    (work/file).write_bytes(b"changed")
+    with pytest.raises(ValueError):
+        summarize(work)

@@ -150,6 +150,15 @@ class Server(ThreadingHTTPServer):
                     deadline = now + self.gateway.period
                     for _ in range(self.gateway.speed):
                         self.gateway.tick(self.gateway.period)
+                    # A full-period tick can leave an HTTP request waiting.
+                    # Service one now instead of pulling it out of the queue
+                    # and making it wait through another tick. The priority
+                    # queue still delivers stop and withdrawal first.
+                    if job is None and not stopped.is_set():
+                        try:
+                            job = self.pending.get_nowait()
+                        except Empty:
+                            continue
                 if job is not None:
                     self._dispatch(job)
         finally:

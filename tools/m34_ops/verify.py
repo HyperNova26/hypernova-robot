@@ -150,6 +150,23 @@ def trial(folder):
     def held(s):
         return s["phase"] == s["queue_state"] == "HELD" and not any(s["robot"]["command"])
 
+    def wait_held_stop(client, run_id):
+        # MOCK publishes the post-step robot state. Patrol consumes that
+        # observation at the next tick, not on another poll of the same tick.
+        stopped_at = None
+
+        def confirmed(s):
+            nonlocal stopped_at
+            assert held(s) and s["run_id"] == run_id and s["session"]["mine"]
+            if stopped_at is None:
+                if s["robot"]["stopped"]:
+                    stopped_at = s["now"]
+                return False
+            assert s["robot"]["stopped"]
+            return s["now"] > stopped_at
+
+        return client.wait(confirmed)
+
     certificates(folder)
     with serve(folder) as port:
         alice, bob, admin, reader = (Client(folder, port, n) for n in ("operator1", "operator2", "supervisor", "observer"))
@@ -201,7 +218,7 @@ def trial(folder):
         admin.call("revoke", {"grant": grant}, expect=400)
         bob.call("command", dict(command(s, "resume", "m34-stale-view"), ticket=first_ticket), expect=400)
         check("old_grant_and_ticket_denied", held(bob.call("state")))
-        s = bob.wait(lambda s: s["robot"]["stopped"])
+        s = wait_held_stop(bob, run_id)
         resume = command(s, "resume", "m34-resume-1")
         bob.call("command", resume)
         s = bob.wait(lambda s: any(s["robot"]["command"]))
@@ -219,7 +236,7 @@ def trial(folder):
         check("old_token_retired", held(s) and bob.token != expired)
         bob.call("command", resume)  # Durable duplicate receipt has no physical effect.
         check("delayed_retry_cannot_resume", held(bob.call("state")))
-        s = bob.wait(lambda s: s["robot"]["stopped"])
+        s = wait_held_stop(bob, run_id)
         bob.call("teleop", dict(seq=1, ticket=s["session"]["ticket"], pressed=False))
         manual = dict(seq=2, ticket=bob.call("state")["session"]["ticket"],
                       pressed=True, keys="KeyW", vx=.45, vy=0., wz=0.)

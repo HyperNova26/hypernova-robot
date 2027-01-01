@@ -22,17 +22,19 @@ usage() {
     echo "       bash test/verify_sim.sh --m34 [complete|early|frame|scan|disconnect|crc]" >&2
     echo "       bash test/verify_sim.sh --m35 [handoff|complete|crc]" >&2
     echo "       bash test/verify_sim.sh --m36 [patrol|blocked|stall|missing|return|--serve [--port PORT]]" >&2
-    echo "       bash test/verify_sim.sh --m38|--m39|--m40" >&2
+    echo "       bash test/verify_sim.sh --m38|--m39|--m40|--m41" >&2
     echo "       bash test/verify_sim.sh --m27-1" >&2
     exit 2
 }
 milestone=m5
 contracts=0
 stability=0
-if [[ ${1:-} == --m40 ]]; then
+acceptance=0
+if [[ ${1:-} == --m40 || ${1:-} == --m41 ]]; then
     (( $# == 1 )) || usage
     contracts=1
     stability=1
+    if [[ $1 == --m41 ]]; then acceptance=1; fi
     set -- --m36 patrol
 elif [[ ${1:-} == --m38 || ${1:-} == --m39 ]]; then
     (( $# == 1 )) || usage
@@ -60,6 +62,7 @@ elif [[ ${1:-} == --m36 ]]; then
         shift
     fi
     if (( stability )); then trials=(patrol patrol patrol); fi
+    if (( acceptance )); then trials+=(blocked stall missing return); fi
 elif [[ ${1:-} == --m35 ]]; then
     shift
     milestone=m35
@@ -358,7 +361,7 @@ if ((stage >= 10)); then
             trial=${trials[i]}
             export ROS_DOMAIN_ID=$((base + i))
             folder="$work/$trial"
-            if (( stability )); then folder="$work/patrol-$((i+1))"; fi
+            if (( stability )) && [[ $trial == patrol ]]; then folder="$work/patrol-$((i+1))"; fi
             mkdir "$folder"
             "${console[@]}" --work "$folder" "--$milestone" "$trial" 2>&1 | tee "$folder/web.log"
             if [[ $trial == soak ]]; then continue; fi
