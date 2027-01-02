@@ -33,6 +33,14 @@ class Refused(ValueError):
     """A failed inference or invalid grant retires the current generation."""
 
 
+class WatchdogExpired(Refused):
+    """The prior accepted target or its observation has reached its deadline."""
+
+
+class InvalidTarget(Refused):
+    """An actor returned a vector that failed the joint output contract."""
+
+
 @dataclass(frozen=True)
 class Permit:
     run_id: int
@@ -67,20 +75,20 @@ def _layout(actor):
 def checked_positions(raw, order):
     q = np.asarray(raw)
     if q.shape != (len(SLOTS),) or q.dtype not in (np.float32, np.float64):
-        raise Refused("AXES")
+        raise InvalidTarget("AXES")
     if not np.isfinite(q).all():
-        raise Refused("NONFINITE")
+        raise InvalidTarget("NONFINITE")
     # JointTargets carries float32. Never let a conversion rescue an unsafe
     # wider input, or allow quantisation onto an unsafe IF-12 grid point.
     q = q[order]
     bounds = _BOUNDS if q.dtype == np.float32 else _RAW_BOUNDS
     if np.any(q < bounds[:, 0]) or np.any(q > bounds[:, 1]):
-        raise Refused("TARGET_LIMIT")
+        raise InvalidTarget("TARGET_LIMIT")
     published = q.astype(np.float32, copy=False)
     values = tuple(float(x) for x in published)
     wire = {k: int(math.copysign(math.floor(abs(v) * 1000 + .5), v)) for k, v in zip(SLOTS, values)}
     if outside(_WIRE, wire):
-        raise Refused("TARGET_LIMIT")
+        raise InvalidTarget("TARGET_LIMIT")
     coupling = _PROFILE["coupled_front_thigh"]
     for i, sign in ((0, 1), (3, -1)):
         for proposal in ((q,) if q is published else (q, published)):
@@ -90,7 +98,7 @@ def checked_positions(raw, order):
             if all(float(proposal.dtype.type(round(x * 1000) / 1000)) == x for x in (hip, thigh)):
                 continue
             if thigh + coupling["slope"] * hip > coupling["command_intercept_rad"]:
-                raise Refused("TARGET_LIMIT")
+                raise InvalidTarget("TARGET_LIMIT")
     return values
 
 
@@ -156,7 +164,7 @@ class Session:
         now = self._now()
         if self._deadline is not None and now >= self._deadline:
             self.revoke()
-            raise Refused("EXPIRED")
+            raise WatchdogExpired("EXPIRED")
         return now
 
     def request_hold(self):

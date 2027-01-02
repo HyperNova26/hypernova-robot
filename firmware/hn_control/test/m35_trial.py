@@ -23,6 +23,8 @@ FORWARD = (.45, 0., 0.)
 def step(drive, generation=0, velocity=ZERO, *, mode=1, fault=""):
     """Deterministic host clock for injection. No clock supplied by the actor."""
     now = 100_000 + drive.seq*20
+    if fault == "prior_expiry":
+        now += 60  # advances the host clock beyond the prior grant, keeping a fresh new sample
     seq = 5000 + drive.seq
     moving = any(velocity)
     issued, expires = (now-5, now+70) if moving else (0, 0)

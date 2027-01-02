@@ -5,7 +5,7 @@ import math
 import struct
 
 
-_BOARDS = {"PCBA": (0x81, 0x50434201), "R7": (0x82, 0x52370001)}
+_BOARDS = {"PCBA": (0x81, 0x50434201), "R7": (0x82, 0x52370001), "L3_SIM": (0x84, 0x4c335301)}
 _ALL = (1 << 12) - 1
 
 
@@ -44,6 +44,9 @@ def _targets(row, board):
     _check(len(row["if12"]) == 4, "partial IF-12 command")
     frames = [_if12(text, board, 0x11, i, seq) for i, text in enumerate(row["if12"])]
     q = [_nearest(_f32(x) * 1000) for x in positions]
+    if board == "L3_SIM" and seq == 1:
+        _check(q == [100, 800, -1500, -100, 800, -1500, 100, 1000, -1500, -100, 1000, -1500],
+               "invalid L3 SIM bootstrap")
     axes = b"".join(struct.pack("<hhhHH", angle, 0, 0, 2500, 500) for angle in q)
     crc = binascii.crc_hqx(axes, 0xffff)
     for i, frame in enumerate(frames):

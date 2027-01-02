@@ -12,7 +12,7 @@ from m23_loop import brake_sweep, emergency, exchange
 from m23_world import PERIOD, START, STEP, require
 from m231_stop import Scenario, StopWorld
 from m271_support import CatchWorld
-from m38_feedback import decode_feedback
+from m38_feedback import R7, decode_feedback
 
 LIMITS = profile()
 BOARD = "R7"
@@ -65,6 +65,8 @@ class StraightTrot:
 
 class Drive:
     """A single firmware boot. Track the physical response even after revocation."""
+    device_session = R7
+    board = BOARD
 
     def __init__(self, root, scene, station, call, *, crc=False, record=True, catch=None, load=0., policy=None):
         spec = Scenario(load=load)
@@ -111,10 +113,10 @@ class Drive:
                 or self.now - self.event < 5_000_000 or self.command != ZERO or self.support_failure
                 or self.last_sample != self.now or self.last_grid != self.now or self.quiet < 401):
             return False
-        # A rejected direction keeps the R7 stance loop alive. Confirm the last
+        # A rejected direction keeps the stance loop alive. Confirm the last
         # complete round independently of the SIM body's contact and speed checks.
         try:
-            feedback = decode_feedback(self.report, self.seq + 1, self.now)
+            feedback = decode_feedback(self.report, self.seq + 1, self.now, session=self.device_session)
         except ValueError:
             return False
         return all(abs(rate) <= .02 for rate in feedback.dq)
@@ -252,7 +254,7 @@ class Drive:
 
     def status(self):
         d, w = self.world.data, self.world
-        return dict(board=BOARD, seq=self.seq, feedback_axes=0 if self.halt else 12,
+        return dict(board=self.board, seq=self.seq, feedback_axes=0 if self.halt else 12,
                     stopped=self.still, state=self.state, height_m=float(d.qpos[2]),
                     speed_mps=math.hypot(*d.qvel[:2]), max_joint_speed=float(np.max(np.abs(d.qvel[w.v]))),
                     fault=self.fault, simulation_only=True, terminal=self.event is not None)

@@ -10,7 +10,7 @@ import numpy as np
 
 from hn_patrol.control import STATE_VALID_MS, state_window
 from hn_policy.patrol import PatrolPolicy, check, compatible_window, matched_permit
-from hn_policy.session import NOMINAL, SLOTS, checked_positions
+from hn_policy.session import InvalidTarget, NOMINAL, SLOTS, WatchdogExpired, checked_positions
 
 from .feedback import DeviceFeedback, FeedbackSession
 from .observation import ObservationSource
@@ -48,7 +48,11 @@ class ControlWindow:
     session: FeedbackSession
 
 
-class FinalVeto(ValueError):
+class PreDispatchVeto(ValueError):
+    """A policy or watchdog rejection before attempting any device dispatch."""
+
+
+class FinalVeto(PreDispatchVeto):
     """A prepared walk was refused at the receiver before dispatch started."""
 
 
@@ -164,7 +168,13 @@ class Supervisor:
         if self.walked and not moving:
             self.revoke()
             self.walked = False
-        c.advance(w.start_ns)
+        try:
+            c.advance(w.start_ns)
+        except WatchdogExpired as exc:
+            # The previous proposal's observation can expire even when this
+            # tick has a fresh velocity grant. Never renew that old owner.
+            self.receipt["veto"] = dict(reason=str(exc), stage="watchdog")
+            raise PreDispatchVeto(str(exc)) from exc
         if gen > s.generation and not moving:
             if s.bound:
                 self.revoke()
@@ -205,7 +215,13 @@ class Supervisor:
         observed = min(self.previous_ns // 1_000_000, self.scan_host_ms)
         self.receipt.update(actor=self.name, generation=grant.generation, mode=grant.mode,
                         observed_ms=observed, stamps=stamps, observation_sha256=_digest(state))
-        proposal = c.propose(grant, state, observed)
+        try:
+            proposal = c.propose(grant, state, observed)
+        except InvalidTarget as exc:
+            # No lease commit or IF-12 dispatch has been attempted. A monitored
+            # MCU may retire this owner and hold its own last confirmed pose.
+            self.receipt["veto"] = dict(reason=str(exc), stage="target")
+            raise PreDispatchVeto(str(exc)) from exc
         active, started, sent = True, False, False
         attempt = None
 
@@ -235,7 +251,7 @@ class Supervisor:
                 self.receipt["veto"] = dict(reason=str(exc), attempt=attempt,
                                             observation_deadline_ms=c.observation_deadline)
                 raise FinalVeto(str(exc)) from exc
-            if isinstance(exc, FinalVeto):
+            if isinstance(exc, PreDispatchVeto):
                 # A transport exception cannot establish a pre-dispatch veto.
                 raise ValueError("DISPATCH_UNCERTAIN") from exc
             raise

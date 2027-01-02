@@ -77,7 +77,9 @@ class PhysicsGateway(SensorGateway):
         patrol.control_version = "M26-MuJoCo-Campus-v3"
         if world.sensors.case == "crc_support":
             patrol.control_version += "+M27.1-Catch"
-        patrol.sim_firmware = "hn_control-R7-SIM"
+        board = world.drive.status()["board"]
+        check(board in ("R7", "L3_SIM"), "WRONG_ENVIRONMENT")
+        patrol.sim_firmware = f"hn_control-{board}-SIM"
         self._diagnostics = None
 
     def tick(self, dt):

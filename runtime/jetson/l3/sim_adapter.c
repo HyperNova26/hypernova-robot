@@ -105,7 +105,7 @@ static bool request(session *s, const sim_input *e, result *out)
         e->b > s->now || e->c <= s->now || e->c - e->b > LEASE_MS) return false;
     hn_target axes[HN_AXES];
     memcpy(axes, e->data, sizeof axes);
-    if (!hn_sim_targets_valid(axes)) return false;
+    if (!hn_sim_targets_valid(axes) || (!s->confirmed && !hn_sim_bootstrap_valid(axes))) return false;
     m.kind = HN_CMD;
     m.mode = HN_ACTIVE;
     m.body.cmd.deadline_ms = e->c;

@@ -24,7 +24,7 @@ def rig():
         world.sensors = SimpleNamespace(
             case="complete", estimator=SimpleNamespace(status=lambda _: dict(ready=True, latched=False)),
             routes=[[dict(name="W1", x=1., y=.1)], [dict(name="W2", x=1.1, y=-.05)]])
-        world.drive = SimpleNamespace(still=True, event=None, halt=None, fault="", status=lambda: {})
+        world.drive = SimpleNamespace(still=True, event=None, halt=None, fault="", status=lambda: {"board": "R7"})
         world.sensor_stop_confirmed = lambda: world.drive.still
         r.app = SystemGateway(patrol, world)
         r.app.clock = lambda: r.now

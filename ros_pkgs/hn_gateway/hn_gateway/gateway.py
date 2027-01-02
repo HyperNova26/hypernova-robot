@@ -8,6 +8,7 @@ import secrets
 import time
 
 from hn_patrol.control import keyboard
+from hn_patrol.report_worker import ReportSource
 
 
 RUN_ACTIONS = {"arm", "pause", "resume", "return", "cancel", "confirm_position"}
@@ -166,6 +167,8 @@ class Gateway:
             state["session"] = {"owner": self.operator, "mine": bool(ticket), "ticket": ticket,
                                 "speed": self.speed, "manual": bool(self.motion)}
             return state
+        if op == "_report_source":
+            return ReportSource.capture(self.patrol, body)
         if op == "report":
             return self.patrol.report(body)
         if op == "events":

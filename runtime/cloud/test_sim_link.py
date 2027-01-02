@@ -50,9 +50,9 @@ class Stationary(Gateway):
         return state
 
 
-def stationary_gateway(self):
+def stationary_gateway(self, db=":memory:"):
     campus = CampusMap.synthetic()
-    patrol = Patrol(":memory:", campus, mode="SIM", web_nav2=True)
+    patrol = Patrol(db, campus, mode="SIM", web_nav2=True)
     self.addCleanup(patrol.close)
     grid = dict(campus.metadata(), sim_nogo=True)  # Contract only, no campus assets.
     campus.metadata = lambda: grid

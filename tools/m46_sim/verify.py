@@ -160,11 +160,17 @@ def live_check(work, expected, capture, observations):
                 terminal=terminal, stale_session_rejected=True)
 
 
-def run(work, bus):
+def run(work, bus, board="R7"):
     jets, arm = work/"jetson", work/"arm"
     subprocess.run(["sha256sum", "--check", "--quiet", "verified.sha256"], cwd=jets, check=True)
     checks = [json.loads((jets/(t+".json")).read_bytes()) for t in TARGETS]
     live = [json.loads((jets/(t+".stream.json")).read_bytes()) for t in TARGETS]
+    datagrams = [json.loads((jets/f"rx-{target}.json").read_bytes())
+                 for target in ("native", "sanitized", "arm64")]
+    require(datagrams[0] == datagrams[1] == datagrams[2] and datagrams[0]["checks"] >= 17
+            and datagrams[0]["transport"] == "AF_UNIX" and datagrams[0]["simulation_only"] is True
+            and datagrams[0]["hardware_approved"] is False and datagrams[0]["tx_frames"] == 0,
+            "unverified datagram receiver")
     require(live[0] == live[1] == live[2] and live[0]["checks"] >= 25 and live[0]["watchdog_ms"] == 120
             and live[0]["simulation_only"] is True and live[0]["hardware_approved"] is False
             and live[0]["tx_frames"] == 0, "unverified stream reader")
@@ -187,7 +193,7 @@ def run(work, bus):
     if bus:
         with gzip.open(bus, "rt") as stream:
             rows = [json.loads(line) for line in stream]
-        wire = audit([r for r in rows if r["op"] != "supply"], "R7", "nominal")
+        wire = audit([r for r in rows if r["op"] != "supply"], board, "nominal")
         raw = extract(rows)
         require(len(raw) == wire["completed"]*192 > 0 and wire["crc_errors"] == 0, "bad source recording")
         go, capture = work/"recorded.go", work/"recorded.canfd"
@@ -200,6 +206,8 @@ def run(work, bus):
     probe = live_check(work, expected, capture.read_bytes() if bus else blob, observed if bus else baseline)
     save(work/"chain.json", dict(MODE, manifest_sha256=expected, sample_axes=len(baseline[:-1])*12,
                                  stream=probe, stream_checks=live[0],
+                                 datagram_checks=datagrams[0], socketcan_cross_built=True,
+                                 socketcan_tested=False, source_board=board if bus else None,
                                  recorded=recorded, session=SESSION, observer_checks=checks[0]["checks"],
                                  disturbed_streams=rejected, reset_verified=True, native_match=True,
                                  mcu_rejections=len(cpu["rejected"]), damaged_files_rejected=len(FILES)+1))
@@ -210,5 +218,6 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("work", type=Path)
     cli.add_argument("--bus", type=Path)
+    cli.add_argument("--board", choices=("R7", "L3_SIM"), default="R7")
     args = cli.parse_args()
-    run(args.work.resolve(), args.bus)
+    run(args.work.resolve(), args.bus, args.board)

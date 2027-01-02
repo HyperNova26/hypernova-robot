@@ -695,7 +695,19 @@ const navEvents = {
 };
 function navIdentity(e) {
   const [goal, run, attempt] = e.identity;
-  return `${measured(e.sim_time_s, "s")} · 제어 세대 ${e.generation} · 시도 ${attempt} · 실행 ${run.slice(0, 8)} · 목표 ${goal.slice(0, 8)}`;
+  const code = e.follow_path_error;
+  const advice = {
+    101: "제어기 설정을 확인하세요.",
+    102: "위치와 좌표 변환을 확인하세요.",
+    103: "경로를 수정하고 다시 승인하세요.",
+    104: "주행 제어 대기 시간이 지났습니다. 통로와 기체 상태를 확인하세요.",
+    105: "진행 부족 · 통로와 기체 방향을 확인하세요.",
+    106: "주행 명령 생성 실패 · 장애물과 경로를 확인하세요.",
+    107: "제어기 응답이 늦습니다. 기체 상태를 확인하세요.",
+  };
+  const detail = Number.isInteger(code) && code > 0
+    ? `Nav2 ${code} · ${advice[code] ?? "주행 기록을 확인하세요."} · ` : "";
+  return `${detail}${measured(e.sim_time_s, "s")} · 제어 세대 ${e.generation} · 시도 ${attempt} · 실행 ${run.slice(0, 8)} · 목표 ${goal.slice(0, 8)}`;
 }
 const reason = (value) => !value ? "—" : label(value) === value ? value : `${label(value)} · ${value}`;
 const count = (n, unit) => Number.isSafeInteger(n) && n >= 0 ? `${n.toLocaleString("ko-KR")}${unit}` : "미확인";

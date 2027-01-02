@@ -19,7 +19,7 @@ def extract(rows):
                     "missing or repeated axis")
             replies[slot] = bytes.fromhex(telegram)
         elif row["op"] == "report" and row["valid"]:
-            require(len(replies) == 12 and row["confirmed"] == len(data)//192+1, "incomplete R7 round")
+            require(len(replies) == 12 and row["confirmed"] == len(data)//192+1, "incomplete motor round")
             data.extend(b"".join(replies[i] for i in range(12)))
             replies.clear()
     require(data and not replies, "incomplete final round")

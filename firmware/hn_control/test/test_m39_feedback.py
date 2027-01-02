@@ -14,12 +14,13 @@ from hn_runtime.observation import ObservationSource, SensorSample
 SESSION = FeedbackSession(board=0x81, config=0x50434201, host_boot=7, mcu_boot=11, generation=5)
 
 
-def packets(seq=2):
-    """Independent PCBA fixture. The first completed round was sampled at 300 ms."""
+def packets(seq=2, session=SESSION):
+    """Independent fixture. The first completed round was sampled at 300 ms."""
     stamp = 300 + (seq - 2) * 20
 
     def frame(kind, part, identifier, payload):
-        header = struct.pack("<4B5I2B", 1, kind, 0x81, 1, 0x50434201, 7, 11, 5, seq, part, 0)
+        header = struct.pack("<4B5I2B", 1, kind, session.board, 1, session.config, session.host_boot,
+                             session.mcu_boot, session.generation, seq, part, 0)
         crc = binascii.crc_hqx(struct.pack("<H", identifier) + header + payload, 0xffff)
         return header + payload + struct.pack("<H", crc)
 
@@ -46,6 +47,17 @@ def test_crc_correct_frames_must_match_the_supplied_session(change):
 def test_invalid_session_fails_before_io(change):
     with pytest.raises(ValueError, match="invalid IF-12 session"):
         replace(SESSION, **change)
+
+
+def test_active_l3_profile_is_separate_from_passive_observer_and_r7():
+    l3 = replace(SESSION, board=0x84, config=0x4c335301)
+    frames = packets(session=l3)
+    assert decode_feedback(frames, 2, 320000, session=l3).session == l3
+    with pytest.raises(ValueError, match="IF-12 session"):
+        decode_feedback(frames, 2, 320000, session=replace(SESSION, board=0x82, config=0x52370001))
+    for code, config in ((0x83, 0x4c330001), (0x84, 0x4c330001), (0x84, 0x52370001)):
+        with pytest.raises(ValueError, match="invalid IF-12 session"):
+            replace(SESSION, board=code, config=config)
 
 
 def test_wire_decoder_requires_complete_binary_frames():

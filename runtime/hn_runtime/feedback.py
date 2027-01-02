@@ -27,7 +27,10 @@ class FeedbackSession:
     generation: int
 
     def __post_init__(self):
-        _check(type(self.board) is int and self.board in (0x81, 0x82)
+        # 0x83 is a passive observer. Only its separate virtual drive image
+        # has an active session, with a pinned SIM-only configuration.
+        _check(type(self.board) is int and (self.board in (0x81, 0x82)
+                                             or (self.board == 0x84 and self.config == 0x4c335301))
                and all(type(n) is int and 0 < n <= 0xffffffff for n in
                        (self.config, self.host_boot, self.mcu_boot, self.generation)), "invalid IF-12 session")
 

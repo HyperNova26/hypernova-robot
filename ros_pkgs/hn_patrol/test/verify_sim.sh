@@ -3,6 +3,7 @@
 # MOCK regression, isolated localhost Nav2, offline physics or a live SIM web console.
 set -eo pipefail
 usage() {
+    echo "       For --m36, --m42, --m48 or --route12, prefix with [--board R7|L3_SIM] [--policy CampusTrot|OmniTrot|HYPER4999]" >&2
     echo "Usage: bash test/verify_sim.sh [--mock|--physics|--web|--gait|--gait-stress [localization|crossing|library]|--serve [--port PORT]|--campus [--serve [--port PORT]]]" >&2
     echo "       bash test/verify_sim.sh --gait-repeat [compound|patrol [2-9]|library [2-9]]" >&2
     echo "       bash test/verify_sim.sh --gait-robust [baseline|friction|payload|gyro13|gyro37|delay20|delay120|combined13|combined37|library]" >&2
@@ -37,6 +38,23 @@ recovery=0
 remote=0
 route12=0
 route_args=()
+board=R7
+policy=CampusTrot
+bridge_name=loop_bridge
+if [[ ${1:-} == --board || ${1:-} == --policy ]]; then
+    if [[ $1 == --board ]]; then
+        [[ ${2:-} =~ ^(R7|L3_SIM)$ ]] || usage
+        board=$2
+        if [[ $board == L3_SIM ]]; then bridge_name=loop_bridge_l3; fi
+        shift 2
+    fi
+    if [[ ${1:-} == --policy ]]; then
+        [[ ${2:-} =~ ^(CampusTrot|OmniTrot|HYPER4999)$ ]] || usage
+        policy=$2
+        shift 2
+    fi
+    [[ ${1:-} =~ ^--(m36|m42|m48|route12|final-veto-probe)$ ]] || usage
+fi
 if [[ ${1:-} == --m48 ]]; then
     [[ $# == 1 ]] || usage
     remote=1
@@ -268,6 +286,7 @@ if [[ $milestone == m3[456] ]]; then node "$gateway/test/test_m34_diagnostics.mj
 if [[ $milestone == m36 ]]; then
     node "$gateway/test/test_m36_ui.mjs"
     node "$gateway/test/test_m42_ui.mjs"
+    node "$gateway/test/test_nav_failure.mjs"
 fi
 if [[ $milestone == m3[3456] ]]; then
     node "$gateway/test/test_m33_events.mjs"
@@ -317,6 +336,7 @@ git -C "$root" archive "$revision" "${paths[@]}" | tar -x -C "$work"
 cd "$work"
 manifest_args=()
 if [[ $milestone == m3[356] ]]; then manifest_args=("--$milestone"); fi
+if [[ $milestone == m36 ]]; then manifest_args+=(--board "$board" --policy "$policy"); fi
 if [[ $milestone == m3[23456] ]]; then python3 -B "$pkg/test/m32_bundle.py" "$work" "${manifest_args[@]}"; fi
 source /opt/ros/jazzy/setup.bash
 export ROS_LOG_DIR="$work/ros-log" ROS_HOME="$work/ros-home"
@@ -378,7 +398,7 @@ if ((stage >= 10)); then
         fi
         console=(python3 -Bu "$gateway/test/sim_console.py" --nav2 "$work/$nav" --campus
             --map "$data/nav2_v3" --terrain "$data/pair360_map_v3/derived/nav2_sim_nogo/sim_nogo.yaml"
-            --root "$work" --data "$data" --bridge "$build/native/loop_bridge")
+            --root "$work" --data "$data" --bridge "$build/native/$bridge_name")
         if [[ ${1:-} == --serve ]]; then
             if (( $# == 1 )); then set -- --serve --port "$port"; fi
             exec "${console[@]}" --work "$work" "--$milestone" "$demo" "$@"
@@ -410,12 +430,12 @@ if ((stage >= 10)); then
             if [[ $trial == soak ]]; then continue; fi
             if (( recovery )) && [[ $trial == recover || $trial == mismatch ]]; then
                 ASAN_OPTIONS=detect_leaks=0 python3 -B "$gateway/test/m42_audit.py" "$folder" \
-                    --root "$work" --data "$data" --bridge "$build/sanitized/loop_bridge" --case "$trial"
+                    --root "$work" --data "$data" --bridge "$build/sanitized/$bridge_name" --case "$trial"
                 python3 -B "$gateway/test/m34_restart.py" "$folder" --m42
                 continue
             fi
             ASAN_OPTIONS=detect_leaks=0 python3 -B "$gateway/test/${audit}_audit.py" "$folder" \
-                --root "$work" --data "$data" --bridge "$build/sanitized/loop_bridge" "${audit_args[@]}"
+                --root "$work" --data "$data" --bridge "$build/sanitized/$bridge_name" "${audit_args[@]}"
             if [[ $milestone == m3[456] ]]; then
                 python3 -B "$gateway/test/m34_restart.py" "$folder" "${restart_args[@]}"
             fi

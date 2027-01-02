@@ -238,7 +238,7 @@ def _terminal(trial):
               and final["charge_id"] is None, "intervention must hold the current job and retain the next")
 
 
-def _validate(trial, campus, folder):
+def _validate(trial, campus, folder, board):
     from m36_routes import first, second
     case, reports, jobs = trial["case"], trial["reports"], trial["queue"]
     expected = [first(campus), second(campus)]
@@ -274,7 +274,7 @@ def _validate(trial, campus, folder):
         proof = run["provenance"]
         grid = proof["campus"]
         check(proof["mode"] == "SIM" and proof["control"] == "M36-MuJoCo-Campus-v3"
-              and proof["robot"] == "HYPER-v1" and proof["firmware"] == "hn_control-R7-SIM"
+              and proof["robot"] == "HYPER-v1" and proof["firmware"] == f"hn_control-{board}-SIM"
               and proof["joint_feedback"] == "IF12_GO_SIM_12" and proof["inspection"] == "SIM_PANEL"
               and proof["parameters"] == dict(per_inspection=.002, per_m=.002, version="sim-distance-v1")
               and proof["pack"] == "sim-6s" and grid["ready"] and not grid["latched"]
@@ -317,8 +317,8 @@ def _validate(trial, campus, folder):
     return owners
 
 
-def validate(trial, campus, folder):
+def validate(trial, campus, folder, *, board="R7"):
     try:
-        return _validate(trial, campus, folder)
+        return _validate(trial, campus, folder, board)
     except (KeyError, IndexError, TypeError, AttributeError, OverflowError, sqlite3.Error) as exc:
         raise ValueError("incomplete M36 evidence") from exc

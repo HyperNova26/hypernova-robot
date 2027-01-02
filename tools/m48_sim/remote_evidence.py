@@ -38,7 +38,7 @@ def check_clip(folder, meta, store, run):
             and meta["run_id"] == run == event["run_id"] and meta["at"] == event["at"]
             and positive(meta["event_id"]) and meta["event_id"] == event["id"]
             and meta["sha256"] == sha(video) and meta["size"] == video.stat().st_size
-            and type(meta["complete"]) is bool and positive(meta["frames"]) and positive(meta["fps"])
+            and meta.get("complete") is True and positive(meta["frames"]) and positive(meta["fps"])
             and meta["before_ms"] == meta["after_ms"] == meta["window_ms"] == 5000
             and (meta["frames"]-1)*1000 == 10000*meta["fps"], "unmatched event video")
     probe = subprocess.check_output(["ffprobe", "-v", "error", "-count_frames", "-select_streams", "v:0",
@@ -47,7 +47,8 @@ def check_clip(folder, meta, store, run):
     return meta
 
 
-def check_ticks(rows, data, run):
+def check_ticks(rows, data, run, *, board="R7"):
+    require(board in ("R7", "L3_SIM"), "unexpected simulation board")
     trigger, stopped, final = (data[k] for k in ("trigger_step", "stopped_step", "final_step"))
     require(all(positive(x) for x in (trigger, stopped, final)) and trigger < stopped < final,
             "invalid hold interval")
@@ -59,8 +60,8 @@ def check_ticks(rows, data, run):
             continue
         last = step
         intent, physics = row["intent"], row["physics"]
-        require(intent["run"] == run and physics["board"] == "R7" and physics["feedback_axes"] == 12
-                and physics["simulation_only"] is True and not physics["fault"], "missing R7 feedback")
+        require(intent["run"] == run and physics["board"] == board and physics["feedback_axes"] == 12
+                and physics["simulation_only"] is True and not physics["fault"], f"missing {board} feedback")
         if step == trigger:
             if fault == "position":
                 require(row["lost"] is True and row["stopped"] is True and not row["position_confirmed"]
@@ -106,11 +107,12 @@ def interruption(folder, fault, build):
     with closing(sqlite3.connect(db.as_uri()+"?mode=ro&immutable=1", uri=True)) as con:
         require(con.execute("SELECT id,status FROM runs").fetchall() == [(run, "HELD")], "hold not persisted")
     with (folder/"ticks.jsonl").open() as stream:
-        summary.update(check_ticks(map(loads, stream), data, run))
+        summary.update(check_ticks(map(loads, stream), data, run, board=build["board"]))
     return summary
 
 
-def verify(patrol, cases):
+def verify_links(patrol, cases):
+    """Verify a --m48 trial even when run outside the resource monitor."""
     build = read(patrol/"m32-build.json")
     nominal, interruptions, stores = {}, {}, []
     for case, evidence in cases.items():
@@ -129,10 +131,14 @@ def verify(patrol, cases):
         interruptions[fault] = interruption(folder, fault, build)
     runs = [run for item in [*nominal.values(), *interruptions.values()] for run in item["runs"]]
     require(len(set(stores)) == len(stores) == 6 and len(set(runs)) == len(runs) == 7, "reused remote boot")
+    return dict(nominal=nominal, interruptions=interruptions)
+
+
+def verify(patrol, cases):
+    links = verify_links(patrol, cases)
     monitor = read(patrol.parent/"monitor.json")
     require(equal(monitor["exit_code"], 0) and monitor["samples"] and monitor["wall_s"] > 0
             and monitor["cpu_s"] > 0 and all(positive(monitor[k]) and monitor[k] == max(s[v] for s in monitor["samples"])
                 for k, v in (("peak_sampled_rss_bytes", "rss_bytes"), ("peak_sampled_fds", "fds"))),
             "missing process monitor")
-    return dict(nominal=nominal, interruptions=interruptions,
-                build_and_trials={k: v for k, v in monitor.items() if k != "samples"})
+    return dict(**links, build_and_trials={k: v for k, v in monitor.items() if k != "samples"})

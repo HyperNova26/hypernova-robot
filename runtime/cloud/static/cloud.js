@@ -238,20 +238,49 @@ $("cloud-login").onsubmit = (event) => {
       submit.focus();
     } else $("password").focus();
   }
+  async function report(run, token) {
+    const invalid = () => Error("순찰 기록의 순서나 실행 ID가 올바르지 않습니다.");
+    let part = await request("report", run, token);
+    if (part?.report_part) {
+      const { snapshot, size } = part;
+      if (typeof snapshot !== "string" || !Number.isSafeInteger(size) || size <= 0 || size > 32 * 1024 ** 2)
+        throw invalid();
+      const raw = new Uint8Array(size);
+      let offset = 0;
+      while (true) {
+        if (part?.run_id !== run || part.snapshot !== snapshot || part.offset !== offset || part.size !== size)
+          throw invalid();
+        const bytes = atob(part.report_part);
+        if (!bytes.length || bytes.length > 32 * 1024 || offset + bytes.length > size) throw invalid();
+        for (let i = 0; i < bytes.length; i++) raw[offset++] = bytes.charCodeAt(i);
+        if (offset === size) break;
+        part = await request("report_part", { snapshot, run_id: run, offset }, token);
+      }
+      part = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(raw));
+    }
+    if (part?.run?.id !== run) throw invalid();
+    return part;
+  }
+
   function request(path, body = null, token = "") {
     let op = path;
     if (path.startsWith("events?after=")) {
       op = "events";
       body = Number(path.slice("events?after=".length));
     } else if (path.startsWith("report/")) {
-      op = "report";
-      body = decodeURIComponent(path.slice("report/".length));
+      return report(decodeURIComponent(path.slice("report/".length)), token);
     }
     return new Promise((resolve, reject) => {
       if (session.signal.aborted || socket.readyState !== WebSocket.OPEN)
         return reject(Error("연결이 종료되었습니다."));
       const id = ++nextId;
-      const timer = setTimeout(() => close(), op === "map" ? 6000 : 1500);
+      const reading = op === "report" || op === "report_part";
+      const timer = setTimeout(() => {
+        if (!reading) return close();
+        // Leave the request ID reserved until its late reply is consumed.
+        // A history timeout cannot revoke the unrelated driving session.
+        reject(Error("기록 조회가 지연됐습니다. 다시 시도하세요."));
+      }, reading || op === "map" ? 6000 : 1500);
       pending.set(id, { resolve, reject, timer });
       socket.send(JSON.stringify({ type: "rpc", id, op, token, body }));
     });

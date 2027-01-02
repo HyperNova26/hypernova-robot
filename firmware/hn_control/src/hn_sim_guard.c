@@ -7,6 +7,21 @@ _Static_assert(sizeof(position_mrad) / sizeof(position_mrad[0]) == HN_AXES,
 _Static_assert(sizeof(measured_mrad) / sizeof(measured_mrad[0]) == HN_AXES,
                "IF-12 measurement count mismatch");
 
+#ifdef HN_L3_SIM_DRIVE
+bool hn_sim_bootstrap_valid(const hn_target axes[HN_AXES])
+{
+    static const int16_t pose[] = HN_SIM_BOOTSTRAP_POSITION_MRAD;
+    _Static_assert(sizeof pose / sizeof pose[0] == HN_AXES, "bootstrap slot count");
+    if (!axes) return false;
+    for (unsigned i = 0; i < HN_AXES; ++i) {
+        const hn_target *a = &axes[i];
+        if (a->q_mrad != pose[i] || a->dq_mrad_s || a->tau_mNm ||
+            a->kp_centi != MAX_KP_CENTI || a->kd_milli != MAX_KD_MILLI) return false;
+    }
+    return true;
+}
+#endif
+
 bool hn_sim_measurement_valid(unsigned slot, const hn_feedback_axis *v)
 {
     return slot < HN_AXES && v && !v->fault &&

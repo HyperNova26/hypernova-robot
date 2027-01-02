@@ -28,6 +28,7 @@ def trial(args, case):
                 values = (11, damaged.hex())
             return raw(op, us, *values)
 
+        call.board = raw.board
         d = PolicyDrive(args.root, args.data/SCENE, STATION, call, policy=actor)
         d.monitor_supply()
         settle(d)

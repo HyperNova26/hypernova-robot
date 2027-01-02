@@ -69,12 +69,14 @@ def digest(table):
     return hashlib.sha256(json.dumps(table, sort_keys=True).encode()).hexdigest()
 
 
-def inputs(root, *, m33=False, m35=False, m36=False):
+def inputs(root, *, m33=False, m35=False, m36=False, profile=None):
     if sum((m33, m35, m36)) > 1:
         raise ValueError("M32_MIXED_PROFILES")
     extracted = files(root, EXTRACT)
     if digest(extracted) != REFERENCE:
         raise ValueError("M32_INTERFACE_MISMATCH")
+    if profile is not None and not m36:
+        raise ValueError("M32_MIXED_PROFILES")
     patterns = SOURCES
     policy = "SteeringTrot"
     if m33:
@@ -87,7 +89,9 @@ def inputs(root, *, m33=False, m35=False, m36=False):
         patterns += M35_SOURCES + ("firmware/hn_control/test/m33_gait.py", "firmware/hn_control/test/m35_trial.py",
                                   "ros_pkgs/hn_patrol/test/test_control.py", "policies/hn_policy/test/test_*.py")
         if m36:
-            policy = "CampusTrot"
+            from m36_profile import Profile
+            profile = profile or Profile()
+            policy = profile.policy
             patterns += M36_SOURCES + ("ros_pkgs/hn_gateway/test/test_m36_ui.mjs",
                                       "ros_pkgs/hn_gateway/test/test_m42_ui.mjs",
                                       "ros_pkgs/hn_gateway/test/m40_stability.py",
@@ -102,12 +106,16 @@ def inputs(root, *, m33=False, m35=False, m36=False):
     manifest = dict(reference="44c6847207db06d232d8eee19bccab473123f815", extracted=extracted,
                     sources=sources, board="R7", policy=policy, dds=DDS)
     if m36:
-        manifest["profile"] = "M36"
+        manifest.update(profile="M36", board=profile.board)
     return manifest
 
 
 def bundle(root, build, *, m33=False, m35=False, m36=False):
-    manifest = inputs(root, m33=m33, m35=m35, m36=m36)
+    profile = None
+    if m36:
+        from m36_profile import Profile
+        profile = Profile.read(root)
+    manifest = inputs(root, m33=m33, m35=m35, m36=m36, profile=profile)
     if json.loads((root/"m32-inputs.json").read_text()) != manifest:
         raise ValueError("M32_BUILD_INPUT_CHANGED")
     motor = files(build, GO)
@@ -118,11 +126,15 @@ def bundle(root, build, *, m33=False, m35=False, m36=False):
         # exported actor becomes available after the isolated workspace build.
         manifest["actor_sha256"] = sha(root/"actor.npz")
     return dict(manifest, motor=motor, generated_limits=sha(build/"hn_sim_limits.h"),
-                bridges={mode: sha(build/mode/"loop_bridge") for mode in ("native", "sanitized")})
+                bridges={mode: sha(build/mode/(profile.bridge if m36 else "loop_bridge")) for mode in ("native", "sanitized")})
 
 
 def admit(root, nav, binary, folder, *, m33=False, m35=False, m36=False):
-    if (nav.resolve() != (root/NAV).resolve() or binary.name != "loop_bridge" or binary.parent.name != "native"
+    expected = "loop_bridge"
+    if m36:
+        from m36_profile import Profile
+        expected = Profile.read(root).bridge
+    if (nav.resolve() != (root/NAV).resolve() or binary.name != expected or binary.parent.name != "native"
             or any(os.getenv(key) != value for key, value in DDS.items())):
         raise ValueError("M32_SIM_CONFIGURATION")
     record = bundle(root, binary.parent.parent, m33=m33, m35=m35, m36=m36)
@@ -135,7 +147,12 @@ def admit(root, nav, binary, folder, *, m33=False, m35=False, m36=False):
 
 def replay_bundle(root, binary, folder, *, m33=False, m35=False, m36=False):
     record = json.loads((folder/"bundle.json").read_text())
-    if (record != bundle(root, binary.parent.parent, m33=m33, m35=m35, m36=m36)
+    expected = "loop_bridge"
+    if m36:
+        from m36_profile import Profile
+        expected = Profile.read(root).bridge
+    if (binary.name != expected or binary.parent.name != "sanitized"
+            or record != bundle(root, binary.parent.parent, m33=m33, m35=m35, m36=m36)
             or sha(binary) != record["bridges"]["sanitized"]):
         raise ValueError("M32_REPLAY_MISMATCH")
 
@@ -148,9 +165,20 @@ if __name__ == "__main__":
     profiles.add_argument("--m33", action="store_true")
     profiles.add_argument("--m35", action="store_true")
     profiles.add_argument("--m36", action="store_true")
+    cli.add_argument("--board", default="R7")
+    cli.add_argument("--policy", default="CampusTrot")
     args = cli.parse_args()
+    if not args.m36 and (args.board, args.policy) != ("R7", "CampusTrot"):
+        cli.error("board and policy require the 12-axis patrol")
     target = args.root/("m32-build.json" if args.build else "m32-inputs.json")
     profile = dict(m33=args.m33, m35=args.m35, m36=args.m36)
+    if args.m36:
+        from m36_profile import Profile
+        chosen = Profile(args.board, args.policy)
+        if not args.build:
+            profile["profile"] = chosen
+        elif Profile.read(args.root) != chosen:
+            cli.error("changed board or policy since build start")
     result = bundle(args.root, args.build, **profile) if args.build else inputs(args.root, **profile)
     with target.open("x") as f:
         json.dump(result, f, sort_keys=True, indent=2)

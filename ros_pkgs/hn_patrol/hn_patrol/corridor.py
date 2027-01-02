@@ -155,18 +155,28 @@ class CorridorPatrol(Patrol):
                 self._invalidate("REJOIN")
                 self.event("REJOIN_REQUIRED", index=s["idx"])
 
-    def set_exclusions(self, obstacles):
-        """Replace the explicit SIM closure set. Empty means an observed reopening."""
+    def set_exclusions(self, obstacles, *, sensed=False):
+        """Replace one source's closures without releasing the other source's disks."""
         require(isinstance(obstacles, (tuple, list)) and len(obstacles) <= 32, "EXCLUSIONS")
         for row in obstacles:
             require(isinstance(row, (list, tuple)) and len(row) == 3
                     and all(type(v) in (int, float) and math.isfinite(v) for v in row)
                     and 0 < row[2] <= 3., "EXCLUSIONS")
             self.map.world_to_pixel(row[:2])
-        items = sorted([list(o) for o in obstacles])
         with self.transaction():
             s = self.state
-            if s.get("exclusions", []) == items:
+            # Older persisted closures have no sensor provenance. Treat them
+            # as explicit; fresh range data must never erase a manual closure.
+            explicit = s.get("explicit_exclusions", s.get("exclusions", []))
+            observed = s.get("scan_exclusions", [])
+            items = sorted([list(o) for o in obstacles])
+            if (observed if sensed else explicit) == items:
+                return
+            explicit, observed = (explicit, items) if sensed else (items, observed)
+            s.update(explicit_exclusions=explicit, scan_exclusions=observed)
+            items = sorted(map(list, set(map(tuple, explicit + observed))))
+            if items == s.get("exclusions", []):
+                self.changed()
                 return
             s["exclusions"] = items
             self.event("EXCLUSIONS", obstacles=items)
@@ -187,9 +197,10 @@ class CorridorPatrol(Patrol):
         super()._hold(reason)
 
     def _finish(self, status, reason):
-        closures = self.state.get("exclusions", [])
+        closures = {k: self.state[k] for k in ("exclusions", "scan_exclusions", "explicit_exclusions")
+                    if k in self.state}
         super()._finish(status, reason)
-        self.state["exclusions"] = closures
+        self.state.update(closures)
 
     def step_allowed(self, a, b):
         """Last check at the motion receiver. A second corridor around a detour is not approved."""

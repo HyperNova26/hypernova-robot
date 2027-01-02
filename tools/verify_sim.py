@@ -24,6 +24,7 @@ from gait_assets import SCENE_FILES, SOURCE, TERRAIN
 QUICK = (FW.parent / "m43_pins", FW / "test_sim_workspace.py", FW / "test_m39_feedback.py",
          "runtime/test", "tools/m41_sim", "tools/m46_sim/test_offline.py", "tools/test_verify_sim.py",
          "tools/m47_sim", "tools/m48_sim", "tools/m6_sim/test_handoff.py", GATEWAY / "test_m48_gateway.py",
+         PATROL / "test_m36_profile.py", PATROL / "test_m36_scan.py", GATEWAY / "test_scan_closures.py",
          PATROL / "test_sim_receive.py", PATROL / "test_costmap_handoff.py", PATROL / "test_receive_cadence.py",
          PATROL / "test_control.py", GATEWAY / "test_receive_cadence_dispatch.py",
          PATROL / "test_position_input.py", PATROL / "test_station_restart.py",
@@ -183,6 +184,8 @@ def run(out, env, full, l3=False):
             "observer/replay/captures/*", "observer/replay/arm/passive.o")
         if l3:
             step("l3", "bash", "tools/m46_sim/verify_sim.sh", out/"l3", bus)
+            if (out/"l3/rx/report.json").is_file():
+                pin("l3/rx/*")
             pin("l3.log", "l3/L3/*", "l3/arm/*", "l3/jetson/*.json", "l3/pins/*", "l3/*",
                 "l3/drive/report.json", "l3/drive/l3-drive-sim.elf", "l3/drive/jetson-sim", "l3/drive/jetson-sanitized")
         result["current"] = "evidence"

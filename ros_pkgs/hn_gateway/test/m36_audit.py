@@ -11,7 +11,7 @@ from pathlib import Path
 import numpy as np
 
 from hn_patrol.corridor import covered, distance
-from hn_patrol.patrol_scan import detect
+from hn_patrol.patrol_scan import ScanClosures
 from hn_patrol.perception import Perception
 from hn_patrol.route import BODY_RADIUS, CampusMap
 from m32_audit import Pack, handoff
@@ -103,6 +103,7 @@ class Field:
         self.estimator = Perception(campus, dock_prior(campus), bidirectional=True, independent_position=True)
         self.previous = campus.station
         self.errors, self.exclusions = [], []
+        self.scanner = ScanClosures(campus)
         self.detected = self.added = self.gap = None
         self.scans = 0
         self.closure = events(trial["reports"][0], "EXCLUSIONS")
@@ -122,13 +123,13 @@ class Field:
         pose = self.estimator.measure(step/50, twist, scan, position=position)
         check(row["estimated"] == pose and row["sensors"] == self.estimator.status(step/50)
               and not row["sensors"]["latched"], "localization mismatch or veto")
-        hit = None
-        if scan is not None and goal and not self.detected:
-            hit = detect(campus, pose, scan, goal["path"])
+        change = self.scanner.observe(step/50, self.estimator, scan, goal and goal["path"], self.exclusions)
+        check(row["closure_update"] == change, "unreproducible closure change")
+        hit = change["added"][0] if change and change["added"] else None
         check(row["detection"] == hit, "unreproducible scan decision")
         if hit:
             self.detected = step
-            self.exclusions = [hit["disk"]]
+            self.exclusions = change["disks"]
             check(self.added and 0 <= step-self.added < 5 and self.exclusions == self.closure[0]["detail"]["obstacles"]
                   and math.dist(hit["disk"][:2], sensor.post[:2])+sensor.post[2] <= hit["disk"][2],
                   "unmeasured or late exclusion")
@@ -153,21 +154,23 @@ def verify(folder, root, data, binary):
     from m23_loop import bridge
     from m23_wire_audit import audit
     from m231_stop import Scenario, observer_input
-    from m26_loop import BOARD
+    from m36_profile import Profile
     from m35_drive import PolicyDrive
-    from m36_plant import actor
+    from m36_plant import policy_factory
+    profile = Profile.read(root)
+    actor = policy_factory(root, profile)
 
     directory = folder/"campus_v3"
     check((directory/"SOURCE_COMMIT").read_text().strip() == SOURCE and all(
         hashlib.sha256((directory/name).read_bytes()).hexdigest() == digest for name, digest in HASHES.items()),
         "unexpected campus map")
     recorded = json.loads((folder/"source.json").read_text())
-    replay = PolicyReplay(recorded.pop("guard_run_id"), m36=True)
-    check(recorded == source(root, data), "model or simulation version")
+    replay = PolicyReplay(recorded.pop("guard_run_id"), m36=True, policy_name=profile.policy)
+    check(recorded == source(root, data, profile.board), "model or simulation version")
     campus = CampusMap.load(directory, sim_nogo_yaml=directory/"sim_nogo.yaml")
     trial = json.loads((folder/"m36.json").read_text())
     case, reports = trial["case"], trial["reports"]
-    owners = validate(trial, campus, folder)
+    owners = validate(trial, campus, folder, board=profile.board)
     with (folder/"ticks.jsonl").open() as f:
         rows = [json.loads(line) for line in f]
     web = telemetry(trial["polls"], rows)
@@ -180,9 +183,9 @@ def verify(folder, root, data, binary):
         wire = [json.loads(line) for line in f]
     # The independent virtual rail sampler emits no IF-12 frame. Check its
     # exact position and result against the instrumented replay below.
-    counts = audit([r for r in wire if r["op"] != "supply"], BOARD, "nominal")
+    counts = audit([r for r in wire if r["op"] != "supply"], profile.board, "nominal")
     instrumented, prior, stop = [], None, None
-    with bridge(binary, BOARD, instrumented) as call:
+    with bridge(binary, profile.board, instrumented) as call:
         drive = PolicyDrive(root, data/SCENE, campus.station, call, policy=actor)
         drive.monitor_supply()
         for step, row in enumerate(rows, 1):
@@ -227,7 +230,7 @@ def verify(folder, root, data, binary):
     check(rms <= .10 and max(field.errors) <= .15, "position error")
     run = reports[-1]["run"]
     return dict(simulation_only=True, hardware_approved=False, policy_approved=False, robots=1, case=case,
-                board=BOARD, run_ids=path.runs, outcome=run["status"], fault=run["reason"], steps=len(rows),
+                board=profile.board, run_ids=path.runs, outcome=run["status"], fault=run["reason"], steps=len(rows),
                 policy=replay.summary(case, path.moved), moving_steps=path.moved, reverse_steps=path.reverse,
                 stride_reduced_steps=path.slow, manual_steps=len(path.margins), motions=path.motions,
                 min_view_remaining_ms=min(path.margins, default=None), charged_steps=pack.charged,

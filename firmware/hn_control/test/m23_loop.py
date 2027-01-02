@@ -76,6 +76,8 @@ def bridge(binary, board, rows):
             rows.append(dict(op=op, us=us, args=list(args), **result))
             return result
 
+        # Bind the expected identity at process creation, never from a reply.
+        call.board = board
         try:
             yield call
         finally:

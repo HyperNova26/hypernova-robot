@@ -55,7 +55,21 @@ CREATE INDEX IF NOT EXISTS events_by_run ON events(run_id,id);
 """
 
 
-class Store:
+class Reader:
+    """Shared row mapping for a writer and a separate snapshot connection."""
+
+    def __init__(self, db):
+        self.db = db
+
+    def one(self, sql, *values):
+        row = self.db.execute(sql, values).fetchone()
+        return dict(row) if row else None
+
+    def rows(self, sql, *values):
+        return [dict(r) for r in self.db.execute(sql, values)]
+
+
+class Store(Reader):
     def __init__(self, path):
         self.lock = threading.RLock()
         # Different gateway processes must not hold divergent in-memory goals for the same robot.
@@ -70,13 +84,6 @@ class Store:
             self.close()
             raise
         self.storage_fault = False
-
-    def one(self, sql, *values):
-        row = self.db.execute(sql, values).fetchone()
-        return dict(row) if row else None
-
-    def rows(self, sql, *values):
-        return [dict(r) for r in self.db.execute(sql, values)]
 
     def write(self, sql, *values):
         return self.db.execute(sql, values).lastrowid

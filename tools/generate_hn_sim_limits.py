@@ -23,9 +23,13 @@ def render():
         lo, hi = map(mrad, config["joints"][name]["command_rad"])
         rows.append(f"    {{{lo}, {hi}}}, /* {name} */")
     bounds, speed, effort, velocity, delta_error = sim_measurement_limits()
+    nominal = ", ".join(str(mrad(config["joints"][name]["nominal_rad"])) for name in SLOTS)
     for name, (lo, hi) in zip(SLOTS, bounds, strict=True):
         samples.append(f"    {{{lo}, {hi}}}, /* {name} */")
     return f"""/* Generated from {config['profile_id']} for simulation only. */
+#ifdef HN_L3_SIM_DRIVE
+#define HN_SIM_BOOTSTRAP_POSITION_MRAD {{{nominal}}}
+#endif
 static const int16_t position_mrad[][2] = {{
 {chr(10).join(rows)}
 }};

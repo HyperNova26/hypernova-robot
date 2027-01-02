@@ -1,18 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Connect the HYPER supervisor to the simulated R7, free body and recorded clocks."""
+"""Connect the HYPER supervisor to one simulated board, free body and recorded clocks."""
 import time
 
 import numpy as np
 
 from hn_policy.session import KD, KP, SLOTS
-from hn_runtime.supervisor import ControlWindow, FinalVeto, Posture, PosturePermit, Supervisor
+from hn_runtime.supervisor import ControlWindow, Posture, PosturePermit, PreDispatchVeto, Supervisor
 from m23_loop import ALL, brake_sweep, emergency, exchange
 from m23_world import PERIOD, require
 from m26_loop import Drive, ZERO
 from m32_gait import SteeringTrot
 from m33_gait import OmniTrot
 from m35_observation import JOINTS, Observations
-from m38_feedback import R7, decode_feedback
+from m38_feedback import SESSIONS, decode_feedback
 
 
 class Fixture:
@@ -37,7 +37,7 @@ def patrol_actor(mode):
     return Fixture(SteeringTrot() if mode == 1 else OmniTrot())
 
 
-def control_window(row, run_id):
+def control_window(row, run_id, session):
     """Translate the recorded host boundary. A pre-start tick has no intent."""
     intent = row["intent"] or {}
     return ControlWindow(start_ns=row["window_ns"], run_id=run_id, generation=row["generation"],
@@ -45,7 +45,7 @@ def control_window(row, run_id):
                          canceling=intent.get("canceling", True), deadline_ms=intent.get("deadline_ms", 0),
                          manual=row["manual"], manual_until_ms=row["manual_until_ms"],
                          limit_ms=row["limit_ms"], source_ms=tuple(row["source_ms"]),
-                         lease=tuple(row["lease"]), authorized=tuple(row["authorized"]), session=R7)
+                         lease=tuple(row["lease"]), authorized=tuple(row["authorized"]), session=session)
 
 
 class _BoardStopped(ValueError):
@@ -53,7 +53,7 @@ class _BoardStopped(ValueError):
 
 
 def _local_round(status, previous, rounds):
-    """R7 evidence after a complete local round. Never use the last host report."""
+    """Evidence after a complete local round. Never use the last host report."""
     return (status.get("ok") is True and status.get("stop") == 14
             and status.get("accepted") == status.get("confirmed") == previous
             and status.get("completed") == rounds and status.get("motion_state") in (1, 2)
@@ -68,7 +68,11 @@ def _local_round(status, previous, rounds):
 class PolicyDrive(Drive):
     """A recorded host window and a separate MCU clock, joined only by remaining TTL."""
     def _controller(self, root, policy):
-        return Supervisor(Observations(root, self.world), patrol_actor if policy is None else policy, session=R7)
+        self.board = self.call.board
+        require(self.board in SESSIONS, "unsupported SIM policy drive")
+        self.device_session = SESSIONS[self.board]
+        return Supervisor(Observations(root, self.world), patrol_actor if policy is None else policy,
+                          session=self.device_session)
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -107,10 +111,11 @@ class PolicyDrive(Drive):
     def begin_round(self, ttl_ms, stride_scale):
         self.seq += 1
         try:
-            feedback = decode_feedback(self.report, self.seq, self.now) if self.seq > 1 else None
+            feedback = (decode_feedback(self.report, self.seq, self.now, session=self.device_session)
+                        if self.seq > 1 else None)
             if isinstance(self.session.actor, Fixture):
                 self.session.actor.scale = stride_scale
-            window = control_window(self.row, self.run_id)
+            window = control_window(self.row, self.run_id, self.device_session)
             # Drive.__init__ requires a successful virtual board boot. Only the
             # first SIM round may stand without the previous complete IF-12 set.
             cut = (self.halt is not None or bool(self.support_failure)
@@ -118,9 +123,9 @@ class PolicyDrive(Drive):
             posture = None
             if not cut and not any(self.command):
                 if self.seq > 1:
-                    posture = PosturePermit(self.seq, Posture.HOLD, R7)
+                    posture = PosturePermit(self.seq, Posture.HOLD, self.device_session)
                 elif self.event is None and not self.fault and not self.row["terminal"]:
-                    posture = PosturePermit(self.seq, Posture.SIM_BOOTSTRAP, R7)
+                    posture = PosturePermit(self.seq, Posture.SIM_BOOTSTRAP, self.device_session)
             try:
                 self.session.cycle(window, feedback, seq=self.seq, receiver=self.receiver,
                                    command=self.command, scale=stride_scale, stopped=self.still, quiet=self.quiet,
@@ -129,7 +134,7 @@ class PolicyDrive(Drive):
             finally:
                 self.evidence.update(self.session.receipt)
         except (ValueError, KeyError, TypeError, OverflowError, AttributeError, IndexError) as exc:
-            # Only a final veto of a prepared proposal may surrender control.
+            # Only a verified pre-dispatch veto can surrender to local support.
             # The MCU does not consume the refused target or any host pose.
             self.session.revoke()
             self.command, self.event, self.quiet = ZERO, self.now, 0
@@ -140,7 +145,7 @@ class PolicyDrive(Drive):
                 self.halt = dict(self.call("evidence", self.now), reason=self.fault, us=self.now)
                 return
             self.fault = "POLICY_REFUSED"
-            veto = (isinstance(exc, FinalVeto) and self.evidence.get("veto", {}).get("reason") == str(exc)
+            veto = (isinstance(exc, PreDispatchVeto) and self.evidence.get("veto", {}).get("reason") == str(exc)
                     and "grant_seq" not in self.evidence and "commit_ns" not in self.evidence)
             if veto:
                 self.final_veto_reason = str(exc)

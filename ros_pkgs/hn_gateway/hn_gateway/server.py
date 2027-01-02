@@ -30,6 +30,8 @@ class Request(BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header("Content-Type", mime + ("" if mime == "image/png" else "; charset=utf-8"))
         self.send_header("Content-Length", str(len(data)))
+        if self.path.startswith("/api/report/") and hasattr(self.server.gateway, "event_stream"):
+            self.send_header("X-HN-Event-Stream", self.server.gateway.event_stream)
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Content-Security-Policy",
@@ -114,6 +116,7 @@ class Server(ThreadingHTTPServer):
     def __init__(self, gateway, campus, port, synthetic):
         self.gateway = gateway
         self.pending, self.serial = _Inbox(), count()
+        self._reports = threading.BoundedSemaphore(2)
         self.assets = {path: ((STATIC / file).read_bytes(), mime) for path, (file, mime) in ASSETS.items()}
         self.assets["/map.png"] = campus.png(), "image/png"
         self.assets["/api/map"] = encode(dict(campus.metadata(), synthetic=synthetic, mode=gateway.mode)), "application/json"
@@ -124,6 +127,22 @@ class Server(ThreadingHTTPServer):
         return token
 
     def call(self, op, token, body):
+        if op != "report":
+            return self._call(op, token, body)
+        if not self._reports.acquire(blocking=False):
+            raise Full
+        try:
+            source = self._call(op, token, body)
+            raw = source.render()
+            # The long SIM records the exact served bytes for later comparison.
+            observer = getattr(self.gateway, "report_served", None)
+            if observer:
+                observer(raw)
+            return raw
+        finally:
+            self._reports.release()
+
+    def _call(self, op, token, body):
         action = body.get("action") if op == "command" and isinstance(body, dict) else None
         if action == "stop" or op == "revoke":
             priority = 0
@@ -146,7 +165,12 @@ class Server(ThreadingHTTPServer):
         _, _, future, op, token, body = job
         if future.set_running_or_notify_cancel():
             try:
-                future.set_result(encode(self.gateway.handle(op, token, body)))
+                if op == "report":
+                    # Keep credential checks and lease expiry on this loop.
+                    # The HTTP worker does the read and encoding off-loop.
+                    future.set_result(self.gateway.handle("_report_source", token, body))
+                else:
+                    future.set_result(encode(self.gateway.handle(op, token, body)))
             except (LookupError, TypeError, ValueError, OverflowError, PermissionError) as exc:
                 future.set_exception(exc)
 

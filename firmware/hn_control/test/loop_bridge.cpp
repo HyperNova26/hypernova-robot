@@ -441,8 +441,15 @@ private:
 int main(int argc, char **argv) {
   try {
     const bool restart = argc == 6 && std::string(argv[2]) == "--restart";
+#ifdef HN_L3_SIM_DRIVE
+    if ((argc != 2 && !restart) || std::string(argv[1]) != "L3_SIM")
+      throw std::invalid_argument("usage: loop_bridge_l3 L3_SIM [--restart HOST_BOOT MCU_BOOT GENERATION]");
+    const auto board = HN_L3_SIM;
+#else
     if ((argc != 2 && !restart) || (std::string(argv[1]) != "PCBA" && std::string(argv[1]) != "R7"))
       throw std::invalid_argument("usage: loop_bridge PCBA|R7 [--restart HOST_BOOT MCU_BOOT GENERATION]");
+    const auto board = std::string(argv[1]) == "PCBA" ? HN_PCBA : HN_R7;
+#endif
     uint32_t ids[] = {123, 456, 1};
     if (restart) {
       for (unsigned i = 0; i < 3; ++i) {
@@ -452,7 +459,7 @@ int main(int argc, char **argv) {
         if (!ids[i]) throw std::invalid_argument("boot identity");
       }
     }
-    Bridge bridge(std::string(argv[1]) == "PCBA" ? HN_PCBA : HN_R7, restart, ids[0], ids[1], ids[2]);
+    Bridge bridge(board, restart, ids[0], ids[1], ids[2]);
     std::cout << std::boolalpha << std::setprecision(12);
     for (std::string line; std::getline(std::cin, line);) {
       std::istringstream request(line);

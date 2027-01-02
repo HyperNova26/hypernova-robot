@@ -35,7 +35,7 @@ else
     echo 'Cortex-M4 execution NOT_RUN (use --arm with the emulator installed)'
 fi
 hn_use_control_sim "$root" "$here"
-sha256sum "$build"/{native,sanitized}/{loop_bridge,vectors.bin,runtime.jsonl,board.jsonl,support.jsonl,partial.jsonl} > "$work/builds.sha256"
+sha256sum "$build"/{native,sanitized}/{loop_bridge,loop_bridge_l3,vectors.bin,runtime.jsonl,board.jsonl,support.jsonl,partial.jsonl} > "$work/builds.sha256"
 if [[ $milestone == m37 || $milestone == m38 ]]; then
     git -C "$root" archive 44c6847207db06d232d8eee19bccab473123f815 sim_scenes/pair360_map_v3/checksums.json |
         tar -x -C "$assets"
@@ -47,14 +47,14 @@ if [[ $milestone == m37 || $milestone == m38 ]]; then
     if [[ $milestone == m38 ]]; then
         python3 -B -m pytest -q -p no:cacheprovider "$here"/test_m26_loop.py "$here"/test_m35_*.py "$here"/test_m38_*.py "$here"/test_m39_*.py "$root"/runtime/test \
             "$root"/ros_pkgs/hn_gateway/test/test_m38_*.py "$root"/ros_pkgs/hn_patrol/test/test_m38_*.py
-        for trial in m38_contracts m38_faults m40_reversal; do
+        for trial in m38_contracts m38_faults m40_reversal l3_closed_loop; do
             for variant in native sanitized; do
                 python3 -Bu "$here/$trial.py" --root "$assets" --data "${HN_DATA_DIR:-$HOME/hypernova-data}" \
                     --bridge "$build/$variant/loop_bridge" --out "$work/$trial-$variant.json"
             done
             cmp "$work/$trial-native.json" "$work/$trial-sanitized.json"
         done
-        echo "M38 contracts, faults and M40 reversal evidence matched in $work"
+        echo "M38 contracts, faults, M40 reversal and L3 live feedback matched in $work"
     fi
     exit 0
 fi

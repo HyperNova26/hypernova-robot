@@ -179,11 +179,14 @@ class PatrolNav:
         self.request(Request.ACQUIRE_AUTO if mode == Motion.AUTO else Request.ACQUIRE_TELEOP,
                      issued_ms=self.started)
 
-    def _event(self, event, *, checker=None):
+    def _event(self, event, *, checker=None, error_code=None):
         stamp = self.robot.header.stamp
         entry = dict(event=event, elapsed_ms=ms() - self.started, generation=self.gen,
                      sim_time_s=stamp.sec + stamp.nanosec / 1e9,
                      name=self.goal["name"], identity=identity(self.goal))
+        if type(error_code) is int and 0 < error_code <= 65535:
+            # Preserve the raw action result, never infer a code from a timeout or log text.
+            entry["follow_path_error"] = error_code
         if checker is not None:
             entry["goal_checker"] = checker
         self.events.append(entry)
@@ -244,9 +247,9 @@ class PatrolNav:
             self.last_feedback = ms() if received_ns is None else received_ns // 1_000_000
             self.feedback_count += 1
 
-    def _finish(self, success, reason):
+    def _finish(self, success, reason, *, error_code=None):
         key = identity(self.goal)
-        self._event(reason)
+        self._event(reason, error_code=error_code)
         if self.result and self.result.done():
             self.request(Request.STOP)
             self._clear()
@@ -320,7 +323,7 @@ class PatrolNav:
         elif self.result.done():
             reply = self.result.result()
             success = reply.status == GoalStatus.STATUS_SUCCEEDED and reply.result.error_code == 0
-            self._finish(success, "succeeded" if success else "aborted")
+            self._finish(success, "succeeded" if success else "aborted", error_code=reply.result.error_code)
         elif ms() - self.last_feedback >= 500:
             self._finish(False, "feedback stale")
         else:

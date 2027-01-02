@@ -211,6 +211,12 @@ bool hn_control_begin(hn_control *c, uint64_t us)
         halt(c, HN_GROUP_TIMEOUT, HN_NO_AXIS);
         return false;
     }
+#ifdef HN_L3_SIM_DRIVE
+    if (!c->confirmed && (c->rx.accepted != 1 || !hn_sim_bootstrap_valid(c->rx.queued))) {
+        halt(c, HN_WIRE_LIMIT, HN_NO_AXIS);
+        return false;
+    }
+#endif
     if (!hn_control_encode(c, c->rx.queued, c->commands)) {
         halt(c, HN_WIRE_LIMIT, HN_NO_AXIS);
         return false;

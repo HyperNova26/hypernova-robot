@@ -50,10 +50,15 @@ def remote_evidence(result, remote, reports, store):
     if last["phase"] == "HELD" and (result["held_steps"] < 75 or result["post_hold_motion"] != 0
                                     or result["held_run"] != reports[-1]["run"]["id"]):
         return False
+    return clips_complete(remote, reports, store)
+
+
+def clips_complete(remote, reports, store):
+    """Independently match every incident to a full pre/post video."""
     incidents = [(r["run"]["id"], e["id"], e["at"]) for r in reports
                  for e in r["events"] if e["kind"] == "INCIDENT"]
     clips = remote["clips"]
     return ([(c["run_id"], c["event_id"], c["at"]) for c in clips] == incidents
-            and all(c["store_id"] == store and c["kind"] == "INCIDENT" and c["source"] == "SIM"
+            and all(c.get("complete") is True and c["store_id"] == store and c["kind"] == "INCIDENT" and c["source"] == "SIM"
                     and c["before_ms"] == c["after_ms"] == c["window_ms"] == 5000
-                    and (c["frames"]-1) == 10*c["fps"] for c in clips))
+                    and type(c["fps"]) is int and c["fps"] > 0 and (c["frames"]-1) == 10*c["fps"] for c in clips))

@@ -74,10 +74,12 @@ def _verify(patrol, data):
     import m32_bundle
 
     build = build_dir(patrol)
-    binary = build/"sanitized/loop_bridge"
+    from m36_profile import Profile
+    profile = Profile.read(patrol)
+    binary = build/"sanitized"/profile.bridge
     bundle = m32_bundle.bundle(patrol, build, m36=True)
     _match(patrol/"m32-build.json", bundle)
-    _match(patrol/"m32-inputs.json", m32_bundle.inputs(patrol, m36=True))
+    _match(patrol/"m32-inputs.json", m32_bundle.inputs(patrol, m36=True, profile=profile))
     gait_assets.validate_assets(patrol, data)
     sys.path.append(str(patrol/"policies/route_walk"))
     import m34_restart

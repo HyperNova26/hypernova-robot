@@ -8,7 +8,8 @@ from sensor_replay import check
 
 
 class PolicyReplay:
-    def __init__(self, run_id, *, m36=False):
+    def __init__(self, run_id, *, m36=False, policy_name="CampusTrot"):
+        self.policy_name = policy_name
         self.m36 = m36
         check(type(run_id) is int and 0 < run_id < 2**31, "missing guard run")
         self.run_id = run_id
@@ -43,7 +44,7 @@ class PolicyReplay:
             check(binding["step"] < row["step"] and
                   binding["generation"] == row["generation"] == policy["generation"] and
                   binding["mode"] == receiver["mode"] == policy["mode"] == mode and
-                  binding["actor"] == policy["actor"] == ("CampusTrot" if self.m36 else "OmniTrot" if mode == 2 else "SteeringTrot") and
+                  binding["actor"] == policy["actor"] == (self.policy_name if self.m36 else "OmniTrot" if mode == 2 else "SteeringTrot") and
                   self.last_grant < receiver["seq"] == policy["grant_seq"] <= policy["final_seq"] and
                   policy["if12_seq"] == drive.seq + 1, "wrong policy owner")
             binding["moving_steps"] += 1

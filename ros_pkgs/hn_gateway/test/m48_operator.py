@@ -3,6 +3,7 @@
 """Run the existing 12-axis operator scripts exclusively over a local TLS relay."""
 import argparse
 import asyncio
+import base64
 from contextlib import ExitStack
 import json
 from pathlib import Path
@@ -21,6 +22,7 @@ from m42_http_trial import RecoveryOperator
 CLOUD = Path(__file__).resolve().parents[3] / "runtime/cloud"
 sys.path.insert(0, str(CLOUD))
 from common import validate_clip
+from report_pages import MAX_REPORT, PAGE_BYTES
 from demo import credentials
 
 
@@ -134,7 +136,25 @@ data_dir = "robot"
         assert reply["type"] == "reply" and reply["id"] == self.seq
         status = reply.get("status", 200)
         assert status in expect, (op, status, reply.get("error"))
-        return reply["result" if status == 200 else "error"]
+        result = reply["result" if status == 200 else "error"]
+        if op == "report" and status == 200 and "report_part" in result:
+            raw = bytearray()
+            snapshot, size = result["snapshot"], result["size"]
+            assert type(size) is int and PAGE_BYTES < size <= MAX_REPORT
+            while True:
+                assert (result["run_id"] == body and result["snapshot"] == snapshot
+                        and result["offset"] == len(raw) and result["size"] == size)
+                chunk = base64.b64decode(result["report_part"], validate=True)
+                assert len(chunk) == min(PAGE_BYTES, size-len(raw))
+                raw.extend(chunk)
+                if len(raw) == size:
+                    break
+                cursor = dict(snapshot=snapshot, offset=len(raw), run_id=body)
+                result = await self.rpc("report_part", token, cursor, (200,), ws)
+            result = json.loads(raw)
+        if op == "report" and status == 200:
+            assert result["run"]["id"] == body
+        return result
 
     async def clip(self, report, store, folder):
         event, = (e for e in report["events"] if e["kind"] == "INCIDENT")

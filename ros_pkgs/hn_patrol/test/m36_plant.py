@@ -6,7 +6,7 @@ import socket
 import numpy as np
 
 from hn_patrol.localization import PositionFix, RANGE_M, ScanLocalizer
-from hn_patrol.patrol_scan import detect
+from hn_patrol.patrol_scan import ScanClosures
 from hn_patrol.perception import Perception
 from hn_patrol.route import FRAME
 from hn_patrol.sim_mission import ANCHORS
@@ -28,8 +28,8 @@ class CampusTrot(OmniTrot):
 
 
 class TimedFixture(Fixture):
-    def __init__(self, timing):
-        super().__init__(CampusTrot())
+    def __init__(self, timing, gait):
+        super().__init__(gait)
         self.timing = timing
 
     def act(self, state):
@@ -38,6 +38,18 @@ class TimedFixture(Fixture):
             return super().act(state)
         finally:
             self.timing.mark("actor_done")
+
+
+def policy_factory(root, profile, timing=None):
+    # Resolve a pinned learned policy before starting the control clock.
+    # Installation, reset and proposal rejection still belong to Supervisor.
+    if profile.policy == "HYPER4999":
+        from hn_policy.catalog import load_actor
+        model = load_actor(root, root/"actor.npz")
+        model.name = profile.policy
+        return lambda mode: model
+    gait = {"CampusTrot": CampusTrot, "OmniTrot": OmniTrot}[profile.policy]
+    return lambda mode: Fixture(gait()) if timing is None else TimedFixture(timing, gait())
 
 
 def actor(mode):
@@ -102,9 +114,12 @@ class PatrolRig(PilotRig):
     separate_receive = True
     input_fault = ""
 
-    def __init__(self, stack, *args, timing=None, **kwargs):
-        factory = actor if timing is None else lambda mode: TimedFixture(timing)
-        super().__init__(stack, *args, m35=True, policy=factory, **kwargs)
+    def __init__(self, stack, campus, case, work, root, data, binary, *, timing=None, **kwargs):
+        from m36_profile import Profile
+        self.profile = Profile.read(root)
+        factory = policy_factory(root, self.profile, timing)
+        super().__init__(stack, campus, case, work, root, data, binary, m35=True, policy=factory,
+                         board=self.profile.board, **kwargs)
         self.timing = timing
         self.drive.monitor_supply()
         self._plant = CampusSensors(self.campus, self.case)
@@ -124,7 +139,8 @@ class PatrolRig(PilotRig):
         self.panels = {(p["x"], p["y"]): level for p, level in zip(panels, levels, strict=True)}
         if self.scenario == "missing":
             self.panels.pop((panels[0]["x"], panels[0]["y"]))
-        self.detected = None
+        self.closures = ScanClosures(self.campus)
+        self.closure_update = None
         self.sent = {}
 
     def observations(self, t):
@@ -167,12 +183,14 @@ class PatrolRig(PilotRig):
         name = goal and goal["name"]
         introduced = self._plant.introduce(self.campus, self.scenario, name, any(cmd))
         fault = super().integrate(world, cmd, intent, fault)
-        hit = None
-        if self.scan is not None and goal and not self.detected:
-            hit = detect(self.campus, (world.x, world.y, world.yaw), self.scan, goal["path"])
-            if hit:
-                self.detected = dict(hit, step=world.steps, goal=goal["id"])
-        self.decision.update(post_added=introduced, detection=hit, exclusions=state.get("exclusions", []),
+        # Also observe an unapproved proposal while stopped. A new obstacle
+        # there invalidates the pending token before the operator can accept it.
+        route = goal or state.get("detour")
+        change = self.closure_update = self.closures.observe(
+            world.steps / 50, self.estimator, self.scan, route and route["path"], state.get("scan_exclusions", []))
+        hit = change["added"][0] if change and change["added"] else None
+        self.decision.update(post_added=introduced, detection=hit, closure_update=change,
+                             exclusions=state.get("exclusions", []),
                              dispatched=goal and self.sent.get(goal["id"]), goal_name=name,
                              waypoint_index=state.get("idx"), review=state.get("review_kind"))
         return fault

@@ -273,9 +273,11 @@ def verify(folder, root, data, binary, case):
     from m23_loop import bridge
     from m23_wire_audit import audit
     from m231_stop import Scenario, observer_input
-    from m26_loop import BOARD
+    from m36_profile import Profile
     from m35_drive import PolicyDrive
-    from m36_plant import actor
+    from m36_plant import policy_factory
+    profile = Profile.read(root)
+    actor = policy_factory(root, profile)
 
     directory = folder/"campus_v3"
     check((directory/"SOURCE_COMMIT").read_text().strip() == SOURCE and all(
@@ -283,8 +285,8 @@ def verify(folder, root, data, binary, case):
         "unexpected campus map")
     campus = CampusMap.load(directory, sim_nogo_yaml=directory/"sim_nogo.yaml")
     recorded = json.loads((folder/"source.json").read_text())
-    replay = PolicyReplay(recorded.pop("guard_run_id"), m36=True)
-    check(recorded == source(root, data), "model or simulation version")
+    replay = PolicyReplay(recorded.pop("guard_run_id"), m36=True, policy_name=profile.policy)
+    check(recorded == source(root, data, profile.board), "model or simulation version")
     trial = json.loads((folder/"m42.json").read_text())
     check(case == trial["case"] and case in ("recover", "mismatch"), "unexpected recovery case")
     recover = case == "recover"
@@ -294,10 +296,10 @@ def verify(folder, root, data, binary, case):
     with gzip.open(folder/"bus.jsonl.gz", "rt") as f:
         wire = [json.loads(line) for line in f]
     web = telemetry(trial["polls"], rows)
-    counts = audit([r for r in wire if r["op"] != "supply"], BOARD, "nominal")
+    counts = audit([r for r in wire if r["op"] != "supply"], profile.board, "nominal")
     instrumented = []
     path = RecoveryTrace(campus, trial, owners, recover)
-    with bridge(binary, BOARD, instrumented) as call:
+    with bridge(binary, profile.board, instrumented) as call:
         drive = PolicyDrive(root, data/SCENE, campus.station, call, policy=actor)
         drive.monitor_supply()
         for step, row in enumerate(rows, 1):
@@ -328,7 +330,7 @@ def verify(folder, root, data, binary, case):
           and stats["supported_stop"] and not outcome["fault_latched"]
           and not (outside_limits(trace) | trace["trunk_contact"] | trace["internal"]).any(), "unsafe body")
     return dict(simulation_only=True, hardware_approved=False, policy_approved=False, robots=1, case=case,
-                board=BOARD, run_id=trial["run_id"], outcome=trial["reports"][0]["run"]["status"], steps=len(rows),
+                board=profile.board, run_id=trial["run_id"], outcome=trial["reports"][0]["run"]["status"], steps=len(rows),
                 web=web, wire=counts, metrics=stats, observer=outcome, **path.result(replay))
 
 

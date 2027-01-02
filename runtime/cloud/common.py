@@ -7,7 +7,7 @@ import re
 from urllib.parse import urlsplit
 
 
-OPERATIONS = frozenset({"map", "state", "events", "report", "claim", "release",
+OPERATIONS = frozenset({"map", "state", "events", "report", "report_part", "claim", "release",
                         "heartbeat", "command", "teleop", "inject"})
 
 
@@ -34,7 +34,7 @@ def read_key(path):
     return key
 
 
-READ = frozenset({"map", "state", "events", "report"})
+READ = frozenset({"map", "state", "events", "report", "report_part"})
 ALLOWED = {"observer": READ, "supervisor": READ | {"revoke"}, "operator": OPERATIONS}
 MAX_CLIP = 8 * 1024 * 1024
 

@@ -88,6 +88,31 @@ M9는 [캠퍼스 입력 준비](test/campus_runtime.py)에서 로컬 원본을 �
 
 [M9 설계와 시험](../../docs/architecture/m9-campus-nav2.md)에 실행 시작 시 기록된 비용지도와 운행 중 차단 사건의 확인 방법을 정리했습니다.
 
+## 12축 순찰에서 보드와 보행 정책 선택
+
+`--board`와 `--policy`를 시험 이름 앞에 지정한다. 기본값은 `R7`과 `CampusTrot`이다.
+두 옵션 모두 고정된 목록에서만 선택할 수 있다. 실물 출력 모드는 제공하지 않는다.
+
+~~~bash
+ROS_DOMAIN_ID=60 bash ros_pkgs/hn_patrol/test/verify_sim.sh --board L3_SIM --m36 patrol
+ROS_DOMAIN_ID=60 bash ros_pkgs/hn_patrol/test/verify_sim.sh --board L3_SIM --m48
+ROS_DOMAIN_ID=60 bash ros_pkgs/hn_patrol/test/verify_sim.sh --board L3_SIM --policy OmniTrot --m42 recover
+ROS_DOMAIN_ID=60 bash ros_pkgs/hn_patrol/test/verify_sim.sh --board L3_SIM --policy HYPER4999 --route12
+~~~
+
+- 첫 시험은 단거리 두 임무를 수행하고 새로 기록한 주행을 별도 빌드로 재생한다.
+  두 번째 시험은 로컬 WSS 관제에서 위치 복구·불일치, 단거리 순찰과 세 종류의 연결 단절을 다룬다.
+  같은 ROS 도메인에서 시험은 하나씩 실행한다.
+- `L3_SIM`은 제어 시험 전용 식별자 `0x84`를 사용한다. 초기 정립 이후에는 직전 IF-12 관측이 필요하다.
+  선택한 보드, 정책, 소스, 실행물은 `m32-inputs.json`과 `m32-build.json`으로 대조한다.
+  [STM32 및 ARM64 수신 전용 검증](../../tools/m46_sim/README.md)은 별도로 실행한다.
+- `HYPER4999`는 고정한 학습 모델을 그대로 평가한다. 보행 목표가 관절 계약을 벗어나면 목표를 거부하고
+  임무를 보류한다. `--route12`에서 안전 정지가 확인돼도 두 임무를 완주하지 못하면 종료 코드는 실패다.
+  이 경우 `route12/route12.json`의 `veto_shutdown`과 `post_hold_motion`을 확인한다.
+- 새 차단이 발견되면 관련 우회 검토가 갱신된다. 3 m 안에서 장애물 범위 전체를 통과한 광선이
+  0.5초 동안 연속 확인된 구역만 센서 차단 목록에서 해제한다. 관측 누락이나 위치 상실 중에는
+  재개통을 추정하지 않는다. 운영자 지정 차단은 센서에 의해 해제되지 않는다.
+
 ## 재현 시험
 
 저장소 루트에서 아래 명령 중 필요한 시험을 선택합니다. `verify_sim.sh`는 먼저 pytest와 IPv4 루프백을 사용해 두 패키지를 검사합니다.

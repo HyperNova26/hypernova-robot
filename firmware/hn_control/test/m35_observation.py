@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Connect the M23 MuJoCo world and R7 bridge to the HYPER v1 observation layer."""
+"""Connect the M23 MuJoCo world and SIM bridge to the HYPER v1 observation layer."""
 import math
 
 from hn_runtime.feedback import ROUND_US

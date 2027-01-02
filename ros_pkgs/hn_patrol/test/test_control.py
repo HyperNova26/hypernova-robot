@@ -50,6 +50,7 @@ def test_body_conventions_and_manual_reduction():
 def adapters(monkeypatch):
     class Request(Fields):
         TELEOP = 6
+        STOP = 4
 
         def __init__(self, **kwargs):
             super().__init__(twist=Fields(linear=Fields(), angular=Fields()), **kwargs)
@@ -196,3 +197,29 @@ def test_diagnostic_text_cannot_grant_renew_or_revoke_motion(adapters, monkeypat
     assert d.source_times() == (1080, 1000, 1050) and d.observation().stopped
     monkeypatch.setitem(g, "ms", lambda: 1120)
     assert not d.observation().safe
+
+
+@pytest.mark.parametrize("code", [105, 106, 0, None, True, -1, 65536])
+def test_follow_path_failure_is_preserved_in_run_report(adapters, code):
+    from contextlib import closing
+    from hn_patrol.engine import Observation, Patrol
+    from hn_patrol.route import CampusMap
+
+    driver, _ = adapters
+    with closing(Patrol(":memory:", CampusMap.synthetic(), mode="SIM", web_nav2=True)) as p:
+        p.tick(Observation(0., 0.))
+        saved = p.command("save", "save", name="test", points=[
+            dict(name="W1", x=.6, y=0., required=True, inspect=True)])
+        p.command("approve", "approve", **saved)
+        p.command("enqueue", "enqueue", route_id=saved["route_id"])
+        p.command("arm", "arm")
+        d = object.__new__(driver)
+        d.goal, d.patrol = p.tick(Observation(0., 0.)), p
+        run = d.goal["run_id"]
+        d.started, d.gen, d.actions, d.canceled, d.live, d.events = 1, 2, 1, 0, True, []
+        d.robot = Fields(header=Fields(stamp=Fields(sec=1, nanosec=0)))
+        d.result, d.request = Fields(done=lambda: True), lambda kind: None
+        d._finish(False, "aborted", error_code=code)
+        entry, = [e["detail"] for e in p.report(run)["events"] if e["kind"] == "NAV2"]
+        assert entry["identity"][1] == run and entry["event"] == "aborted"
+        assert entry.get("follow_path_error") == (code if code in (105, 106) else None)

@@ -3,6 +3,7 @@
 from contextlib import closing
 from dataclasses import replace
 import math
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -10,7 +11,7 @@ import pytest
 from hn_patrol.corridor import DrawnPatrol, PLANNING_MARGIN, clear, valid_path
 from hn_patrol.engine import Observation, length
 from hn_patrol.localization import ANGLES, MOUNT_X, RANGE_M
-from hn_patrol.patrol_scan import detect, detour
+from hn_patrol.patrol_scan import ScanClosures, detect, detour
 from hn_patrol.route import CampusMap
 from hn_patrol.sim_mission import drawn_patrol
 from m36_routes import first, intrusion
@@ -103,6 +104,64 @@ def test_mapped_surface_is_not_a_new_closure(campus, legs):
                                           pose[1]+float(r)*math.sin(angle)))
             campus._grid[v, u] = 0
     assert detect(campus, pose, ranges, path) is None
+
+
+def test_two_posts_in_a_single_scan_include_the_rear_seam(campus):
+    scanner = ScanClosures(campus)
+    path = [[-2., 0.], [2., 0.]]
+    pose = [0., 0., 0.]
+    posts = [(-1.4, 0.), (1.7, .2)]
+    raw = np.minimum(*(scan(campus, pose, post) for post in posts))
+    estimator = SimpleNamespace(last_scan=.1, localizer=SimpleNamespace(
+        pose=pose, mode="TRACKING", last_ns=100_000_000))
+    change = scanner.observe(.1, estimator, raw, path, [])
+    assert len(change["added"]) == 2
+    assert any({0, 179} <= set(hit["beams"]) for hit in change["added"])
+    assert all(math.dist(post, disk[:2]) <= .09
+               for post, disk in zip(posts, change["disks"], strict=True))
+    # A small change in pose must not create another disk or approval request.
+    estimator.last_scan = .2
+    estimator.localizer.last_ns += 100_000_000
+    estimator.localizer.pose = [.01, -.01, .01]
+    assert scanner.observe(.2, estimator, raw, path, change["disks"]) is None
+
+
+@pytest.mark.parametrize("interruption", ["occluded", "edge", "sparse", "lost", "unsynced",
+                                          "missing", "stale", "repeat", "pose_gap"])
+def test_clearance_requires_continuous_localized_free_rays(campus, interruption):
+    scanner = ScanClosures(campus)
+    disks = [[1.8, 0., .31]]
+    free = np.full_like(ANGLES, RANGE_M)
+
+    def measured(step, bad=None):
+        pos = SimpleNamespace(last_ns=step*100_000_000, mode="TRACKING", pose=[0., 0., 0.])
+        estimator = SimpleNamespace(last_scan=step/10, localizer=pos)
+        ranges = free.copy()
+        if bad == "occluded":
+            ranges = scan(campus, pos.pose, [.9, 0.])
+        elif bad == "edge":
+            # Centre visible but the far side is beyond the 3 m scanner.
+            pos.pose = [-1.2, 0., 0.]
+        elif bad == "sparse":
+            ranges[len(ANGLES)//2] = 1.7  # Too few hits to classify, still occupied.
+        elif bad == "lost":
+            pos.mode = "LOST"
+        elif bad == "unsynced":
+            estimator.last_scan -= .1
+        elif bad == "pose_gap":
+            pos.last_ns -= 100_000_000
+        elif bad == "missing":
+            ranges = None
+        elif bad == "stale":
+            pos.last_ns = None
+        return scanner.observe(step/10, estimator, ranges, None, disks)
+
+    for step in range(1, 6):
+        assert measured(step) is None
+    assert measured(5 if interruption == "repeat" else 6, interruption) is None
+    for step in range(7, 12):
+        assert measured(step) is None
+    assert measured(12) == dict(added=[], cleared=disks, disks=[])
 
 
 def test_clear_suffix_never_rewinds_or_skips_destination(campus, legs):

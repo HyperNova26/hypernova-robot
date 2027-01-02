@@ -26,9 +26,9 @@ def route(campus):
     return [dict(name="W1", x=x+1., y=y, required=True, inspect=True)]
 
 
-def source(root, data):
+def source(root, data, board=BOARD):
     require(mj.__version__ == "3.12.0", "expected MuJoCo 3.12.0")
-    return dict(mujoco=mj.__version__, numpy=np.__version__, assets=validate_assets(root, data), board=BOARD)
+    return dict(mujoco=mj.__version__, numpy=np.__version__, assets=validate_assets(root, data), board=board)
 
 
 class PhysicalSensors(SensorPlant):
@@ -57,12 +57,12 @@ class PhysicalSensors(SensorPlant):
 
 
 class IntegratedRig(SensorRig):
-    def __init__(self, stack, campus, case, work, root, data, binary, *, record, policy=None, m35=False):
+    def __init__(self, stack, campus, case, work, root, data, binary, *, record, policy=None, m35=False, board=BOARD):
         self.work, self.case, self.campus = work, case, campus
-        self.source = source(root, data)
+        self.source = source(root, data, board)
         self.stream = stack.enter_context(Recorder(work/"ticks.jsonl")) if record else None
         self.rows = [] if record else deque(maxlen=1)
-        call = stack.enter_context(bridge(binary, BOARD, self.rows))
+        call = stack.enter_context(bridge(binary, board, self.rows))
         self.m35 = m35
         if m35:
             from m35_drive import PolicyDrive

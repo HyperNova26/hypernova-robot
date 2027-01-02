@@ -20,6 +20,7 @@ PACKAGES = HERE.parents[1] / "ros_pkgs"
 sys.path[:0] = [str(HERE), str(PACKAGES / "hn_gateway"), str(PACKAGES / "hn_patrol")]
 from common import ALLOWED, READ, read_key
 from recorder import Recorder, SimRecorder
+from report_pages import ReportPages
 from sim_client import SimGatewayClient, SimIdentityError
 from hn_gateway.gateway import Gateway
 from hn_patrol.engine import Patrol
@@ -218,6 +219,8 @@ async def reject_redirect(*_):
 async def sim_stream(robot, ws):
     """One connection, one ordered admission point, no work carried across reconnects."""
     reads, writes = asyncio.Queue(16), asyncio.Queue(16)
+    reports = asyncio.Queue(4)
+    pages = ReportPages()
     replies = asyncio.PriorityQueue(32)
     serial = count()
 
@@ -251,6 +254,50 @@ async def sim_stream(robot, ws):
             if job.reply["session"] in robot.clients:
                 respond(reply, 2 if queue is reads else 1)
 
+    async def serve_reports():
+        # Never borrow a state/heartbeat slot, or block a withdrawal on
+        # a long report. Pending data is scoped to this authenticated login.
+        while True:
+            if pages.active:
+                # Discard idle buffers even if no user sends another message.
+                timeout = pages.remaining()
+                try:
+                    job = await asyncio.wait_for(reports.get(), timeout)
+                except TimeoutError:
+                    pages.expire(robot.clients)
+                    continue
+            else:
+                job = await reports.get()
+            owner = job.reply["session"]
+            if owner not in robot.clients:
+                continue
+            try:
+                pages.expire(robot.clients)
+                if job.op == "report_part":
+                    value = pages.resume(owner, job.body)
+                else:
+                    if robot.mode == "SIM":
+                        raw = await asyncio.to_thread(robot.gateway.report_snapshot, job.body)
+                    else:
+                        source = robot.gateway.handle("_report_source", job.token, job.body)
+                        raw = await asyncio.to_thread(source.render)
+                    if owner not in robot.clients:
+                        continue
+                    value = pages.begin(owner, job.body, raw)
+                reply = dict(job.reply, result=value)
+            except SimIdentityError:
+                raise
+            except OSError:
+                reply = dict(job.reply, status=503, error="보고서 조회가 지연됐습니다.")
+            except ValueError as exc:
+                reply = dict(job.reply, status=400, error=str(exc))
+            finally:
+                # Only an active snapshot may retain the full byte buffer
+                # while this coroutine is idle or waiting for another page.
+                raw = None
+            if owner in robot.clients:
+                respond(reply, 3)
+
     async def receive():
         async for frame in ws:
             if frame.type != aiohttp.WSMsgType.TEXT:
@@ -260,6 +307,18 @@ async def sim_stream(robot, ws):
                 respond(job)
                 continue
             op, body = job.op, job.body
+            if op in ("report", "report_part"):
+                try:
+                    reports.put_nowait(job)
+                except asyncio.QueueFull:
+                    respond(dict(job.reply, status=503, error="진행 중인 보고서 조회가 많습니다."))
+                continue
+            if robot.mode == "MOCK":
+                # Preserve the single-threaded order for the in-process MOCK.
+                respond(robot.execute(job))
+                pages.expire(robot.clients)
+                await asyncio.sleep(0)
+                continue
             key_up = (op == "teleop" and isinstance(body, dict) and body.get("pressed") is False
                       and body.get("prepare") is not True)
             stop = op == "command" and isinstance(body, dict) and body.get("action") == "stop"
@@ -284,6 +343,7 @@ async def sim_stream(robot, ws):
                 work = asyncio.create_task(asyncio.to_thread(robot.execute, job))
                 try:
                     respond(await asyncio.shield(work), 0)
+                    pages.expire(robot.clients)
                 except asyncio.CancelledError:
                     # A claim already sent to localhost must finish before the
                     # connection's final release can inspect its token.
@@ -297,7 +357,7 @@ async def sim_stream(robot, ws):
                     respond(dict(job.reply, status=503, error="SIM 처리 대기 중인 요청이 많습니다."))
             await asyncio.sleep(0)
 
-    tasks = [asyncio.create_task(coro) for coro in (receive(), send(), service(reads), service(reads), service(writes))]
+    tasks = [asyncio.create_task(coro) for coro in (receive(), send(), serve_reports(), service(reads), service(reads), service(writes))]
     try:
         done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
         for task in done:
@@ -322,16 +382,7 @@ async def connect(robot, url, tls, key):
                         await ws.send_json({"type": "ready", "mode": robot.mode})
                         print(f"HYPER {robot.mode} · relay connected", flush=True)
                         delay = 1
-                        if robot.mode == "SIM":
-                            await sim_stream(robot, ws)
-                        else:
-                            async for frame in ws:
-                                if frame.type != aiohttp.WSMsgType.TEXT:
-                                    break
-                                reply = robot.receive(json.loads(frame.data))
-                                if reply is not None:
-                                    await asyncio.wait_for(ws.send_json(reply), timeout=1.)
-                                await asyncio.sleep(0)  # A burst of buffered frames must yield to tick.
+                        await sim_stream(robot, ws)
                     finally:
                         if robot.mode == "SIM":
                             await asyncio.to_thread(robot.disconnect)

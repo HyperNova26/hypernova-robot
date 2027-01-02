@@ -14,7 +14,7 @@ from hn_policy.session import KD, KP, NOMINAL, SLOTS
 from hn_runtime.feedback import DeviceFeedback, FeedbackSession
 from hn_runtime.motion import MotionOwner
 from hn_runtime.observation import ObservationSource, SensorSample
-from hn_runtime.supervisor import ControlWindow, FinalVeto, Posture, PosturePermit, Supervisor
+from hn_runtime.supervisor import ControlWindow, FinalVeto, Posture, PosturePermit, PreDispatchVeto, Supervisor
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -326,3 +326,26 @@ def test_decoded_feedback_cannot_cross_a_boot_boundary(host, commit, change):
         tick(host, 4, commit, lambda *a: pytest.fail("stale measurement dispatched"),
              change_feedback=dict(session=stale))
     assert not host.actor.calls and not host.control.session.bound
+
+
+@pytest.mark.parametrize("bad,reason", [(np.full(12, 100.), "TARGET_LIMIT"),
+                                         (np.full(12, np.nan), "NONFINITE"), (np.zeros(11), "AXES")])
+def test_invalid_actor_target_is_retired_before_commit(host, bad, reason):
+    host.actor.act = lambda state: bad
+    forbidden = lambda *args: pytest.fail("invalid actor target reached commit or dispatch")
+    with pytest.raises(PreDispatchVeto, match=reason):
+        tick(host, 4, forbidden, forbidden)
+    assert host.receipt["veto"] == dict(stage="target", reason=reason)
+    assert not {"grant_seq", "commit_ns", "if12_seq"}.intersection(host.receipt)
+    assert not host.control.session.bound and host.control.pending is None
+    with pytest.raises(ValueError, match="INHIBITED"):
+        tick(host, 5, forbidden, forbidden)
+
+
+def test_actor_error_text_cannot_supply_a_veto(host):
+    def fail(state):
+        raise ValueError("TARGET_LIMIT")
+    host.actor.act = fail
+    with pytest.raises(ValueError, match="INFERENCE"):
+        tick(host, 4, lambda *args: pytest.fail("unexpected commit"))
+    assert "veto" not in host.receipt

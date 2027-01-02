@@ -84,12 +84,16 @@ def test_remote_held_job_is_auditable_but_never_counts_as_completion(complete):
                   reports=deepcopy(complete["reports"]),
                   clips=[dict(store_id=store, run_id=str(i), kind="INCIDENT", event_id=i, at=10*i,
                               before_ms=5000, after_ms=5000, window_ms=5000, source="SIM",
-                              fps=5, frames=51) for i in (1, 2)])
+                              fps=5, frames=51, complete=True) for i in (1, 2)])
 
     def verified(record=complete, wire=remote, origin=store):
         return remote_evidence(record, wire, complete["reports"], origin)
 
     assert verified() and not acceptance(complete)
+    for flag in (False, 1, None):
+        partial = deepcopy(remote)
+        partial["clips"][0]["complete"] = flag
+        assert not verified(wire=partial)
     assert not verified(origin="d"*32)
     for mutation in (dict(held_steps=20), dict(post_hold_motion=1), dict(held_run="1"),
                      dict(boots=[1, 2]), dict(charging_motion=True)):

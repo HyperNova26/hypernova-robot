@@ -20,7 +20,8 @@ def tree(tmp_path, monkeypatch):
     binary.write_bytes(b"local SIM")
     bundle = {"bridges": {"sanitized": replay.sha(binary)}}
     (tmp_path/"m32-build.json").write_text(json.dumps(bundle))
-    (tmp_path/"m32-inputs.json").write_text("{}")
+    inputs = dict(profile="M36", board="R7", policy="CampusTrot")
+    (tmp_path/"m32-inputs.json").write_text(json.dumps(inputs))
     audits, restarts = {}, {}
     for guard, case in enumerate(replay.CASES, 1):
         folder = tmp_path/case
@@ -49,7 +50,7 @@ def tree(tmp_path, monkeypatch):
         assert flags == ({"m36": True} if folder.name == "patrol" else {"m42": True})
         return restarts[folder.name]
 
-    stubs = dict(m32_bundle=dict(bundle=lambda *a, **k: bundle, inputs=lambda *a, **k: {}),
+    stubs = dict(m32_bundle=dict(bundle=lambda *a, **k: bundle, inputs=lambda *a, **k: inputs),
                  gait_assets=dict(validate_assets=lambda *a: None), m34_restart=dict(recover=restart),
                  m42_audit=dict(verify=audit), m36_audit=dict(verify=audit))
     for name, functions in stubs.items():

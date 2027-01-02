@@ -56,6 +56,7 @@ def trial(args, case, refusal, mode, phase, kg, second):
                 corrupt = False
             return raw(op, us, *values)
 
+        call.board = raw.board
         d = PolicyDrive(args.root, args.data/SCENE, STATION, call, policy=actor, load=kg, catch=catch)
         if case != "brake_only":
             d.monitor_supply()

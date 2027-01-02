@@ -45,3 +45,15 @@ def test_distinct_sessions(change):
     link(data, "recover", ["a"])
     with pytest.raises(ValueError):
         link(dict(data, **change), "recover", ["a"])
+
+
+def test_l3_interruptions_require_one_matching_board():
+    rows, metrics = record()
+    for row in rows:
+        row["physics"]["board"] = "L3_SIM"
+    assert check_ticks(rows, metrics, "a", board="L3_SIM")["post_loss_motion"] == 0
+    with pytest.raises(ValueError):
+        check_ticks(rows, metrics, "a")
+    rows[3]["physics"]["board"] = "R7"
+    with pytest.raises(ValueError):
+        check_ticks(rows, metrics, "a", board="L3_SIM")

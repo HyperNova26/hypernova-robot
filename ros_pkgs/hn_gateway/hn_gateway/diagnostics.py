@@ -132,7 +132,7 @@ class FaultHistory:
     """One run, one boot and one terminal incident. Reconciliation is archival."""
 
     def __init__(self, run_id, board, feedback):
-        _check(type(run_id) is str and run_id and board in ("PCBA", "R7") and feedback["valid"] is True)
+        _check(type(run_id) is str and run_id and board in ("PCBA", "R7", "L3_SIM") and feedback["valid"] is True)
         confirmed = _uint(feedback["confirmed"], 2**32-1)
         _check(confirmed > 0 and confirmed == feedback["applied"] == feedback["accepted"])
         self.confirmed = confirmed

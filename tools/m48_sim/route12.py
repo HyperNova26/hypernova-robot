@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Drive the two campus demo routes on one M36 Nav2/R7/12-axis MuJoCo boot."""
+"""Drive the two campus demo routes on one M36 Nav2/12-axis MuJoCo boot."""
 import argparse
 from collections import deque
 from contextlib import ExitStack
@@ -30,7 +30,7 @@ from sim_http_trial import Trial, stopped
 from sim_recorder import Recorder, isolate_startup_heap
 from sim_support import require_local_domain, terminate
 from final_veto import FinalVetoProbe, verified_veto
-from route12_audit import acceptance, remote_evidence
+from route12_audit import acceptance, clips_complete, remote_evidence
 from route12_timing import ObserverGap, Timing, reproduced
 
 
@@ -178,12 +178,9 @@ class ObservedGateway(RecoveryGateway):
         super().__init__(patrol, world)
         self.served = []
 
-    def handle(self, op, token="", body=None):
-        reply = super().handle(op, token, body)
-        if self.monitor is not None and op == "report":
-            # A held run may still collect stationary samples after this read.
-            self.served.append(reply)
-        return reply
+    def report_served(self, raw):
+        # Retain the exact read snapshot. Decode after the control loop exits.
+        self.served.append(raw)
 
     def tick(self, dt):
         super().tick(dt)
@@ -224,8 +221,10 @@ def remote_trial(stack, app, inputs, out, result, monitor):
     state = app.patrol.snapshot()
     result.update(runs=state["runs"], queue=state["queue"], jobs=remote["jobs"],
                   reports=remote["reports"], link=remote["link"], clips=remote["clips"])
-    reports = app.served
+    reports = [json.loads(raw) for raw in app.served]
     store = hashlib.sha256(("SIM/" + app.event_stream).encode()).hexdigest()[:32]
+    result["reports_match"] = remote["reports"] == reports
+    result["clips_complete"] = clips_complete(remote, reports, store)
     result["remote_verified"] = remote_evidence(result, remote, reports, store)
     return result["remote_verified"] and len(reports) == 2 and all(
         report["run"]["status"] == "SUCCEEDED" for report in reports)
@@ -234,7 +233,10 @@ def remote_trial(stack, app, inputs, out, result, monitor):
 def run(args, stack, result):
     require_local_domain()
     root, out, data = args.root, args.out, args.data
-    binary, = root.glob("hn-m22.????????/native/loop_bridge")
+    from m36_profile import Profile
+    profile = Profile.read(root)
+    binary, = root.glob(f"hn-m22.????????/native/{profile.bridge}")
+    result.update(board=profile.board, policy_name=profile.policy)
     admit(root, root/NAV, binary, out, m36=True)
     rclpy.init(args=[], signal_handler_options=SignalHandlerOptions.NO)
     stack.callback(rclpy.try_shutdown)

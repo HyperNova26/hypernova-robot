@@ -9,6 +9,7 @@ from threading import Lock
 import time
 
 from hn_gateway.gateway import validate
+from report_pages import MAX_REPORT
 
 
 class SimIdentityError(ConnectionError):
@@ -41,10 +42,10 @@ class SimGatewayClient:
                 raise ValueError("Expected 12-axis SIM feedback")
             time.sleep(.1)
 
-    def _request(self, path, token="", body=None):
+    def _request(self, path, token="", body=None, *, report=False):
         # No redirects, proxies or user-selected hosts. No transport retries
         # after a timeout, even when the response may have been lost.
-        connection = HTTPConnection("127.0.0.1", self.port, timeout=1.)
+        connection = HTTPConnection("127.0.0.1", self.port, timeout=4. if report else 1.)
         try:
             headers = {"Origin": f"http://127.0.0.1:{self.port}", "Content-Type": "application/json",
                        "X-HN-Session": token}
@@ -52,6 +53,18 @@ class SimGatewayClient:
             data = None if body is None else json.dumps(body, allow_nan=False)
             connection.request("GET" if data is None else "POST", url, data, headers)
             response = connection.getresponse()
+            if report and response.status == 200:
+                if response.getheader("X-HN-Event-Stream") != self.stream:
+                    raise SimIdentityError("SIM changed during report read")
+                # Only loopback report data uses the bounded snapshot buffer.
+                # Never parse a multi-megabyte body on the WSS event loop.
+                size = int(response.getheader("Content-Length", "-1"))
+                if not 0 < size <= MAX_REPORT:
+                    raise ValueError("보고서 크기 한도를 초과했습니다.")
+                raw = response.read(size)
+                if len(raw) != size:
+                    raise ConnectionError("Incomplete report")
+                return raw
             raw = response.read(4 * 1024**2 + 1)
             if response.status in (408, 429) or response.status >= 500:
                 raise ConnectionError("SIM Gateway unavailable")
@@ -69,6 +82,11 @@ class SimGatewayClient:
             raise ConnectionError("SIM Gateway disconnected") from exc
         finally:
             connection.close()
+
+    def report_snapshot(self, run_id):
+        if not isinstance(run_id, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", run_id):
+            raise ValueError("NO_RUN")
+        return self._request("report/" + run_id, report=True)
 
     def observe(self, token=""):
         state = self._request("state", token)
@@ -100,8 +118,8 @@ class SimGatewayClient:
             return state
         if op == "events" and 0 <= body < 2**63:
             return self._request(f"events?after={body}")
-        if op == "report" and re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", body):
-            return self._request("report/" + body)
+        if op == "report":
+            return json.loads(self.report_snapshot(body))
         if not isinstance(body, dict) or op not in ("claim", "release", "heartbeat", "command", "teleop"):
             raise ValueError("SIM_CONTROL_UNAVAILABLE")
         if op == "claim":

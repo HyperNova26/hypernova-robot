@@ -14,9 +14,10 @@ endif()
 
 add_library(go STATIC "${GO_DIR}/src/go_m8010.c")
 target_include_directories(go PUBLIC "${GO_DIR}/include")
-add_library(control STATIC ../src/hn_control.c ../src/hn_motor.c ../src/hn_sim_guard.c ../src/hn_stop_monitor.c
-                           ../src/hn_serial.c ../src/hn_runtime.c ../src/hn_board.c
-                           ../src/hn_uart.c ../src/hn_fdcan.c ../src/hn_support.c ../src/hn_support_evidence.c)
+set(CONTROL_SOURCES ../src/hn_control.c ../src/hn_motor.c ../src/hn_sim_guard.c ../src/hn_stop_monitor.c
+                    ../src/hn_serial.c ../src/hn_runtime.c ../src/hn_board.c
+                    ../src/hn_uart.c ../src/hn_fdcan.c ../src/hn_support.c ../src/hn_support_evidence.c)
+add_library(control STATIC ${CONTROL_SOURCES})
 target_include_directories(control PUBLIC ../include PRIVATE "${LIMIT_DIR}")
 target_link_libraries(control PUBLIC go hn_device_protocol::hn_link)
 add_library(virtual_motor STATIC virtual_motor.cpp)
@@ -36,6 +37,15 @@ target_link_libraries(host_replay PRIVATE control virtual_motor hn_device_protoc
 # M23 uses a separate process for each isolated host/firmware session.
 add_executable(loop_bridge loop_bridge.cpp)
 target_link_libraries(loop_bridge PRIVATE control hn_device_protocol::hn_device_protocol)
+# The native L3 plant runs the same MCU sources as the Cortex-M4 SIM. Link
+# its own wire codec and board map as objects so the generic host archive
+# resolves to the isolated 0x84 profile, never the PCBA/R7 implementations.
+set(L3_LINK ../../hn_link)
+add_executable(loop_bridge_l3 loop_bridge.cpp ${CONTROL_SOURCES}
+  ${L3_LINK}/src/codec.c ${L3_LINK}/src/mapping.c ${L3_LINK}/src/receiver.c)
+target_compile_definitions(loop_bridge_l3 PRIVATE HN_L3_SIM_DRIVE)
+target_include_directories(loop_bridge_l3 PRIVATE ../include ${L3_LINK}/include "${LIMIT_DIR}")
+target_link_libraries(loop_bridge_l3 PRIVATE go hn_device_protocol::hn_device_protocol)
 add_executable(test_m26_reboot test_m26_reboot.cpp)
 target_link_libraries(test_m26_reboot PRIVATE control virtual_motor)
 add_executable(test_serial test_serial.cpp)

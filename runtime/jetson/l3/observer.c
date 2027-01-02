@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-// L3 passive SIM receiver. One externally pinned session per process.
+// L3 passive receiver. One externally pinned session per process.
 // Replay adds an LE virtual timestamp (us) to each Linux CAN FD envelope.
 // --stream uses only the local monotonic clock and an inherited local pipe.
 #define _POSIX_C_SOURCE 200809L
 #include "hn_link.h"
 #include "hn_sim_guard.h"
+#ifdef HN_L3_DATAGRAM
+#include "socketcan_rx.h"
+#endif
 
 #include <errno.h>
 #include <fcntl.h>
@@ -33,7 +36,11 @@ typedef struct {
 } observer;
 
 static const char boundary[] =
+#if defined(HN_L3_DATAGRAM) && !defined(HN_L3_UNIX_TEST)
+    "\"board\":\"L3\",\"source\":\"SOCKETCAN_RX\",\"simulation_only\":false,\"hardware_approved\":false,"
+#else
     "\"board\":\"L3\",\"simulation_only\":true,\"hardware_approved\":false,"
+#endif
     "\"contactor_closed\":null,\"bus_mv\":null,\"estop\":null,\"body_support\":\"UNKNOWN\","
     "\"motion_allowed\":false,\"restart_allowed\":false,\"tx_frames\":0";
 
@@ -139,6 +146,7 @@ static const char *ingest(observer *o, const uint8_t *wire, uint64_t now, bool s
     return NULL;
 }
 
+#ifndef HN_L3_DATAGRAM
 static const char *end_of_input(const observer *o, size_t partial)
 {
     if (partial) return "TRUNCATED";
@@ -170,6 +178,7 @@ static bool local_input(void)
         && peer.ss_family == AF_UNIX && !getsockopt(STDIN_FILENO, SOL_SOCKET, SO_TYPE, &type, &len)
         && type == SOCK_STREAM;
 }
+#endif
 
 static bool nonblocking(int fd)
 {
@@ -185,17 +194,19 @@ static bool monotonic_us(uint64_t *now)
     return true;
 }
 
-static const char *receive_stream(observer *o)
+static const char *receive_live(observer *o, int fd)
 {
-    if (!local_input() || !nonblocking(STDIN_FILENO)) return "INPUT";
+    if (fd < 0 || !nonblocking(fd)) return "INPUT";
     // A stalled diagnostic consumer must not suspend the input watchdog.
     struct stat output;
     if (fstat(STDOUT_FILENO, &output) || signal(SIGPIPE, SIG_IGN) == SIG_ERR ||
         ((S_ISFIFO(output.st_mode) || S_ISSOCK(output.st_mode)) && !nonblocking(STDOUT_FILENO)))
         return "OUTPUT";
-    struct pollfd input = {.fd = STDIN_FILENO, .events = POLLIN};
+    struct pollfd input = {.fd = fd, .events = POLLIN};
     uint8_t wire[ENVELOPE_SIZE];
+#ifndef HN_L3_DATAGRAM
     size_t used = 0;
+#endif
     uint64_t now, started = 0;
     if (!monotonic_us(&now)) return "RX_CLOCK";
     uint64_t deadline = now + FRESH_US;
@@ -207,17 +218,29 @@ static const char *receive_stream(observer *o)
         if (ready < 0 && errno == EINTR) continue;
         if (ready < 0 || (input.revents & (POLLERR | POLLNVAL))) return "INPUT";
         if (!ready) continue;
-        const ssize_t n = read(STDIN_FILENO, wire + used, sizeof wire - used);
+#ifdef HN_L3_DATAGRAM
+        uint64_t age;
+        const ssize_t n = l3_receive(fd, wire, &age);
+#else
+        const ssize_t n = read(fd, wire + used, sizeof wire - used);
+#endif
         if (n < 0 && (errno == EAGAIN || errno == EINTR)) continue;
         if (n < 0) return "INPUT";
         // A wakeup can be serviced late, including when bytes arrived before a stall.
         if (!monotonic_us(&now)) return "RX_CLOCK";
         if (now >= deadline) return "TIMEOUT";
+#ifdef HN_L3_DATAGRAM
+        if (n != sizeof wire) return "ENVELOPE";
+        if (age >= FRESH_US || age > now) return "TIMEOUT";
+        if (!o->next) started = now - age;
+        if (now >= started + FRESH_US) return "TIMEOUT";
+#else
         if (!n) return end_of_input(o, used);
         if (!used && !o->next) started = now;
         used += (size_t)n;
         if (used != sizeof wire) continue;
         used = 0;
+#endif
         const char *reason = ingest(o, wire, now, true);
         if (reason) return reason;
         // A partial STATUS or a slow drip of leg reports cannot extend the
@@ -235,6 +258,21 @@ static const char *receive_stream(observer *o)
 int main(int argc, char **argv)
 {
     observer o = {.session = {.board = HN_L3, .config = HN_CONFIG_L3}};
+#ifdef HN_L3_DATAGRAM
+#ifdef HN_L3_UNIX_TEST
+    const char *option = "--fixture";
+#else
+    const char *option = "--interface";
+#endif
+    if (argc != 6 || strcmp(argv[1], option) || !parse_id(argv[3], &o.session.host_boot) ||
+        !parse_id(argv[4], &o.session.mcu_boot) || !parse_id(argv[5], &o.session.generation)) {
+        fputs("Usage: l3-socketcan-rx --interface NAME HOST_BOOT MCU_BOOT GENERATION\n", stderr);
+        return 2;
+    }
+    const int fd = l3_open_rx(argv[2]);
+    const char *reason = receive_live(&o, fd);
+    if (fd >= 0) close(fd);
+#else
     const bool stream = argc > 1 && !strcmp(argv[1], "--stream");
     const int first = stream ? 2 : 1;
     if (argc != first + 3 || !parse_id(argv[first], &o.session.host_boot) ||
@@ -243,7 +281,8 @@ int main(int argc, char **argv)
                        "Usage: observer HOST_BOOT MCU_BOOT GENERATION < capture.bin\n", stderr);
         return 2;
     }
-    const char *reason = stream ? receive_stream(&o) : replay(&o);
+    const char *reason = stream ? receive_live(&o, local_input() ? STDIN_FILENO : -1) : replay(&o);
+#endif
     // No packet can clear a rejection or start a new session. Both normal
     // disconnect and failure invalidate the latest snapshot unconditionally.
     printf("{\"event\":\"%s\",\"valid\":false,\"reason\":\"%s\",\"complete\":%" PRIu32 ",%s}\n",

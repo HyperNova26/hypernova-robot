@@ -271,6 +271,23 @@ def scenario(rig, case):
         rig.brake(now+450)
 
 
+def startup_checks(cpu, folder, ports):
+    # A fresh session may only request the agreed 12-axis stance, even if
+    # its lease is current. No motor has been enabled at this point.
+    for offset, value in ((10, 700), (2, 1), (4, 1), (6, 2499), (8, 499)):
+        with host(folder) as send:
+            rig = Rig(cpu, send, ports)
+            rig.advance(START)
+            axes = bytearray(targets())
+            struct.pack_into("<h", axes, offset, value)
+            refused = send(COMMAND, START, 1, START//1000, START//1000+38, bytes(axes), ok=False)
+            stop = rig.deliver(START, refused)
+            check(stop.stop == 1 and not stop.confirmed, "boot accepted a non-stance command")
+            rig.step(FLUSH, START)
+            check(not rig.step(TAKE, START+300, ok=False).lanes, "startup emitted UART motion")
+            check(not rig.step(ARM, START+400, 1, ok=False).armed, "automatic restart")
+
+
 def recorded_checks(rig, source):
     # Replay the actual 12-axis targets, responses and actuator byte oracle
     # from an existing patrol. Shift the original remaining lease to the
@@ -304,6 +321,7 @@ def run(work, source=None):
     check(pins["simulation_only"] and pins["rx_only"] and not pins["hardware_approved"] and
           not pins["drive_enabled"] and pins["can"] == "FDCAN2", "L3 boundary")
     cpu = Controller(folder)
+    startup_checks(cpu, folder, pins["uart_ids"])
     cases = ("nominal", "handover", "bus_off", "range", "jump", "silence", "crc", "estop", "rail",
              "watchdog", "safety_stale", "host_silent", "bad_target", "expired_grant",
              "wrong_session", "bad_ack", "bad_feedback", "jump_feedback", "partial_command", "observer_command")
