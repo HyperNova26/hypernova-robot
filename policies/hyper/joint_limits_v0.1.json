@@ -1,0 +1,354 @@
+{
+  "schema_version": 1,
+  "profile_id": "hyper_v1_flat_limits_v0.1",
+  "license": "Apache-2.0",
+  "date": "2026-11-10",
+  "status": "simulation_design_baseline",
+  "source": {
+    "repository": "jaemin0319/HYPER",
+    "commit": "e5f9ed59ce04bc668f6830da51bafec7e75aef74"
+  },
+  "scope": {
+    "purpose": "AI-team handoff of joint command bounds and soft penalty boundaries; no training executed",
+    "intended_motion": "flat-ground standing and low-speed locomotion",
+    "hardware_approved": false,
+    "physical_joint_limits_verified": false,
+    "dynamic_tracking_verified": false
+  },
+  "units": {
+    "position": "rad",
+    "velocity": "rad/s",
+    "torque": "N*m",
+    "length": "m"
+  },
+  "coordinates": {
+    "base": "x forward, y left, z up",
+    "hip_axis": [
+      1,
+      0,
+      0
+    ],
+    "thigh_axis": [
+      0,
+      1,
+      0
+    ],
+    "calf_axis": [
+      0,
+      1,
+      0
+    ],
+    "outward_hip": "left: q_hip; right: -q_hip",
+    "zero": "all leg frames parallel to base; thigh and calf point down",
+    "order_rule": "resolve exact joint names; never assume array order"
+  },
+  "geometry": {
+    "thigh_length_m": 0.2,
+    "calf_length_m": 0.21646923884,
+    "hip_lateral_offset_m": 0.0958,
+    "hip_x_m": 0.2283,
+    "hip_y_m": 0.0474993098501,
+    "foot_radius_m": 0.025
+  },
+  "design_workspace": {
+    "status": "engineering task choice, not measured capability or policy trajectory",
+    "frame": "foot center relative to hip abduction axis; outward y is positive on both sides; down is positive",
+    "front": {
+      "x_m": [
+        -0.06,
+        0.08
+      ],
+      "outward_y_m": [
+        0.1,
+        0.15
+      ],
+      "down_m": [
+        0.26,
+        0.33
+      ]
+    },
+    "rear": {
+      "x_m": [
+        -0.09,
+        0.08
+      ],
+      "outward_y_m": [
+        0.1,
+        0.15
+      ],
+      "down_m": [
+        0.26,
+        0.33
+      ]
+    },
+    "grid_counts": [
+      21,
+      11,
+      15
+    ]
+  },
+  "reference_control": {
+    "nominal_pose_status": "retained from pinned HYPER to preserve existing policy convention; not optimized or hardware calibrated",
+    "action_scale_rad": 0.25,
+    "policy_dt_s": 0.02,
+    "physics_dt_s": 0.005,
+    "kp_Nm_per_rad": 25,
+    "kd_Nm_s_per_rad": 0.5,
+    "status": "existing HYPER settings, not revalidated or retuned here",
+    "last_action": "raw policy action, matching pinned HYPER; same convention required in training and deployment"
+  },
+  "actuator": {
+    "motor": "GO-M8010-6",
+    "gear_ratio": 6.33,
+    "calf_belt_ratio": 1,
+    "simulation_peak_effort_Nm": 23.7,
+    "simulation_velocity_limit_rad_s": 30,
+    "evidence": "pinned HYPER robots.py and URDF; repository-reported, not independently measured",
+    "continuous_effort_Nm": null,
+    "hardware_command_rate_limit_rad_s": null,
+    "braking_margin_rad": null,
+    "effort_speed_curve": "retain existing DCMotor model; peak torque and no-load speed are not simultaneously available"
+  },
+  "joints": {
+    "FL_hip_joint": {
+      "nominal_rad": 0.1,
+      "command_rad": [
+        -0.15,
+        0.3
+      ],
+      "soft_rad": [
+        -0.1,
+        0.25
+      ],
+      "upstream_model_rad": [
+        -1.0472,
+        1.0472
+      ],
+      "physical_rad": null
+    },
+    "FL_thigh_joint": {
+      "nominal_rad": 0.8,
+      "command_rad": [
+        0.25,
+        1.2
+      ],
+      "soft_rad": [
+        0.3,
+        1.15
+      ],
+      "upstream_model_rad": [
+        -1.5708,
+        3.4907
+      ],
+      "physical_rad": null
+    },
+    "FL_calf_joint": {
+      "nominal_rad": -1.5,
+      "command_rad": [
+        -2.1,
+        -0.9
+      ],
+      "soft_rad": [
+        -2,
+        -1
+      ],
+      "upstream_model_rad": [
+        -2.7227,
+        -0.83776
+      ],
+      "physical_rad": null
+    },
+    "FR_hip_joint": {
+      "nominal_rad": -0.1,
+      "command_rad": [
+        -0.3,
+        0.15
+      ],
+      "soft_rad": [
+        -0.25,
+        0.1
+      ],
+      "upstream_model_rad": [
+        -1.0472,
+        1.0472
+      ],
+      "physical_rad": null
+    },
+    "FR_thigh_joint": {
+      "nominal_rad": 0.8,
+      "command_rad": [
+        0.25,
+        1.2
+      ],
+      "soft_rad": [
+        0.3,
+        1.15
+      ],
+      "upstream_model_rad": [
+        -1.5708,
+        3.4907
+      ],
+      "physical_rad": null
+    },
+    "FR_calf_joint": {
+      "nominal_rad": -1.5,
+      "command_rad": [
+        -2.1,
+        -0.9
+      ],
+      "soft_rad": [
+        -2,
+        -1
+      ],
+      "upstream_model_rad": [
+        -2.7227,
+        -0.83776
+      ],
+      "physical_rad": null
+    },
+    "RL_hip_joint": {
+      "nominal_rad": 0.1,
+      "command_rad": [
+        -0.15,
+        0.3
+      ],
+      "soft_rad": [
+        -0.1,
+        0.25
+      ],
+      "upstream_model_rad": [
+        -1.0472,
+        1.0472
+      ],
+      "physical_rad": null
+    },
+    "RL_thigh_joint": {
+      "nominal_rad": 1,
+      "command_rad": [
+        0.3,
+        1.4
+      ],
+      "soft_rad": [
+        0.32,
+        1.3
+      ],
+      "upstream_model_rad": [
+        -0.5236,
+        4.5379
+      ],
+      "physical_rad": null
+    },
+    "RL_calf_joint": {
+      "nominal_rad": -1.5,
+      "command_rad": [
+        -2.1,
+        -0.9
+      ],
+      "soft_rad": [
+        -2,
+        -1
+      ],
+      "upstream_model_rad": [
+        -2.7227,
+        -0.83776
+      ],
+      "physical_rad": null
+    },
+    "RR_hip_joint": {
+      "nominal_rad": -0.1,
+      "command_rad": [
+        -0.3,
+        0.15
+      ],
+      "soft_rad": [
+        -0.25,
+        0.1
+      ],
+      "upstream_model_rad": [
+        -1.0472,
+        1.0472
+      ],
+      "physical_rad": null
+    },
+    "RR_thigh_joint": {
+      "nominal_rad": 1,
+      "command_rad": [
+        0.3,
+        1.4
+      ],
+      "soft_rad": [
+        0.32,
+        1.3
+      ],
+      "upstream_model_rad": [
+        -0.5236,
+        4.5379
+      ],
+      "physical_rad": null
+    },
+    "RR_calf_joint": {
+      "nominal_rad": -1.5,
+      "command_rad": [
+        -2.1,
+        -0.9
+      ],
+      "soft_rad": [
+        -2,
+        -1
+      ],
+      "upstream_model_rad": [
+        -2.7227,
+        -0.83776
+      ],
+      "physical_rad": null
+    }
+  },
+  "coupled_front_thigh": {
+    "formula": "q_thigh + slope * max(outward_q_hip, 0) <= intercept",
+    "legs": [
+      "FL",
+      "FR"
+    ],
+    "slope": 1.65,
+    "command_intercept_rad": 1.4,
+    "soft_intercept_rad": 1.38,
+    "command_application": "after per-joint clipping, lower front thigh target to min(clipped thigh, command_intercept - slope * max(clipped outward hip, 0))",
+    "penalty_application": "evaluate positive violation using actual q, not clipped target",
+    "evidence": "engineering envelope chosen from pinned HYPER convex-mesh contact sweep; not a CAD or dynamic clearance guarantee"
+  },
+  "penalty_contract": {
+    "per_joint": "sum(max(soft_lower-q,0)+max(q-soft_upper,0))",
+    "coupled": "sum_front(max(q_thigh + slope*max(outward_q_hip,0)-soft_intercept,0))",
+    "weights_owner": "AI team; must explicitly enable nonzero negative reward weights",
+    "upstream_warning": "Isaac Lab v2.3.0 inherited Go2 dof_pos_limits weight is 0; asset factor 0.9 alone has no protective effect",
+    "soft_factor_replacement": "use explicit limits in custom penalty; do not multiply these bounds by 0.9 again"
+  },
+  "validation_protocol": {
+    "mujoco_version": "3.3.7",
+    "penetration_tolerance_m": 0.000001,
+    "near_contact_query_m": 0.005,
+    "leg_grid_counts": [
+      19,
+      27,
+      25
+    ],
+    "pair_grid_count": 5,
+    "random_samples": 100000,
+    "seed": 20261110,
+    "root_height_m": 1,
+    "limitations": [
+      "kinematic sampled configurations, not continuous proof",
+      "default collision filtering excludes adjacent and welded bodies",
+      "convex meshes do not resolve true CAD mating clearances",
+      "no training, dynamic simulation, hardware test or stopping-distance measurement"
+    ]
+  },
+  "hardware_blockers": [
+    "encoder zero and sign calibration",
+    "mechanical stops and cable routing",
+    "exact CAD checks of adjacent links and assembly interferences",
+    "continuous motor current/thermal limits and belt load capacity",
+    "joint tracking/latency/braking measurements",
+    "foot mass and remaining CAD material assignments"
+  ]
+}

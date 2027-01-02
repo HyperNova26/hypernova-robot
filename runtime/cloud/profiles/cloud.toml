@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+# Example only. Replace the reserved domain and install credentials separately.
+version = 1
+mode = "SIM"
+network = "published"
+origin = "https://patrol.example.org"
+
+[relay]
+# Example: TCP 443 forwarded to this listener with TLS intact.
+bind = "0.0.0.0"
+port = 9443
+cert_file = "secrets/fullchain.pem"
+key_file = "secrets/tls.key"
+device_key_file = "secrets/device"
+data_dir = "state/cloud/relay"
+
+[robot]
+# Public CA trust store. For a private CA add ca_file = "secrets/ca.pem".
+device_key_file = "secrets/device"
+data_dir = "state/cloud/robot"
+sim_port = 18080

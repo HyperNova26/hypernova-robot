@@ -1,0 +1,259 @@
+{
+  "license": "Apache-2.0",
+  "hyper": {
+    "repository": "jaemin0319/HYPER",
+    "commit": "e5f9ed59ce04bc668f6830da51bafec7e75aef74",
+    "files": [
+      {
+        "path": "README.md",
+        "git_blob_sha": "079f5b20e3f0fbc8922abe30a7f999aab5f6b93e",
+        "size_bytes": 12881
+      },
+      {
+        "path": "deploy/hyper_deploy/controller.py",
+        "git_blob_sha": "44621b45ed65653fa350cb363150d610a12caf10",
+        "size_bytes": 4544
+      },
+      {
+        "path": "deploy/policies/flat/deploy.json",
+        "git_blob_sha": "133f249fea15ea2c5484faec56c1a57db73a9e13",
+        "size_bytes": 3327
+      },
+      {
+        "path": "isaaclab/hyper_lab/robots.py",
+        "git_blob_sha": "b66f42ec90c86ae739466660ccb9cebaa33fcd7a",
+        "size_bytes": 3023
+      },
+      {
+        "path": "isaaclab/hyper_lab/tasks/velocity/env_cfg.py",
+        "git_blob_sha": "99b7a06f6660a6634e6bd07038277d002cc49b3c",
+        "size_bytes": 6417
+      },
+      {
+        "path": "meshes/collision/calf_foot_c01.stl",
+        "git_blob_sha": "080aa49dcaa0d1fafb0ecc01676c8e43dac14ec9",
+        "size_bytes": 65684
+      },
+      {
+        "path": "meshes/collision/calf_foot_c01_mirror.stl",
+        "git_blob_sha": "e5c943d7ef1199fc4e4375ba1047fb0fe4506ced",
+        "size_bytes": 65684
+      },
+      {
+        "path": "meshes/collision/calf_foot_c02.stl",
+        "git_blob_sha": "aa591cb5dedd0e49d6c4596110a5eb2597ff9dc1",
+        "size_bytes": 343884
+      },
+      {
+        "path": "meshes/collision/calf_foot_c02_mirror.stl",
+        "git_blob_sha": "f9d695c3f699ce0378407811d55db4e4571d87b5",
+        "size_bytes": 343884
+      },
+      {
+        "path": "meshes/collision/calf_foot_c03.stl",
+        "git_blob_sha": "7f014c783526f60e97365f3b0ce2a59d859163a6",
+        "size_bytes": 101984
+      },
+      {
+        "path": "meshes/collision/calf_foot_c03_mirror.stl",
+        "git_blob_sha": "ac7e295bfdd629986faad011a33ae4aee222aeef",
+        "size_bytes": 101984
+      },
+      {
+        "path": "meshes/collision/hip_c01.stl",
+        "git_blob_sha": "72fb0aae92e79a2f1d6b39b98ed5d548dfde9e70",
+        "size_bytes": 3060584
+      },
+      {
+        "path": "meshes/collision/hip_c01_mirror.stl",
+        "git_blob_sha": "0f5e80770c74e1e884bdae6e954c5e33b867ccbc",
+        "size_bytes": 3060584
+      },
+      {
+        "path": "meshes/collision/hip_c02.stl",
+        "git_blob_sha": "ac2b14b6fcf2d45bde502f1ceab5440dccf5df77",
+        "size_bytes": 190784
+      },
+      {
+        "path": "meshes/collision/hip_c02_mirror.stl",
+        "git_blob_sha": "5b77bc1a98ee26f4fbe7c7c13f8d788d0470dac8",
+        "size_bytes": 190784
+      },
+      {
+        "path": "meshes/collision/hip_c03.stl",
+        "git_blob_sha": "d4e67d85e331cd13318d73f7fa17d8cf6ff76ac0",
+        "size_bytes": 153684
+      },
+      {
+        "path": "meshes/collision/hip_c03_mirror.stl",
+        "git_blob_sha": "6e90074fb28c26a55c22d3f42bc49314791498f0",
+        "size_bytes": 153684
+      },
+      {
+        "path": "meshes/collision/thigh_c01.stl",
+        "git_blob_sha": "7805999d5907c9cada8c5d41cfb07b96a1709eaf",
+        "size_bytes": 3060584
+      },
+      {
+        "path": "meshes/collision/thigh_c01_mirror.stl",
+        "git_blob_sha": "bade3bfda6c4c39dfdbefac5f27a1d5f57e515ea",
+        "size_bytes": 3060584
+      },
+      {
+        "path": "meshes/collision/thigh_c02.stl",
+        "git_blob_sha": "a3ac4d5d644277820b5c106877a400921a591df1",
+        "size_bytes": 248784
+      },
+      {
+        "path": "meshes/collision/thigh_c02_mirror.stl",
+        "git_blob_sha": "c15b818aed0ea83e56b947f34521961a7dcd13f0",
+        "size_bytes": 248784
+      },
+      {
+        "path": "meshes/collision/thigh_c03.stl",
+        "git_blob_sha": "87ea38bad94498859159c9157f8aa0ceab46fdb7",
+        "size_bytes": 292984
+      },
+      {
+        "path": "meshes/collision/thigh_c03_mirror.stl",
+        "git_blob_sha": "8a6b86ef0a380f255363a85924c289f4ad06a9ab",
+        "size_bytes": 292984
+      },
+      {
+        "path": "meshes/collision/thigh_c04.stl",
+        "git_blob_sha": "a4cac332ef2915a151e744ad18e63217ae05bf05",
+        "size_bytes": 52284
+      },
+      {
+        "path": "meshes/collision/thigh_c04_mirror.stl",
+        "git_blob_sha": "3fd48992d7f3fe4888c23a8f9a07b4638aee70f4",
+        "size_bytes": 52284
+      },
+      {
+        "path": "meshes/collision/thigh_c05.stl",
+        "git_blob_sha": "bfff64b2f52b82c9cd755440335dd67e58607d55",
+        "size_bytes": 52284
+      },
+      {
+        "path": "meshes/collision/thigh_c05_mirror.stl",
+        "git_blob_sha": "f68938444e0a77bea126ee4134e8d7ad6f4a40be",
+        "size_bytes": 52284
+      },
+      {
+        "path": "meshes/collision/thigh_c06.stl",
+        "git_blob_sha": "41c8998add10204241334e76f70f9731e17430e0",
+        "size_bytes": 17284
+      },
+      {
+        "path": "meshes/collision/thigh_c06_mirror.stl",
+        "git_blob_sha": "8e32813f62624a4479db6e7c5d2db58eb47220cd",
+        "size_bytes": 17284
+      },
+      {
+        "path": "meshes/collision/thigh_c07.stl",
+        "git_blob_sha": "aee0e253ddce30664a3db69ed7877f88dcfbfe43",
+        "size_bytes": 15284
+      },
+      {
+        "path": "meshes/collision/thigh_c07_mirror.stl",
+        "git_blob_sha": "2d949bb37016d09f05b7d453e62c922287a4a0f3",
+        "size_bytes": 15284
+      },
+      {
+        "path": "meshes/collision/trunk_c01.stl",
+        "git_blob_sha": "12b641b7e9811d15e711a27b09a92158f8a2ca9e",
+        "size_bytes": 3060584
+      },
+      {
+        "path": "meshes/collision/trunk_c02.stl",
+        "git_blob_sha": "8bb8d92ccf4ee724c90e244082157b9b51d101ae",
+        "size_bytes": 3060584
+      },
+      {
+        "path": "meshes/collision/trunk_c03.stl",
+        "git_blob_sha": "6c32d6c38b3b99f05af79ab52c66bb62c0838d2c",
+        "size_bytes": 3060584
+      },
+      {
+        "path": "meshes/collision/trunk_c04.stl",
+        "git_blob_sha": "19e75dff8207bcde752cc2cb77f41537f5494b1b",
+        "size_bytes": 3060584
+      },
+      {
+        "path": "meshes/collision/trunk_c05.stl",
+        "git_blob_sha": "274c262be087d597f61c30d98ab23fee09dd2d66",
+        "size_bytes": 257184
+      },
+      {
+        "path": "meshes/collision/trunk_c06.stl",
+        "git_blob_sha": "a14add1b4cc3a8a5e163a33f64ab3b0496df6051",
+        "size_bytes": 257184
+      },
+      {
+        "path": "meshes/collision/trunk_c07.stl",
+        "git_blob_sha": "51e6ea4ec9038a6d634b3aca4d5bc1fe73ae01b4",
+        "size_bytes": 9084
+      },
+      {
+        "path": "meshes/collision/trunk_c08.stl",
+        "git_blob_sha": "8f34c39c1d9b9456d2eb460d8081ca5f2b536a2c",
+        "size_bytes": 9084
+      },
+      {
+        "path": "meshes/collision/trunk_c09.stl",
+        "git_blob_sha": "d2cd9998d9fb5b43c148c4eccee979157867d5a9",
+        "size_bytes": 9084
+      },
+      {
+        "path": "meshes/collision/trunk_c10.stl",
+        "git_blob_sha": "bdea6466e2791b0b6b5181c7d05095b619a2e7a2",
+        "size_bytes": 9084
+      },
+      {
+        "path": "mujoco/hyper_scene.xml",
+        "git_blob_sha": "3a12774497d320857c472c17527d56288a4bea94",
+        "size_bytes": 20718
+      },
+      {
+        "path": "urdf/hyper.urdf",
+        "git_blob_sha": "f45c837129c753b29c29e66922f1f5074741f3d8",
+        "size_bytes": 29375
+      },
+      {
+        "path": "validation/contact_cases_exact.json",
+        "git_blob_sha": "4b912366f8eb24928bcec982c032688024e6ac0f",
+        "size_bytes": 11411
+      }
+    ]
+  },
+  "references": [
+    {
+      "repository": "isaac-sim/IsaacLab",
+      "commit": "3c6e67bb5c7ada942a6d1884ab69338f57596f77",
+      "version": "v2.3.0",
+      "files": [
+        "source/isaaclab_tasks/isaaclab_tasks/manager_based/locomotion/velocity/config/go2/rough_env_cfg.py",
+        "source/isaaclab_tasks/isaaclab_tasks/manager_based/locomotion/velocity/config/go2/flat_env_cfg.py",
+        "source/isaaclab_tasks/isaaclab_tasks/manager_based/locomotion/velocity/velocity_env_cfg.py",
+        "source/isaaclab/isaaclab/envs/mdp/actions/joint_actions.py"
+      ]
+    },
+    {
+      "repository": "leggedrobotics/legged_gym",
+      "commit": "8fa29acc6fd1910c3d9659eef6310bdd301cde0a",
+      "files": [
+        "legged_gym/envs/a1/a1_config.py",
+        "legged_gym/envs/anymal_c/mixed_terrains/anymal_c_rough_config.py"
+      ]
+    },
+    {
+      "repository": "unitreerobotics/unitree_rl_lab",
+      "commit": "4960b84732b0c2ec593dccbfe963fda1bcd7b1e3",
+      "files": [
+        "source/unitree_rl_lab/unitree_rl_lab/tasks/locomotion/robots/go2/velocity_env_cfg.py",
+        "source/unitree_rl_lab/unitree_rl_lab/tasks/locomotion/mdp/rewards.py"
+      ]
+    }
+  ],
+  "redistribution": "Upstream code and meshes were inspected in a temporary directory; not vendored. This manifest records provenance only."
+}

@@ -27,6 +27,8 @@ docker/.env.local
 *.key
 *.p12
 secrets/
+/runtime/cloud/profiles/*.local.toml
+/runtime/cloud/profiles/state/
 
 # Python
 __pycache__/
@@ -72,6 +74,22 @@ core.[0-9]*
 bags/
 rosbags/
 recordings/
+
+# Local patrol state, account data and SIM evidence
+accounts.sqlite3
+clips.sqlite3
+sim-clips.sqlite3
+cloud-mock.sqlite3
+patrol.db
+patrol.db-*
+*.joints.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+*.sqlite3-journal
+physics.npz
+ticks.jsonl
+bus.jsonl.gz
+incident.webm
 
 # Machine-learning artifacts and experiment output
 *.pt

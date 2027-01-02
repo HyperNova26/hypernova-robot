@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#102c32" />
+    <title>HYPER · 순찰 관제</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <svg width="33" height="32" viewBox="0 0 33 32" aria-hidden="true">
+          <path fill="#6de4cc" d="M9 3h7l-3.5 10H20l3.5-10h7l-9 26h-7L18 19h-8L6.5 29h-7z" /></svg
+        >HYPER<span>순찰 관제</span>
+      </div>
+      <b class="mock" id="mode">실행 환경 확인 중</b>
+      <span class="spacer"></span><time id="time"></time><span id="link" role="status">연결 중</span>
+      <button id="session" disabled>조종권 요청</button>
+      <button class="danger" id="stop" data-control disabled>■　운용 정지</button>
+    </header>
+    <div class="strip">
+      <div><small>기체</small><b>HYPER v1</b></div>
+      <div><small>제어 모드</small><b id="control">—</b></div>
+      <div><small id="stop-label">정지 확인</small><b id="still">—</b></div>
+      <div><small>몸체 속도</small><b id="speed">—</b></div>
+      <div><small>방향</small><b id="heading">—</b></div>
+      <div><small>잔량</small><b id="battery">—</b></div>
+      <div><small>충전기</small><b id="dock">—</b></div>
+      <div><small>화면 응답</small><b id="latency">—</b></div>
+      <button id="scenario" disabled>모의 시험 ▾</button>
+    </div>
+    <div id="nav-status" role="group" aria-label="실시간 ROS 2 주행 상태" hidden>
+      <div><small>ROS 2 · Nav2</small><b id="nav-link">—</b></div>
+      <div><small>주행 준비</small><b id="nav-ready">—</b></div>
+      <div><small>경로 추종</small><b id="nav-phase">—</b></div>
+      <div><small>Nav2 목표</small><b id="nav-goal">—</b></div>
+      <div><small>이동 허가</small><b id="nav-active">—</b></div>
+      <div><small>제어 세대</small><b id="nav-generation">—</b></div>
+      <div><small>목표 전송 / 취소 완료</small><b id="nav-counts">—</b></div>
+      <div><small>모의 시각</small><b id="nav-clock">—</b></div>
+    </div>
+    <div id="physics" role="group" aria-label="MuJoCo 기체와 모의 펌웨어" hidden>
+      <b id="physics-model">MuJoCo · SIM</b>
+      <strong id="physics-state">—</strong>
+      <span>모델 수평 속도 <b id="physics-speed">—</b></span>
+      <span>몸체 Z <b id="physics-height">—</b></span>
+      <span>관절 최고 속도 <b id="physics-joint">—</b></span>
+      <span>펌웨어 응답 <b id="physics-axes">—</b></span>
+      <span>순번 <b id="physics-seq">—</b></span>
+      <span id="physics-brake" hidden></span>
+      <span id="physics-diagnostic" role="status" hidden></span>
+    </div>
+    <div id="warning" role="alert" hidden></div>
+    <main>
+      <section id="mapbox" aria-label="순찰 지도">
+        <canvas id="map" aria-label="지도와 금지 영역, 계획 경로 및 실제 궤적"></canvas>
+        <canvas id="scene" hidden aria-label="캠퍼스 지도와 기체 위치를 투영한 3D 모의 주행 시점"></canvas>
+        <div id="scene-offline" role="status" hidden>현재 기체 위치 미확인 · 3D 갱신 중단</div>
+        <div class="map-head">
+          <div><b id="mapname">지도 준비 중</b><small id="version"></small><small id="sensor-summary" hidden></small></div>
+          <button id="campus-check" data-open="manual" hidden>금지층 확인 중 ↗</button>
+        </div>
+        <div class="map-controls">
+          <button id="perspective" aria-pressed="false" hidden>3D 주행</button>
+          <button id="fit" title="경로에 맞춤">동선</button
+          ><button id="track" title="기체 중심 확대">추적</button> <button id="full">전체</button
+          ><button id="tilt">입체</button>
+        </div>
+        <div class="zoom">
+          <button id="plus" aria-label="확대">+</button><button id="minus" aria-label="축소">−</button>
+        </div>
+        <div class="legend">
+          <span class="planned">계획</span><span class="actual" id="actual">실제</span
+          ><span class="original">보정 전</span><span class="range" id="range">3 m 감지권</span>
+          <div id="campus-legend" hidden>
+            <span class="road">통행로</span><span class="buffer">여유 폭</span>
+            <span class="closed">기본 금지</span><span class="terrain">지형 금지</span>
+            <span class="wall">장애물</span><span class="unknown">미상</span>
+          </div>
+        </div>
+        <div id="coords"></div>
+        <div id="edit-tip" hidden>지도에서 방문 지점을 차례로 선택하세요.</div>
+        <div id="playback" hidden>
+          <b>기록 재생</b><button id="play">재생</button
+          ><input id="scrub" type="range" min="0" max="0" value="0" aria-label="기록 위치" /><output
+            id="index"
+          ></output
+          ><button id="live">실시간 복귀</button>
+        </div>
+        <div id="attribution"></div>
+      </section>
+      <aside>
+        <nav aria-label="운영 도구">
+          <button data-tab="jobs" aria-pressed="true">순찰</button><button data-tab="routes">경로</button>
+          <button data-tab="manual" id="manual-tab">조종</button
+          ><button data-tab="history">기록 <span id="notice"></span></button>
+        </nav>
+        <div class="scroller">
+          <section id="jobs">
+            <div class="section-heading">
+              <h1 id="title">순찰 대기</h1>
+              <span class="tag" id="queue-state"></span>
+            </div>
+            <p id="goal" class="help"></p>
+            <div class="progress">
+              <div><small>남은 거리</small><strong id="distance">—</strong></div>
+              <div><small>예상 시간</small><strong id="eta">—</strong></div>
+              <div><small>필요 잔량</small><strong id="required">—</strong></div>
+            </div>
+            <p id="energy"></p>
+            <aside id="recovery" hidden>
+              <strong id="recovery-stage"></strong>
+              <small id="recovery-pose"></small>
+              <small id="recovery-evidence"></small>
+              <small>위치 확인 후에도 정지를 유지합니다. 경로를 별도로 재승인해야 이동합니다.</small>
+              <button id="confirm-position" data-control hidden disabled>위치와 방위 확인</button>
+            </aside>
+            <aside id="review" hidden>
+              <strong id="review-title"></strong>
+              <small id="review-distance"></small>
+              <small>파란 점선은 기존 동선, 주황 실선은 제안 경로입니다.</small>
+            </aside>
+            <aside id="return-review" hidden>
+              <strong>충전소로 조기 귀환</strong>
+              <small id="return-distance"></small>
+              <small>보라색 경로로 돌아갑니다. 남은 지점은 미점검으로 기록됩니다.</small>
+            </aside>
+            <div class="rows">
+              <button class="primary" data-command="arm" data-control>자동 실행 켜기</button
+              ><button data-command="pause" data-control>일시정지</button
+              ><button id="resume" data-command="resume" data-control>재개</button>
+            </div>
+            <div class="rows">
+              <button id="return-button" data-command="return" data-control>조기 귀환</button
+              ><button data-command="cancel" data-control>현재 임무 취소</button>
+            </div>
+            <hr />
+            <div class="section-heading">
+              <h2>임무 추가</h2>
+              <button class="text" id="open-routes" data-open="routes">경로 관리 ↗</button>
+            </div>
+            <label class="field">승인된 경로<select id="route"></select></label>
+            <div class="rows">
+              <select aria-label="실행 시점" id="when">
+                <option value="now">즉시 대기</option>
+                <option value="once">한 번 예약</option>
+                <option value="daily">매일</option>
+                <option value="weekly">요일별</option>
+              </select>
+              <button id="add-job" class="secondary" data-control>대기열에 추가</button>
+            </div>
+            <label class="field" id="schedule-time" hidden
+              >최초 실행 시각 · 한국 표준시<input type="datetime-local" id="date"
+            /></label>
+            <div id="weekdays" hidden></div>
+            <hr />
+            <h2>실행 대기열 <span id="count"></span></h2>
+            <div id="queue"></div>
+            <div id="schedules"></div>
+          </section>
+          <section id="routes" hidden>
+            <div class="section-heading">
+              <h1>순찰 경로</h1>
+              <button class="secondary" id="new" data-control>＋ 새 경로</button>
+            </div>
+            <p id="fixed-routes" class="help" hidden>통합 SIM에서는 지정된 시험 경로만 사용할 수 있습니다. 순찰 탭에서 임무 순서와 시작 시각을 정하세요.</p>
+            <div id="library"></div>
+            <div id="editor" hidden>
+              <label class="field">경로 이름<input id="route-name" maxlength="64" /></label>
+              <p class="help">
+                지도를 눌러 지점을 추가하세요. 각도는 동쪽이 0°이며 반시계 방향으로 증가합니다.
+              </p>
+              <div id="points"></div>
+              <div class="rows">
+                <button id="undo">마지막 점 삭제</button><button id="home">귀환점 선택</button>
+              </div>
+              <p id="home-label"></p>
+              <div class="rows">
+                <button id="discard">닫기</button
+                ><button class="primary" data-control id="save">검증 후 저장</button>
+              </div>
+            </div>
+          </section>
+          <section id="manual" hidden>
+            <div id="manual-tools" hidden>
+            <div class="section-heading">
+              <h1>수동 조종</h1><span class="tag" id="manual-badge" hidden></span>
+            </div>
+            <p id="manual-guide">자동 임무를 보류하고 정지를 확인하세요. 버튼을 누르는 동안만 움직입니다.</p>
+            <canvas id="view" width="640" height="312" aria-label="지도 기반 가상 전방 시점"></canvas>
+            <small id="camera">지도 기반 가상 전방 · 실제 영상 없음</small>
+            <div class="rows">
+              <button data-command="pause" data-control>자동 실행 보류</button
+              ><button id="enable" data-control class="secondary">조종 준비</button>
+            </div>
+            <div class="keypad">
+              <button data-key="KeyZ" data-v="0,0,0.6">↶<small>좌회전 · Z</small></button>
+              <button data-key="ArrowUp" data-alias="KeyW" data-v="0.45,0,0">↑<small>전진 · W</small></button>
+              <button data-key="KeyX" data-v="0,0,-0.6">↷<small>우회전 · X</small></button>
+              <button data-key="ArrowLeft" data-alias="KeyA" data-v="0,0.3,0">←<small>좌측 이동 · A</small></button>
+              <button data-key="ArrowDown" data-alias="KeyS" data-v="-0.35,0,0">↓<small>후진 · S</small></button>
+              <button data-key="ArrowRight" data-alias="KeyD" data-v="0,-0.3,0">→<small>우측 이동 · D</small></button>
+            </div>
+            <p id="manual-state" role="status"></p>
+            <p class="help">조종을 마치면 순찰 탭에서 남은 경로를 확인하고 직접 재개하세요.</p>
+            </div>
+            <div id="nav-details" hidden>
+              <div class="section-heading">
+                <h1>ROS 2 주행 상태</h1><button class="text" data-open="jobs">순찰 제어 ↗</button>
+              </div>
+              <p class="help">SIM은 Nav2 자동 순찰과 모의 점검을 사용합니다. <span id="sim-restriction">이 실행에서는 웹 수동 조종과 고장 주입이 잠겨 있습니다.</span></p>
+              <div id="sensor-details" hidden>
+                <h2>위치 추정과 장애물 감지</h2>
+                <dl class="telemetry">
+                  <dt>위치 추정</dt><dd id="sensor-mode">—</dd>
+                  <dt>지도 일치점</dt><dd id="sensor-matches">—</dd>
+                  <dt>최근 스캔 경과</dt><dd id="sensor-age">—</dd>
+                  <dt>최근접 반사점</dt><dd id="sensor-nearest">—</dd>
+                  <dt>속도 조정 비율</dt><dd id="sensor-scale">—</dd>
+                  <dt>센서 판정</dt><dd id="sensor-reason">—</dd>
+                </dl>
+              </div>
+              <dl class="telemetry">
+                <dt>안전 판정</dt><dd id="nav-reason">—</dd>
+                <dt>이동 허가 판정</dt><dd id="motion-reason">—</dd>
+                <dt>현재 목표</dt><dd id="nav-current">—</dd>
+                <dt>몸체 선속도</dt><dd id="nav-speed">—</dd>
+                <dt>몸체 회전속도</dt><dd id="nav-turn">—</dd>
+                <dt>적용 명령</dt><dd id="nav-command">—</dd>
+                <dt id="nav-stop-label">실측 정지</dt><dd id="nav-stop">—</dd>
+                <dt>모의 시각</dt><dd id="nav-time">—</dd>
+              </dl>
+              <p class="help" id="observation" hidden></p>
+              <p class="help">적용 명령은 전후·좌우 속도(m/s)와 회전속도(rad/s) 순서입니다.</p>
+              <div id="campus-details" hidden>
+                <h2>캠퍼스 v3 · Nav2 비용지도</h2>
+                <p class="help" id="campus-model">기체는 평면에서 이동하며 3D 보행과 실기 영상은 재현하지 않습니다.</p>
+                <p id="campus-note" hidden></p>
+                <dl class="telemetry">
+                  <dt>금지층 검증</dt><dd id="campus-reason">미확인</dd>
+                  <dt>관측 경과</dt><dd id="campus-age">—</dd>
+                  <dt>기본 금지층</dt><dd id="campus-keepout">—</dd>
+                  <dt>모의 지형 금지층</dt><dd id="campus-nogo">—</dd>
+                  <dt>추가 차단 도로</dt><dd id="campus-road">—</dd>
+                  <dt>지도 원본 커밋</dt><dd id="campus-source">—</dd>
+                  <dt>비용지도 SHA-256</dt><dd id="campus-hash">—</dd>
+                </dl>
+                <p class="help">기본 금지층(keepout)과 모의 지형 금지층(sim_nogo)은 서로 겹칠 수 있습니다. 추가 차단 도로는 두 번째 층으로 새로 막힌 도로만 셉니다.</p>
+                <p class="help" id="campus-credit"></p>
+              </div>
+              <h2>최근 경로 추종 이력</h2>
+              <p class="help" id="nav-summary"></p>
+              <div id="nav-events"></div>
+            </div>
+          </section>
+          <section id="history" hidden>
+            <h1>실행 기록</h1>
+            <div id="runs"></div>
+            <div id="report"></div>
+            <hr />
+            <h2>실시간 사건</h2>
+            <div id="events"></div>
+          </section>
+        </div>
+        <footer id="owner">관찰 전용</footer>
+      </aside>
+    </main>
+    <div id="toast" role="status" hidden></div>
+    <dialog id="modal">
+      <form method="dialog">
+        <div class="section-heading">
+          <h2 id="modal-title"></h2>
+          <button value="cancel" aria-label="닫기">×</button>
+        </div>
+        <div id="modal-body"></div>
+        <div class="rows" id="modal-actions">
+          <button value="cancel">닫기</button><button value="ok" class="primary">확인</button>
+        </div>
+      </form>
+    </dialog>
+    <article id="print"></article>
+  </body>
+</html>

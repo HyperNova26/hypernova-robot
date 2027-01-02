@@ -1,0 +1,15 @@
+{
+  "board": "R7",
+  "source": "https://github.com/HyperNova26/hypernova-robot/blob/f6414cd/hardware/ee/nucleo-carrier-next/requirements.md#L62-L84",
+  "source_blob": "4d22b57df52a036c6c69b99022421b0abfffa159",
+  "uart": [
+    {"leg": "FL", "port": "UART4", "tx": "PC10", "rx": "PC11", "de": "PA15"},
+    {"leg": "FR", "port": "USART1", "tx": "PC4", "rx": "PC5", "de": "PA12"},
+    {"leg": "RL", "port": "USART3", "tx": "PB10", "rx": "PB11", "de": "PB14"},
+    {"leg": "RR", "port": "UART5", "tx": "PC12", "rx": "PD2", "de": "PB4"}
+  ],
+  "txen": "PB2",
+  "can": {"port": "FDCAN2", "tx": "PB13", "rx": "PB12", "stb": "PB15"},
+  "observations": {"motor_voltage": null, "power_good": null, "estop": null, "contactor_open": null},
+  "reserved": {"sync": "PA0", "estop_aux": "PA11", "dock_present": "PA1", "charge_active": "PB5", "charge_fault": "PB6", "swdio": "PA13", "swclk": "PA14"}
+}

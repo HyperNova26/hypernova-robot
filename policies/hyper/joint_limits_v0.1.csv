@@ -1,0 +1,13 @@
+joint,nominal_rad,command_lower_rad,command_upper_rad,soft_lower_rad,soft_upper_rad,command_lower_deg,command_upper_deg,coupled_rule,physical_limits_status
+FL_hip_joint,0.1,-0.15,0.3,-0.1,0.25,-8.594,17.189,,unverified
+FL_thigh_joint,0.8,0.25,1.2,0.3,1.15,14.324,68.755,"thigh + 1.65*max(outward_hip,0) <= 1.40 rad",unverified
+FL_calf_joint,-1.5,-2.1,-0.9,-2,-1,-120.321,-51.566,,unverified
+FR_hip_joint,-0.1,-0.3,0.15,-0.25,0.1,-17.189,8.594,,unverified
+FR_thigh_joint,0.8,0.25,1.2,0.3,1.15,14.324,68.755,"thigh + 1.65*max(outward_hip,0) <= 1.40 rad",unverified
+FR_calf_joint,-1.5,-2.1,-0.9,-2,-1,-120.321,-51.566,,unverified
+RL_hip_joint,0.1,-0.15,0.3,-0.1,0.25,-8.594,17.189,,unverified
+RL_thigh_joint,1,0.3,1.4,0.32,1.3,17.189,80.214,,unverified
+RL_calf_joint,-1.5,-2.1,-0.9,-2,-1,-120.321,-51.566,,unverified
+RR_hip_joint,-0.1,-0.3,0.15,-0.25,0.1,-17.189,8.594,,unverified
+RR_thigh_joint,1,0.3,1.4,0.32,1.3,17.189,80.214,,unverified
+RR_calf_joint,-1.5,-2.1,-0.9,-2,-1,-120.321,-51.566,,unverified

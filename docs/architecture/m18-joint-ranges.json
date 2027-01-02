@@ -1,0 +1,466 @@
+{
+  "scope": "SIM_JOINT_OUTPUT_ONLY",
+  "hardware_approved": false,
+  "motor_limits_verified": false,
+  "calibrated_axes": 0,
+  "robot_source_commit": "44c6847207db06d232d8eee19bccab473123f815",
+  "profile": "hyper_v1_flat_limits_v0.1",
+  "sha256": {
+    "policies/hyper/joint_limits_v0.1.json": "0456ab38478efe4fffc26e02692b7f370ab42c3b0f19df0ff61ae5d9c5ae22a2",
+    "description/hn_v1_hyper/hypernova_hyper.urdf": "4ccb21c80d3c1ca50e6e852d79ee5698ae4f24ed2c0bef006a622196199046e5",
+    "policies/urdf_v1/policy_io.yaml": "4ee706f6b1eec2845fd7f94250b7b726e0be457d88a786c05b1fbf93ec05dfbb"
+  },
+  "nominal_pose_mrad": {
+    "FL_hip_joint": 100,
+    "FL_thigh_joint": 800,
+    "FL_calf_joint": -1500,
+    "FR_hip_joint": -100,
+    "FR_thigh_joint": 800,
+    "FR_calf_joint": -1500,
+    "RL_hip_joint": 100,
+    "RL_thigh_joint": 1000,
+    "RL_calf_joint": -1500,
+    "RR_hip_joint": -100,
+    "RR_thigh_joint": 1000,
+    "RR_calf_joint": -1500
+  },
+  "wire": {
+    "field": "q_mrad",
+    "type": "int16",
+    "joint_side": true,
+    "inclusive": true
+  },
+  "coupling": {
+    "legs": [
+      "FL",
+      "FR"
+    ],
+    "outward_sign": [
+      1,
+      -1
+    ],
+    "command": "20*thigh_mrad + 33*max(0, outward_sign*hip_mrad) <= 28000",
+    "soft": "20*thigh_mrad + 33*max(0, outward_sign*hip_mrad) <= 27600"
+  },
+  "axes": [
+    {
+      "slot": 0,
+      "policy_index": 0,
+      "joint": "FL_hip_joint",
+      "axis_xyz": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "nominal_mrad": 100,
+      "command_mrad": [
+        -150,
+        300
+      ],
+      "soft_mrad": [
+        -100,
+        250
+      ],
+      "model_rad": [
+        -1.0472,
+        1.0472
+      ],
+      "physical_joint_rad": null,
+      "absolute_rotor_rad": null,
+      "calibration": {
+        "direction": null,
+        "zero_rad": null,
+        "effective_ratio": null
+      }
+    },
+    {
+      "slot": 1,
+      "policy_index": 4,
+      "joint": "FL_thigh_joint",
+      "axis_xyz": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "nominal_mrad": 800,
+      "command_mrad": [
+        250,
+        1200
+      ],
+      "soft_mrad": [
+        300,
+        1150
+      ],
+      "model_rad": [
+        -1.5708,
+        3.4907
+      ],
+      "physical_joint_rad": null,
+      "absolute_rotor_rad": null,
+      "calibration": {
+        "direction": null,
+        "zero_rad": null,
+        "effective_ratio": null
+      }
+    },
+    {
+      "slot": 2,
+      "policy_index": 8,
+      "joint": "FL_calf_joint",
+      "axis_xyz": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "nominal_mrad": -1500,
+      "command_mrad": [
+        -2100,
+        -900
+      ],
+      "soft_mrad": [
+        -2000,
+        -1000
+      ],
+      "model_rad": [
+        -2.7227,
+        -0.83776
+      ],
+      "physical_joint_rad": null,
+      "absolute_rotor_rad": null,
+      "calibration": {
+        "direction": null,
+        "zero_rad": null,
+        "effective_ratio": null
+      }
+    },
+    {
+      "slot": 3,
+      "policy_index": 1,
+      "joint": "FR_hip_joint",
+      "axis_xyz": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "nominal_mrad": -100,
+      "command_mrad": [
+        -300,
+        150
+      ],
+      "soft_mrad": [
+        -250,
+        100
+      ],
+      "model_rad": [
+        -1.0472,
+        1.0472
+      ],
+      "physical_joint_rad": null,
+      "absolute_rotor_rad": null,
+      "calibration": {
+        "direction": null,
+        "zero_rad": null,
+        "effective_ratio": null
+      }
+    },
+    {
+      "slot": 4,
+      "policy_index": 5,
+      "joint": "FR_thigh_joint",
+      "axis_xyz": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "nominal_mrad": 800,
+      "command_mrad": [
+        250,
+        1200
+      ],
+      "soft_mrad": [
+        300,
+        1150
+      ],
+      "model_rad": [
+        -1.5708,
+        3.4907
+      ],
+      "physical_joint_rad": null,
+      "absolute_rotor_rad": null,
+      "calibration": {
+        "direction": null,
+        "zero_rad": null,
+        "effective_ratio": null
+      }
+    },
+    {
+      "slot": 5,
+      "policy_index": 9,
+      "joint": "FR_calf_joint",
+      "axis_xyz": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "nominal_mrad": -1500,
+      "command_mrad": [
+        -2100,
+        -900
+      ],
+      "soft_mrad": [
+        -2000,
+        -1000
+      ],
+      "model_rad": [
+        -2.7227,
+        -0.83776
+      ],
+      "physical_joint_rad": null,
+      "absolute_rotor_rad": null,
+      "calibration": {
+        "direction": null,
+        "zero_rad": null,
+        "effective_ratio": null
+      }
+    },
+    {
+      "slot": 6,
+      "policy_index": 2,
+      "joint": "RL_hip_joint",
+      "axis_xyz": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "nominal_mrad": 100,
+      "command_mrad": [
+        -150,
+        300
+      ],
+      "soft_mrad": [
+        -100,
+        250
+      ],
+      "model_rad": [
+        -1.0472,
+        1.0472
+      ],
+      "physical_joint_rad": null,
+      "absolute_rotor_rad": null,
+      "calibration": {
+        "direction": null,
+        "zero_rad": null,
+        "effective_ratio": null
+      }
+    },
+    {
+      "slot": 7,
+      "policy_index": 6,
+      "joint": "RL_thigh_joint",
+      "axis_xyz": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "nominal_mrad": 1000,
+      "command_mrad": [
+        300,
+        1400
+      ],
+      "soft_mrad": [
+        320,
+        1300
+      ],
+      "model_rad": [
+        -0.5236,
+        4.5379
+      ],
+      "physical_joint_rad": null,
+      "absolute_rotor_rad": null,
+      "calibration": {
+        "direction": null,
+        "zero_rad": null,
+        "effective_ratio": null
+      }
+    },
+    {
+      "slot": 8,
+      "policy_index": 10,
+      "joint": "RL_calf_joint",
+      "axis_xyz": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "nominal_mrad": -1500,
+      "command_mrad": [
+        -2100,
+        -900
+      ],
+      "soft_mrad": [
+        -2000,
+        -1000
+      ],
+      "model_rad": [
+        -2.7227,
+        -0.83776
+      ],
+      "physical_joint_rad": null,
+      "absolute_rotor_rad": null,
+      "calibration": {
+        "direction": null,
+        "zero_rad": null,
+        "effective_ratio": null
+      }
+    },
+    {
+      "slot": 9,
+      "policy_index": 3,
+      "joint": "RR_hip_joint",
+      "axis_xyz": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "nominal_mrad": -100,
+      "command_mrad": [
+        -300,
+        150
+      ],
+      "soft_mrad": [
+        -250,
+        100
+      ],
+      "model_rad": [
+        -1.0472,
+        1.0472
+      ],
+      "physical_joint_rad": null,
+      "absolute_rotor_rad": null,
+      "calibration": {
+        "direction": null,
+        "zero_rad": null,
+        "effective_ratio": null
+      }
+    },
+    {
+      "slot": 10,
+      "policy_index": 7,
+      "joint": "RR_thigh_joint",
+      "axis_xyz": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "nominal_mrad": 1000,
+      "command_mrad": [
+        300,
+        1400
+      ],
+      "soft_mrad": [
+        320,
+        1300
+      ],
+      "model_rad": [
+        -0.5236,
+        4.5379
+      ],
+      "physical_joint_rad": null,
+      "absolute_rotor_rad": null,
+      "calibration": {
+        "direction": null,
+        "zero_rad": null,
+        "effective_ratio": null
+      }
+    },
+    {
+      "slot": 11,
+      "policy_index": 11,
+      "joint": "RR_calf_joint",
+      "axis_xyz": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "nominal_mrad": -1500,
+      "command_mrad": [
+        -2100,
+        -900
+      ],
+      "soft_mrad": [
+        -2000,
+        -1000
+      ],
+      "model_rad": [
+        -2.7227,
+        -0.83776
+      ],
+      "physical_joint_rad": null,
+      "absolute_rotor_rad": null,
+      "calibration": {
+        "direction": null,
+        "zero_rad": null,
+        "effective_ratio": null
+      }
+    }
+  ],
+  "checks": {
+    "scalar_boundary_cases": 72,
+    "grids": {
+      "FL": {
+        "pairs": 428901,
+        "accepted": 402297,
+        "rejected": 26604
+      },
+      "FR": {
+        "pairs": 428901,
+        "accepted": 402297,
+        "rejected": 26604
+      }
+    },
+    "integer_profile_mismatches": 0,
+    "legacy_nonfused_float32_false_rejects": [
+      {
+        "leg": "FL",
+        "hip_mrad": 160,
+        "thigh_mrad": 1136
+      },
+      {
+        "leg": "FL",
+        "hip_mrad": 180,
+        "thigh_mrad": 1103
+      },
+      {
+        "leg": "FL",
+        "hip_mrad": 200,
+        "thigh_mrad": 1070
+      },
+      {
+        "leg": "FR",
+        "hip_mrad": -200,
+        "thigh_mrad": 1070
+      },
+      {
+        "leg": "FR",
+        "hip_mrad": -180,
+        "thigh_mrad": 1103
+      },
+      {
+        "leg": "FR",
+        "hip_mrad": -160,
+        "thigh_mrad": 1136
+      }
+    ],
+    "rounding_counterexample": {
+      "leg": "FL",
+      "raw_rad": [
+        0.2006,
+        1.06855
+      ],
+      "rounded_mrad": [
+        201,
+        1069
+      ]
+    }
+  }
+}
