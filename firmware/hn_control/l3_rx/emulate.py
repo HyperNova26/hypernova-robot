@@ -29,20 +29,25 @@ def check(ok, error):
 
 
 class Target:
+    symbols_file, image_file = "symbols.txt", "rx.bin"
+    required = ("hn_l3_feedback_step", "hn_encode")
+    forbidden = ("hn_leg_step", "leg_selector")
+    layout, empty = RESULT, EMPTY
+
     def __init__(self, out, *, pll=True, ram=None):
         self.symbols = {row.split()[-1]: int(row.split()[0], 16)
-                        for row in (out/"symbols.txt").read_text().splitlines()}
+                        for row in (out/self.symbols_file).read_text().splitlines()}
         for name in self.symbols:
             check(not name.startswith(("HAL_FDCAN_Add", "go_m8010_pack", "go_m8010_encode",
-                                       "hn_motor_encode", "hn_control_begin")), name)
-        for name in ("hn_l3_feedback_step", "hn_bench_dma", "hn_motor_decode", "go_m8010_decode", "hn_encode"):
+                                       "hn_motor_encode", "hn_control_begin", *self.forbidden)), name)
+        for name in ("hn_bench_dma", "hn_motor_decode", "go_m8010_decode", *self.required):
             check(name in self.symbols, name)
         self.cpu = cpu = uc.Uc(uc.UC_ARCH_ARM, uc.UC_MODE_THUMB)
         cpu.ctl_set_cpu_model(UC_CPU_ARM_CORTEX_M4)
         for base, size in [(ROM, 128*1024), (RAM, 96*1024), (DMA-0x20000, 0x23000),
                            (GPIO, 0x1000), (0xe0000000, 0x10000)]:
             cpu.mem_map(base, size)
-        cpu.mem_write(ROM, (out/"rx.bin").read_bytes())
+        cpu.mem_write(ROM, (out/self.image_file).read_bytes())
         cpu.mem_write(RAM, ram if ram is not None else b"\xaa"*(96*1024))
         self.pll, self.low, self.acks = pll, set(), []
         self.put(RCC, 0x100)
@@ -107,7 +112,7 @@ class Target:
         check(self.get(RCC+12) == 0x01001012 and self.get(RCC+8) & 15 == 15, "clock")
         check(self.get(RCC+0x58) & 1 and self.get(TIM2) == 1 and self.get(TIM2+0x28) == 63
               and self.get(TIM2+0x2c) == 0xffffffff, "1 MHz clock")
-        check(self.result() == (0, 0, 0, 0, EMPTY) and not any(self.cpu.mem_read(self.symbols["session"], 16)),
+        check(self.result() == (0, 0, 0, 0, self.empty) and not any(self.cpu.mem_read(self.symbols["session"], 16)),
               "stale reset state")
         for pin, af in [(43, 5), (37, 7), (27, 7), (50, 5), (28, 9)]:
             port = GPIO + 1024*(pin//16)
@@ -140,13 +145,13 @@ class Target:
         self.put(reg, 128-end % 128)
 
     def result(self):
-        return RESULT.unpack(self.cpu.mem_read(self.symbols["publication"], RESULT.size))
+        return self.layout.unpack(self.cpu.mem_read(self.symbols["publication"], self.layout.size))
 
     def bind(self, now=90000, identity=SESSION):
         self.validate()
         self.cpu.mem_write(self.symbols["session"], struct.pack("<4I", *identity))
         self.step(now)
-        check(self.result() == (WAITING, 0, 0, 0, EMPTY), "session open")
+        check(self.result() == (WAITING, 0, 0, 0, self.empty), "session open")
         return self
 
     def can(self, blob, index):
@@ -195,7 +200,7 @@ def receive(t, group, start, seq, *, split=False):
 
 def rejected(t, now, fault=6):
     stats = t.step(now)
-    check(stats[0] == fault and not stats[5] and t.result() == (REJECT, 0, 0, 0, EMPTY)
+    check(stats[0] == fault and not stats[5] and t.result() == (REJECT, 0, 0, 0, t.empty)
           and t.cpu.reg_read(UC_ARM_REG_PC) != t.poll,
           ("fault did not invalidate sample", stats, t.result()[:4]))
 

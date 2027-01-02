@@ -101,3 +101,42 @@ bash firmware/hn_control/l3_rx/verify.sh "$work/arm" "$work/rx-only"
 - 이 실행물은 순찰용 제어 이미지와 분리된다. 물리 신호나 처리 여유, 실제 전원 차단을 입증하지 않는다.
   [SocketCAN](https://docs.kernel.org/networking/can.html) 수신 대상도 별도 빌드하며 시험에서는
   로컬 데이터그램을 사용한다. 두 실행물을 관측기 배포 묶음에 넣지 않는다.
+
+### 단일 다리 3축 수신 진단
+
+`HN_STM32_DRIVERS`를 지정하면 [3축 진단용 이미지](../../firmware/hn_control/l3_rx/leg_diagnostic.c)도
+별도로 빌드한다. 이 이미지는 동일한 UART·원형 DMA 수신 코드와 `hn_bench_dma`를 사용한다.
+선택한 다리의 3개 응답만 메모리에 보관한다. 12축 조립기, IF-12 인코더 및 모터 송신기는
+링크하지 않는다. 기존 12축 관측기에 3축만 제공하면 미완료로 남고 기한이 지나면 세션이 종료된다.
+
+| 선택 | 가상 수신 포트 | 전역 축 번호 | 완료 마스크 |
+| --- | --- | --- | --- |
+| FL | UART4 | 0–2 | `0x007` |
+| FR | USART1 | 3–5 | `0x038` |
+| RL | USART3 | 6–8 | `0x1c0` |
+| RR | UART5 | 9–11 | `0xe00` |
+
+[시험 코드](../../firmware/hn_control/l3_rx/emulate_leg.py)는 리셋마다 대상 다리를 지정한다.
+첫 응답부터 500 µs 안에 서로 다른 ID 0·1·2가 모두 들어와야 한다. 다음 묶음의 첫 응답은
+직전 묶음 시작 후 19.5 ms 이상 20.5 ms 미만에 받는다. 첫 묶음에도 세션 시작부터 20.5 ms의
+무응답 제한을 적용한다. 이 시간은 시뮬레이션 입력 조건이다. 다른 포트 입력, 다리·세션 변경,
+CRC 오류, 중복, 누락 또는 무응답으로 실패하면 기록을 지우고 리셋까지 중단한다.
+`rx/leg.json`과 `summary.json`의 `leg_diagnostic`에서 결과를 볼 수 있다.
+`rx/leg-samples.bin`에는 다리별로 3회씩 수신한 관절값이 들어 있다.
+
+한 다리의 가상 GO 응답을 직접 재생할 수도 있다. 아래 예시는 기존 시험 데이터에서
+FL만 추출한다. 한 묶음은 16바이트 응답 3개이며 시간은 20 ms 간격으로 합성한다.
+
+```bash
+python3 - "$work" <<'PY'
+from pathlib import Path
+import sys
+work = Path(sys.argv[1])
+data = (work/"arm/go.bin").read_bytes()
+(work/"fl.go").write_bytes(b"".join(data[p:p+48] for p in range(0, len(data), 192)))
+PY
+python3 -B firmware/hn_control/l3_rx/emulate_leg.py --replay "$work/rx" FL "$work/fl.go" "$work/fl.jsonl"
+```
+
+각 줄에는 실제로 입력된 3축의 슬롯·각도·속도·토크·온도·고장 코드가 기록된다.
+상태값은 모델 보정값 기준이다. 실물 모터의 응답 여부나 제동·기체 지지 상태를 판정하지 않는다.

@@ -56,6 +56,40 @@ def test_register_sample_requires_complete_matching_evidence(tmp_path, verifier)
         verify(tmp_path, blob)
 
 
+def test_single_leg_evidence_is_separate_and_matches_real_slots(tmp_path, verifier):
+    verify, digest = verifier["leg_diagnostic"], verifier["digest"]
+    rx, arm = tmp_path/"rx", tmp_path/"arm"
+    rx.mkdir()
+    arm.mkdir()
+    (arm/"go.bin").write_bytes(bytes(576))
+    (rx/"rx.bin").write_bytes(b"normal")
+    blob = bytes(i % 251 for i in range(1200))
+    with pytest.raises(ValueError, match="missing leg"):
+        verify(tmp_path, blob)
+    (rx/"leg.bin").write_bytes(b"leg")
+    samples = b"".join(blob[offset:offset+30] for start in (126, 206, 286, 366)
+                       for offset in range(start, len(blob), 400))
+    (rx/"leg-samples.bin").write_bytes(samples)
+    report = dict(simulated_mmio=True, physical_authorization=False, tx_frames=0, if12_frames=0,
+                  motion_allowed=False, restart_allowed=False, axes=3, go_frames=36,
+                  legs=["FL", "FR", "RL", "RR"], masks=[7, 56, 448, 3584], mask_trace=[448, 192, 0],
+                  reference_match=True, reset_verified=True, duplicate_rejected=True, timer_wrap=True,
+                  silence_timeout=True, missing_axis_rejected=True, crc_rejected=True,
+                  session_rejected=True, wrong_lane_rejected=True, normal_requires_all_axes=True,
+                  image_sha256=digest(rx/"leg.bin"), samples_sha256=digest(rx/"leg-samples.bin"),
+                  go_sha256=digest(arm/"go.bin"))
+    for field, value in (("if12_frames", 1), ("axes", 12), ("motion_allowed", 0),
+                         ("image_sha256", digest(rx/"rx.bin")), ("normal_requires_all_axes", False)):
+        (rx/"leg.json").write_text(json.dumps({**report, field: value}))
+        with pytest.raises(ValueError, match="unverified leg"):
+            verify(tmp_path, blob)
+    (rx/"leg.json").write_text(json.dumps(report))
+    assert verify(tmp_path, blob) == report
+    (rx/"leg-samples.bin").write_bytes(samples[90:]+samples[:90])
+    with pytest.raises(ValueError, match="differs"):
+        verify(tmp_path, blob)
+
+
 @pytest.mark.parametrize("match", [True, False])
 def test_register_recording_checks_replay_bytes(tmp_path, verifier, monkeypatch, match):
     rx, go = tmp_path/"rx", tmp_path/"recorded.go"

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // STM32G474RE L3 register-level RX demonstrator. No command or TX path.
-// Only a complete current sample can yield a passive IF-12 memory record.
+// Only the 12-axis build can yield a passive IF-12 memory record.
 #include "stm32g4xx_hal.h"
 #include "l3_pins.h"
 #include "hn_l3_feedback.h"
@@ -28,13 +28,30 @@ static const hn_uart_id ports[] = HN_PIN_UARTS;
 typedef struct { uint32_t host_boot, mcu_boot, generation, epoch; } rx_session;
 static volatile rx_session session;
 static uint32_t boot_id;
+#ifdef HN_L3_LEG_DIAGNOSTIC
+#include "leg_diagnostic.h"
+typedef hn_leg_result rx_result;
+static hn_leg_receiver receiver;
+static volatile uint32_t leg_selector; // 1..4, fixed at OPEN until reset.
+#else
+typedef hn_l3_result rx_result;
 static hn_l3_feedback receiver;
-static volatile hn_l3_result publication;
+#endif
+static volatile rx_result publication;
 _Static_assert(sizeof(rx_session) == 16 && sizeof(hn_l3_result) == 416, "RX fixture ABI");
 
 static volatile struct {
     uint32_t fault, count[HN_LEGS], slots, rejected, can_count, can_seq, input;
 } observation;
+
+static void observe(const hn_l3_event *e, rx_result *out)
+{
+#ifdef HN_L3_LEG_DIAGNOSTIC
+    hn_leg_step(&receiver, e, boot_id, leg_selector, observation.input, out);
+#else
+    hn_l3_feedback_step(&receiver, e, boot_id, observation.input, out);
+#endif
+}
 
 static GPIO_TypeDef *port(unsigned pin)
 {
@@ -157,7 +174,7 @@ static void reject(uint32_t fault)
 {
     receiver.active = false;
     receiver.mask = observation.slots = 0;
-    publication = (hn_l3_result){.state = HN_L3_REJECT};
+    publication = (rx_result){.state = HN_L3_REJECT};
     ++observation.rejected;
     observation.fault = fault;
 }
@@ -194,6 +211,9 @@ __attribute__((noinline)) void rx_poll(void)
     unsigned pending[HN_LEGS];
     for (unsigned i = 0; i < HN_LEGS; ++i) {
         if (!lane_pending(i, &pending[i])) { reject(DMA_LOSS); return; }
+#ifdef HN_L3_LEG_DIAGNOSTIC
+        if (pending[i] && leg_selector != i+1) { reject(RX_REJECT); return; }
+#endif
         // Until the lane drains, the last empty poll bounds the age of
         // every byte, including the leading bytes of a split telegram.
         if (!pending[i]) empty_at[i] = now;
@@ -211,8 +231,8 @@ __attribute__((noinline)) void rx_poll(void)
     };
     if (!boot_id) boot_id = id.mcu_boot;
     // Tick even when no UART advances. Never retain a previous COMPLETE.
-    hn_l3_result out;
-    hn_l3_feedback_step(&receiver, &e, boot_id, observation.input, &out);
+    rx_result out;
+    observe(&e, &out);
     if (out.state == HN_L3_REJECT) { reject(RX_REJECT); return; }
     for (unsigned i = 0; i < HN_LEGS; ++i) {
         if (pending[i] < HN_MOTOR_RX_LEN) continue;
@@ -229,17 +249,21 @@ __attribute__((noinline)) void rx_poll(void)
         tail[i] = (tail[i] + HN_MOTOR_RX_LEN) % RING;
         pending[i] -= HN_MOTOR_RX_LEN;
         if (!pending[i]) empty_at[i] = now;
-        hn_l3_feedback_step(&receiver, &e, boot_id, observation.input, &out);
+        observe(&e, &out);
         if (out.state == HN_L3_REJECT) { reject(RX_REJECT); return; }
         ++observation.count[i];
         if (out.state == HN_L3_COMPLETE) {
-            // No unread suffix or thirteenth frame may straddle a group.
+            // No unread suffix or extra frame may straddle a group.
             for (unsigned j = 0; j < HN_LEGS; ++j)
                 if (pending[j]) { reject(RX_REJECT); return; }
             break;
         }
     }
+#ifdef HN_L3_LEG_DIAGNOSTIC
+    observation.slots = out.mask;
+#else
     observation.slots = out.state == HN_L3_COMPLETE ? (1u << HN_AXES)-1 : out.mask;
+#endif
     publication = out;
 }
 

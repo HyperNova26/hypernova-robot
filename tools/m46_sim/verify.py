@@ -104,6 +104,31 @@ def register_recording(work, go, expected):
     return matched_capture(capture, expected)
 
 
+def leg_diagnostic(work, expected):
+    rx = work/"rx"
+    for name in ("leg.bin", "leg.json", "leg-samples.bin"):
+        require((rx/name).is_file() and not (rx/name).is_symlink(), "missing leg diagnostic")
+    # Each M46 group has a status and four FB records. Compare only the three
+    # measured axes per leg, in the order of the four separate MCU sessions.
+    offsets = [400*i + 80*(leg+1) + 16 + 30 for leg in range(4) for i in range(3)]
+    samples = b"".join(expected[pos:pos+30] for pos in offsets)
+    require(len(samples) == 360 and samples == (rx/"leg-samples.bin").read_bytes(),
+            "leg diagnostic differs from reference")
+    report = json.loads((rx/"leg.json").read_bytes())
+    fields = dict(simulated_mmio=True, physical_authorization=False, tx_frames=0, if12_frames=0,
+                  motion_allowed=False, restart_allowed=False, axes=3, go_frames=36,
+                  legs=["FL", "FR", "RL", "RR"], masks=[7, 56, 448, 3584], mask_trace=[448, 192, 0],
+                  reference_match=True, reset_verified=True, duplicate_rejected=True, timer_wrap=True,
+                  silence_timeout=True, missing_axis_rejected=True, crc_rejected=True,
+                  session_rejected=True, wrong_lane_rejected=True, normal_requires_all_axes=True,
+                  image_sha256=digest(rx/"leg.bin"), samples_sha256=digest(rx/"leg-samples.bin"),
+                  go_sha256=digest(work/"arm/go.bin"))
+    require(fields["image_sha256"] != digest(rx/"rx.bin") and isinstance(report, dict)
+            and all(type(report.get(k)) is type(v) and report[k] == v for k, v in fields.items()),
+            "unverified leg diagnostic")
+    return report
+
+
 def disturbances(work, blob):
     # A session key is supplied by the test owner. Never learn it from the wire.
     first, second = blob[:400], blob[400:800]
@@ -255,6 +280,7 @@ def run(work, bus, board="R7"):
                  disturbed_streams=rejected, reset_verified=True, native_match=True,
                  mcu_rejections=len(cpu["rejected"]), damaged_files_rejected=len(FILES)+1)
     if register is not None:
+        chain["leg_diagnostic"] = leg_diagnostic(work, blob)
         chain["register_rx"] = dict(
             register, jetson_readers=TARGETS,
             sample=dict(groups=len(baseline)-1, matched_axes=chain["sample_axes"], reference_match=True),
