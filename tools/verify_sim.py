@@ -18,17 +18,26 @@ ROOT = Path(__file__).resolve().parents[1]
 FW = Path("firmware/hn_control/test")
 PATROL = Path("ros_pkgs/hn_patrol/test")
 GATEWAY = Path("ros_pkgs/hn_gateway/test")
-sys.path.insert(0, str(ROOT / PATROL))
+CHECKS = Path("tools/test")
+sys.path.insert(0, str(ROOT / PATROL.parent / "sim"))
 from gait_assets import SCENE_FILES, SOURCE, TERRAIN
 
 QUICK = (
     "runtime/test",
-    "tools/m41_sim",
-    "tools/m46_sim/test_offline.py",
-    "tools/test_verify_sim.py",
-    "tools/m47_sim",
-    "tools/m48_sim",
-    "tools/m6_sim/test_handoff.py",
+    CHECKS / "test_patrol_acceptance.py",
+    CHECKS / "test_offline.py",
+    CHECKS / "test_acceptance_evidence.py",
+    CHECKS / "test_device_evidence.py",
+    CHECKS / "test_replay.py",
+    CHECKS / "test_attended.py",
+    CHECKS / "test_campus_position.py",
+    CHECKS / "test_control_timing.py",
+    CHECKS / "test_final_veto.py",
+    CHECKS / "test_restart_evidence.py",
+    CHECKS / "test_route12.py",
+    CHECKS / "test_soak.py",
+    CHECKS / "test_handoff.py",
+    CHECKS / "test_verify_sim.py",
     FW / "test_host_feedback.py",
     FW / "test_sim_workspace.py",
     FW.parent / "m43_pins",
@@ -40,7 +49,6 @@ QUICK = (
     PATROL / "test_mission_returns.py",
     PATROL / "test_position_recovery.py",
     PATROL / "test_scan_approval.py",
-    PATROL / "test_settle_cli.py",
     GATEWAY / "test_dispatch.py",
     GATEWAY / "test_operator_handoff.py",
     GATEWAY / "test_patrol_sample.py",
@@ -142,7 +150,9 @@ def run(out, env, full, l3=False):
         (out/"sources.json").write_text(json.dumps(inputs, indent=2, sort_keys=True)+"\n")
         pin("sources.json")
     env["TMPDIR"] = str(out)
-    paths = [ROOT / p for p in ("runtime", "policies", PATROL.parent, GATEWAY.parent, "tools")]
+    paths = [ROOT / p for p in ("runtime", "policies", PATROL.parent, GATEWAY.parent, "tools",
+                                PATROL.parent / "sim", GATEWAY.parent / "sim", FW.parent / "sim",
+                                "ros_pkgs/hn_motion_guard/sim")]
     extra = {"PYTHONPATH": os.pathsep.join([str(p) for p in paths] + [env.get("PYTHONPATH", "")])}
     step("quick", sys.executable, "-B", "-m", "pytest", "-p", "no:cacheprovider", "-q",
          "--deselect=ros_pkgs/hn_patrol/test/test_engine.py::test_v3_sequential_with_charging",
@@ -156,7 +166,7 @@ def run(out, env, full, l3=False):
              "--data", env["HN_DATA_DIR"], "--output", out/"localization.json")
         pin("localization.json", "localization.log")
         cloud = env.get("HN_CLOUD_PYTHON") or env.get("HN_ACTOR_PYTHON") or "python3"
-        step("wss", cloud, "-B", "-m", "unittest", "discover", "-s", "runtime/cloud", "-v")
+        step("wss", cloud, "-B", "-m", "unittest", "discover", "-s", "runtime/cloud/test", "-v")
         pin("wss.log")
         for name in ("crash", "charge"):
             step(name, sys.executable, "-B", f"tools/m48_sim/{name}.py", "--out", out/f"{name}.json")

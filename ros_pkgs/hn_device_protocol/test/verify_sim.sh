@@ -2,25 +2,18 @@
 # SPDX-License-Identifier: Apache-2.0
 # No node, DDS, socket or flash operation. All build products stay in a new directory.
 set -eo pipefail
-if [[ $# -gt 1 || ( $# -eq 1 && "$1" != "--physics" ) ]]; then
-    echo "Usage: bash test/verify_sim.sh [--physics]" >&2
+pkg=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+if [[ $# == 1 && $1 == --build-only ]]; then
+    exec bash "$pkg/sim/build.sh"
+fi
+if [[ $# -gt 1 || ( $# -eq 1 && $1 != --physics ) ]]; then
+    echo "Usage: bash test/verify_sim.sh [--physics|--build-only]" >&2
     exit 2
 fi
-pkg=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-root=$(git -C "$pkg" rev-parse --show-toplevel)
-revision=44c6847207db06d232d8eee19bccab473123f815
-git -C "$root" cat-file -e "$revision^{commit}" || {
-    echo "기준 커밋이 필요합니다. 저장소에서 git fetch origin main을 실행하십시오." >&2
-    exit 1
-}
-work=$(mktemp -d "${TMPDIR:-/tmp}/hn-link.XXXXXXXX")
-echo "M2 build and logs: $work"
-paths=(ros_pkgs/hn_interfaces)
-if [[ ${1:-} == "--physics" ]]; then
-    paths+=(policies/route_walk tools/map/synthetic_hfield_scene.py policies/urdf_v1 description/hn_v1_hyper)
-fi
-git -C "$root" archive "$revision" "${paths[@]}" | tar -x -C "$work"
-cd "$work"
+source "$pkg/sim/build.sh"
+physics=0
+if [[ ${1:-} == --physics ]]; then physics=1; fi
+hn_protocol_workspace ON "$physics"
 
 if command -v arm-none-eabi-gcc >/dev/null; then
     for unit in codec receiver mapping; do
@@ -38,10 +31,6 @@ else
     echo "SKIP Cortex-M4 compile (arm-none-eabi-gcc unavailable)"
 fi
 
-source /opt/ros/jazzy/setup.bash
-export CMAKE_BUILD_PARALLEL_LEVEL="${CMAKE_BUILD_PARALLEL_LEVEL:-4}"
-colcon build --base-paths ros_pkgs/hn_interfaces "$pkg" --packages-up-to hn_device_protocol
-source "$work/install/local_setup.bash"
 colcon test --base-paths "$pkg" --packages-select hn_device_protocol --return-code-on-test-failure
 colcon test-result --verbose
 

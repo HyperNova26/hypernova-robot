@@ -8,7 +8,7 @@
 | 실행 | 확인하는 동작 | 시험 경계 |
 | --- | --- | --- |
 | [웹 관제](../hn_gateway/README.md)와 MOCK | 캠퍼스 v3의 경로 승인, 예약·대기열, 가상 충전, 수동 개입, 사건·재생·인계서 | 격자 지도와 모의 평면 이동입니다. 카메라·점검 결과·충전 신호는 합성 입력입니다. |
-| [M5 ROS 2 SIM](test/ros_patrol.py) | 실제 Nav2 제어·복구 서버, M1 판정, M3 제어권, 가상 BMS, 정지·취소·재합류 | 독립 시험 코드가 앱 응답과 수동 입력을 생성합니다. |
+| [M5 ROS 2 SIM](sim/ros_patrol.py) | 실제 Nav2 제어·복구 서버, M1 판정, M3 제어권, 가상 BMS, 정지·취소·재합류 | 독립 시험 코드가 앱 응답과 수동 입력을 생성합니다. |
 | [M8 웹과 Nav2](../hn_gateway/README.md#m8-웹과-nav2-연결) | 웹 대기열 → Nav2 자동 추종 → 모의 점검·귀환 → 같은 화면에서 결과 조회 | 합성 지도와 SimNav 평면 운동학입니다. 조종 탭의 응답 시각으로 허가를 제한합니다. |
 | [M9 캠퍼스와 Nav2](../hn_gateway/README.md#m9-캠퍼스-v3와-nav2-연결) | 캠퍼스 v3의 기본·지형 금지층 대조, 전역 비용지도 갱신 감시, 웹 순찰·보류와 실행별 검증 기록 | v3 격자 위에서 평면 이동을 모의합니다. 충전·점검 신호는 합성 입력입니다. |
 | [M10 캠퍼스 3D 보행](../../docs/architecture/patrol-scenarios.md#기능별-시험-선택) | 12축 MuJoCo 보행 → 몸체·LiDAR 피드백 → Nav2 추종과 점검·귀환, 고장 후 정지 | 게이트웨이 함수를 직접 호출합니다. 원본 4999의 차단 시험과 보정한 목표를 쓰는 비교 시험을 분리합니다. |
@@ -29,7 +29,7 @@
 | [M27.1 고장 시 지지](../../docs/architecture/firmware-system-acceptance.md) | 모터 제동과 가상 수동 지지 장치를 비교 | `--m27-1`은 독립 지지 여부와 재출발 금지를 별도로 검사합니다. |
 | [M32 전체 시스템 통합](../../docs/architecture/patrol-scenarios.md#기능별-시험-선택) | 두 예약 임무와 충전, 중도 복귀·통행 차단, 횡단과 수동 인계, 모터 CRC | `--m32`는 단거리 시험 경로 두 개와 12축 SIM을 연결합니다. 실물 구동과 원본 정책은 미승인입니다. |
 | [M33 순찰 운용](../../docs/architecture/patrol-scenarios.md#기능별-시험-선택) | 우회·재위치 추정·경로 재승인, 모의 카메라와 6방향 보행 | `bash ros_pkgs/hn_patrol/test/verify_sim.sh --m33`으로 네 가지 관제 시험과 별도 통로·보행 시험을 실행합니다. |
-| [M34 실물 연결 전 검증](../../docs/architecture/patrol-acceptance.md) | 단거리 순찰과 예외 6개, 임무별 저장소 복구 | `bash ros_pkgs/hn_patrol/test/verify_sim.sh --m34`로 실행합니다. 이전 기록까지 대조하려면 `bash tools/m34_sim/verify_sim.sh`를 사용합니다. |
+| [M34 실물 연결 전 검증](../../docs/architecture/patrol-acceptance.md) | 단거리 순찰과 예외 6개, 임무별 저장소 복구 | `bash ros_pkgs/hn_patrol/test/verify_sim.sh --m34`로 실행합니다. |
 | [M35 정책 통합](../../docs/architecture/control-interfaces.md#정책을-교체할-때-지킬-계약) | 12축 정책 교체와 허가·관측·관절 한계 검사 | `bash ros_pkgs/hn_patrol/test/verify_sim.sh --m35`로 자동·수동 인계, 선충전과 두 임무, 모터 오류를 검증합니다. |
 | [M36 12축 통합 순찰](../../docs/architecture/patrol-scenarios.md#시나리오별-판정) | 경로 편집, 스캔 폐쇄 감지, 수동 개입과 우회, 연속 두 임무 | `bash ros_pkgs/hn_patrol/test/verify_sim.sh --m36`으로 다섯 가지 시험을 실행합니다. `--m36 --serve`는 승인 전 예제 두 개를 열며 기본 포트는 8836입니다. |
 | [M38 실행 계약](../../docs/architecture/control-interfaces.md) | 안전 판정 거부, 진단 분리와 기존 12축 통합 순찰 | `bash ros_pkgs/hn_patrol/test/verify_sim.sh --m38`로 빈 로컬 도메인에서 독립 판정과 `patrol`을 차례로 실행합니다. |
@@ -38,7 +38,7 @@
 | [M41 최종 통합 인수](../../docs/architecture/patrol-acceptance.md) | 정상 3회와 예외 4회, 정지·재기동·입력 검증 | `bash tools/m41_sim/verify_sim.sh`로 가상 MCU와 통합 검사를 실행합니다. 로컬 ROS 도메인 7개를 순차 사용합니다. |
 | [M42 위치 복구](../../docs/architecture/patrol-execution.md#6-위치-유실과-재승인) | 위치 단독 보류, 두 단계 승인과 측정 불일치 | `bash ros_pkgs/hn_patrol/test/verify_sim.sh --m42`로 두 예외와 기존 순찰을 확인합니다. |
 | [M48 재기동과 현장 인계](../../docs/architecture/patrol-scenarios.md) | 사전·중도 충전 도중 전원 단절, 같은 임무 재개와 강제 종료 복구 | [AttendedPatrol](hn_patrol/attended.py)은 별도 DB에서 동작합니다. 로컬 MOCK이 현장 기록과 재기동 장치 관측을 따로 제공합니다. |
-| [MuJoCo 재생](test/physics_replay.py) | SIM의 최종 속도 명령을 4999 정책에 넣고 물리 응답과 관절 목표를 기록 | 합성 평지에서 정책은 물리 관측을 받습니다. Nav2에 물리 위치를 되돌려 재계획하는 시험은 별도입니다. |
+| [MuJoCo 재생](sim/physics_replay.py) | SIM의 최종 속도 명령을 4999 정책에 넣고 물리 응답과 관절 목표를 기록 | 합성 평지에서 정책은 물리 관측을 받습니다. Nav2에 물리 위치를 되돌려 재계획하는 시험은 별도입니다. |
 
 ## MOCK 로컬 관제 시작
 
@@ -79,11 +79,11 @@ python3 -B -m hn_gateway --demo --map "$HOME/hypernova-data/nav2_v3" --speed 4
 `Patrol(db, campus, mode="SIM", nav2_costmap=grid)`에서 `grid`는 Nav2 활성화 후 받은 `nav_msgs/OccupancyGrid`입니다.
 좌표계·격자·금지 칸·충전소를 대조한 뒤 DB를 엽니다. `patrol.nav2_check`에는 지도 판본, 비용지도 해시, 측정 시각과 대조한 칸 수가 있습니다.
 
-M9는 [캠퍼스 입력 준비](test/campus_runtime.py)에서 로컬 원본을 읽고 임시 디렉터리에 복사합니다. v3 지도·기본 마스크와 지형 PGM의 해시, 각 YAML의 격자와 좌표계를 확인합니다. 입력이 없거나 판본이 다르면 기동을 중단합니다.
+M9는 [캠퍼스 입력 준비](sim/campus_runtime.py)에서 로컬 원본을 읽고 임시 디렉터리에 복사합니다. v3 지도·기본 마스크와 지형 PGM의 해시, 각 YAML의 격자와 좌표계를 확인합니다. 입력이 없거나 판본이 다르면 기동을 중단합니다.
 
 1. `HN_DATA_DIR`의 기본값은 `$HOME/hypernova-data`입니다. 그 아래 `nav2_v3/`에 위의 지도·마스크 네 파일, `pair360_map_v3/derived/nav2_sim_nogo/`에 `sim_nogo.yaml`과 `sim_nogo.pgm`이 필요합니다. `SOURCE_COMMIT`이 있으면 원본 커밋과 대조합니다.
 2. [비용지도 검사기](hn_patrol/campus_guard.py)는 `/global_costmap/costmap`에서 전체 격자를 받아 기본 금지층과 모의 지형 금지층이 모두 차단됐는지 확인합니다. 지형층이 기본 금지 구역 밖의 도로도 추가로 차단해야 합니다.
-3. 운행 중에는 전역 비용지도 발행자, 관측 시각과 수신 경과를 계속 확인합니다. [평면 시뮬레이터](test/planar_world.py)는 현재 위치와 다음 이동 위치에서 몸체가 차지할 영역도 검사합니다.
+3. 운행 중에는 전역 비용지도 발행자, 관측 시각과 수신 경과를 계속 확인합니다. [평면 시뮬레이터](sim/planar_world.py)는 현재 위치와 다음 이동 위치에서 몸체가 차지할 영역도 검사합니다.
 4. 기동 검사 후 발행자가 바뀌거나 격자가 불일치하거나 관측이 만료되면 이동 허가를 회수합니다. 이전 목표 취소와 정지를 확인하고 재개를 차단합니다. 이때는 실행 기록을 저장한 뒤 새 SIM을 기동해 다시 검사합니다. 일반적인 웹 일시정지는 안정 정지와 명시적 재개로 처리합니다.
 
 [M9 설계와 시험](../../docs/architecture/patrol-scenarios.md#기능별-시험-선택)에 실행 시작 시 기록된 비용지도와 운행 중 차단 사건의 확인 방법을 정리했습니다.
@@ -123,9 +123,9 @@ bash ros_pkgs/hn_patrol/test/verify_sim.sh --mock
 ROS_DOMAIN_ID=91 bash ros_pkgs/hn_patrol/test/verify_sim.sh
 ROS_DOMAIN_ID=91 bash ros_pkgs/hn_patrol/test/verify_sim.sh --physics
 ROS_DOMAIN_ID=35 bash ros_pkgs/hn_patrol/test/verify_sim.sh --web
-ROS_DOMAIN_ID=36 bash ros_pkgs/hn_patrol/test/verify_sim.sh --serve
+ROS_DOMAIN_ID=36 bash ros_pkgs/hn_patrol/sim/run.sh --serve
 ROS_DOMAIN_ID=37 bash ros_pkgs/hn_patrol/test/verify_sim.sh --campus
-ROS_DOMAIN_ID=38 bash ros_pkgs/hn_patrol/test/verify_sim.sh --campus --serve
+ROS_DOMAIN_ID=38 bash ros_pkgs/hn_patrol/sim/run.sh --campus --serve
 ROS_DOMAIN_ID=41 bash ros_pkgs/hn_patrol/test/verify_sim.sh --gait
 ROS_DOMAIN_ID=44 bash ros_pkgs/hn_patrol/test/verify_sim.sh --gait-stress
 ROS_DOMAIN_ID=51 bash ros_pkgs/hn_patrol/test/verify_sim.sh --gait-repeat
@@ -137,21 +137,21 @@ ROS_DOMAIN_ID=12 bash ros_pkgs/hn_patrol/test/verify_campus.sh
 - [캠퍼스 비용지도 시험](test/verify_campus.sh)은 v3 네 파일과 별도 로컬 도메인 하나, Jazzy의 map server, costmap filter, planner와 NavFn 플러그인이 필요합니다. 임시 디렉터리에 합성 지형 한 칸만 추가해 반영·누락을 비교합니다. 원본 지도는 읽기만 하며 주행 목표를 보내지 않습니다.
 - 기본 시험은 ROS 2 Jazzy, colcon, Fast DDS, Nav2의 controller, behaviors, lifecycle manager, regulated pure pursuit와 메시지 패키지를 사용합니다. 별도 설치 경로는 `HN_NAV2_PREFIX`에 지정합니다. 시작 번호부터 연속 네 개의 전용 로컬 도메인이 필요합니다.
 - M8·M9는 각각 비어 있는 전용 로컬 도메인 하나를 사용합니다. `--web`은 합성 지도에서 지연된 응답과 HTTP 순찰을 시험하고 `web_trial.json`과 `web.log`를 남깁니다. `--serve`는 [합성 SIM 관제](http://127.0.0.1:8796/) 서버를 시작합니다.
-- M9는 위의 기본 의존성에 더해 map server, costmap filter, planner와 NavFn 플러그인, 위에서 지정한 v3 파일과 지형 제한층이 필요합니다. `--campus`는 [HTTP 순찰과 비용지도 갱신 중단](../hn_gateway/test/campus_http_trial.py)을 시험하고, Nav2에서 금지층을 하나씩 누락한 경우도 확인합니다. 임시 빌드 경로에 `campus_trial.json`, `no_keepout.json`, `no_terrain.json`과 로그가 남습니다.
+- M9는 위의 기본 의존성에 더해 map server, costmap filter, planner와 NavFn 플러그인, 위에서 지정한 v3 파일과 지형 제한층이 필요합니다. `--campus`는 [HTTP 순찰과 비용지도 갱신 중단](../hn_gateway/sim/campus_http_trial.py)을 시험하고, Nav2에서 금지층을 하나씩 누락한 경우도 확인합니다. 임시 빌드 경로에 `campus_trial.json`, `no_keepout.json`, `no_terrain.json`과 로그가 남습니다.
 - `--campus --serve`는 [캠퍼스 SIM 관제](http://127.0.0.1:8797/)를 시작합니다. 직접 조작할 때는 자동 시험의 갱신 중단 기능을 끕니다. 각 관제는 독립적으로 실행하며 Ctrl+C로 종료합니다.
 - [기준 커밋 44c6847](https://github.com/HyperNova26/hypernova-robot/tree/44c6847207db06d232d8eee19bccab473123f815)의 인터페이스·상태 판정기·SimNav·Nav2 설정을 임시 디렉터리에 풉니다. Git 객체가 없으면 먼저 `git fetch origin main`으로 받습니다. 현재 브랜치와 작업 파일을 전환하지 않습니다.
 - `--physics`는 MuJoCo 3.12.0과 [M3과 같은 정책 내보내기 환경](../hn_device_protocol/README.md)을 추가로 사용합니다. PyTorch 환경을 분리했다면 `HN_ACTOR_PYTHON`에 해당 실행 파일을 지정합니다. 학습이나 지도 생성을 실행하지 않습니다. 물리 시험용 합성 평지만 만듭니다.
-- `--gait`는 M9 및 `--physics` 의존성, 연속된 로컬 도메인 세 개, `$HN_DATA_DIR/pair360_map_v3/src/PAIR360-Go2-mesh_v3/scene/`의 원본 XML과 두 지형 파일이 필요합니다. [입력 검사](test/gait_assets.py) 뒤 [시험 클라이언트](test/campus_gait.py)가 브라우저 없이 실행됩니다. `strict`·`patrol`·`stale`별로 `result.json`, `mission.json`, `assets.json`, `trace.npz`를 남깁니다.
-- `--gait-stress`는 같은 실행 환경에서 `localization`·`crossing`·`library` 순으로 검증합니다. 한 건만 실행하려면 옵션 뒤에 해당 이름을 붙입니다. 장거리 시험은 임무 시작 후 시뮬레이션 시간으로 최대 20분입니다. [경로 대조](test/long_audit.py)는 승인 경로와 몸체 궤적, M1 추정 궤적과 임무 기록을 구분합니다.
-- `--gait-repeat`는 같은 환경에서 전용 로컬 도메인 아홉 개를 차례로 사용합니다. `compound` 1회, `patrol` 5회, `library` 3회를 실행합니다. 개별 종류와 반복 횟수 지정, 저장 기록의 [독립 검사](test/repeat_audit.py)는 [M12 재현 절차](../../docs/architecture/patrol-scenarios.md#기능별-시험-선택)를 따릅니다.
-- `--gait-robust`는 M12 환경에서 연속된 빈 로컬 도메인 아홉 개를 사용합니다. [M13 조건](../../docs/architecture/patrol-scenarios.md#기능별-시험-선택)을 하나만 지정하면 도메인 하나를 사용합니다. 도서관 왕복은 `library`를 지정해 별도로 실행합니다. 저장된 기록은 [독립 검사기](test/robustness_audit.py)로 확인합니다.
+- `--gait`는 M9 및 `--physics` 의존성, 연속된 로컬 도메인 세 개, `$HN_DATA_DIR/pair360_map_v3/src/PAIR360-Go2-mesh_v3/scene/`의 원본 XML과 두 지형 파일이 필요합니다. [입력 검사](sim/gait_assets.py) 뒤 [시험 클라이언트](sim/campus_gait.py)가 브라우저 없이 실행됩니다. `strict`·`patrol`·`stale`별로 `result.json`, `mission.json`, `assets.json`, `trace.npz`를 남깁니다.
+- `--gait-stress`는 같은 실행 환경에서 `localization`·`crossing`·`library` 순으로 검증합니다. 한 건만 실행하려면 옵션 뒤에 해당 이름을 붙입니다. 장거리 시험은 임무 시작 후 시뮬레이션 시간으로 최대 20분입니다. [경로 대조](sim/long_audit.py)는 승인 경로와 몸체 궤적, M1 추정 궤적과 임무 기록을 구분합니다.
+- `--gait-repeat`는 같은 환경에서 전용 로컬 도메인 아홉 개를 차례로 사용합니다. `compound` 1회, `patrol` 5회, `library` 3회를 실행합니다. 개별 종류와 반복 횟수 지정, 저장 기록의 [독립 검사](sim/repeat_audit.py)는 [M12 재현 절차](../../docs/architecture/patrol-scenarios.md#기능별-시험-선택)를 따릅니다.
+- `--gait-robust`는 M12 환경에서 연속된 빈 로컬 도메인 아홉 개를 사용합니다. [M13 조건](../../docs/architecture/patrol-scenarios.md#기능별-시험-선택)을 하나만 지정하면 도메인 하나를 사용합니다. 도서관 왕복은 `library`를 지정해 별도로 실행합니다. 저장된 기록은 [독립 검사기](sim/robustness_audit.py)로 확인합니다.
 - `--gait-timing`은 전용 로컬 도메인 세 개에서 `delay20`, `delay120`, `combined13`을 순서대로 실행합니다. 도서관 왕복은 `--gait-timing library`로 따로 실행합니다. [M14 재현 절차](../../docs/architecture/patrol-scenarios.md#기능별-시험-선택)에 오프라인 접촉 분석과 시간 기록 검사 방법이 있습니다.
-- `--gait-settle`은 도서관 왕복을 기본 2회 실행합니다. `--gait-settle combined13 10 2`처럼 조건, 대기 주기(5·10·25), 횟수(1~9)를 지정할 수 있습니다. [M15 재현 절차](../../docs/architecture/patrol-scenarios.md#기능별-시험-선택)와 [저장 기록 검사기](test/settle_audit.py)를 참고하세요.
+- `--gait-settle`은 도서관 왕복을 기본 2회 실행합니다. `--gait-settle combined13 10 2`처럼 조건, 대기 주기(5·10·25), 횟수(1~9)를 지정할 수 있습니다. [M15 재현 절차](../../docs/architecture/patrol-scenarios.md#기능별-시험-선택)와 [저장 기록 검사기](sim/settle_audit.py)를 참고하세요.
 - `--gait-turn`은 도서관 왕복 2회가 기본입니다. `--gait-turn combined13 2`처럼 단거리 조건과 반복 수(1~9)를 지정할 수 있습니다. [M16 재현 절차](../../docs/architecture/patrol-scenarios.md#기능별-시험-선택)를 참고하세요.
-- `--gait-refine`은 M16의 네 가지 시험 조건과 반복 수를 그대로 받습니다. [M17 재현 절차](../../docs/architecture/patrol-scenarios.md#기능별-시험-선택)에 충돌 형상 대조와 상태 발행 중단 시험을 정리했습니다. [반복 검사기](test/refine_audit.py)가 전체 시도를 `refine.json`에 기록합니다.
-- `--gait-fastdds delay20 2`는 [SIM 공통 설정](../../tools/fastdds_sim.sh)에서 발행 방식을 동기·비동기·비동기·동기 순서로 바꾸며 네 번 실행합니다. `delay20`, `combined13`, `delay120`, `library` 중 한 조건과 1~4쌍을 지정합니다. [M18 재현 절차](../../docs/architecture/patrol-scenarios.md#fast-dds와-제어-주기)와 [기록 검사기](test/fastdds_audit.py)를 참고하세요.
-- `--gait-fresh`는 복합 조건 두 쌍이 기본입니다. M18의 네 조건 외에 `gap`은 순찰 상태 수신만 중단하고 `edge`는 명령을 읽은 뒤 적용하기 전에 허가를 만료시킵니다. [재현 절차](../../docs/architecture/patrol-scenarios.md#fast-dds와-제어-주기)와 [기록 검사기](test/freshness_audit.py)를 참고하세요.
-- `--gait-queue`는 연속 순찰과 충전 정체를 각각 한 번 실행합니다. `complete`나 `stall` 하나와 반복 수 1~4를 지정할 수도 있습니다. [재현 절차](../../docs/architecture/patrol-execution.md#3-에너지-판단)와 [임무·충전 기록 검사기](test/queue_audit.py)를 참고하세요.
+- `--gait-refine`은 M16의 네 가지 시험 조건과 반복 수를 그대로 받습니다. [M17 재현 절차](../../docs/architecture/patrol-scenarios.md#기능별-시험-선택)에 충돌 형상 대조와 상태 발행 중단 시험을 정리했습니다. [반복 검사기](sim/refine_audit.py)가 전체 시도를 `refine.json`에 기록합니다.
+- `--gait-fastdds delay20 2`는 [SIM 공통 설정](../../tools/fastdds_sim.sh)에서 발행 방식을 동기·비동기·비동기·동기 순서로 바꾸며 네 번 실행합니다. `delay20`, `combined13`, `delay120`, `library` 중 한 조건과 1~4쌍을 지정합니다. [M18 재현 절차](../../docs/architecture/patrol-scenarios.md#fast-dds와-제어-주기)와 [기록 검사기](sim/fastdds_audit.py)를 참고하세요.
+- `--gait-fresh`는 복합 조건 두 쌍이 기본입니다. M18의 네 조건 외에 `gap`은 순찰 상태 수신만 중단하고 `edge`는 명령을 읽은 뒤 적용하기 전에 허가를 만료시킵니다. [재현 절차](../../docs/architecture/patrol-scenarios.md#fast-dds와-제어-주기)와 [기록 검사기](sim/freshness_audit.py)를 참고하세요.
+- `--gait-queue`는 연속 순찰과 충전 정체를 각각 한 번 실행합니다. `complete`나 `stall` 하나와 반복 수 1~4를 지정할 수도 있습니다. [재현 절차](../../docs/architecture/patrol-execution.md#3-에너지-판단)와 [임무·충전 기록 검사기](sim/queue_audit.py)를 참고하세요.
 - `--m24 complete`는 캠퍼스 평면 SIM에서 두 임무와 사전 충전을 웹으로 실행합니다. `--m24 handoff`, `--m24 stall`, `--m24 --serve`는 각각 수동 인계, 충전 정체, 브라우저 조작용입니다. [M24 재현 절차](../../docs/architecture/patrol-scenarios.md#기능별-시험-선택)를 참고하세요.
 - `--m25`는 전정대 자동 순찰, 횡단 장애물, 위치 상실, 스캔 만료와 점검 영상 누락을 시험합니다. 기본값은 로컬 ROS 도메인 5개를 순서대로 사용합니다. [인수 기준과 재현](../../docs/architecture/patrol-scenarios.md#기능별-시험-선택)을 참고하세요.
 - [검증 스크립트](test/verify_sim.sh)는 임시 빌드 위치를 출력합니다. `patrol.json`에는 정상·중단 실행, 점검, 충전, 실제 수신한 명령과 측정 궤적을 담습니다. `tilt.json`, `collapse.json`은 독립된 고장 주입 기록입니다. 차단·목표 취소·정지 확인 시각을 구별합니다. `guard_exit.json`은 명령 발행기를 강제 종료한 뒤 수신기가 읽은 속도와 원본 허가 시각을 담습니다.

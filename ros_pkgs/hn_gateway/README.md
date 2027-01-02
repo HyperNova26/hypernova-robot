@@ -32,14 +32,14 @@ HYPER 한 대의 대기열과 실행 기록을 관리합니다. **MOCK**은 ROS 
 ROS 2 및 v3 자산을 준비한 뒤 첫 터미널에서 아래 명령으로 새 SIM을 시작합니다.
 
 ```bash
-bash ros_pkgs/hn_patrol/test/verify_sim.sh --board L3_SIM --policy CampusTrot --m36 --serve --port 8836
+bash ros_pkgs/hn_patrol/sim/run.sh --board L3_SIM --policy CampusTrot --m36 --serve --port 8836
 ```
 
 두 번째 터미널에서는 NumPy, SciPy, aiohttp가 있는 Python 환경으로 아래 명령을 실행합니다. 임시 로컬 TLS 중계기에서 한 운영자가 두 임무를 등록하고, W1 점검 후 일시정지와 W 키 조종을 거쳐 귀환합니다. 조종권 요청 전의 새 SIM과 사용하지 않은 출력 경로가 필요합니다.
 
 ```bash
-PYTHONPATH=runtime:ros_pkgs/hn_patrol:ros_pkgs/hn_patrol/test:ros_pkgs/hn_gateway \
-  python3 -B ros_pkgs/hn_gateway/test/reviewed_return_trial.py \
+PYTHONPATH=runtime:ros_pkgs/hn_patrol:ros_pkgs/hn_patrol/sim:ros_pkgs/hn_gateway \
+  python3 -B ros_pkgs/hn_gateway/sim/reviewed_return_trial.py \
     --url http://127.0.0.1:8836 --output /tmp/hn-return.json
 ```
 
@@ -49,7 +49,7 @@ PYTHONPATH=runtime:ros_pkgs/hn_patrol:ros_pkgs/hn_patrol/test:ros_pkgs/hn_gatewa
 
 [위치 복구 SIM](../../docs/architecture/patrol-execution.md#6-위치-유실과-재승인)에서는 위치와 방위를 확인한 뒤 남은 경로를 따로 승인합니다.
 화면에 표시하는 관측 횟수와 일치점 수는 가상 기준점과 LiDAR에서 얻습니다. 관측이 만료되거나 조종권이 바뀌면 새 승인이 필요합니다.
-`bash ros_pkgs/hn_patrol/test/verify_sim.sh --m42 --serve`로 관제를 열 수 있습니다. 자동 오류 주입은 기록 시험에서만 동작합니다.
+`bash ros_pkgs/hn_patrol/sim/run.sh --m42 --serve`로 관제를 열 수 있습니다. 자동 오류 주입은 기록 시험에서만 동작합니다.
 
 ## M34 보드 진단과 조종권
 
@@ -63,17 +63,17 @@ CAN 단절 중에는 마지막 정상 관측과 미확인을 구분합니다. �
 
 저장소 루트에서 아래 명령 중 하나로 새 관제를 시작하고 [로컬 화면](http://127.0.0.1:8833/)을 엽니다.
 
-- `bash ros_pkgs/hn_patrol/test/verify_sim.sh --m33 pilot --serve`로 단거리 12축 보행을 확인합니다.
+- `bash ros_pkgs/hn_patrol/sim/run.sh --m33 pilot --serve`로 단거리 12축 보행을 확인합니다.
   자동 실행을 보류하고 정지한 뒤 3D 조종에서 조종 준비를 누릅니다. W·S·A·D·Z·X 중 한 키만 사용하고 방향마다 다시 준비합니다.
   모의 영상이 멈추면 수동 입력을 차단합니다. 순찰 탭에서 재합류 경로를 확인하고 승인해야 자동 순찰로 돌아갑니다.
-- `bash ros_pkgs/hn_patrol/test/verify_sim.sh --m33 corridor --serve`로 평면 Nav2에서 W2로 가는 길이 막히는 상황을 재현합니다.
+- `bash ros_pkgs/hn_patrol/sim/run.sh --m33 corridor --serve`로 평면 Nav2에서 W2로 가는 길이 막히는 상황을 재현합니다.
   검토 화면의 기존 경로와 우회 제안을 비교한 뒤 승인합니다. 안전한 동선이 없으면 보류합니다.
 
 [시험 범위와 결과](../../docs/architecture/patrol-scenarios.md#기능별-시험-선택)에서 영상과 주행 기록, 사건 복구 및 PDF 대조 방법을 확인할 수 있습니다.
 
 ## M32 전체 시스템 통합
 
-저장소 루트에서 `bash ros_pkgs/hn_patrol/test/verify_sim.sh --m32 --serve`를 실행하고 [로컬 관제](http://127.0.0.1:8832/)를 엽니다.
+저장소 루트에서 `bash ros_pkgs/hn_patrol/sim/run.sh --m32 --serve`를 실행하고 [로컬 관제](http://127.0.0.1:8832/)를 엽니다.
 조종권을 요청한 뒤 전정대 통합 순찰 1과 2를 순서대로 대기열에 추가하고 자동 실행을 승인합니다. 두 경로는 미리 승인된 단거리 시험용입니다.
 두 번째 임무에 배터리가 부족하면 전정대 충전을 먼저 삽입합니다. 접촉·전류·분리 신호는 모의 입력입니다.
 
@@ -95,7 +95,7 @@ CAN 단절 중에는 마지막 정상 관측과 미확인을 구분합니다. �
 [기체·지형 준비와 검증 기준](../../docs/architecture/patrol-scenarios.md#기능별-시험-선택)을 확인한 뒤 실행합니다.
 
 ```bash
-ROS_DOMAIN_ID=84 bash ros_pkgs/hn_patrol/test/verify_sim.sh --m26 --serve --port 8826
+ROS_DOMAIN_ID=84 bash ros_pkgs/hn_patrol/sim/run.sh --m26 --serve --port 8826
 ```
 
 [로컬 관제](http://127.0.0.1:8826/)에서 조종권을 얻고 승인된 전정대 1 m 왕복 경로를 한 번 등록해 자동 실행을 켭니다.
@@ -107,7 +107,7 @@ ROS_DOMAIN_ID=84 bash ros_pkgs/hn_patrol/test/verify_sim.sh --m26 --serve --port
 아래 M9의 지도와 의존성을 준비한 뒤 빈 로컬 ROS 도메인에서 실행합니다.
 
 ```bash
-ROS_DOMAIN_ID=85 bash ros_pkgs/hn_patrol/test/verify_sim.sh --m25 --serve --port 8825
+ROS_DOMAIN_ID=85 bash ros_pkgs/hn_patrol/sim/run.sh --m25 --serve --port 8825
 ```
 
 [로컬 화면](http://127.0.0.1:8825/)에서 조종권을 요청하고 전정대 예시 경로를 대기열에 추가한 뒤 자동 실행을 켭니다.
@@ -120,7 +120,7 @@ M25는 자동 순찰 전용입니다. 예시 경로의 두 위치에만 모의 �
 아래 M9와 같은 캠퍼스 지도 및 ROS 2 환경을 준비하고 비어 있는 로컬 도메인에서 실행합니다.
 
 ```bash
-ROS_DOMAIN_ID=64 bash ros_pkgs/hn_patrol/test/verify_sim.sh --m24 --serve --port 8824
+ROS_DOMAIN_ID=64 bash ros_pkgs/hn_patrol/sim/run.sh --m24 --serve --port 8824
 ```
 
 [로컬 관제 화면](http://127.0.0.1:8824/)에서 조종권을 요청하고 전정대와 도서관 예시 경로를 순서대로 대기열에 추가하세요.
@@ -143,7 +143,7 @@ ROS_DOMAIN_ID=64 bash ros_pkgs/hn_patrol/test/verify_sim.sh --m24 --serve --port
 ROS_DOMAIN_ID=37 bash ros_pkgs/hn_patrol/test/verify_sim.sh --campus
 
 # 캠퍼스 관제 직접 조작
-ROS_DOMAIN_ID=38 bash ros_pkgs/hn_patrol/test/verify_sim.sh --campus --serve
+ROS_DOMAIN_ID=38 bash ros_pkgs/hn_patrol/sim/run.sh --campus --serve
 ```
 
 1. 시작 시 원본 파일과 Nav2 전역 비용지도를 대조합니다. 주소가 출력되면 [캠퍼스 SIM 관제](http://127.0.0.1:8797/)를 엽니다. 포트 변경은 `--campus --serve --port 8800`처럼 지정합니다.
@@ -166,7 +166,7 @@ Nav2가 별도 위치에 설치됐다면 `HN_NAV2_PREFIX`에 그 설치 경로�
 ROS_DOMAIN_ID=35 bash ros_pkgs/hn_patrol/test/verify_sim.sh --web
 
 # 직접 조작할 때 실행
-ROS_DOMAIN_ID=36 bash ros_pkgs/hn_patrol/test/verify_sim.sh --serve
+ROS_DOMAIN_ID=36 bash ros_pkgs/hn_patrol/sim/run.sh --serve
 ```
 
 1. 새 빌드와 초기 정지 확인을 마치고 주소가 출력되면 [SIM 관제](http://127.0.0.1:8796/)를 엽니다. 포트 변경은 `--serve --port 8800`처럼 지정합니다.

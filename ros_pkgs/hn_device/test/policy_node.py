@@ -23,7 +23,7 @@ from rclpy.signals import SignalHandlerOptions
 from hn_policy.catalog import load_actor
 from hn_policy.session import HEALTH_MS, KD, KP, NOMINAL, SLOTS, Permit, Refused, Session, clock_ms
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "hn_motion_guard/test"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "hn_motion_guard/sim"))
 from sim_support import require_local_domain
 
 

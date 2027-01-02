@@ -19,7 +19,7 @@
 | 수동 개입 후 조기 귀환 · L3_SIM과 로컬 WSS | W1 이후 승인 없는 요청은 `RETURN_APPROVAL_REQUIRED`. 별도 귀환안 승인 후 충전소에서 정지 | `CANCELED / EARLY_RETURN`. 원래 계획의 W2·HOME은 미방문, 다음 예약은 대기, 큐는 `HELD` |
 | 전정대 예시 코스와 도서관 왕복 · L3_SIM과 로컬 WSS · `1fa37e0` | 첫 임무와 선충전 완료. 두 번째 임무에서 도서관 W1·W2를 점검하고 귀환 선회 중 진행 부족 | `HELD / NAV_FAILED`. 보류 후 139주기 동안 추가 이동 명령 0건. 도서관 왕복 미완주 |
 
-[단거리 설정](../../ros_pkgs/hn_patrol/test/planar_world.py)은 후진을 허용한다. 전정대 W2에서 몸체 방향을 유지하고 충전소로 돌아올 수 있다.
+[단거리 설정](../../ros_pkgs/hn_patrol/sim/planar_world.py)은 후진을 허용한다. 전정대 W2에서 몸체 방향을 유지하고 충전소로 돌아올 수 있다.
 [장거리 실행기](../../tools/m48_sim/route12.py)는 먼저 선회한다. 도서관 W2에서 보류 직전 49주기의 승인값과 전달값이 일치했지만
 평균 회전 명령은 0.573 rad/s, 모의 몸통의 평균 각속도는 0.027 rad/s였다. 이 관측만으로 정책·지형·접지 중 원인을 확정할 수 없다.
 
@@ -32,16 +32,16 @@
 [환경 준비와 단거리 명령](./simulation-guide.md#전정대-단거리부터-재현하기)을 따른다. 별도 조기 귀환 시험은 첫 터미널에서 새 SIM을 기동한다.
 
 ~~~bash
-ROS_DOMAIN_ID=61 bash ros_pkgs/hn_patrol/test/verify_sim.sh --board L3_SIM --m36 --serve --port 8836
+ROS_DOMAIN_ID=61 bash ros_pkgs/hn_patrol/sim/run.sh --board L3_SIM --m36 --serve --port 8836
 ~~~
 
-`HYPER SIM` 주소가 출력되면 다른 터미널에서 [귀환 시험](../../ros_pkgs/hn_gateway/test/reviewed_return_trial.py)을 실행한다.
+`HYPER SIM` 주소가 출력되면 다른 터미널에서 [귀환 시험](../../ros_pkgs/hn_gateway/sim/reviewed_return_trial.py)을 실행한다.
 관제 화면에서 먼저 승인하거나 큐를 조작하지 않는다. 로컬 WSS 시험용 Python 환경이 필요하다.
 
 ~~~bash
 out=$(mktemp -d)
-export PYTHONPATH="$PWD/ros_pkgs/hn_gateway:$PWD/ros_pkgs/hn_patrol:$PWD/ros_pkgs/hn_patrol/test${PYTHONPATH:+:$PYTHONPATH}"
-"${HN_CLOUD_PYTHON:-${HN_ACTOR_PYTHON:-python3}}" -B ros_pkgs/hn_gateway/test/reviewed_return_trial.py \
+export PYTHONPATH="$PWD/ros_pkgs/hn_gateway:$PWD/ros_pkgs/hn_patrol:$PWD/ros_pkgs/hn_patrol/sim${PYTHONPATH:+:$PYTHONPATH}"
+"${HN_CLOUD_PYTHON:-${HN_ACTOR_PYTHON:-python3}}" -B ros_pkgs/hn_gateway/sim/reviewed_return_trial.py \
   --url http://127.0.0.1:8836 --output "$out/return.json"
 ~~~
 
@@ -79,15 +79,15 @@ export PYTHONPATH="$PWD/ros_pkgs/hn_gateway:$PWD/ros_pkgs/hn_patrol:$PWD/ros_pkg
 최초 위치를 받기 전에는 대기한다. 추적 실패, 유효하지 않은 지도·자세, 예측과 0.2 m 또는 0.2 rad 초과 차이,
 마지막 유효 입력에서 300 ms 이상 경과하면 위치 상실 상태를 유지한다. 새 표본만으로 이동을 재개하지 않는다.
 
-[12축 캠퍼스 시험](../../ros_pkgs/hn_patrol/test/m36_plant.py)은 10 Hz 모의 거리 스캔과 50 Hz 주행거리계·자이로로
+[12축 캠퍼스 시험](../../ros_pkgs/hn_patrol/sim/m36_plant.py)은 10 Hz 모의 거리 스캔과 50 Hz 주행거리계·자이로로
 위치를 추정한다. 위치 정합에 쓰는 거리 상한 12 m는 이번 SIM의 가정이다.
 장애물 감시와 경로 차단 판정에는 같은 스캔을 3 m로 제한해 전달한다.
 기체 참값은 모의 센서 생성과 사후 오차 판정에만 사용한다.
-[위치 복구 시험](../../ros_pkgs/hn_patrol/test/m42_plant.py)은 일반 순찰과 같은 위치 추정기와 관제 경로에 입력 단절 또는 불일치만 주입한다.
+[위치 복구 시험](../../ros_pkgs/hn_patrol/sim/m42_plant.py)은 일반 순찰과 같은 위치 추정기와 관제 경로에 입력 단절 또는 불일치만 주입한다.
 [복구 절차](./patrol-execution.md#6-위치-유실과-재승인)는 정지 후 새 위치와 측량 기준점·3 m 벽 관측을 대조한다.
 기준점이 없는 곳에서는 재개할 수 없다. 새 위치 확인과 남은 경로 승인은 각각 별도로 받아야 한다.
 
-[v3 회귀시험](../../tools/m48_sim/test_campus_position.py)은 이전 주행 기록 없이 두 기본 경로를 다시 계산한다.
+[v3 회귀시험](../../tools/test/test_campus_position.py)은 이전 주행 기록 없이 두 기본 경로를 다시 계산한다.
 두 추정기에 같은 편향을 포함한 주행거리계와 같은 근접 구간을 제공한다. 3 m 비교군은 기준물 없이 5 m가 지나 위치를 잃었다.
 보강한 경로에 독립 입력을 사용하면 32,634주기, 스캔 6,527회 동안 추적이 유지됐다. 기준 경로를 따라 센서를 움직인 시험으로,
 Nav2 주행, 실제 도착 여부와 충전은 별도로 판정한다.
@@ -108,7 +108,7 @@ Nav2 주행, 실제 도착 여부와 충전은 별도로 판정한다.
 - [복귀 경로 재검토](../../ros_pkgs/hn_patrol/hn_patrol/corridor.py)는 일반 순찰, 조기 귀환, 충전소 이동을 구분한다.
   승인과 실제 발급 사이에 목표, 지도, 경로, 위치, 차단 구역이나 10%p 예비분을 포함한 에너지 조건이 달라지면 보류한다.
   재기동 시 이전 승인을 재사용할 수 없다. 충전소에 이미 도착한 기체의 충전 재시도는 이동을 허가하지 않는다.
-- [제어 주기](../../ros_pkgs/hn_patrol/test/receive_cadence.py)는 최초 정렬 후 단조 시계에서 보호기 발행 구간별로
+- [제어 주기](../../ros_pkgs/hn_patrol/sim/receive_cadence.py)는 최초 정렬 후 단조 시계에서 보호기 발행 구간별로
   한 번만 속도를 읽는다. 이전 주기가 밀려 다음 구간에서 이미 읽었다면 그 구간의 예정 호출을 건너뛰고 횟수를 센다.
   동일한 순번이나 불일치하는 이동 입력은 계속 정지 사유다. 재조회, 기한 갱신과 승인 하한 변경은 없다.
 
@@ -132,7 +132,7 @@ Nav2 주행, 실제 도착 여부와 충전은 별도로 판정한다.
 `RMW_FASTRTPS_PUBLICATION_MODE`를 동기(`SYNCHRONOUS`) 또는 비동기(`ASYNCHRONOUS`)로 지정한다.
 동기는 호출 스레드에서 보내고 비동기는 큐를 거쳐 별도 스레드에서 보낸다. 시험은 프로세스를 새로 시작해 방식을 바꾼다.
 
-[시작 검사](../../ros_pkgs/hn_patrol/test/fastdds_trial.py)는 호스트의 실제 RMW와 호스트·자식 프로세스 11개의 로드된 라이브러리를 확인한다.
+[시작 검사](../../ros_pkgs/hn_patrol/sim/fastdds_trial.py)는 호스트의 실제 RMW와 호스트·자식 프로세스 11개의 로드된 라이브러리를 확인한다.
 시험 호스트에서 확인한 라이브러리는 `libfastrtps.so.2.14.7`, `librmw_fastrtps_cpp.so`다.
 다음 다섯 토픽에서 지정된 단일 발행자와 `RELIABLE`, `VOLATILE`을 확인한다. 발견 정보만으로 내부 송신 스레드의 실행 시점까지 확인할 수는 없다.
 
@@ -148,10 +148,10 @@ M36·M42와 이를 사용하는 M48의 12축 SIM에 적용했다. 기동 중 지
 [순찰 전용 실행기](../../ros_pkgs/hn_patrol/hn_patrol/sim_receive.py)가 ROS 콜백을 처리한다.
 이전 시험 기체와 기동 준비 구간에서는 기존 동기 처리를 유지한다.
 
-- [주기 설정](../../ros_pkgs/hn_patrol/test/receive_cadence.py)은 정지 상태에서 관찰한 보호기 발행 시각을 기준으로
+- [주기 설정](../../ros_pkgs/hn_patrol/sim/receive_cadence.py)은 정지 상태에서 관찰한 보호기 발행 시각을 기준으로
   두 발행 사이의 중간 시점에 한 번만 맞춘다. 이후 단조 시계에서 20 ms씩 진행한다. 이미 지난 주기는 건너뛰고 횟수를 센다.
   [관제 처리](../../ros_pkgs/hn_gateway/hn_gateway/server.py)도 같은 예정 시각까지 요청을 받으며 이동 철회 요청을 먼저 처리한다.
-- [제어 루프](../../ros_pkgs/hn_patrol/test/planar_world.py)는 매 주기 시작에 수신함을 한 번 교체한다.
+- [제어 루프](../../ros_pkgs/hn_patrol/sim/planar_world.py)는 매 주기 시작에 수신함을 한 번 교체한다.
   잠금을 푼 뒤 도착 순서대로 결과를 적용한다. 적용 중 새로 받은 값은 다음 주기로 넘긴다.
   순찰 상태, 목표, 취소와 DB 변경은 계속 제어 스레드가 맡는다. 수신함은 최대 128건이다.
 - [지도 처리](../../ros_pkgs/hn_patrol/hn_patrol/campus_guard.py)는 수신 스레드가 사본을 검증하고 충돌 검사 배열을 준비한다.
@@ -173,7 +173,7 @@ M36·M42와 이를 사용하는 M48의 12축 SIM에 적용했다. 기동 중 지
 ### 제어 루프와 상태 기록의 분리
 
 위의 수치는 분리 전 실행에서 얻었다. 지금은 [대표 경로](../../tools/m48_sim/route12.py)와
-[50 Hz 제어 기록](../../ros_pkgs/hn_patrol/test/sensor_plant.py)이 같은 [기록기](../../ros_pkgs/hn_patrol/test/sim_recorder.py)를 쓴다.
+[50 Hz 제어 기록](../../ros_pkgs/hn_patrol/sim/sensor_plant.py)이 같은 [기록기](../../ros_pkgs/hn_patrol/sim/sim_recorder.py)를 쓴다.
 제어 루프는 한 주기의 값을 복사해 순서대로 넘긴다. 별도로 기동한 Python 프로세스가 JSON 변환, 파일 쓰기와 진행 상황 출력을 맡는다.
 기록기는 로봇이나 관제 앱 객체를 받지 않고 ROS 그래프에 참여하지 않는다.
 
@@ -194,7 +194,7 @@ M36·M42와 이를 사용하는 M48의 12축 SIM에 적용했다. 기동 중 지
 | 중단한 대상 | 시험한 시점과 방법 | 확인한 동작 |
 | --- | --- | --- |
 | [관제 게이트웨이](../../ros_pkgs/hn_gateway/test/test_operator_handoff.py) | 순찰 프로세스를 유지하고 자동 운행 또는 키 입력 중 관제 객체를 교체했다. | 새 조종권 발급 전에 기존 명령을 철회했다. 이전 관제의 대기 요청, 지연된 키 입력과 뒤늦은 종료 처리가 새 조종권에 영향을 주지 않았다. |
-| [로컬 WSS 중계기와 가상 로봇](../../runtime/cloud/test_relay_restart.py) | 두 임무를 등록하고 이동 중 한 프로세스만 강제 종료했다. 두 방향을 따로 검사했다. | 같은 DB와 실행 ID, 두 항목이 유지됐다. 이전 토큰·화면 응답·영상 접근권은 거절했다. 새 세션의 명시적 재개 후 시도 번호가 1 증가했다. |
+| [로컬 WSS 중계기와 가상 로봇](../../runtime/cloud/test/test_relay_restart.py) | 두 임무를 등록하고 이동 중 한 프로세스만 강제 종료했다. 두 방향을 따로 검사했다. | 같은 DB와 실행 ID, 두 항목이 유지됐다. 이전 토큰·화면 응답·영상 접근권은 거절했다. 새 세션의 명시적 재개 후 시도 번호가 1 증가했다. |
 | [순찰 저장 프로세스](../../tools/m48_sim/crash.py) | 운행 중, 정지 응답 대기 중, 위치 확인 직후, 중도 충전 인계 중에 SQLite 쓰기 도중 종료했다. 각 DB를 별도 프로세스에서 두 번 복구했다. | 확정한 요청과 방문 이력은 보존하고 미확정 요청은 롤백했다. 재기동 8회에 목표 복원과 이전 도착 응답 수락은 0건이었다. 정지 대기는 새 정지 관측까지 유지했다. |
 | [정책 실행 프로세스와 R7 가상 MCU](../../tools/m48_sim/device.py) | 보행 명령 중 또는 자세 유지 중 한쪽만 강제 종료했다. 호스트 소실 시 기한 직전과 만료 시점을 비교했다. MCU 재시작 후 기한이 남은 IF-12 원문을 새 로컬 허가 전후에 전달했다. | 4개 시나리오에서 중단 전 36주기, 가상 모터 명령·응답 432쌍을 확인했다. 이전 허가·명령 수락과 무승인 송신은 0건이었다. |
 
@@ -204,7 +204,7 @@ M36·M42와 이를 사용하는 M48의 12축 SIM에 적용했다. 기동 중 지
 
 [호스트 제어기](../../runtime/hn_runtime/supervisor.py)는 기동할 때 지정한 보드·설정·호스트 부팅 ID·MCU 부팅 ID·세대를
 제어 입력, 자세 허가 및 [변환한 관절 피드백](../../runtime/hn_runtime/feedback.py)과 대조한다.
-[가상 MCU](../../firmware/hn_control/test/loop_bridge.cpp)의 재시작 시험에서는 자동 기동을 끄고 각각 새 부팅 ID를 지정한다.
+[가상 MCU](../../firmware/hn_control/sim/loop_bridge.cpp)의 재시작 시험에서는 자동 기동을 끄고 각각 새 부팅 ID를 지정한다.
 원래 IF-12와 모터 프레임 형식은 유지한다.
 
 ## 재현과 판정
@@ -255,9 +255,9 @@ bash ros_pkgs/hn_patrol/test/verify_sim.sh --final-veto-probe revoked
 - 장거리 모드는 ROS와 물리 모델을 준비한 뒤 초기 객체를 Python 순환 참조 검사에서 분리하고 종료 시 복원한다.
   운행 중 새로 만든 객체의 가비지 수집은 유지한다. `timing.json`의 `input_history`는 첫 입력 단절 직전부터 해당 주기까지 최대 64건을 따로 보존한다.
 
-브라우저는 첫 터미널에서 `bash ros_pkgs/hn_patrol/test/verify_sim.sh --route12 --serve --port 18080`을 실행하고
+브라우저는 첫 터미널에서 `bash ros_pkgs/hn_patrol/sim/run.sh --route12 --serve --port 18080`을 실행하고
 두 번째 터미널에서 [12축 SIM 연결 절차](../../runtime/cloud/README.md)에 따라 `demo.py --sim-port 18080`을 사용한다.
-로컬 시험 계정은 해당 데모 실행이 끝나면 폐기한다. [관찰자·운영자 화면 검사](../../runtime/cloud/check_sim_browser.py)는 Firefox와 geckodriver로 실행한다.
+로컬 시험 계정은 해당 데모 실행이 끝나면 폐기한다. [관찰자·운영자 화면 검사](../../runtime/cloud/test/check_sim_browser.py)는 Firefox와 geckodriver로 실행한다.
 `--operator` 선택 시 새 SIM에서 키 해제·탭 전환·새로고침 뒤 정지와 재입력 차단을 확인한다.
 
 ### 장거리 관제 조회와 이동 허가

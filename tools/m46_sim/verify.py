@@ -18,7 +18,7 @@ import time
 ROOT = Path(__file__).resolve().parents[2]
 CONTROL = ROOT / "firmware/hn_control"
 JETSON = ROOT / "runtime/jetson"
-sys.path[:0] = [str(JETSON), str(CONTROL/"test")]
+sys.path[:0] = [str(JETSON), str(CONTROL / "sim")]
 from l3_run import FILES, MODE, check, digest, replay, require
 from m23_wire_audit import audit
 from m46_capture import extract, compare

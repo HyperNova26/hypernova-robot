@@ -145,8 +145,8 @@ def _write_prefix(path, trial, end):
 def run_scenarios(root: Path, trace_dir=None) -> dict:
     """Measure two raw-policy responses and test stop evidence on known inputs."""
     # Reuse M5's asset pins, policy-state integration and v0.1 target audit.
-    tests = Path(__file__).resolve().parents[2] / 'ros_pkgs/hn_patrol/test'
-    with patch.object(sys, 'path', [str(tests), *sys.path]):
+    sim_dir = Path(__file__).resolve().parents[2] / 'ros_pkgs/hn_patrol/sim'
+    with patch.object(sys, 'path', [str(sim_dir), *sys.path]):
         from physics_replay import PINNED, Replay, audit_targets, sim
 
     root = root.resolve()

@@ -159,7 +159,7 @@ for speed in 0 0.25 0.35 0.5; do
   python3 -B tools/simulate_joint_limits.py --root "$work" --steps 500 --speed "$speed" \
     --profile policies/hyper/joint_limits_v0.1.json --profile "$candidate" --out "$out/$speed.json"
 done
-OMP_NUM_THREADS=1 "${HN_ACTOR_PYTHON:-python3}" -B -m unittest -v tools.test_hyper_joint_limits_torch
+OMP_NUM_THREADS=1 "${HN_ACTOR_PYTHON:-python3}" -B -m unittest -v tools.test.test_hyper_joint_limits_torch
 echo "$out"
 ```
 

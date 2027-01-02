@@ -1,9 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 """Optional, read-only campus assets for the patrol tests."""
 import os
+import sys
 from pathlib import Path
 
 import pytest
+
+# Keep simulator modules out of the installed ROS package.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'sim'))
 
 
 @pytest.fixture

@@ -102,7 +102,7 @@ def verify(report):
 
 def run(stack):
     # Keep ROS and the Nav2 message dependencies out of the offline verifier.
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "hn_gateway/test"))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "hn_gateway/sim"))
     from sim_console import check_empty_domain
     from sim_support import require_local_domain
     import rclpy

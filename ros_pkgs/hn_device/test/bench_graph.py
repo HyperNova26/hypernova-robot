@@ -23,7 +23,7 @@ from hn_sim_interfaces.msg import BenchFrame, Frame, Request
 
 from bench_fixture import AXES, BOARDS, LEGS, Fixture, steady_ms, trace_samples
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "hn_motion_guard/test"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "hn_motion_guard/sim"))
 from sim_support import require_local_domain, terminate
 
 

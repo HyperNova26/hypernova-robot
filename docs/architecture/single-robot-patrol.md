@@ -27,7 +27,7 @@
    [순찰 실행기](../../ros_pkgs/hn_patrol/hn_patrol/engine.py)가 승인 판본과 순서를 저장하고, 배터리·안전 조건에 따라 다음 구간을 결정한다.
 3. **이동** · Nav2의 자동 속도와 키보드 입력 중 제어권을 가진 쪽만 [이동 판정](../../ros_pkgs/hn_motion_guard/src/guard_nav.cpp)을 통과한다.
    [호스트 제어기](../../runtime/hn_runtime/supervisor.py)는 [보행 정책](../../policies/hn_policy/session.py)의 12축 목표와 원래 허가 기한을 재검사한다.
-4. **응답** · [가상 모터 버스](../../firmware/hn_control/test/loop_bridge.cpp)를 거친 명령으로 MuJoCo 기체가 움직인다.
+4. **응답** · [가상 모터 버스](../../firmware/hn_control/sim/loop_bridge.cpp)를 거친 명령으로 MuJoCo 기체가 움직인다.
    다음 주기는 [장치 피드백](../../runtime/hn_runtime/feedback.py)과 센서 관측을 사용한다. 목표 전송, 모터 응답, 몸체 정지와 기체 지지를 각각 확인한다.
 5. **기록** · [실행별 관절 기록](../../ros_pkgs/hn_patrol/hn_patrol/blackbox.py)과 방문 결과를 보고서에서 대조한다.
    사건 영상은 전후 각 5초를 저장한다. 재기동하면 이력은 남고 기존 이동 허가는 폐기된다.

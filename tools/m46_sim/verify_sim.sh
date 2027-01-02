@@ -17,7 +17,7 @@ if [[ $# -ge 2 ]]; then extra=(--bus "$(realpath -e "$2")"); fi
 mkdir -p "$1"
 work=$(realpath "$1")
 echo "L3 SIM work directory $work"
-python3 -B -m pytest -q -p no:cacheprovider "$fw/m46_pins" "$fw/m43_pins" "$here/test_offline.py"
+python3 -B -m pytest -q -p no:cacheprovider "$fw/m46_pins" "$fw/m43_pins" "$root/tools/test/test_offline.py"
 python3 -IB "$fw/m46_pins/generate.py" --output "$work/pins"
 bash "$jet/build_l3.sh" "$work/jetson"
 bash "$fw/m46_arm/verify.sh" "$work/pins" "$work/arm"

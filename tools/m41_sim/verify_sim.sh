@@ -23,7 +23,7 @@ export PYTHONPATH="$root/runtime:$root/policies:${PYTHONPATH:-}"
 fw="$root/firmware/hn_control/test"
 p="$root/ros_pkgs/hn_patrol"
 g="$root/ros_pkgs/hn_gateway"
-python3 -B -m pytest -p no:cacheprovider -q "$here"
+python3 -B -m pytest -p no:cacheprovider -q "$root/tools/test/test_patrol_acceptance.py"
 if [[ -z $firmware ]]; then
     bash "$fw/verify_runtime.sh" --contracts --arm | tee "$out/firmware.log"
     firmware=$(sed -n 's/^M38 build and reports: //p' "$out/firmware.log")
@@ -43,7 +43,7 @@ bash ros_pkgs/hn_device/test/verify_m34_bench.sh "$out/bench" "$patrol/patrol-1/
 source /opt/ros/jazzy/setup.bash
 source "$patrol/install/local_setup.bash"
 source "$root/tools/fastdds_sim.sh"
-export PYTHONPATH="$p:$g:$p/test:$g/test:$root/ros_pkgs/hn_motion_guard/test:$fw:$root/ros_pkgs/hn_device/test:$root/tools:$patrol/policies/route_walk:$patrol/ros_pkgs/hn_robot_state:$PYTHONPATH"
+export PYTHONPATH="$p:$g:$p/sim:$g/sim:$root/ros_pkgs/hn_motion_guard/sim:$fw/../sim:$p/test:$g/test:$root/ros_pkgs/hn_motion_guard/test:$fw:$root/ros_pkgs/hn_device/test:$root/tools:$patrol/policies/route_walk:$patrol/ros_pkgs/hn_robot_state:$PYTHONPATH"
 export ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1
 for mode in native sanitized; do
     python3 -B "$fw/m35_trial.py" --root "$patrol" --data "$data" \

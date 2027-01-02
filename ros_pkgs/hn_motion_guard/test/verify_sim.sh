@@ -33,7 +33,7 @@ source "$work/install/local_setup.bash"
 export PYTHONPATH="$work/policies/route_walk:$work/ros_pkgs/hn_robot_state:$PYTHONPATH"
 colcon test --base-paths "$pkg" --packages-select hn_motion_guard --return-code-on-test-failure
 colcon test-result --verbose
-python3 -B "$pkg/test/run_sim_nav.py"
+python3 -B "$pkg/sim/run_sim_nav.py"
 
 if [[ ${1:-} == "--physics" ]]; then
     export MUJOCO_GL=disable OPENBLAS_NUM_THREADS=1
@@ -41,7 +41,7 @@ if [[ ${1:-} == "--physics" ]]; then
     "${HN_ACTOR_PYTHON:-python3}" -B policies/route_walk/export_actor.py policies/urdf_v1/policy_io.yaml \
         policies/urdf_v1/pretrained/hn_hyperv1_rough_lidar_model_4999.pt "$work/actor.npz"
     for scenario in baseline stale collapse; do
-        python3 -B "$pkg/test/run_mujoco.py" --root "$work" --actor "$work/actor.npz" \
+        python3 -B "$pkg/sim/run_mujoco.py" --root "$work" --actor "$work/actor.npz" \
             --scene "$work/flat/scene/scene.xml" --scenario "$scenario" --log "$work/$scenario.jsonl"
     done
 fi

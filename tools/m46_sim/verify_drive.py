@@ -15,7 +15,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 CONTROL = ROOT / "firmware/hn_control"
-sys.path[:0] = [str(CONTROL / "m46_arm"), str(CONTROL / "test")]
+sys.path[:0] = [str(CONTROL / "m46_arm"), str(CONTROL / "sim")]
 from emulate import IO, RAM, Machine, UC_ARM_REG_SP, check
 from m23_motor import BRAKE, FOC, Motors
 

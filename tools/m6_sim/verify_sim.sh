@@ -56,5 +56,5 @@ if ((physics)); then
         policies/urdf_v1/pretrained/hn_hyperv1_rough_lidar_model_4999.pt "$work/actor.npz"
     export M6_SIM_ROOT="$work"
 fi
-python3 -B -m pytest -p no:cacheprovider -q "$here"
+python3 -B -m pytest -p no:cacheprovider -q "$root"/tools/test/test_{axes,handoff,physics,power_interlock}.py
 python3 -B -m m6_sim --output "$work/rehearsal.json" "${args[@]}"

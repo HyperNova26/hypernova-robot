@@ -11,7 +11,7 @@ import tempfile
 
 
 PATROL = Path(__file__).resolve().parents[2] / "ros_pkgs/hn_patrol"
-sys.path[:0] = [str(PATROL), str(PATROL / "test")]
+sys.path[:0] = [str(PATROL), str(PATROL / "sim")]
 
 from hn_patrol.engine import Observation, Patrol
 from hn_patrol.route import CampusMap
@@ -33,7 +33,7 @@ def _open(path, case, boot, now):
 
     if case == "position":
         from hn_patrol.recovery import RecoveryPatrol
-        from test_position_recovery import ANCHORS, campus
+        from recovery_scenario import ANCHORS, campus
         return RecoveryPatrol(path, campus(), anchors=ANCHORS, clock=clock)
     if case == "handoff":
         from hn_patrol.attended import AttendedPatrol
@@ -44,7 +44,7 @@ def _open(path, case, boot, now):
 def _stage(path, case):
     if case == "position":
         # Five independent frames, operator confirmation, no route approval yet.
-        from test_position_recovery import LostRun, POSE
+        from recovery_scenario import LostRun, POSE
         lost = LostRun(path)
         review = lost.review()
         p = lost.p

@@ -302,7 +302,7 @@ Python 3.10 이상과 PyYAML 6으로 실행한다. 단위시험은 pytest를 사
 
 ```bash
 python3 -B tools/m18_joint_ranges.py --root "$W" --verify docs/architecture/m18-joint-ranges.json
-HN_M18_ROOT="$W" python3 -B -m pytest -q -p no:cacheprovider tools/test_joint_ranges.py
+HN_M18_ROOT="$W" python3 -B -m pytest -q -p no:cacheprovider tools/test/test_joint_ranges.py
 ```
 
 인계 JSON과 원본 세 파일의 해시·축 대응을 대조했다. 12축의 하한·상한과 그 양옆 1 mrad를 각 6회씩, 총 72회 검사했다.

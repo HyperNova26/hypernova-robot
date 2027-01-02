@@ -164,7 +164,7 @@ def test_isolated_report_worker_distinguishes_an_exact_step_from_a_gap(tmp_path)
 def test_plausible_axis_values_without_if12_wire_confirmation_are_not_feedback(tmp_path, monkeypatch):
     from pathlib import Path
     root = Path(__file__).resolve().parents[3]
-    monkeypatch.syspath_prepend(str(root/"firmware/hn_control/test"))
+    monkeypatch.syspath_prepend(str(root/"firmware/hn_control/sim"))
     monkeypatch.syspath_prepend(str(root/"runtime"))
     from m38_feedback import decode_feedback
     path = tmp_path/"patrol.db"

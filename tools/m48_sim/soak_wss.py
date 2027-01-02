@@ -11,8 +11,8 @@ import time
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "runtime/cloud"))
-from test_link import CloudFixture
+sys.path.insert(0, str(ROOT / "runtime/cloud/sim"))
+from wss_fixture import CloudFixture
 if __package__:
     from .soak_monitor import timing
 else:

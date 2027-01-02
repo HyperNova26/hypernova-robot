@@ -39,7 +39,7 @@ sha256sum "$build"/{native,sanitized}/{loop_bridge,loop_bridge_l3,vectors.bin,ru
 if [[ $milestone == m37 || $milestone == m38 ]]; then
     git -C "$root" archive 44c6847207db06d232d8eee19bccab473123f815 sim_scenes/pair360_map_v3/checksums.json |
         tar -x -C "$assets"
-    export PYTHONPATH="$root/ros_pkgs/hn_patrol:$root/ros_pkgs/hn_gateway:$root/ros_pkgs/hn_gateway/test:$PYTHONPATH"
+    export PYTHONPATH="$root/ros_pkgs/hn_patrol:$root/ros_pkgs/hn_gateway:$root/ros_pkgs/hn_gateway/sim:$PYTHONPATH"
     trial=(python3 -Bu "$here/m37_stop.py" --root "$assets" --data "${HN_DATA_DIR:-$HOME/hypernova-data}" --out "$work/stops")
     "${trial[@]}" --bridge "$build/native/loop_bridge"
     "${trial[@]}" --bridge "$build/sanitized/loop_bridge" --replay

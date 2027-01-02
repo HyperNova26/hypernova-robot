@@ -10,7 +10,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(ROOT / p) for p in ("runtime", "policies", "ros_pkgs/hn_patrol", "firmware/hn_control/test")]
+sys.path[:0] = [str(ROOT / p) for p in ("runtime", "policies", "ros_pkgs/hn_patrol", "firmware/hn_control/sim")]
 
 import numpy as np
 

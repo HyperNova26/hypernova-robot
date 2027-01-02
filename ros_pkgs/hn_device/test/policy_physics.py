@@ -14,7 +14,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path[:0] = [str(ROOT / path) for path in ("policies", "tools", "ros_pkgs/hn_patrol/test")]
+sys.path[:0] = [str(ROOT / path) for path in ("policies", "tools", "ros_pkgs/hn_patrol/sim")]
 import gait_assets  # noqa: E402
 import physics_replay  # noqa: E402
 import simulate_joint_limits as sim  # noqa: E402

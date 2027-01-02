@@ -16,9 +16,9 @@ import rclpy
 from std_msgs.msg import String
 from hn_sim_interfaces.msg import Frame, JointSample, Motion, Report, Request as Req
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "hn_motion_guard/test"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "hn_motion_guard/sim"))
 from sim_support import require_local_domain, terminate
-from test_sim_ros import Sim
+from guard_graph import Sim
 
 
 def ms():

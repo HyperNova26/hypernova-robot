@@ -9,12 +9,15 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
 import subprocess
+import sys
 import threading
 import time
 import unicodedata
 
 from m24_browser import local, wait_for
 from m25_browser import SensorBrowser
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "sim"))
 from sim_http_trial import Trial
 
 

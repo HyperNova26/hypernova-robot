@@ -62,7 +62,7 @@ if [[ -n ${HN_NAV2_PREFIX:-} ]]; then
     export LD_LIBRARY_PATH="$prefix/lib:$prefix/../../../usr/lib:$LD_LIBRARY_PATH"
     export PYTHONPATH="$prefix/lib/python3.12/site-packages:$prefix/local/lib/python3.12/dist-packages:$PYTHONPATH"
 fi
-export PYTHONPATH="$p:$g:$p/test:$g/test:$h/test:$root/runtime:$root/policies:$root/tools:$fw:$root/ros_pkgs/hn_device/test:$work/policies/route_walk:$work/ros_pkgs/hn_robot_state:$PYTHONPATH"
+export PYTHONPATH="$p:$g:$p/sim:$g/sim:$h/sim:$fw/../sim:$p/test:$g/test:$h/test:$root/runtime:$root/policies:$root/tools:$fw:$root/ros_pkgs/hn_device/test:$work/policies/route_walk:$work/ros_pkgs/hn_robot_state:$PYTHONPATH"
 cd "$out"
 if [[ ! ${replay:-} ]]; then
     export ROS_DOMAIN_ID=$((base+21)) ROS_HOME="$out/ros-home" ROS_LOG_DIR="$out/ros-log"
@@ -75,7 +75,7 @@ if [[ ! ${replay:-} ]]; then
         --junitxml="$ev/acceptance.xml"
     map="$data/nav2_v3"
     terrain="$data/pair360_map_v3/derived/nav2_sim_nogo/sim_nogo.yaml"
-    python3 -B "$g/test/m24_mock.py" --map "$map" --terrain "$terrain" --output "$ev/mock.json"
+    python3 -B "$g/sim/m24_mock.py" --map "$map" --terrain "$terrain" --output "$ev/mock.json"
     if [[ ${driver:-} ]]; then
         # Start isolated servers in order. Never attach to an existing gateway.
         stop_server() {
@@ -101,7 +101,7 @@ if [[ ! ${replay:-} ]]; then
         check_browser browser
         mkdir "$out/browser-sim"
         ROS_DOMAIN_ID=$((base+30)) ROS_HOME="$out/browser-sim/ros-home" ROS_LOG_DIR="$out/browser-sim/ros-log" \
-            python3 -Bu "$g/test/sim_console.py" --nav2 "$work/ros_pkgs/hn_nav2_sim/config/nav2_params.yaml" \
+            python3 -Bu "$g/sim/sim_console.py" --nav2 "$work/ros_pkgs/hn_nav2_sim/config/nav2_params.yaml" \
             --work "$out/browser-sim" --campus --map "$map" --terrain "$terrain" --m25 patrol --serve --port 0 \
             >"$out/browser_sim.log" 2>&1 &
         check_browser browser_sim --sim
@@ -118,12 +118,12 @@ if [[ ! ${replay:-} ]]; then
             args=(--m24 --case "$trial")
             if [[ $profile == m25 ]]; then args=(--m25 "$trial"); fi
             export ROS_DOMAIN_ID=$((ROS_DOMAIN_ID+1)) ROS_HOME="$folder/ros-home" ROS_LOG_DIR="$folder/ros-log"
-            python3 -Bu "$g/test/sim_console.py" --nav2 "$work/ros_pkgs/hn_nav2_sim/config/nav2_params.yaml" \
+            python3 -Bu "$g/sim/sim_console.py" --nav2 "$work/ros_pkgs/hn_nav2_sim/config/nav2_params.yaml" \
                 --work "$folder" --campus --map "$map" --terrain "$terrain" "${args[@]}" 2>&1 | tee "$folder/web.log"
-            python3 -B "$g/test/${profile}_audit.py" "$folder"
+            python3 -B "$g/sim/${profile}_audit.py" "$folder"
         done
     done
 fi
-python3 -B -m pytest -p no:cacheprovider -q "$here/test_acceptance.py"
+python3 -B -m pytest -p no:cacheprovider -q "$root/tools/test/test_acceptance.py"
 ASAN_OPTIONS=detect_leaks=0 python3 -B "$here/acceptance.py" "$ev" \
     --work "$work" --data "$data" --bridge "$bridge" --output "$out/report"

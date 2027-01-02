@@ -17,7 +17,7 @@ from hn_patrol.sim_mission import drawn_patrol
 from hn_patrol.velocity_lease import sample_once
 from m33_audit import telemetry
 from m33_camera import Camera, HEIGHT, LIFETIME_MS, WIDTH, render
-from test_sim_teleop import Rig
+from teleop_fixture import Rig
 
 
 @pytest.fixture

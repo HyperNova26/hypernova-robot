@@ -12,7 +12,7 @@ from m47_sim.features import features
 from m47_sim.records import equal, read
 from m47_sim.replay import CASES, replay
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ros_pkgs/hn_patrol/test"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ros_pkgs/hn_patrol/sim"))
 from gait_assets import SOURCE
 from m32_bundle import DDS, sha
 

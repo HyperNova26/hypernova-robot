@@ -11,7 +11,7 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
-TRIALS = ROOT/"ros_pkgs/hn_patrol/test"
+TRIALS = ROOT/"ros_pkgs/hn_patrol/sim"
 sys.path[:0] = [str(TRIALS.parent), str(TRIALS)]
 if __name__ == "__main__":
     # Restrict only this standalone process. Do not change the caller's affinity on import.

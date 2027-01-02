@@ -194,7 +194,7 @@ W2가 막혀도 이미 통과한 길로 안전하게 복귀할 수 있다면 귀
 
 ### 일반 순찰과 동일한 위치 입력
 
-일반 12축 순찰과 복구 시험은 [같은 센서 모형](../../ros_pkgs/hn_patrol/test/m36_plant.py), [임무 상태 관리](../../ros_pkgs/hn_patrol/hn_patrol/sim_mission.py), 관제와 M1 재검사 절차를 사용한다.
+일반 12축 순찰과 복구 시험은 [같은 센서 모형](../../ros_pkgs/hn_patrol/sim/m36_plant.py), [임무 상태 관리](../../ros_pkgs/hn_patrol/hn_patrol/sim_mission.py), 관제와 M1 재검사 절차를 사용한다.
 가상 거리계는 12 m 이내의 지도 정합 결과를 `PositionFix`로 전달하고, 장애물 감시와 복구용 벽 대조에는 3 m로 제한한 스캔만 보낸다.
 [PositionTracker](../../ros_pkgs/hn_patrol/hn_patrol/localization.py)는 마지막 위치 입력 후 300 ms에 도달하면 해당 주기부터 이동을 차단한다.
 스캔이 계속 들어오거나 위치 입력이 돌아와도 기존 추정기의 `LOST` 상태는 유지된다.
@@ -232,12 +232,12 @@ W2가 막혀도 이미 통과한 길로 안전하게 복귀할 수 있다면 귀
 bash ros_pkgs/hn_patrol/test/verify_sim.sh --m42
 ~~~
 
-- [시험용 입력](../../ros_pkgs/hn_patrol/test/m42_plant.py)은 첫 이동 후 0.8초부터 10 Hz 위치 메시지 세 개만 누락시킨다. 주행계와 3 m 장애물 관측, 기준점 및 모터 응답은 계속 갱신된다.
+- [시험용 입력](../../ros_pkgs/hn_patrol/sim/m42_plant.py)은 첫 이동 후 0.8초부터 10 Hz 위치 메시지 세 개만 누락시킨다. 주행계와 3 m 장애물 관측, 기준점 및 모터 응답은 계속 갱신된다.
   `--m42 recover`에서는 위치 입력을 정상 복원한다. `--m42 mismatch`에서는 복원된 위치 입력의 방위에 0.12 rad 오차를 넣고 임무가 계속 보류되는지 확인한다.
 - `--m42 --serve`는 8842번 로컬 포트에서 관제 화면을 연다. 수동 실행에는 시험용 위치 상실과 방위 오류를 주입하지 않는다.
 - 출력된 `M36 build and reports` 아래의 각 시험 폴더에서 `m42.json`과 `audit.json`을 확인한다. 기존 순찰 회귀는 `patrol/m36.json`과 `patrol/audit.json`에 기록한다.
-  M44부터 [재기동 검사](../../ros_pkgs/hn_gateway/test/m34_restart.py)가 각 DB 사본을 두 번 열고 `restart.json`에 판본·요청 재전송과 권한 차단 결과를 남긴다.
-  [독립 재생 검사](../../ros_pkgs/hn_gateway/test/m42_audit.py)는 관제 요청과 SQLite 원장, 센서 관측, 보행 권한, 가상 MCU 통신과 12축 물리 궤적을 대조한다.
+  M44부터 [재기동 검사](../../ros_pkgs/hn_gateway/sim/m34_restart.py)가 각 DB 사본을 두 번 열고 `restart.json`에 판본·요청 재전송과 권한 차단 결과를 남긴다.
+  [독립 재생 검사](../../ros_pkgs/hn_gateway/sim/m42_audit.py)는 관제 요청과 SQLite 원장, 센서 관측, 보행 권한, 가상 MCU 통신과 12축 물리 궤적을 대조한다.
 
 ## 7. 수동 충전 후 출발 조건
 

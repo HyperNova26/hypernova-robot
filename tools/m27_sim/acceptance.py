@@ -7,7 +7,10 @@ import json
 from pathlib import Path
 import re
 
-from evidence import CASES, ROOT, check, gather
+if __package__:
+    from .evidence import CASES, ROOT, check, gather
+else:
+    from evidence import CASES, ROOT, check, gather
 
 
 # A passing simulation is not a substitute for any of these observations.

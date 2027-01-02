@@ -15,7 +15,7 @@ from hn_gateway.sim_gateway import SimGateway
 from hn_patrol.engine import Patrol
 from hn_patrol.route import CampusMap
 from hn_patrol.sim import Simulator
-from test_sim_teleop import Rig
+from teleop_fixture import Rig
 
 
 @pytest.fixture

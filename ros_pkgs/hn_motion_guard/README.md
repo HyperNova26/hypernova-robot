@@ -58,7 +58,7 @@ ros2 run hn_motion_guard guard_monitor
 ~~~
 
 `state_scenarios.py --ros --nav`만 실행하면 가상 MCU와 배터리 입력이 없어 이동 조건을 충족하지 않습니다.
-자동 시험의 [SimDevices](./test/sim_support.py)는 12축 정상 보고와 잔량 80%를 모의합니다. 실제 축 응답과 배터리 성능의 근거로 사용할 수 없습니다.
+자동 시험의 [SimDevices](./sim/sim_support.py)는 12축 정상 보고와 잔량 80%를 모의합니다. 실제 축 응답과 배터리 성능의 근거로 사용할 수 없습니다.
 
 ## 관측과 판정
 

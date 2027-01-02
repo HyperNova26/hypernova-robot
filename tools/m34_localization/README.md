@@ -14,9 +14,9 @@
 python3 -B tools/m34_localization/verify.py --data ~/hypernova-data --output /tmp/hn-m34-localization.json
 ```
 
-[시험기](./verify.py)는 [기존 M25 센서 모형](../../ros_pkgs/hn_patrol/test/sensor_plant.py)으로 위치별 거리 관측을 생성한다.
+[시험기](./verify.py)는 [기존 M25 센서 모형](../../ros_pkgs/hn_patrol/sim/sensor_plant.py)으로 위치별 거리 관측을 생성한다.
 표준편차 4 mm의 거리 잡음을 넣으며 시드는 34다. 참 위치는 이 단계와 사후 비교에서만 쓴다.
-[지도 적합성 검사](../../ros_pkgs/hn_patrol/test/campus_runtime.py)를 거친 v3 지도 `77df714`에 통행 금지 마스크와 지형 제한층을 적용한다.
+[지도 적합성 검사](../../ros_pkgs/hn_patrol/sim/campus_runtime.py)를 거친 v3 지도 `77df714`에 통행 금지 마스크와 지형 제한층을 적용한다.
 지도 출처는 PAIR360 (Kim et al., IEEE RA-L 2024, ODbL 1.0)과 팀 촬영본(2026-11-15)이다.
 
 1. 기체 반경을 감안한 0.1 m 격자 중심 206,854개를 대상으로 한다. 물리 점유층에서만 광선 반사를 계산한다.

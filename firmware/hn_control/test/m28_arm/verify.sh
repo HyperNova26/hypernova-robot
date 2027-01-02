@@ -18,7 +18,7 @@ cd "$work/m28_arm"
 export LC_ALL=C
 arm-none-eabi-gcc -mcpu=cortex-m4 -mthumb -mfloat-abi=soft -ffp-contract=off \
     -std=c11 -Os -ffreestanding -nostdlib -ffunction-sections -fdata-sections \
-    -Wall -Wextra -Wpedantic -Werror -I"$control/include" -I"$link/include" -I"$motor/include" -I"$work" \
+    -Wall -Wextra -Wpedantic -Werror -I"$control/include" -I"$control/sim" -I"$link/include" -I"$motor/include" -I"$work" \
     "$control/test/m28_vectors.c" "$control"/src/*.c "$link"/src/*.c "$motor/src/go_m8010.c" \
     -T "$here/emulator.ld" -Wl,--gc-sections,-Map=vectors.map -lm -lc -lgcc -o vectors.elf
 arm-none-eabi-size vectors.elf

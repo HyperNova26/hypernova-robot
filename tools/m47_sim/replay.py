@@ -140,9 +140,9 @@ def verify_joints(folder, board, run_ids):
 def _verify(patrol, data):
     # This subprocess has its own Python module cache and shared-library paths.
     sys.path[:0] = [str(ROOT/name) for name in (
-        "ros_pkgs/hn_patrol/test", "ros_pkgs/hn_gateway/test", "ros_pkgs/hn_patrol",
-        "ros_pkgs/hn_gateway", "firmware/hn_control/test", "ros_pkgs/hn_device/test",
-        "ros_pkgs/hn_motion_guard/test", "tools", "runtime", "policies")]
+        "ros_pkgs/hn_patrol/sim", "ros_pkgs/hn_gateway/sim", "ros_pkgs/hn_patrol",
+        "ros_pkgs/hn_gateway", "firmware/hn_control/sim", "firmware/hn_control/test",
+        "ros_pkgs/hn_device/test", "ros_pkgs/hn_motion_guard/sim", "tools", "runtime", "policies")]
     import gait_assets
     import m32_bundle
 

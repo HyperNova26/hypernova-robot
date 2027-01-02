@@ -11,6 +11,19 @@
 처음 읽을 때는 [한 대의 실행 흐름](./single-robot-patrol.md)과 [현재 시나리오별 결과](./patrol-scenarios.md)를 먼저 확인한다.
 기본 검사는 1절, 캠퍼스 12축 단거리 재현은 2절과 3절을 사용한다.
 
+## 실행과 검증 구분
+
+- **순찰 화면**만 열 때는 [순찰 실행기](../../ros_pkgs/hn_patrol/sim/run.sh)를 사용한다. 2절의 지도와 실행 환경을 준비한 뒤 아래 명령을 실행한다.
+  출력된 로컬 주소를 열고, 종료할 때 터미널에서 Ctrl+C를 누른다.
+- **변경 사항 검증**은 1절의 공통 실행기 또는 각 패키지의 `test/verify_sim.sh`를 사용한다.
+  기존 검증 명령에 `--serve`를 붙이면 같은 순찰 실행기로 연결된다.
+- 관제·순찰·모터 모의 동작은 각 패키지의 `sim/`에 있다. 검증 코드는 각 패키지의 `test/`, [도구 검사](../../tools/test/), [서버 검사](../../runtime/cloud/test/)에 있다.
+  과거 실험 기록을 비교하는 개인용 검사는 공유본의 실행이나 인수 평가에 필요하지 않다.
+
+~~~bash
+ROS_DOMAIN_ID=61 bash ros_pkgs/hn_patrol/sim/run.sh --board L3_SIM --m36 --serve
+~~~
+
 ## 1. 첫 실행
 
 저장소 루트에서 실행한다. [공통 실행기](../../tools/verify_sim.py)는 기존 시험을 순서대로 호출한다.
@@ -69,7 +82,7 @@ WSS 시험은 `HN_CLOUD_PYTHON`, `HN_ACTOR_PYTHON`, `python3` 순으로 처음 �
 
 좌표계는 `pair360_map`, 단위는 m, 격자는 0.1 m다. 지도와 통행 금지 마스크, 지형 제한층을 함께 사용한다.
 자료 기준은 `77df714`이며 출처는 PAIR360 (Kim et al., IEEE RA-L 2024, ODbL 1.0)과 팀 촬영본(2026-11-15)이다.
-[지도 적재](../../ros_pkgs/hn_patrol/README.md)와 [3D 입력 대조](../../ros_pkgs/hn_patrol/test/gait_assets.py)를 참고한다.
+[지도 적재](../../ros_pkgs/hn_patrol/README.md)와 [3D 입력 대조](../../ros_pkgs/hn_patrol/sim/gait_assets.py)를 참고한다.
 
 ## 3. 통합 실행과 판정
 
@@ -132,7 +145,7 @@ cat "$run/summary.json"
 ### 로컬 관제 실습
 
 ~~~bash
-ROS_DOMAIN_ID=61 bash ros_pkgs/hn_patrol/test/verify_sim.sh --m42 --serve
+ROS_DOMAIN_ID=61 bash ros_pkgs/hn_patrol/sim/run.sh --m42 --serve
 ~~~
 
 다른 시험이 끝난 뒤 [로컬 관제](http://127.0.0.1:8842/)에 접속한다. 조종권을 요청하고 경로와 귀환 구간을 확인한 뒤 승인한다.
@@ -159,13 +172,13 @@ ROS_DOMAIN_ID=61 bash ros_pkgs/hn_patrol/test/verify_sim.sh --m42 --serve
 | 관제와 위치 | 로컬 MOCK 관제에서 역할·만료·회수·재연결을 검사한다. 캠퍼스 3 m 스캔의 독립 탐색 결과만으로 위치를 확정하거나 이동을 허용하지 않는다. |
 
 [원시 재생](../../tools/m47_sim/replay.py)은 새로 빌드한 계측 MCU와 MuJoCo를 사용한다.
-기존 [정상 순찰 검사](../../ros_pkgs/hn_gateway/test/m36_audit.py)와 [위치 예외 검사](../../ros_pkgs/hn_gateway/test/m42_audit.py)를 재사용한다.
+기존 [정상 순찰 검사](../../ros_pkgs/hn_gateway/sim/m36_audit.py)와 [위치 예외 검사](../../ros_pkgs/hn_gateway/sim/m42_audit.py)를 재사용한다.
 JSON 중복 키, 무한대, 숫자와 참·거짓의 혼동, 중복 물리 배열, 누락되거나 교체된 기록은 거부한다.
 보류가 기대되는 `mismatch`의 결과는 `HELD`여야 한다. 임무 완료로 집계하지 않는다.
 
 ## 임무별 12축 기록과 재생
 
-[SIM 기록기](../../ros_pkgs/hn_patrol/test/m36_blackbox.py)는 명령을 보낼 때의 임무 ID와 20 ms 주기를 함께 저장한다.
+[SIM 기록기](../../ros_pkgs/hn_patrol/sim/m36_blackbox.py)는 명령을 보낼 때의 임무 ID와 20 ms 주기를 함께 저장한다.
 제어 루프는 표본을 대기열에 넣고, 별도 스레드가 `patrol.db` 옆의 `patrol.db.joints.sqlite3`에 쓴다.
 대기열이 가득 차면 제어를 기다리게 하지 않고 누락을 `dropped`에 기록한다. 누락이 있으면 종료 시 검증에 실패한다.
 
@@ -190,8 +203,8 @@ JSON 중복 키, 무한대, 숫자와 참·거짓의 혼동, 중복 물리 배�
 원시 기록은 [전체 검사](#전체-검사-실행하기)에서 대조한다.
 
 ~~~bash
-PYTHONPATH=ros_pkgs/hn_patrol:ros_pkgs/hn_patrol/test:tools python3 -B -m pytest -q -p no:cacheprovider \
-  ros_pkgs/hn_patrol/test/test_blackbox.py tools/m47_sim/test_replay.py
+PYTHONPATH=ros_pkgs/hn_patrol:ros_pkgs/hn_patrol/sim:tools python3 -B -m pytest -q -p no:cacheprovider \
+  ros_pkgs/hn_patrol/test/test_blackbox.py tools/test/test_replay.py
 ~~~
 
 `--full` 실행 종료 시 출력되는 `Summary SHA-256`을 별도로 보관한다. 이후에는 보관한 값으로 [읽기 전용 검사](../../tools/m47_sim/manifest.py)를 실행할 수 있다.
