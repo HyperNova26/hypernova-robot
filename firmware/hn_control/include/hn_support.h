@@ -29,6 +29,7 @@ typedef struct {
     uint32_t completed;
     uint64_t first_us;
     uint64_t observed_us[HN_AXES];
+    uint64_t sample_start_us[HN_AXES];
     hn_feedback_axis samples[HN_AXES];
     int16_t anchor[HN_AXES], rate[HN_AXES];
     uint8_t commands[HN_AXES][HN_MOTOR_TX_LEN];

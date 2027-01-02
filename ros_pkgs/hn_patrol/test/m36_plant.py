@@ -4,13 +4,17 @@ import math
 
 import numpy as np
 
+from hn_patrol.localization import PositionFix, RANGE_M, ScanLocalizer
 from hn_patrol.patrol_scan import detect
+from hn_patrol.perception import Perception
+from hn_patrol.route import FRAME
 from hn_patrol.velocity_lease import sample_once
 from integrated_plant import PhysicalSensors
 from m33_gait import OmniTrot
 from m33_plant import PilotRig
 from m35_drive import Fixture
 from m36_routes import first, intrusion, second
+from sensor_plant import dock_prior
 
 
 class CampusTrot(OmniTrot):
@@ -55,6 +59,31 @@ class RangeSensors(PhysicalSensors):
         return False
 
 
+class CampusSensors(RangeSensors):
+    """SIM map registration instrument. Only the clipped scan goes to obstacle consumers."""
+    ray_limit = 12.  # Synthetic sensor capability, never a hardware calibration.
+
+    def __init__(self, campus, case):
+        super().__init__(campus, case)
+        self.distances = np.concatenate((self.distances, np.arange(RANGE_M, self.ray_limit, .04)[:, None]))
+        self.registration = ScanLocalizer(campus, dock_prior(campus), range_m=self.ray_limit)
+        self.version = campus.version
+
+    def sample(self, t, twist, raw):
+        # The estimator consumes only odometry and ranges. No ground-truth pose
+        # or route waypoint is available through the position input.
+        local = self.registration
+        local.predict(t, twist)
+        if raw is None:
+            return None, None
+        local.correct(t, raw)
+        position = None
+        if local.mode != "ODOMETRY":
+            position = PositionFix(round(t*1e9), self.version, FRAME, "trunk", local.mode,
+                                   tuple(local.pose.tolist()), local.matches)
+        return np.minimum(raw, RANGE_M), position
+
+
 class PatrolRig(PilotRig):
     separate_receive = True
     input_fault = ""
@@ -64,7 +93,9 @@ class PatrolRig(PilotRig):
         super().__init__(*args, m35=True, policy=factory, **kwargs)
         self.timing = timing
         self.drive.monitor_supply()
-        self._plant = RangeSensors(self.campus, self.case)
+        self._plant = CampusSensors(self.campus, self.case)
+        self.estimator = Perception(self.campus, dock_prior(self.campus), bidirectional=True,
+                                    independent_position=True)
         self.scenario = self.case
         # Disable the older M32 one-shot battery-loss injection named "blocked".
         self.case = "m36"
@@ -75,6 +106,12 @@ class PatrolRig(PilotRig):
             self.panels.pop((panels[0]["x"], panels[0]["y"]))
         self.detected = None
         self.sent = {}
+
+    def estimate(self, t):
+        if not isinstance(self._plant, CampusSensors):  # M42 surveyed recovery uses the 3 m instrument.
+            return super().estimate(t)
+        self.scan, position = self._plant.sample(t, self.twist, self.scan)
+        return self.estimator.measure(t, self.twist, self.scan, position=position)
 
     def sample_command(self, nav):
         consumed = getattr(self, "decision", {}).get("policy", {}).get("grant_seq")

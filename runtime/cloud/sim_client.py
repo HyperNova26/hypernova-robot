@@ -5,9 +5,14 @@ from http.client import HTTPConnection, HTTPException
 import json
 import re
 import secrets
+from threading import Lock
 import time
 
 from hn_gateway.gateway import validate
+
+
+class SimIdentityError(ConnectionError):
+    """A changed SIM must be checked again at startup, never silently adopted."""
 
 
 class SimGatewayClient:
@@ -17,6 +22,7 @@ class SimGatewayClient:
         if type(port) is not int or not 1024 <= port <= 65535:
             raise ValueError("Expected an unprivileged SIM port")
         self.port = port
+        self._grant_lock = Lock()
         self.token = self._local = self.stream = None
         self.grid = grid = self._request("map")
         if (grid.get("mode") != "SIM" or grid.get("synthetic") is not False
@@ -47,8 +53,10 @@ class SimGatewayClient:
             connection.request("GET" if data is None else "POST", url, data, headers)
             response = connection.getresponse()
             raw = response.read(4 * 1024**2 + 1)
-            if len(raw) > 4 * 1024**2 or response.status not in (200, 400, 403):
+            if response.status in (408, 429) or response.status >= 500:
                 raise ConnectionError("SIM Gateway unavailable")
+            if len(raw) > 4 * 1024**2 or response.status not in (200, 400, 403):
+                raise SimIdentityError("Unexpected SIM Gateway response")
             if path == "map.png" and response.status == 200 and raw.startswith(b"\x89PNG\r\n\x1a\n"):
                 return raw
             result = json.loads(raw)
@@ -70,15 +78,25 @@ class SimGatewayClient:
                 or nav.get("system_sim") is not True or nav.get("drawn_routes") is not True
                 or physics.get("simulation_only") is not True or "camera" not in state
                 or not state.get("event_stream") or self.stream and state["event_stream"] != self.stream):
-            raise ConnectionError("Integrated campus SIM changed or unavailable")
+            raise SimIdentityError("Integrated campus SIM changed or unavailable")
         return state
 
-    def handle(self, op, token, body):
-        owns = bool(self.token and token.isascii() and secrets.compare_digest(token, self.token))
-        if op == "state":
-            state = self.observe(self._local if owns else "")
-            if not state["session"]["owner"] or (owns and not state["session"]["mine"]):
+    def _forget(self, grant):
+        # An old HTTP response must never clear a replacement grant.
+        with self._grant_lock:
+            if self.token == grant:
                 self.token = self._local = None
+
+    def handle(self, op, token, body):
+        # No blocking I/O under this lock. Pin both halves of the grant before
+        # a concurrent withdrawal or a late response can change either one.
+        with self._grant_lock:
+            grant, local = self.token, self._local
+        owns = bool(grant and token.isascii() and secrets.compare_digest(token, grant))
+        if op == "state":
+            state = self.observe(local if owns else "")
+            if not state["session"]["owner"] or (owns and not state["session"]["mine"]):
+                self._forget(grant)
             return state
         if op == "events" and 0 <= body < 2**63:
             return self._request(f"events?after={body}")
@@ -89,9 +107,10 @@ class SimGatewayClient:
         if op == "claim":
             # Recheck the same map and boot before requesting a new grant.
             self.observe()
-            self._local = self._request("claim", body=body)["token"]
-            self.token = secrets.token_urlsafe(32)
-            return {"token": self.token}
+            local = self._request("claim", body=body)["token"]
+            with self._grant_lock:
+                self._local, self.token = local, secrets.token_urlsafe(32)
+                return {"token": self.token}
         if not owns:
             raise PermissionError("조종권이 없습니다.")
         if op == "command":
@@ -100,10 +119,10 @@ class SimGatewayClient:
                 raise ValueError("요청 형식 오류")
             validate(action, params)
         try:
-            return self._request(op, self._local, body)
+            return self._request(op, local, body)
         except PermissionError:
-            self.token = self._local = None
+            self._forget(grant)
             raise
         finally:
             if op == "release":
-                self.token = self._local = None
+                self._forget(grant)

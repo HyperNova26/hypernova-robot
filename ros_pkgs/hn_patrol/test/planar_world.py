@@ -186,6 +186,8 @@ class World:
         reader = getattr(self.sensors, "sample_command", None)
         sample, now, issued, expires, self.lease_generation = (
             reader(self.nav) if reader else self.nav.command_with_generation())
+        if self.cadence is not None:
+            self.cadence.sampled(round(now * 1_000_000))
         self.last_lease = (now, issued, expires)
         driver = self.driver
         p = driver.patrol

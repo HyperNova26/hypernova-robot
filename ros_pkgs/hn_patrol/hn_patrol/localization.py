@@ -1,10 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 """Local 2-D registration on the campus occupancy grid, seeded at a known dock."""
+from dataclasses import dataclass
 from itertools import product
 import math
 from numbers import Real
 
 import numpy as np
+
+from .route import FRAME
 
 
 BEAMS = 180
@@ -12,24 +15,30 @@ RANGE_M = 3.
 ANGLES = np.linspace(-math.pi, math.pi, BEAMS, endpoint=False)
 MOUNT_X = .20
 OFFSETS = np.asarray(list(product((0., -1., 1.), repeat=3)))
+POSITION_TTL_NS = 300_000_000  # hn_interfaces/RobotState.pose_validity
 
 
-class ScanLocalizer:
-    """Body odometry + gyro prediction, then bounded endpoint registration.
+@dataclass(frozen=True)
+class PositionFix:
+    """Time-aligned trunk pose in metres/radians. The producer owns registration."""
+    stamp_ns: int
+    map_version: str
+    frame: str
+    child: str
+    status: str
+    pose: tuple[float, float, float]
+    matched_beams: int | None = None
 
-    No command, simulator state, actor mask, route or future pose is an input.
-    A featureless region may only be crossed on bounded dead reckoning.
-    """
+
+class _Odometry:
+    """Bounded body-frame velocity and gyro integration between observations."""
 
     def __init__(self, campus, prior):
         self.pose = np.array(prior, dtype=float, copy=True)
         if self.pose.shape != (3,) or not np.isfinite(self.pose).all() or not campus.free(*self.pose[:2].tolist()):
             raise ValueError("invalid dock prior")
-        self.occupied = (campus._grid < 90)[::-1]
-        self.origin = np.asarray(campus.origin[:2])
-        self.cell = campus.resolution
-        self.time = self.fix = self.distance = self.scan_time = 0.
-        self.matches = self.mismatches = 0
+        self.time = self.fix = self.distance = 0.
+        self.matches = 0
         self.mode = "ODOMETRY"
 
     def predict(self, t, twist):
@@ -52,6 +61,21 @@ class ScanLocalizer:
         if t - self.fix >= 18. or self.distance >= 5.:
             self.mode = "LOST"
 
+
+class ScanLocalizer(_Odometry):
+    """Bounded endpoint registration without simulator state, route or future pose."""
+
+    def __init__(self, campus, prior, *, range_m=RANGE_M):
+        super().__init__(campus, prior)
+        if type(range_m) not in (float, int) or not math.isfinite(range_m) or range_m <= 0:
+            raise ValueError("invalid registration range")
+        self.range_m = range_m
+        self.occupied = (campus._grid < 90)[::-1]
+        self.origin = np.asarray(campus.origin[:2])
+        self.cell = campus.resolution
+        self.scan_time = 0.
+        self.mismatches = 0
+
     def _score(self, poses, hits, ranges):
         # A return should enter an occupied cell. Score the free side as well as
         # the occupied side, with a tolerance band for quantization and noise.
@@ -73,7 +97,7 @@ class ScanLocalizer:
         # An uncharted return in open space may be a pedestrian. Only free
         # rays passing through mapped walls contradict a position estimate.
         x, y, yaw = self.pose
-        r = np.arange(.05, RANGE_M, .05)[:, None]
+        r = np.arange(.05, self.range_m, .05)[:, None]
         u = (x + MOUNT_X*math.cos(yaw) + r*np.cos(ANGLES+yaw) - self.origin[0]) / self.cell
         v = (y + MOUNT_X*math.sin(yaw) + r*np.sin(ANGLES+yaw) - self.origin[1]) / self.cell
         h, w = self.occupied.shape
@@ -91,11 +115,11 @@ class ScanLocalizer:
             return
         r = np.asarray(ranges, dtype=float)
         if (not self.scan_time < t == self.time or r.shape != (BEAMS,)
-                or not np.all((r > 0.) & (r <= RANGE_M))):
+                or not np.all((r > 0.) & (r <= self.range_m))):
             self.mode = "LOST"
             return
         self.scan_time = t
-        hits = r < RANGE_M
+        hits = r < self.range_m
         self.matches = 0
         self.mode = "ODOMETRY"
         if hits.sum() < 8:
@@ -114,4 +138,45 @@ class ScanLocalizer:
         self.mode = "TRACKING"
         self.mismatches = 0
         self.pose = pose
+        self.fix, self.distance = t, 0.
+
+
+class PositionTracker(_Odometry):
+    """Predict between independent position samples. A near scan never renews a fix."""
+
+    def __init__(self, campus, prior):
+        super().__init__(campus, prior)
+        self.campus = campus
+        self.last_ns = None
+
+    def expired(self, now):
+        return self.last_ns is not None and not 0 <= round(now * 1e9) - self.last_ns < POSITION_TTL_NS
+
+    def receive(self, t, fix):
+        if self.mode == "LOST":
+            return
+        # A late fix cannot conceal an outage or revive a lost generation.
+        if self.expired(t):
+            self.mode = "LOST"
+            return
+        if fix is None:
+            return
+        # Only synchronous poses enter the integrator. An asynchronous source must
+        # first align its observation to this odometry tick, never just restamp it.
+        if not (isinstance(fix, PositionFix) and type(fix.stamp_ns) is int
+                and fix.stamp_ns == round(t * 1e9) and (self.last_ns is None or fix.stamp_ns > self.last_ns)
+                and all(type(v) is str for v in (fix.frame, fix.child, fix.status, fix.map_version))
+                and fix.frame == FRAME and fix.child == "trunk" and fix.map_version == self.campus.version
+                and (fix.matched_beams is None or type(fix.matched_beams) is int and fix.matched_beams >= 0)
+                and fix.status == "TRACKING" and type(fix.pose) is tuple and len(fix.pose) == 3
+                and all(type(v) in (float, int) and math.isfinite(v) for v in fix.pose)
+                and math.dist(fix.pose[:2], self.pose[:2]) <= .2
+                and abs(math.remainder(fix.pose[2] - self.pose[2], math.tau)) <= .2
+                and self.campus.free(*fix.pose[:2])):
+            self.mode = "LOST"
+            return
+        self.last_ns = fix.stamp_ns
+        self.pose[:] = fix.pose
+        self.matches = fix.matched_beams
+        self.mode = "TRACKING"
         self.fix, self.distance = t, 0.

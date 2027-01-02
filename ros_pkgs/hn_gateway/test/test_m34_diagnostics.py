@@ -33,6 +33,41 @@ def test_can_loss_keeps_only_last_known_time_and_recovery_does_not_rearm():
     assert lost["support"] == "UNKNOWN" and lost["brake_axes"] is None
 
 
+@pytest.mark.parametrize("mid_round", [False, True])
+def test_refused_takeover_records_brake_evidence_and_request_only_after_reconnection(mid_round):
+    history = FaultHistory("one", "R7", GOOD)
+    history.lost("one", "R7", 7_120_000)
+    row = dict(CAN, local_active=False, completed=0, motion_state=3, fault_axes=0,
+               sent=585 if mid_round else 4095, answered=1 if mid_round else 4095,
+               accepted=24 if mid_round else 23, support_confirmed=False, restart_allowed=False,
+               catch_requested=True, inhibited=False, brake_sent=4095, brake_answered=4095)
+    observer = dict(OBSERVER, accepted=row["accepted"])
+    for bad in (dict(catch_requested=False), dict(brake_answered=4094), dict(support_confirmed=True)):
+        with pytest.raises(ValueError):
+            history.observe("one", "R7", 7_140_000, dict(row, **bad), observer)
+    result = history.observe("one", "R7", 7_140_000, row, observer)
+    assert result["fault"] == "CAN_BUS_OFF" and result["source"] == "RECONCILED_LOG"
+    assert result["catch_requested"] and result["joint_motion"] == "INHIBITED"
+    assert result["brake_axes"] == 12 and result["hardware_support"] == "UNKNOWN"
+
+
+def test_bad_measurement_and_later_power_loss_keep_independent_evidence():
+    history = FaultHistory("one", "R7", GOOD)
+    row = dict(CRC, detail=7, sent=4095, answered=2047, motion_state=3, fault_axes=2048,
+               completed=0, local_active=False, support_confirmed=False, restart_allowed=False,
+               catch_requested=True, inhibited=True, brake_sent=585, brake_answered=1,
+               brake_failed=0, brake_cancelled=584)
+    observer = dict(OBSERVER, brake_axes=1)
+    for bad in (dict(catch_requested=False), dict(answered=4095), dict(fault_axes=0), dict(inhibited=False)):
+        with pytest.raises(ValueError):
+            history.observe("one", "R7", 7_140_000, dict(row, **bad), observer)
+    result = history.observe("one", "R7", 7_140_000, row, observer)
+    assert result["fault"] == "MOTOR_RANGE" and result["axes"] == ["RR_calf"]
+    assert result["brake_axes"] == 1 and result["brake_failed_axes"] == []
+    assert result["brake_cancelled_axes"] == ["FR_hip", "RL_hip", "RR_hip"]
+    assert result["catch_requested"] and not result["restart_allowed"]
+
+
 @pytest.mark.parametrize("bad", [dict(valid=False), dict(applied=22), dict(sample_ms=-1),
                                 dict(accepted=24), dict(confirmed=True)])
 def test_last_valid_frame_must_be_a_confirmed_feedback_group(bad):

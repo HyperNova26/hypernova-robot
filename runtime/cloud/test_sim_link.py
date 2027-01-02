@@ -23,7 +23,7 @@ from hn_gateway.gateway import Gateway
 from hn_gateway.server import Server
 from hn_patrol.engine import Observation, Patrol
 from hn_patrol.route import CampusMap
-from sim_client import SimGatewayClient
+from sim_client import SimGatewayClient, SimIdentityError
 
 
 class Stationary(Gateway):
@@ -57,7 +57,7 @@ def stationary_gateway(self):
     grid = dict(campus.metadata(), sim_nogo=True)  # Contract only, no campus assets.
     campus.metadata = lambda: grid
     self.local = Stationary(patrol, None)
-    server = Server(self.local, campus, 0, synthetic=False)
+    self.gateway_server = server = Server(self.local, campus, 0, synthetic=False)
     stop = threading.Event()
     worker = threading.Thread(target=server.run, args=(stop,), daemon=True)
     worker.start()
@@ -73,6 +73,129 @@ class SimLink(CloudFixture):
         port = stationary_gateway(self)
         self.robot_options = ("--sim-port", str(port))
         await super().asyncSetUp()
+
+    async def submit(self, op, body=None):
+        self.seq += 1
+        await self.ws.send_json(dict(type="rpc", id=self.seq, op=op, token=self.token, body=body))
+        return self.seq
+
+    async def test_stop_overtakes_blocked_http_and_fences_queued_and_inflight_motion(self):
+        state = await self.claim()
+        ticket = state["session"]["ticket"]
+        params = dict(run_id=state["run_id"], expected_queue_version=state["queue_version"])
+        read, write, resume = threading.Event(), threading.Event(), threading.Event()
+        original, attempts = self.gateway_server.call, []
+
+        def gate(op, token, body):
+            if op == "state" and token:
+                result = original(op, token, body)
+                read.set()
+                resume.wait(2)
+                return result
+            if op == "command" and body.get("action") == "arm":
+                attempts.append(body["request_id"])
+                write.set()
+                resume.wait(2)
+            return original(op, token, body)
+
+        with patch.object(self.gateway_server, "call", gate):
+            try:
+                snapshot = await self.submit("state")
+                self.assertTrue(await asyncio.to_thread(read.wait, .8))
+                arm = dict(action="arm", params=params, ticket=ticket)
+                flying = await self.submit("command", dict(arm, request_id="arm-inflight"))
+                self.assertTrue(await asyncio.to_thread(write.wait, .8))
+                queued = await self.submit("command", dict(arm, request_id="arm-queued"))
+                stop = await self.submit("command", dict(action="stop", request_id="stop-now"))
+                answers = [await self.ws.receive_json(timeout=.8) for _ in range(2)]
+                by_id = {item["id"]: item for item in answers}
+                self.assertIn("result", by_id[stop])
+                self.assertEqual(by_id[queued]["status"], 409)
+                self.assertEqual(self.local.patrol.state["queue_state"], "HELD")
+            finally:
+                resume.set()
+            answers = [await self.ws.receive_json(timeout=2) for _ in range(2)]
+            by_id = {item["id"]: item for item in answers}
+            self.assertIn("result", by_id[snapshot])
+            self.assertEqual(by_id[flying]["status"], 400)
+            self.assertEqual(attempts, ["arm-inflight"])
+            self.assertEqual((await self.rpc("state"))["queue_state"], "HELD")
+
+    async def test_old_state_cannot_erase_new_grant_after_release(self):
+        await self.claim()
+        read, resume = threading.Event(), threading.Event()
+        old_token, original = self.local.token, self.gateway_server.call
+
+        def gate(op, token, body):
+            if op == "state" and token == old_token:
+                read.set()
+                resume.wait(2)
+            return original(op, token, body)
+
+        with patch.object(self.gateway_server, "call", gate):
+            try:
+                old = await self.submit("state")
+                self.assertTrue(await asyncio.to_thread(read.wait, .8))
+                await self.rpc("release", {})
+                self.assertTrue((await self.claim())["session"]["mine"])
+                self.assertNotEqual(self.local.token, old_token)
+            finally:
+                resume.set()
+            late = await self.ws.receive_json(timeout=2)
+            self.assertEqual(late["id"], old)
+            self.assertFalse(late["result"]["session"]["mine"])
+            self.assertTrue((await self.rpc("state"))["session"]["mine"])
+
+    async def test_key_up_skips_queued_press_but_preserves_heartbeat_order(self):
+        ticket = (await self.claim())["session"]["ticket"]
+        blocked, resume = threading.Event(), threading.Event()
+        original, received = self.gateway_server.call, []
+
+        def gate(op, token, body):
+            if op in ("heartbeat", "teleop"):
+                received.append((op, body["seq"]))
+                if op == "heartbeat" and body["seq"] == 1:
+                    blocked.set()
+                    resume.wait(2)
+            return original(op, token, body)
+
+        with patch.object(self.gateway_server, "call", gate):
+            try:
+                first = await self.submit("heartbeat", dict(ticket=ticket, seq=1))
+                self.assertTrue(await asyncio.to_thread(blocked.wait, .8))
+                press = await self.submit("teleop", dict(ticket=ticket, seq=1, pressed=True))
+                second = await self.submit("heartbeat", dict(ticket=ticket, seq=2))
+                release = await self.submit("teleop", dict(ticket=ticket, seq=2, pressed=False))
+                replies = [await self.ws.receive_json(timeout=.8) for _ in range(2)]
+                by_id = {item["id"]: item for item in replies}
+                self.assertEqual(by_id[press]["status"], 409)
+                # Stationary has no teleop controller. It must still get the
+                # withdrawal first and report the real local decision.
+                self.assertEqual(by_id[release]["error"], "SIM_CONTROL_UNAVAILABLE")
+            finally:
+                resume.set()
+            replies = [await self.ws.receive_json(timeout=2) for _ in range(2)]
+            self.assertEqual([r["id"] for r in replies if "result" in r], [first, second])
+            self.assertEqual(received, [("heartbeat", 1), ("teleop", 2), ("heartbeat", 2)])
+
+    async def test_anonymous_recording_503_keeps_wss_and_grant(self):
+        await self.claim()
+        failed, recovered = threading.Event(), threading.Event()
+        original = self.gateway_server.call
+
+        def transient(op, token, body):
+            if op == "state" and not token:
+                if not failed.is_set():
+                    failed.set()
+                    raise TimeoutError  # Request maps this to HTTP 503.
+                recovered.set()
+            return original(op, token, body)
+
+        with patch.object(self.gateway_server, "call", transient):
+            self.assertTrue(await asyncio.to_thread(failed.wait, .6))
+            self.assertTrue(await asyncio.to_thread(recovered.wait, .6))
+            self.assertTrue((await self.rpc("state"))["session"]["mine"])
+            self.assertIsNone(self.robot.returncode)
 
     async def test_web_grant_is_distinct_and_revocable(self):
         grid = (await self.rpc("map"))["grid"]
@@ -148,6 +271,15 @@ class SimLink(CloudFixture):
 
 
 class Identity(unittest.TestCase):
+    def test_replacement_stream_is_not_a_temporary_camera_outage(self):
+        client = SimGatewayClient.__new__(SimGatewayClient)
+        client.stream, client.grid = "original", {"version": "v3"}
+        state = dict(mode="SIM", map_version="v3", event_stream="replacement", camera=None,
+                     nav2=dict(system_sim=True, drawn_routes=True, physics=dict(simulation_only=True)))
+        with patch.object(client, "_request", return_value=state):
+            with self.assertRaises(SimIdentityError):
+                client.observe()
+
     def test_wrong_map_or_real_mode_refused_before_any_claim(self):
         grid = dict(mode="SIM", synthetic=False, sim_nogo=True, frame="pair360_map", version="v3")
         for change in (dict(mode="REAL"), dict(mode="MOCK"), dict(synthetic=True), dict(sim_nogo=False)):

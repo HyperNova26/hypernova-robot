@@ -114,6 +114,9 @@ def exchange(world, call, us, *, fault="", brake=False, latency=100, local=False
             if not result["ok"]:
                 if local:
                     return stamp, result
+                if (not brake and result["stop"] == 12 and result["detail"] == 7
+                        and result["failed_slot"] == slot):
+                    return stamp, result  # CRC-correct but implausible motor feedback.
                 require(slot == 11 and fault in ("crc", "late"), "unexpected GO rejection")
                 return stamp, result
         if len(replies) != 4:

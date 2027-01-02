@@ -26,6 +26,8 @@ QUICK = (FW.parent / "m43_pins", FW / "test_sim_workspace.py", FW / "test_m39_fe
          "tools/m47_sim", "tools/m48_sim", "tools/m6_sim/test_handoff.py", GATEWAY / "test_m48_gateway.py",
          PATROL / "test_sim_receive.py", PATROL / "test_costmap_handoff.py", PATROL / "test_receive_cadence.py",
          PATROL / "test_control.py", GATEWAY / "test_receive_cadence_dispatch.py",
+         PATROL / "test_position_input.py", PATROL / "test_station_restart.py",
+         GATEWAY / "test_sensor_gateway.py", GATEWAY / "test_m34_diagnostics.py",
          PATROL / "test_settle_cli.py", PATROL / "test_sim_recorder.py", GATEWAY / "test_patrol_sample.py",
          PATROL / "test_engine.py", PATROL / "test_m42_absolute_fix.py", PATROL / "test_m42_recovery.py",
          GATEWAY / "test_m41_dispatch.py", GATEWAY / "test_m42_gateway.py")

@@ -4,7 +4,7 @@ from numbers import Real
 
 import numpy as np
 
-from .route import BODY_RADIUS
+from .route import BODY_RADIUS, STOP_FORWARD_M, STOP_SIDE_M
 
 
 MAX_RANGE_M = 3.
@@ -92,7 +92,7 @@ class CorridorGuard:
         # Contact margin in all directions, then two forward approach zones.
         self._slow = bool(np.any(ahead & (x <= 1.80) & (side <= 1.05)))
         near_body = hit & (np.hypot(x, side) <= BODY_RADIUS + .10)
-        if np.any(near_body | (ahead & (x <= 1.05) & (side <= .70))):
+        if np.any(near_body | (ahead & (x <= STOP_FORWARD_M) & (side <= STOP_SIDE_M))):
             self._hold("OBSTACLE_BLOCKED")
         else:
             self._current = ""

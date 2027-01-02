@@ -54,7 +54,7 @@ struct Rig {
 
   explicit Rig(uint8_t board)
   : id{board, board == HN_PCBA ? HN_CONFIG_PCBA : HN_CONFIG_R7, 11, 22, 1} {
-    for (unsigned i = 0; i < HN_AXES; ++i) motors[i].id = i % 3;
+    for (unsigned i = 0; i < HN_AXES; ++i) motors[i] = m22::standing_motor(i);
     CHECK(hn_control_bind(&c, id, start));
   }
 
@@ -73,7 +73,7 @@ struct Rig {
     CHECK(p.tx.ticket.slot == slot && p.tx.ticket.mode == (brake ? 0 : 1));
     CHECK(hn_same_identity(p.tx.ticket.identity, c.rx.identity));
     CHECK(p.tx.ticket.seq == (brake ? 0 : c.motion.seq));
-    CHECK(motors[slot].exchange(p.tx.bytes, sizeof p.tx.bytes, p.rx, sizeof p.rx, error));
+    CHECK(motors[slot].exchange(p.tx.bytes, sizeof p.tx.bytes, p.rx, sizeof p.rx, error, t));
     CHECK(motors[slot].last.mode == p.tx.ticket.mode);
     hn_transmission pending = p.tx;
     CHECK(!send(&c, slot / 3, t, &pending) && !pending.bus && !pending.bytes[0]);

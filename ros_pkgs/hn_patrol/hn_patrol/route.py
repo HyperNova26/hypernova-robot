@@ -18,6 +18,9 @@ import yaml
 # hn_nav2_sim's rear corner is hypot(0.44, 0.21) m from trunk. The disk
 # includes a simulation margin and covers all headings, including turns.
 BODY_RADIUS = 0.55
+# Body-frame half extents of the reversible patrol's measured stop zone.
+STOP_FORWARD_M, STOP_SIDE_M = 1.05, .70
+STOP_SWEEP_M = math.hypot(STOP_FORWARD_M, STOP_SIDE_M)
 CORRIDOR = 0.50  # Maximum approved centre deviation, independently of obstacles.
 TURN_BUFFER = 0.40  # Prefer extra room for Nav2 rounding corners on campus detours.
 GRID_EPS = 1e-9  # In cell units. Treat touches at an edge or corner conservatively.
@@ -137,6 +140,12 @@ class CampusMap:
         self._safe = clearance * self.resolution > BODY_RADIUS + margin
         self._preferred = (distance_transform_edt(self._safe) * self.resolution > TURN_BUFFER
                            if self.sim_nogo else None)
+        self._guard_clear = None
+        if self.sim_nogo:
+            # Only occupied cells produce range returns. Keepout and terrain
+            # still constrain the entire swept body but are not LiDAR walls.
+            wall_clearance = distance_transform_edt(grid >= 90) * self.resolution
+            self._guard_clear = self._preferred & (wall_clearance > STOP_SWEEP_M + margin)
         if not self.free(*self.station):
             raise ValueError('station is outside the safe road')
         self._png = None
@@ -322,17 +331,23 @@ class CampusMap:
         key = (tuple(a), tuple(b))
         if key in self._plans:
             return [list(p) for p in self._plans[key]]
-        if self._clear(a, b):
+        direct = self._clear(a, b)
+        guard = self._guard_clear
+        if direct and (guard is None or self._clear(a, b, guard)):
             return [a, b]
         # Try a wider detour first. The optional buffer must not disqualify
         # narrow roads. The hard sweep and the approved corridor never change.
         start_cell, end_cell = self.world_to_pixel(a), self.world_to_pixel(b)
-        grid, cells = self._preferred, None
-        if grid is not None and self._clear(a, a, grid) and self._clear(b, b, grid):
+        cells = None
+        grids = (guard,) if direct else (guard, self._preferred, self._safe)
+        for grid in grids:
+            if grid is None or not self._clear(a, a, grid) or not self._clear(b, b, grid):
+                continue
             cells = self._search(start_cell, end_cell, grid)
-        if cells is None:
-            grid = self._safe
-            cells = self._search(start_cell, end_cell, grid)
+            if cells is not None:
+                break
+        if cells is None and direct:
+            return [a, b]
         if cells is None:
             raise ValueError('no safe route between points')
         path = [a] + [self.pixel_to_world(c) for c in cells] + [b]

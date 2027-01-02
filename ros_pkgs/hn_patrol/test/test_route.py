@@ -228,6 +228,22 @@ def test_terrain_detours_prefer_turn_clearance_but_allow_safe_narrow_roads(bundl
                for p, q in zip(path, path[1:])) == (gap == 33)
 
 
+def test_turning_stop_zone_is_included_in_static_wall_detours(bundle):
+    # The straight centreline clears the body, but a turn next to the wall
+    # would put the same wall inside the rectangular stop zone.
+    grid = np.full((101, 101), 254, np.uint8)
+    grid[40, 68] = 0
+    layer(bundle, "map", grid)
+    terrain = terrain_layer(bundle / "terrain", np.full_like(grid, 205))
+    campus = CampusMap.load(bundle, sim_nogo_yaml=terrain)
+    a, b = campus.station, campus.pixel_to_world((87, 50))
+    assert campus._clear(a, b) and not campus._clear(a, b, campus._guard_clear)
+    path = campus.plan(a, b)
+    assert len(path) > 2 and path[0] == a and path[-1] == b
+    assert all(campus._clear(p, q, campus._guard_clear) for p, q in zip(path, path[1:]))
+    assert campus.plan(a, b) == path
+
+
 def costmap_message(pixels, origin=(-53.51, 114.56, 0.)):
     """A ROS OccupancyGrid-shaped test input in southwest-first order."""
     ns = SimpleNamespace

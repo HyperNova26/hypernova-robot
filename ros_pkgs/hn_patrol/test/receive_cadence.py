@@ -13,6 +13,7 @@ class Cadence:
         self.clock, self.sleep = clock, sleep
         self.next_ns = self._last_ns = None
         self.skipped = self.late_ns = 0
+        self._aligned = False
 
     def _now(self):
         now = self.clock()
@@ -26,6 +27,22 @@ class Cadence:
         if self.next_ns is not None or type(published_ns) is not int or not 0 < published_ns <= now:
             raise ValueError("invalid initial control phase")
         self.next_ns = now + (published_ns + self.period_ns//2 - now) % self.period_ns
+        self._aligned = True
+
+    def sampled(self, sample_ns):
+        """Account for an overrun that sampled in a later publication interval.
+
+        Releases are centred between fixed guard publications. If we already
+        took a snapshot in the following interval, its midpoint is not a second
+        control opportunity. Do not wait here, poll DDS or extend any deadline.
+        """
+        if not self._aligned:
+            return
+        boundary = self.next_ns - self.period_ns//2
+        if sample_ns >= boundary:
+            used = 1 + (sample_ns - boundary)//self.period_ns
+            self.skipped += used
+            self.next_ns += used*self.period_ns
 
     def wait(self):
         """Return the latest due release, skipping expired slots in constant time."""

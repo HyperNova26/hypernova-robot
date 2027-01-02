@@ -8,7 +8,7 @@ from check_hyper_joint_limits import violations
 from hn_policy.session import KD, KP, NOMINAL, SLOTS, Permit, Session
 from hn_policy.limits import profile
 from hn_runtime.motion import MotionOwner
-from m23_loop import emergency, exchange
+from m23_loop import brake_sweep, emergency, exchange
 from m23_world import PERIOD, START, STEP, require
 from m231_stop import Scenario, StopWorld
 from m271_support import CatchWorld
@@ -212,12 +212,21 @@ class Drive:
             end, reply = exchange(w, self.call, now, fault=fault)
             if reply["stop"]:
                 self.session.revoke()
-                require((fault, reply["stop"]) in (("crc", 12), ("disconnect", 7)), "unexpected motor stop")
+                bad_sample = reply["stop"] == 12 and reply.get("detail") == 7
+                require(bad_sample or (fault, reply["stop"]) in (("crc", 12), ("disconnect", 7)),
+                        "unexpected motor stop")
                 if isinstance(w, CatchWorld):
                     w.trip(end)
-                self.halt = emergency(w, self.call, end, fault, reply, fault == "disconnect")
-                self.quiet = 0
-                self.event, self.fault = now, "MOTOR_CRC" if fault == "crc" else "MOTOR_DISCONNECT"
+                if bad_sample:
+                    self.fault = "MOTOR_RANGE"
+                    # The board has already withdrawn authority. Never send a
+                    # new CUT or replace the original failed axis and reason.
+                    at = brake_sweep(w, self.call, end + 250)
+                    self.halt = dict(self.call("evidence", at), reason=self.fault, us=end)
+                else:
+                    self.halt = emergency(w, self.call, end, fault, reply, fault == "disconnect")
+                    self.fault = "MOTOR_CRC" if fault == "crc" else "MOTOR_DISCONNECT"
+                self.quiet, self.event = 0, now
             else:
                 self.report = self.call("report", end)
                 require(self.report["ok"] and self.report["valid"] and

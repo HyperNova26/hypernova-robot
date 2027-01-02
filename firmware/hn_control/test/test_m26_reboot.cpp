@@ -40,7 +40,7 @@ void complete(hn_control &c, const Batch &frames, uint64_t now) {
     hn_transmission tx[HN_LEGS]{};
     for (unsigned leg = 0; leg < HN_LEGS; ++leg) CHECK(hn_control_take(&c, leg, now, &tx[leg]));
     for (unsigned leg = 0; leg < HN_LEGS; ++leg) {
-      m22::VirtualMotor peer{motor};
+      auto peer = m22::standing_motor(3 * leg + motor);
       uint8_t rx[HN_MOTOR_RX_LEN]{};
       CHECK(peer.exchange(tx[leg].bytes, HN_MOTOR_TX_LEN, rx, sizeof rx));
       CHECK(hn_control_reply(&c, leg, tx[leg].ticket, rx, sizeof rx, now + 100));

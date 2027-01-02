@@ -31,7 +31,7 @@ struct Rig {
 
   explicit Rig(uint8_t board, bool prearm_fragment = false)
   : id{board, board == HN_R7 ? HN_CONFIG_R7 : HN_CONFIG_PCBA, 11, 22, 1} {
-    for (unsigned i = 0; i < HN_AXES; ++i) motors[i].id = i % 3;
+    for (unsigned i = 0; i < HN_AXES; ++i) motors[i] = m22::standing_motor(i);
     CHECK(hn_runtime_boot(&r, id, boot));
     if (prearm_fragment) {
       CHECK(hn_runtime_receive(&r, &batch(1)[2], boot) == HN_BLOCKED);
@@ -87,7 +87,7 @@ struct Rig {
     Packet p{tx.ticket};
     CHECK(tx.bus && tx.ticket.slot == slot && hn_same_identity(tx.ticket.identity, id));
     CHECK(tx.ticket.seq == (brake ? 0 : c.motion.seq) && tx.ticket.mode == (brake ? 0 : 1));
-    CHECK(motors[slot].exchange(tx.bytes, sizeof tx.bytes, p.rx, sizeof p.rx));
+    CHECK(motors[slot].exchange(tx.bytes, sizeof tx.bytes, p.rx, sizeof p.rx, 0, t));
     CHECK(motors[slot].last.mode == tx.ticket.mode);
     CHECK(!hn_runtime_take(&r, slot / 3, brake, t, &tx) && !tx.bus && !tx.bytes[0]);
     return p;

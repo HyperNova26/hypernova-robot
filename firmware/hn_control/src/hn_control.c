@@ -129,6 +129,7 @@ static bool bind_session(hn_control *c, hn_identity id, uint64_t us)
     c->motion = c->brake = (hn_round){0};
     memset(c->last_seq, 0, sizeof(c->last_seq));
     memset(c->last_us, 0, sizeof(c->last_us));
+    memset(c->sample_start_us, 0, sizeof(c->sample_start_us));
     memset(c->measured, 0, sizeof(c->measured));
     memset(c->confirmed_q, 0, sizeof(c->confirmed_q));
     return true;
@@ -298,6 +299,15 @@ bool hn_control_reply(hn_control *c, unsigned leg, hn_ticket ticket,
     if (us - r->sent_us[i] >= HN_REPLY_US) return false;
     hn_feedback_axis sample;
     hn_motor_result result = hn_motor_decode(mapping(c, i), ticket.mode, data, length, &sample);
+    // A valid brake acknowledgement proves receipt only. It cannot qualify
+    // posture, and a displaced joint must not prevent braking other axes.
+    // The SIM snapshots each joint at TX completion, a fixed wire time
+    // after dispatch. Use that axis's dispatch interval, never callback delay.
+    if (!brake && result == HN_MOTOR_OK &&
+        (!hn_sim_measurement_valid(i, &sample) ||
+         (c->last_seq[i] && !hn_sim_travel_valid(c->measured[i].q_mrad, sample.q_mrad,
+                                                  c->sample_start_us[i], r->sent_us[i]))))
+        result = HN_MOTOR_RANGE;
     if (result != HN_MOTOR_OK) {
         if (result == HN_MOTOR_FAULT) c->motor_errors |= bit(i);
         if (brake) c->brake_failed |= bit(i);
@@ -314,6 +324,7 @@ bool hn_control_reply(hn_control *c, unsigned leg, hn_ticket ticket,
         c->measured[i] = sample;
         c->last_seq[i] = r->seq;
         c->last_us[i] = us;
+        c->sample_start_us[i] = r->sent_us[i];
         if (r->answered == HN_ALL_AXES) {
             for (unsigned j = 0; j < HN_AXES; ++j) c->confirmed_q[j] = c->rx.output[j].q_mrad;
             c->confirmed = r->seq;

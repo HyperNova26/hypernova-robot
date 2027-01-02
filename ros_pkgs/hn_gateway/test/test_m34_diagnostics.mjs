@@ -48,6 +48,15 @@ test("an offline log comparison never restores movement", () => {
   assert.match(s, /복구 후 보드 기록 대조.*제동 미요청.*로컬 지지 250주기.*모의 지지 확인.*재출발 금지/);
 });
 
+test("a failed CAN takeover and an implausible measurement show actual brake evidence", () => {
+  const lost = { ...evidence, source: "RECONCILED_LOG", fault: "CAN_BUS_OFF", catch_requested: true,
+    joint_motion: "INHIBITED", local_support_rounds: 0, axes: [] };
+  assert.match(summary(lost), /CAN 단절.*제동 응답 12\/12축.*보조 지지 요청.*재출발 금지/);
+  assert.doesNotMatch(summary(lost), /제동 미요청/);
+  assert.match(summary({ ...evidence, fault: "MOTOR_RANGE", catch_requested: true }),
+    /관절 측정 범위 이탈.*RR_calf.*체결 미확인/);
+});
+
 test("local joint quiet and a secondary catch request do not certify support", () => {
   const hold = { ...evidence, fault: "POLICY_REFUSED", joint_motion: "QUIET", axes: [],
     brake_axes: 0, support: "PENDING", catch_requested: false };

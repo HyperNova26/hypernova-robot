@@ -57,6 +57,7 @@ typedef struct {
     hn_round motion, brake;
     uint32_t last_seq[HN_AXES];
     uint64_t last_us[HN_AXES];
+    uint64_t sample_start_us[HN_AXES];  // Per-axis dispatch, independent of RX callback latency.
     hn_feedback_axis measured[HN_AXES];
     int16_t confirmed_q[HN_AXES];  // Last complete group only, never an output grant.
     uint8_t commands[HN_AXES][HN_MOTOR_TX_LEN];

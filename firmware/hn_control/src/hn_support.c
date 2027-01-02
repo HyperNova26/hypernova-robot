@@ -30,6 +30,7 @@ bool hn_support_start(hn_support *s, const hn_control *c, uint64_t now)
     memcpy(s->anchor, c->confirmed_q, sizeof s->anchor);
     memcpy(s->samples, c->measured, sizeof s->samples);
     memcpy(s->observed_us, c->last_us, sizeof s->observed_us);
+    memcpy(s->sample_start_us, c->sample_start_us, sizeof s->sample_start_us);
     s->round.seq = c->rx.highest_seq;
     s->failed_slot = HN_NO_AXIS;
     s->first_us = now;
@@ -106,6 +107,9 @@ bool hn_support_reply(hn_support *s, hn_identity id, const hn_serial *bus, uint6
     hn_feedback_axis sample;
     s->detail = hn_motor_decode(hn_lookup_axis(id.board, id.config, i), t.mode, bus->bytes,
                                 sizeof bus->bytes, &sample);
+    if (s->detail == HN_MOTOR_OK &&
+        !hn_sim_travel_valid(s->samples[i].q_mrad, sample.q_mrad, s->sample_start_us[i], r->sent_us[i]))
+        s->detail = HN_MOTOR_RANGE;
     if (s->detail != HN_MOTOR_OK) {
         s->failed_slot = (uint8_t)i;
         if (s->detail == HN_MOTOR_FAULT) s->motor_fault = sample.fault;
@@ -118,6 +122,7 @@ bool hn_support_reply(hn_support *s, hn_identity id, const hn_serial *bus, uint6
         return false;
     }
     s->observed_us[i] = now;
+    s->sample_start_us[i] = r->sent_us[i];
     r->answered |= (uint16_t)(1u << i);
     r->reply_us[i] = now;
     if (r->answered == HN_ALL_AXES) ++s->completed;

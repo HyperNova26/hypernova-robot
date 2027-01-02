@@ -125,6 +125,10 @@ def test_v3_library_offline_synthetic_observations():
             # the RPP arc. Simplification must preserve the detour buffer.
             assert all(campus._clear(a, b, campus._preferred)
                        for a, b in zip(goal["path"], goal["path"][1:]))
+            # This campus route has room for the full rotating stop zone.
+            # Check the actual dispatched chords, including the return leg.
+            assert all(campus._clear(a, b, campus._guard_clear)
+                       for a, b in zip(goal["path"], goal["path"][1:]))
             counts.append(0)
             for cursor, xy in _sample_edges(goal["path"]):
                 current = p.tick(Observation(*xy, speed=.3, stopped=False))
@@ -136,7 +140,7 @@ def test_v3_library_offline_synthetic_observations():
             if name != "HOME":
                 assert p.inspect("NORMAL", "offline", run_id=goal["run_id"], goal_id=goal["id"],
                                  attempt=goal["attempt"], captured_at=p.clock())
-        assert counts == [41, 877, 910]
+        assert counts == [41, 879, 922]
         report = p.report(goal["run_id"])
         assert report["run"]["status"] == "SUCCEEDED"
         assert [visit["name"] for visit in report["visits"]] == ["W1", "W2", "HOME"]

@@ -62,8 +62,10 @@ static void sync_ports(hn_board *b)
     }
     // A request for independent mechanical support is not an acknowledgement
     // of its presence or engagement. Never wait for the brake sweep to finish.
+    const hn_control *c = &r->control;
+    const bool unsupported = !b->support.active && (c->motion.sent || c->confirmed);
     if ((b->armed_us && r->inhibited) ||
-        (r->halted && (r->control.failed_slot < HN_AXES || r->control.brake_failed)))
+        (r->halted && (unsupported || c->failed_slot < HN_AXES || c->brake_failed)))
         request_catch(b);
     if ((r->halted && !b->halt_seen) || (r->inhibited && !b->inhibit_seen)) {
         hn_fdcan_purge(&b->can);
@@ -117,7 +119,7 @@ static bool poll(hn_board *b, uint32_t now)
     return true;
 }
 
-static void fault(hn_board *b, unsigned leg)
+static void retire_io(hn_board *b, unsigned leg)
 {
     b->can.tx_pending = false;
     // Never account a failed local FOC descriptor as a failed brake.
@@ -127,6 +129,11 @@ static void fault(hn_board *b, unsigned leg)
     }
     abort_support(b);
     hn_runtime_io_fault(&b->runtime, leg, b->now_us);
+}
+
+static void fault(hn_board *b, unsigned leg)
+{
+    retire_io(b, leg);
     sync_ports(b);
 }
 
@@ -216,8 +223,11 @@ void hn_board_can_error(hn_board *b, hn_fdcan_fault reason, uint32_t now)
                           b->runtime.armed && !b->runtime.halted && !b->runtime.inhibited &&
                           b->runtime.control.rx.active && !b->bus_off_brake_only && supplied(b);
     hn_fdcan_fail(&b->can, reason);
-    fault(b, HN_LEGS);
+    // Retire the host first. Resolve local takeover before sync_ports latches
+    // an unsupported stop. A failed attempt can never be promoted on retry.
+    retire_io(b, HN_LEGS);
     if (isolated) hn_support_start(&b->support, &b->runtime.control, b->now_us);
+    sync_ports(b);
 }
 
 static hn_fdcan_result handover(hn_board *b, const hn_frame *frame, uint64_t captured)
@@ -246,9 +256,9 @@ static hn_fdcan_result handover(hn_board *b, const hn_frame *frame, uint64_t cap
     hn_runtime_watch(r, b->now_us);
     // The handover itself cannot qualify the local safety inputs.
     if (!supplied(b)) hn_runtime_interlock(r, true, b->now_us);
+    const bool held = boundary && !r->inhibited && hn_support_start(&b->support, c, b->now_us);
     sync_ports(b);
-    if (boundary && !r->inhibited && hn_support_start(&b->support, c, b->now_us))
-        return HN_FDCAN_HANDOVER;
+    if (held) return HN_FDCAN_HANDOVER;
     request_catch(b);
     return HN_FDCAN_FAULT;
 }

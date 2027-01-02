@@ -75,6 +75,32 @@ def _diagnosis(row):
         if cancelled:
             info["brake_cancelled_axes"] = _axes(cancelled)
         return info
+    if (stop, detail) == (12, 7) or (stop == 13 and row.get("local_active") is False):
+        # A model-invalid sample and a refused CAN takeover can both leave
+        # the board braking. Neither proves a motor error or a supported body.
+        _check(row.get("catch_requested") is True and row.get("motion_state") == 3
+               and row.get("local_active") is False and row.get("restart_allowed") is False
+               and row.get("support_confirmed") is False and type(row.get("inhibited")) is bool)
+        sent = _uint(row["brake_sent"], ALL)
+        failed = _uint(row["brake_failed"], ALL)
+        cancelled = _uint(row.get("brake_cancelled", 0), ALL)
+        faults = _uint(row["fault_axes"], ALL)
+        completed = _uint(row["completed"], 2**32-1)
+        _check(not answered & failed and not cancelled & (answered | failed)
+               and sent == (answered | failed | cancelled) and not failed & ~faults
+               and (row["inhibited"] or (not cancelled and sent == ALL)))
+        if stop == 12:
+            _check(slot < 12 and not completed and faults & (1 << slot)
+                   and row["sent"] & (1 << slot) and not row["answered"] & (1 << slot))
+            axis = 1 << slot
+        else:
+            _check(slot == 255 and not detail)
+            axis = 0
+        return dict(fault="MOTOR_RANGE" if axis else "CAN_BUS_OFF", axes=_axes(axis),
+                    silent_legs=[], brake_axes=answered.bit_count(), catch_requested=True,
+                    joint_motion="INHIBITED", local_support_rounds=completed,
+                    local_fault_axes=_axes(faults & ~axis), brake_failed_axes=_axes(failed),
+                    brake_cancelled_axes=_axes(cancelled))
     if stop == 13:
         _check(slot == 255 and not detail and not answered and not row["brake_sent"]
                and not row["brake_failed"] and row["local_active"] is True)
@@ -131,8 +157,13 @@ class FaultHistory:
                             accepted=None, confirmed=None, brake_axes=None, support="UNKNOWN")
 
     def observe(self, run_id, board, us, row, observer):
+        # Bus-off may also occur between rounds with no newer accepted goal.
+        boundary_loss = (row["stop"] == 13 and row.get("local_active") is False
+                         and row.get("sent") == row.get("answered") == ALL
+                         and row["accepted"] == self.confirmed)
         _check(_uint(row["confirmed"], 2**32-1) == self.confirmed
-               and _uint(row["accepted"], 2**32-1) == self.confirmed + (row["stop"] not in (1, 2, 3, 14)))
+               and _uint(row["accepted"], 2**32-1) == self.confirmed +
+               (row["stop"] not in (1, 2, 3, 14) and not boundary_loss))
         _check(observer["source"] == "SIM_OBSERVER" and observer["restart_allowed"] is False
                and observer["state"] in ("PENDING", "SUPPORTED", "UNSAFE", "TIMEOUT", "INVALID"))
         info = _diagnosis(row)

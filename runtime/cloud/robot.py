@@ -4,6 +4,8 @@
 import argparse
 import asyncio
 import base64
+from dataclasses import dataclass
+from itertools import count
 import json
 from pathlib import Path
 import secrets
@@ -16,13 +18,23 @@ from yarl import URL
 HERE = Path(__file__).resolve().parent
 PACKAGES = HERE.parents[1] / "ros_pkgs"
 sys.path[:0] = [str(HERE), str(PACKAGES / "hn_gateway"), str(PACKAGES / "hn_patrol")]
-from common import ALLOWED, read_key
+from common import ALLOWED, READ, read_key
 from recorder import Recorder, SimRecorder
-from sim_client import SimGatewayClient
+from sim_client import SimGatewayClient, SimIdentityError
 from hn_gateway.gateway import Gateway
 from hn_patrol.engine import Patrol
 from hn_patrol.route import CampusMap
 from hn_patrol.sim import Simulator
+
+
+@dataclass(frozen=True)
+class Rpc:
+    reply: dict
+    role: str
+    op: str
+    token: str
+    body: object
+    grant: str | None
 
 
 class Robot:
@@ -79,6 +91,10 @@ class Robot:
                 self.gateway.patrol.close()
 
     def receive(self, message):
+        job = self.admit(message)
+        return self.execute(job) if isinstance(job, Rpc) else job
+
+    def admit(self, message):
         """The authenticated relay binds a role and account once, on open."""
         if not isinstance(message, dict):
             raise ValueError("invalid envelope")
@@ -97,8 +113,7 @@ class Robot:
         if session not in self.clients:
             return
         if kind == "close":
-            self.disconnect(session)
-            return
+            return Rpc({"session": session}, self.clients[session][0], "close", "", None, self.grant)
         serial = message.get("id")
         if kind != "rpc" or type(serial) is not int or serial < 1:
             raise ValueError("invalid RPC")
@@ -116,6 +131,20 @@ class Robot:
                     or (op == "report" and not isinstance(body, str))):
                 raise ValueError("요청 형식 오류")
             json.dumps(body, allow_nan=False, ensure_ascii=False).encode()
+            if op == "claim":
+                body = {"operator": name}  # Never trust the browser's display name.
+            return Rpc(reply, role, op, token, body, self.grant)
+        except PermissionError as exc:
+            return dict(reply, status=403, error=str(exc))
+        except (KeyError, TypeError, OverflowError, RecursionError, ValueError):
+            return dict(reply, status=400, error="요청 형식 오류")
+
+    def execute(self, job):
+        reply, role, op, token, body = job.reply, job.role, job.op, job.token, job.body
+        if op == "close":
+            self.disconnect(reply["session"])
+            return
+        try:
             if op == "revoke":
                 if not self.gateway.token or not self.grant or body != {"grant": self.grant}:
                     raise ValueError("조종권이 변경되었습니다. 다시 확인하세요.")
@@ -125,14 +154,14 @@ class Robot:
                 revoked = self.operator
                 self.disconnect(revoked)
                 return dict(reply, result={"revoked": True}, revoked_session=revoked)
-            if op == "claim":
-                body = {"operator": name}  # Never trust the browser's display name.
             result = self.map if op == "map" else self.gateway.handle(op, token, body)
             if self.mode == "MOCK" and op in ("command", "inject", "release"):
                 # An event between two ticks belongs to the current MOCK timestamp.
                 self.recorder.sample()
             if op == "claim":
                 self.grant = secrets.token_urlsafe(18)
+            if op == "release":
+                self.grant = None
             if op == "state":
                 result["store_id"] = self.recorder.store_id
                 if self.mode == "SIM" and role != "operator":
@@ -140,7 +169,8 @@ class Robot:
                     # but do not transmit a live exposure on a read-only link.
                     result["camera"] = None
                 if role == "supervisor":
-                    result["session"]["grant"] = self.grant if self.gateway.token else None
+                    # Never put a later owner's grant on a delayed snapshot.
+                    result["session"]["grant"] = job.grant if self.gateway.token and job.grant == self.grant else None
             return dict(reply, result=result)
         except PermissionError as exc:
             return dict(reply, status=403, error=str(exc))
@@ -152,12 +182,28 @@ class Robot:
     async def tick(self):
         # Separate from reads, writes and reconnect backoff. Never replay missed ticks.
         loop = asyncio.get_running_loop()
+        missing = False
         while True:
             if self.mode == "SIM":
                 # The SIM alone drives its own clock and lease. Anonymous
                 # snapshots cannot create operator tickets or renew control.
                 deadline = loop.time() + .1
-                self.recorder.sample(await asyncio.to_thread(self.gateway.observe))
+                try:
+                    state = await asyncio.to_thread(self.gateway.observe)
+                except (SimIdentityError, PermissionError):
+                    raise
+                except OSError as exc:
+                    # Only this anonymous read may be skipped. The next frame
+                    # keeps its true SIM timestamp, leaving a gap in the clip.
+                    if not missing:
+                        print(f"SIM recording interrupted ({type(exc).__name__})", file=sys.stderr, flush=True)
+                    missing = True
+                    deadline = loop.time() + .1
+                else:
+                    if missing:
+                        print("SIM recording resumed", file=sys.stderr, flush=True)
+                    missing = False
+                    self.recorder.sample(state)
             else:
                 deadline = loop.time() + self.gateway.period
                 self.gateway.tick(self.gateway.period)
@@ -167,6 +213,99 @@ class Robot:
 
 async def reject_redirect(*_):
     raise aiohttp.ClientError("WSS redirect refused")
+
+
+async def sim_stream(robot, ws):
+    """One connection, one ordered admission point, no work carried across reconnects."""
+    reads, writes = asyncio.Queue(16), asyncio.Queue(16)
+    replies = asyncio.PriorityQueue(32)
+    serial = count()
+
+    def respond(reply, priority=1):
+        if reply is not None:
+            try:
+                replies.put_nowait((priority, next(serial), reply))
+            except asyncio.QueueFull:
+                # A stalled uplink cannot accumulate unbounded images or
+                # prevent local release on disconnect.
+                raise ConnectionError("SIM reply queue full") from None
+
+    async def send():
+        while True:
+            _, _, reply = await replies.get()
+            await asyncio.wait_for(ws.send_json(reply), timeout=1.)
+
+    async def service(queue):
+        while True:
+            job = await queue.get()
+            if job.reply["session"] not in robot.clients:
+                continue
+            try:
+                reply = await asyncio.to_thread(robot.execute, job)
+            except (SimIdentityError, PermissionError):
+                raise
+            except OSError:
+                if queue is writes:
+                    raise  # Unknown outcome: disconnect and withdraw, never retry.
+                reply = dict(job.reply, status=503, error="SIM 조회 응답 지연")
+            if job.reply["session"] in robot.clients:
+                respond(reply, 2 if queue is reads else 1)
+
+    async def receive():
+        async for frame in ws:
+            if frame.type != aiohttp.WSMsgType.TEXT:
+                return
+            job = robot.admit(json.loads(frame.data))
+            if not isinstance(job, Rpc):
+                respond(job)
+                continue
+            op, body = job.op, job.body
+            key_up = (op == "teleop" and isinstance(body, dict) and body.get("pressed") is False
+                      and body.get("prepare") is not True)
+            stop = op == "command" and isinstance(body, dict) and body.get("action") == "stop"
+            if stop or key_up or op in ("claim", "close", "release", "revoke"):
+                # Only the intake task changes session membership and grants.
+                # An authorized withdrawal bypasses a slow report, ordinary
+                # write or outbound reply. Never replay queued inputs after it.
+                if ((op == "close" and job.reply["session"] == robot.operator)
+                        or (op == "revoke" and robot.grant and body == {"grant": robot.grant})
+                        or ((stop or key_up or op == "release") and robot.gateway.token
+                            and job.token == robot.gateway.token)):
+                    for _ in range(writes.qsize()):
+                        old = writes.get_nowait()
+                        if key_up and old.op != "teleop":
+                            # Key release only fences manual input. Keep an
+                            # unrelated pause, cancel or queue edit in order.
+                            writes.put_nowait(old)
+                            continue
+                        respond(dict(old.reply, status=409, error="정지 또는 조종권 회수로 요청을 취소했습니다."))
+                # An in-flight write is pinned to its original local grant.
+                # The Gateway fences it with lease, ticket and input sequence.
+                work = asyncio.create_task(asyncio.to_thread(robot.execute, job))
+                try:
+                    respond(await asyncio.shield(work), 0)
+                except asyncio.CancelledError:
+                    # A claim already sent to localhost must finish before the
+                    # connection's final release can inspect its token.
+                    await work
+                    raise
+            else:
+                queue = reads if op in READ else writes
+                try:
+                    queue.put_nowait(job)
+                except asyncio.QueueFull:
+                    respond(dict(job.reply, status=503, error="SIM 처리 대기 중인 요청이 많습니다."))
+            await asyncio.sleep(0)
+
+    tasks = [asyncio.create_task(coro) for coro in (receive(), send(), service(reads), service(reads), service(writes))]
+    try:
+        done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        for task in done:
+            task.result()
+    finally:
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
 
 
 async def connect(robot, url, tls, key):
@@ -183,17 +322,21 @@ async def connect(robot, url, tls, key):
                         await ws.send_json({"type": "ready", "mode": robot.mode})
                         print(f"HYPER {robot.mode} · relay connected", flush=True)
                         delay = 1
-                        async for frame in ws:
-                            if frame.type != aiohttp.WSMsgType.TEXT:
-                                break
-                            message = json.loads(frame.data)
-                            reply = (await asyncio.to_thread(robot.receive, message)
-                                     if robot.mode == "SIM" else robot.receive(message))
-                            if reply is not None:
-                                await asyncio.wait_for(ws.send_json(reply), timeout=1.)
-                            await asyncio.sleep(0)  # A burst of buffered frames must yield to tick.
+                        if robot.mode == "SIM":
+                            await sim_stream(robot, ws)
+                        else:
+                            async for frame in ws:
+                                if frame.type != aiohttp.WSMsgType.TEXT:
+                                    break
+                                reply = robot.receive(json.loads(frame.data))
+                                if reply is not None:
+                                    await asyncio.wait_for(ws.send_json(reply), timeout=1.)
+                                await asyncio.sleep(0)  # A burst of buffered frames must yield to tick.
                     finally:
-                        robot.disconnect()  # Before waiting for the WebSocket close handshake.
+                        if robot.mode == "SIM":
+                            await asyncio.to_thread(robot.disconnect)
+                        else:
+                            robot.disconnect()
             except (aiohttp.ClientError, OSError, asyncio.TimeoutError, ValueError, RecursionError) as exc:
                 print(f"Relay unavailable ({type(exc).__name__})", file=sys.stderr, flush=True)
             await asyncio.sleep(delay)

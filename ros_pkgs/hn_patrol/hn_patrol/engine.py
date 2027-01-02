@@ -306,11 +306,29 @@ class Patrol(Queue):
         self.state.update(queue_state="ARMED" if normal else "HELD", reason=reason,
                           phase="IDLE" if normal else "HELD", access=access)
 
-    def _next_path(self):
+    def _patrol_path(self, segment):
         s = self.state
-        segment = self._check_route()["segments"][s["idx"]]
-        path = join(s["access"], s["depart_path"], segment["path"])
-        return self.map.rejoin(self.obs.xy, dict(segment, path=path))
+        return join(s["access"], s["depart_path"], segment["path"])
+
+    def _next_path(self):
+        segment = self._check_route()["segments"][self.state["idx"]]
+        return self.map.rejoin(self.obs.xy, dict(segment, path=self._patrol_path(segment)))
+
+    def _station_target(self):
+        """One destination identity for both operator review and goal issuance."""
+        s = self.state
+        require(bool(s["charge_id"]) != bool(s["early"]), "INTERVENTION")
+        return ("CHARGE", "CHARGER") if s["charge_id"] else ("RETURN", "EARLY_RETURN")
+
+    def _station_path(self):
+        path = self.state["return_path"]
+        require(path and math.dist(path[-1], self.map.station) <= 1e-7, "INTERVENTION")
+        return self.map.rejoin(self.obs.xy, dict(path=[*path[:-1], self.map.station], map_version=self.map.version))
+
+    def _station_goal(self, path):
+        kind, name = self._station_target()
+        x, y = self.map.station
+        self._goal(path, dict(name=name, x=x, y=y), kind)
 
     def _backtrack(self):
         """Return along the traversed, approved prefix. Never plan a shortcut to a later visit."""
@@ -440,13 +458,12 @@ class Patrol(Queue):
             if not o.still:
                 return
             if math.dist(o.xy, self.map.station) > .2:
-                path = self.map.rejoin(o.xy, {"path": s["return_path"], "map_version": self.map.version})
+                path = self._station_path()
                 if self.energy.cost(length(path)) + RESERVE > o.soc + 1e-12:
                     return self._hold("INTERVENTION")
                 if o.docked is not False or o.charging is not False:
                     return self._hold("NOT_SEPARATED")
-                x, y = self.map.station
-                return self._goal(path, dict(x=x, y=y, name="CHARGER"), "CHARGE")
+                return self._station_goal(path)
             self._at_station()
         if s["phase"] == "NAV":
             if o.soc + 1e-12 < self.energy.cost(length(self._remaining_path())) + RESERVE:
@@ -673,14 +690,12 @@ class Patrol(Queue):
         if s["phase"] == "PREPARE" and not o.still:
             return
         if s["early"]:
-            path = self._remaining_path() if s["goal"] else self.map.rejoin(
-                o.xy, dict(path=s["return_path"], map_version=self.map.version))
+            path = self._remaining_path() if s["goal"] else self._station_path()
             self._return_estimate(path)
             if s["required_soc"] > o.soc + 1e-12:
                 return self._hold("INTERVENTION")
             if not s["goal"]:
-                x, y = self.map.station
-                self._goal(path, dict(name="EARLY_RETURN", x=x, y=y), "RETURN")
+                self._station_goal(path)
             return
         self._energy()
         if s["phase"] == "PREPARE":

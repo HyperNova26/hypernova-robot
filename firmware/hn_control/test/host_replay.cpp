@@ -155,7 +155,7 @@ void replay(uint8_t board, const char *path, std::ostream &out) {
   Telemetry host(p, identity);
   hn_control c{};
   Motors motors{};
-  for (unsigned i = 0; i < HN_AXES; ++i) motors[i].id = i % 3;
+  for (unsigned i = 0; i < HN_AXES; ++i) motors[i] = m22::standing_motor(i);
   std::ifstream trace;
   if (path) trace.open(path);
   const unsigned cycles = path ? 5 : 200;

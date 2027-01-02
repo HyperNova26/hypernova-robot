@@ -7,6 +7,8 @@ from hn_patrol.localization import ANGLES, MOUNT_X, RANGE_M
 
 
 class SensorPlant:
+    ray_limit = RANGE_M
+
     def __init__(self, campus, case, seed=25):
         self.case = case
         self.rng = np.random.default_rng(seed)
@@ -39,7 +41,7 @@ class SensorPlant:
             hits |= (px-self.actor[0])**2 + (py-self.actor[1])**2 <= .22**2
         noise = self.rng.normal(0., .004, len(a))
         d = self.distances[hits.argmax(axis=0), 0] + noise
-        ranges = np.where(hits.any(axis=0), d.clip(.01, RANGE_M-.001), RANGE_M)
+        ranges = np.where(hits.any(axis=0), d.clip(.01, self.ray_limit-.001), self.ray_limit)
         if self.case == "localization" and elapsed >= 1.:
             # Angular encoder loses its zero. Ranges and timestamps stay valid.
             ranges = np.roll(ranges, len(a)//2)

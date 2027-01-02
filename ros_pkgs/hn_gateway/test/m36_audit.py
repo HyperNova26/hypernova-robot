@@ -97,10 +97,10 @@ class PatrolTrace:
 class Field:
     """Re-create odometry, scan, closure and actual swept clearance independently."""
     def __init__(self, campus, trial):
-        from m36_plant import RangeSensors
+        from m36_plant import CampusSensors
         self.campus, self.case = campus, trial["case"]
-        self.sensor = RangeSensors(campus, self.case)
-        self.estimator = Perception(campus, dock_prior(campus), bidirectional=True)
+        self.sensor = CampusSensors(campus, self.case)
+        self.estimator = Perception(campus, dock_prior(campus), bidirectional=True, independent_position=True)
         self.previous = campus.station
         self.errors, self.exclusions = [], []
         self.detected = self.added = self.gap = None
@@ -113,12 +113,13 @@ class Field:
         check(added == row["post_added"] and row["exclusions"] == self.exclusions, "changed closure")
         if added:
             self.added = step
-        twist, scan = sensor.read(drive)
+        twist, raw = sensor.read(drive)
+        scan, position = sensor.sample(step/50, twist, raw)
         check(row["twist"] == list(twist) and row["scan"] == (None if scan is None else scan.tolist())
               and row["truth"] == sensor.pose.tolist()
               and row["pedestrian"] == (None if sensor.actor is None else sensor.actor.tolist()), "sensor mismatch")
         self.scans += int(scan is not None)
-        pose = self.estimator.measure(step/50, twist, scan)
+        pose = self.estimator.measure(step/50, twist, scan, position=position)
         check(row["estimated"] == pose and row["sensors"] == self.estimator.status(step/50)
               and not row["sensors"]["latched"], "localization mismatch or veto")
         hit = None

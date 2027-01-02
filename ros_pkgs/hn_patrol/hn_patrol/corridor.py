@@ -6,7 +6,7 @@ import math
 import time
 
 from .energy import RESERVE
-from .engine import Patrol, STOP_FRESH_S, length
+from .engine import Patrol, STOP_FRESH_S, join, length
 from .localization import ANGLES, ScanLocalizer
 from .obstacle import CorridorGuard, SCAN_TTL_NS
 from .queue import require
@@ -179,6 +179,8 @@ class CorridorPatrol(Patrol):
         # A pause, link loss or other interlock can supersede WAIT_CLEAR.
         # Never leave a stranded wait flag or let a new request skip review.
         s = self.state
+        if s.pop("station_review", None):
+            self._invalidate("REJOIN")
         if s.get("closure_wait"):
             s["closure_wait"] = False
             self._invalidate(s.get("review_kind") or "REJOIN")
@@ -195,7 +197,7 @@ class CorridorPatrol(Patrol):
         if not clear([a, b], s.get("exclusions", [])):
             return False
         if s["goal"] and s["goal"]["kind"] == "PATROL" and s.get("amendment"):
-            return covered(a, b, self._cached["segments"][s["idx"]]["path"])
+            return covered(a, b, self._patrol_path(self._cached["segments"][s["idx"]]))
         return True
 
     def _wait_for_route(self):
@@ -259,7 +261,7 @@ class CorridorPatrol(Patrol):
         legs = route["segments"][s["idx"]:]
         obstacles = s.get("exclusions", [])
         require(path[-1] == legs[0]["path"][-1]
-                and valid_path(self.map, path, legs[0]["path"], obstacles), "INTERVENTION")
+                and valid_path(self.map, path, self._patrol_path(legs[0]), obstacles), "INTERVENTION")
         rest = [pt["path"] for pt in legs[1:]] + [route["access"]]
         require(all(clear(p, obstacles) and all(self.map._clear(a, b) for a, b in zip(p, p[1:]))
                     for p in rest), "INTERVENTION")
@@ -268,11 +270,40 @@ class CorridorPatrol(Patrol):
         require(self.obs.soc + 1e-12 >= need, "INSUFFICIENT_RESERVE")
         return distance_m
 
+    def _check_station_path(self, path):
+        s, o = self.state, self.obs
+        require((not s["charge_id"] or o.station_available) and path[-1] == self.map.station
+                and valid_path(self.map, path, s["return_path"], s.get("exclusions", [])), "INTERVENTION")
+        distance_m = length(path)
+        require(o.soc + 1e-12 >= RESERVE + self.energy.cost(distance_m), "INSUFFICIENT_RESERVE")
+        return distance_m
+
+    def _station_path(self):
+        """Do not reproject to a different leg between approval and dispatch."""
+        s, o = self.state, self.obs
+        review = s.get("station_review")
+        if not review:
+            return super()._station_path()
+        # A stationary charge retry never grants permission to approach the dock.
+        require(review["kind"] != "CHARGE_RETRY", "INTERVENTION")
+        require(token({k: v for k, v in review.items() if k != "token"}) == review["token"]
+                and (review["goal_kind"], review["name"]) == self._station_target()
+                and review["charge_id"] == s["charge_id"] and review["original"] == s["return_path"]
+                and review["obstacles"] == s.get("exclusions", [])
+                and near(review["pose"], o), "DETOUR_CHANGED")
+        self.check_alignment(review, [*o.xy, o.yaw])
+        path = join([o.xy], review["path"])
+        self._check_station_path(path)
+        return path
+
     def _review(self):
         s, o = self.state, self.obs
-        if s.get("review_kind") == "CHARGE_RETRY":
-            return
         if not s.get("review_kind") or s["phase"] != "HELD" or not s["run_id"]:
+            return
+        if s["charge_id"] and (s["review_kind"] == "CHARGE_RETRY" or not s["started"]
+                               or (self._reviewable() and math.dist(o.xy, self.map.station) <= .2)):
+            if s["review_kind"] != "CHARGE_RETRY":
+                self._invalidate("CHARGE_RETRY")
             return
         pending = s.get("detour")
         if not self._reviewable() or not self._recoverable():
@@ -285,19 +316,27 @@ class CorridorPatrol(Patrol):
             self._invalidate(s["review_kind"])
         try:
             route = self._check_route()
-            leg = route["segments"][s["idx"]]
-            original = leg["path"]
-            remaining = super()._next_path()
-            if (self.clock() < s.get("detour_after", 0.) and
-                    not clear(remaining, s.get("exclusions", []))):
-                return
-            path = self._candidate(original, remaining, s.get("exclusions", []))
-            distance_m = self._check_remaining(path, route)
+            if s["charge_id"] or s["early"]:
+                goal_kind, name = self._station_target()
+                original = s["return_path"]
+                path = remaining = self._station_path()
+                distance_m = self._check_station_path(path)
+            else:
+                leg = route["segments"][s["idx"]]
+                goal_kind, name = "PATROL", leg["name"]
+                original = self._patrol_path(leg)
+                remaining = super()._next_path()
+                if (self.clock() < s.get("detour_after", 0.) and
+                        not clear(remaining, s.get("exclusions", []))):
+                    return
+                path = self._candidate(original, remaining, s.get("exclusions", []))
+                distance_m = self._check_remaining(path, route)
         except ValueError:
             self._hold("INTERVENTION")
             return
         kind = "DETOUR" if path != remaining else s["review_kind"]
-        proposal = dict(kind=kind, index=s["idx"], name=leg["name"], original=original,
+        proposal = dict(kind=kind, index=s["idx"], name=name, original=original,
+                        goal_kind=goal_kind, charge_id=s["charge_id"],
                         path=path, pose=[*o.xy, o.yaw], map_version=self.map.version,
                         run_id=s["run_id"], attempt=s["attempt"], route_token=route["token"],
                         sequence=s["review_seq"], obstacles=s.get("exclusions", []),
@@ -316,6 +355,7 @@ class CorridorPatrol(Patrol):
                 require(action == "resume" and s["charge_id"] and "detour_token" not in args and
                         self._reviewable() and self.obs.station_available and
                         math.dist(self.obs.xy, self.map.station) <= .2, "INTERVENTION")
+                s["station_review"] = dict(kind="CHARGE_RETRY")
                 s["review_kind"] = None
             elif s.get("review_kind"):
                 review = s.get("detour")
@@ -328,9 +368,15 @@ class CorridorPatrol(Patrol):
                         and review["run_id"] == s["run_id"] and review["attempt"] == s["attempt"]
                         and review["index"] == s["idx"] and review["sequence"] == s["review_seq"]
                         and review["obstacles"] == s.get("exclusions", []), "DETOUR_CHANGED")
-                self.check_alignment(review, [*self.obs.xy, self.obs.yaw])
-                s["amendment"] = review
-                self._check_remaining(self._next_path(), route)
+                if s["charge_id"] or s["early"]:
+                    require(review["goal_kind"] != "PATROL", "DETOUR_CHANGED")
+                    s["station_review"] = review
+                    self._station_path()
+                else:
+                    require(review["goal_kind"] == "PATROL", "DETOUR_CHANGED")
+                    self.check_alignment(review, [*self.obs.xy, self.obs.yaw])
+                    s["amendment"] = review
+                    self._check_remaining(self._next_path(), route)
                 self.event("PATH_APPROVED", index=s["idx"], token=review["token"], kind_of_path=review["kind"])
                 s.update(detour=None, review_kind=None, lost=False)
             else:
@@ -382,6 +428,8 @@ class CorridorPatrol(Patrol):
             if s["phase"] == "NAV" and not self.step_allowed(o.xy, o.xy):
                 return self._hold("INTERVENTION")
         super()._advance()
+        if s["phase"] in ("NAV", "DOCK"):
+            s.pop("station_review", None)
         if s["goal"] and not clear(s["goal"]["path"], s.get("exclusions", [])):
             self._wait_for_route()
 

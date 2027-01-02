@@ -10,6 +10,9 @@ extern "C" {
 
 // SIM only. Full IF-12 group, FL/FR/RL/RR, three joint-side targets per leg.
 bool hn_sim_targets_valid(const hn_target axes[HN_AXES]);
+// Joint measurements use the model envelope, not the target or support pose.
+bool hn_sim_measurement_valid(unsigned slot, const hn_feedback_axis *sample);
+bool hn_sim_travel_valid(int16_t previous, int16_t position, uint64_t before_us, uint64_t now_us);
 
 #ifdef __cplusplus
 }

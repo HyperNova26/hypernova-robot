@@ -21,7 +21,10 @@ class SensorGateway(SimGateway):
             # The global costmap must have observed the clearance interval too.
             clear_since = estimator.last_scan - status["clear_s"]
             grid = self.sim.campus_monitor.guard.evidence
-            status["ready"] = grid.get("stamp_ns", 0) >= round(clear_since * 1e9)
+            # CampusGuard clears its evidence on expiry. Even when the
+            # corridor has cleared, missing evidence cannot release a hold.
+            stamp = grid.get("stamp_ns") if grid is not None else None
+            status["ready"] = type(stamp) is int and stamp > 0 and stamp >= round(clear_since * 1e9)
         return status
 
     def _observation(self, connected):
@@ -32,8 +35,11 @@ class SensorGateway(SimGateway):
         return observed
 
     def _command(self, request_id, action, params):
+        if action not in ("resume", "return", "arm"):
+            # Withdrawal does not require proof that it is safe to move.
+            return super()._command(request_id, action, params)
         status = self._status()
-        release = action in ("resume", "return", "arm") and status["latched"]
+        release = status["latched"]
         if release:
             expected = "resume" if self.patrol.state["run_id"] else "arm"
             check(action == expected and status["ready"], status["reason"])

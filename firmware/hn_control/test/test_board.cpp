@@ -133,7 +133,7 @@ struct Rig {
     CHECK(b.now_us == boot);
     b.bus_off_brake_only = true;  // Original M29 brake-sweep comparison.
     hn_sim_supply(&b, boot);
-    for (unsigned i = 0; i < HN_AXES; ++i) motors[i].id = i % 3;
+    for (unsigned i = 0; i < HN_AXES; ++i) motors[i] = m22::standing_motor(i);
     for (unsigned leg = 0; leg < HN_LEGS; ++leg) {
       CHECK(!hn_board_arm(&b, true, boot));
       CHECK(hn_board_flushed(&b, port(leg), boot));
@@ -189,7 +189,7 @@ struct Rig {
     CHECK(b.uart[leg].phase == HN_UART_WAIT_TC && b.uart[leg].de);
     CHECK(hn_board_irq(&b, port(leg), e.tx.ticket, HN_UART_TC, t+43) == HN_UART_OK);
     CHECK(b.uart[leg].phase == HN_UART_RX && !b.uart[leg].de);
-    CHECK(motors[slot].exchange(e.tx.bytes, sizeof e.tx.bytes, e.rx, sizeof e.rx));
+    CHECK(motors[slot].exchange(e.tx.bytes, sizeof e.tx.bytes, e.rx, sizeof e.rx, 0, t));
   }
 
   void finish(const Exchange &e, uint64_t t) {
@@ -216,7 +216,7 @@ struct Rig {
     for (unsigned i = 0; i < HN_LEGS; ++i) {
       CHECK(hn_board_irq(&b, port(i), e[i].tx.ticket, HN_UART_TC, t+43) == HN_UART_OK);
       CHECK(!b.uart[i].de);
-      CHECK(motors[3*i+axis].exchange(e[i].tx.bytes, HN_MOTOR_TX_LEN, e[i].rx, HN_MOTOR_RX_LEN));
+      CHECK(motors[3*i+axis].exchange(e[i].tx.bytes, HN_MOTOR_TX_LEN, e[i].rx, HN_MOTOR_RX_LEN, 0, t));
     }
     if (old) {
       const auto leg = old->slot/3;

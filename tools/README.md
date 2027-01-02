@@ -13,6 +13,9 @@
 ## 단일 기체 SIM 검사
 
 저장소 루트에서 `python3 -B tools/verify_sim.py`로 합성 임무·계층·수신 설정·웹 시험을 실행합니다.
+MuJoCo와 `HN_DATA_DIR`(기본 `~/hypernova-data`)의 캠퍼스 v3 지도·금지층·지형 제외층이 있으면
+[두 기본 경로의 위치 추정과 정지 구역 검사](m48_sim/test_campus_position.py)도 수행합니다. 입력이 없으면 이 검사만 건너뜁니다.
+이 검사는 거리 센서와 주행거리계 모의 입력을 사용합니다. 12축 전체 경로는 `bash ros_pkgs/hn_patrol/test/verify_sim.sh --route12`로 따로 판정합니다.
 `--full --check`로 통합 환경을 먼저 확인하고 `--full`로 CPU 에뮬레이션, 위치 복구, 12축 순찰과 수신 진단을 연결합니다.
 [인수인계 안내](../docs/architecture/m44-handoff.md)에 의존성, 실행 결과와 개별 재현 방법을 정리했습니다.
 

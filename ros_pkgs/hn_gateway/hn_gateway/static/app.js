@@ -68,6 +68,7 @@ const labels = {
   DUPLICATE_WAYPOINT: "방문 지점마다 다른 이름을 입력하세요.",
   SIM_SINGLE_TRIAL: "이번 시험에는 임무 한 건만 등록할 수 있습니다.",
   MOTOR_CRC: "가상 모터 응답 CRC 오류",
+  MOTOR_RANGE: "가상 관절 측정 범위 이탈",
   SUPPORT_INVALID: "지지 자세 관측 누락",
   PHYSICAL_LIMIT: "기체 접촉 또는 관절 범위 이탈",
   UNSUPPORTED_MOTION: "지원하지 않는 보행 명령",
@@ -736,11 +737,12 @@ function diagnosticText(d) {
     return [d.board, "CAN 단절", stamp, "축·제동·지지 미확인", lock].join(" · ");
   const source = d.source === "RECONCILED_LOG" ? "복구 후 보드 기록 대조" : "가상 보드";
   const fault = { POLICY_REFUSED: "보행 명령 거부", MOTOR_CRC: "응답 CRC 오류", BRAKE_TIMEOUT: "제동 응답 시간 초과",
-    MOTOR_ERROR: "모터 오류", CAN_BUS_OFF: "CAN 단절", INTERLOCK: "출력 차단", LINK_FAULT: "제어 링크 오류" }[d.fault];
+    MOTOR_ERROR: "모터 오류", MOTOR_RANGE: "관절 측정 범위 이탈", CAN_BUS_OFF: "CAN 단절",
+    INTERLOCK: "출력 차단", LINK_FAULT: "제어 링크 오류" }[d.fault];
   const support = { PENDING: "지지 관측 중", SUPPORTED: "모의 지지 확인", UNSAFE: "모의 지지 실패",
     TIMEOUT: "관측 시간 초과", INVALID: "관측 무효" }[d.support];
   const local = { STABILIZING: "자세 안정화 중", QUIET: "관절 속도 기준 충족", INHIBITED: "자세 제어 중단" }[d.joint_motion];
-  const brakes = d.fault === "CAN_BUS_OFF" ? "제동 미요청 · 로컬 지지 " + d.local_support_rounds + "주기" :
+  const brakes = d.fault === "CAN_BUS_OFF" && !d.catch_requested ? "제동 미요청 · 로컬 지지 " + d.local_support_rounds + "주기" :
     local && !d.brake_axes ? "제동 미요청" : "제동 응답 " + d.brake_axes + "/12축";
   return [source + " " + d.board, stamp, fault || "고장 미확인", d.axes?.join(" · "),
     d.silent_legs?.length && "다리 전체 무응답 " + d.silent_legs.join(", "), local,

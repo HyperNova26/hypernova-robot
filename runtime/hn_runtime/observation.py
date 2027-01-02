@@ -5,6 +5,8 @@ from typing import Protocol
 
 import numpy as np
 
+from hn_policy.limits import sim_measurement_limits
+
 from .feedback import DeviceFeedback, ROUND_US
 
 
@@ -12,6 +14,8 @@ from .feedback import DeviceFeedback, ROUND_US
 JOINTS = tuple(f"{leg}_{axis}_joint" for axis in ("hip", "thigh", "calf")
                for leg in ("FL", "FR", "RL", "RR"))
 _ORDER = [leg * 3 + axis for axis in range(3) for leg in range(4)]
+_ANGLES, _SPEED, _EFFORT, _TRAVEL_MRAD_S, _DELTA_ERROR_NRAD = sim_measurement_limits()
+_MODEL = tuple((lo / 1000, hi / 1000) for lo, hi in _ANGLES)
 SCAN_US = 50_000
 _LENGTHS = dict(base_lin_vel_b=3, base_ang_vel_b=3, projected_gravity_b=3,
                 base_pos_z=1, height_scan=187, joint_pos=12, joint_vel=12)
@@ -79,6 +83,9 @@ class ObservationSource:
         _check(type(start_us) is int and start_us >= 0 and start_us % 1000 == 0, "invalid clock origin")
         self._port, self._start_us = port, start_us
         self._last_seq = 1
+        # One source per device session. Resetting policy or LiDAR state in
+        # this session must not erase the preceding joint measurement.
+        self._previous_feedback = None
         self.reset()
 
     def invalidate(self):
@@ -102,6 +109,22 @@ class ObservationSource:
                and all(isinstance(values, tuple) and len(values) == 12
                        and np.asarray(values).dtype.kind == "f" and np.isfinite(values).all()
                        for values in (feedback.q, feedback.dq, feedback.tau)), "stale joint observation")
+        # The upstream SIM model admits tracking error outside the command
+        # envelope. Apply its limits before a sensor read or a posture update.
+        _check(all(lo <= v <= hi for v, (lo, hi) in zip(feedback.q, _MODEL))
+               and all(abs(v) <= _SPEED / 1000 for v in feedback.dq)
+               and all(abs(v) <= _EFFORT / 1000 for v in feedback.tau),
+               "implausible joint measurement")
+        prior = self._previous_feedback
+        if prior is not None:
+            elapsed_ms = feedback.sample_ms - prior.sample_ms
+            _check(feedback.session == prior.session and elapsed_ms > 0, "stale joint observation")
+            # IF-12 carries the group acquisition tick, not host arrival time.
+            # The SIM uses a fixed per-axis offset within each host round.
+            travel = (_TRAVEL_MRAD_S * elapsed_ms * 1000 + _DELTA_ERROR_NRAD) / 1e9
+            _check(all(abs(q - old) <= travel for q, old in zip(feedback.q, prior.q)),
+                   "implausible joint displacement")
+        self._previous_feedback = feedback
         return now
 
     def observe(self, feedback: DeviceFeedback, seq: int):

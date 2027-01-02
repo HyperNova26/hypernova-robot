@@ -3,6 +3,7 @@
 from fractions import Fraction
 import hashlib
 import json
+import math
 from pathlib import Path
 
 
@@ -35,6 +36,35 @@ def profile():
     data = (Path(__file__).resolve().parents[2] / PROFILE).read_bytes()
     require(hashlib.sha256(data).hexdigest() == PROFILE_SHA256, f"unexpected input digest: {PROFILE}")
     return json.loads(data, object_pairs_hook=unique)
+
+
+def sim_measurement_limits():
+    """Joint-side IF-12 measurement bounds, independent of command limits and physical calibration."""
+    config = profile()
+    actuator = config["actuator"]
+    require(config["scope"]["hardware_approved"] is False and actuator["calf_belt_ratio"] == 1,
+            "expected uncalibrated simulation profile")
+    gear = actuator["gear_ratio"]
+    # Each measurement is rounded first on the GO wire, then to an IF-12
+    # integer. Include at most half of each quantization step, never clip.
+    angle_unit = 6.28318 / (32768 * gear)
+    speed_unit = 6.28318 / (256 * gear)
+    torque_unit = gear / 256
+
+    def upper(value, unit):
+        return math.floor(1000 * (value + unit / 2) + .5)
+
+    angles = []
+    for name in SLOTS:
+        lo, hi = config["joints"][name]["upstream_model_rad"]
+        angles.append((-upper(-lo, angle_unit), upper(hi, angle_unit)))
+    velocity = actuator["simulation_velocity_limit_rad_s"]
+    # Two positions together can differ by one GO step plus one IF-12
+    # milliradian purely from rounding. Use nanoradians for integer MCU math.
+    delta_error_nrad = 1_000_000 + math.ceil(angle_unit * 1_000_000_000)
+    return (tuple(angles), upper(velocity, speed_unit),
+            upper(actuator["simulation_peak_effort_Nm"], torque_unit),
+            mrad(velocity), delta_error_nrad)
 
 
 def outside(rows, pose):

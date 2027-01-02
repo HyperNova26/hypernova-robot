@@ -20,12 +20,23 @@ struct VirtualMotor {
   double q{}, dq{}, tau{};
   RotorCommand last{};
   unsigned received{};
+  std::uint64_t previous_us{};
 
   // Inject a three-bit motor error in an otherwise valid response.
   // Bad requests leave both the endpoint and the response buffer unchanged.
   bool exchange(const std::uint8_t *tx, std::size_t tx_len,
-                std::uint8_t *rx, std::size_t rx_len, std::uint8_t error = 0);
+                std::uint8_t *rx, std::size_t rx_len, std::uint8_t error = 0,
+                std::uint64_t now_us = 0);
 };
+
+// A zeroed rotor is outside the SIM calf range. Start the four buses in a
+// plausible posture with a small tracking error, independent of target bytes.
+inline VirtualMotor standing_motor(unsigned slot) {
+  constexpr double pose[] = {0., .81, -1.4};
+  const auto id = static_cast<std::uint8_t>(slot % 3);
+  const int sign = (slot / 3) % 2 ? -1 : 1;
+  return {id, sign * ((id + 1) / 1000. + 6.33 * pose[id])};
+}
 
 // For injecting internally consistent ID, mode and sensor faults in a 16-byte reply.
 void seal_feedback(std::uint8_t rx[16]);

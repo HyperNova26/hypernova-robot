@@ -25,14 +25,15 @@ def feedback(seq, *, error=0, mask=7, offset=0):
     previous = seq - 1
     stamp = (START + (previous - 1) * PERIOD) // 1000
     frames = [frame(seq, struct.pack("<III24x", stamp, previous, previous))]
+    q = [(0, 800, -1500)[i % 3] + i for i in range(12)]
     for leg in range(4):
-        axes = b"".join(struct.pack("<hhhhH", i, -i, 0, 320, error)
+        axes = b"".join(struct.pack("<hhhhH", q[i], -i, 0, 320, error)
                         for i in range(3 * leg, 3 * leg + 3))
         frames.append(frame(seq, struct.pack("<I30sBB", stamp + offset, axes, mask, 0), leg))
     return dict(ok=True, valid=True, sample_ms=stamp, applied=previous, accepted=previous,
                 confirmed=previous, faults=0, rejection=0, stop=0, sent=4095, answered=4095,
                 brake_sent=0, brake_answered=0, brake_failed=0, failed_slot=255, detail=0,
-                q=[i / 1000 for i in range(12)], dq=[-i / 1000 for i in range(12)],
+                q=[v / 1000 for v in q], dq=[-i / 1000 for i in range(12)],
                 tau=[0] * 12, if12=frames)
 
 
@@ -92,9 +93,9 @@ def test_body_frame_axis_order_and_original_acquisition_times(world):
         assert np.array_equal(state["projected_gravity_b"], [0., 0., -1.])
         assert np.array_equal(state["base_pos_z"], [.33])
         assert np.array_equal(state["height_scan"], np.full(187, world.lidar.count))
-        q = np.array([0, 3, 6, 9, 1, 4, 7, 10, 2, 5, 8, 11]) / 1000
-        assert np.array_equal(state["joint_pos"], q)
-        assert np.array_equal(state["joint_vel"], -q)
+        order = np.array([0, 3, 6, 9, 1, 4, 7, 10, 2, 5, 8, 11])
+        assert np.array_equal(state["joint_pos"], (np.repeat([0, 800, -1500], 4) + order) / 1000)
+        assert np.array_equal(state["joint_vel"], -order / 1000)
     obs.reset()
     assert not obs.stamps and obs.observed_ms is None
     state = obs.sample(at(world, 9), 9)

@@ -115,3 +115,18 @@ def test_phase_is_aligned_once_while_stopped():
     with pytest.raises(ValueError):
         cadence.align(now)
     assert cadence.wait() == now+33*MS
+
+
+@pytest.mark.parametrize("delay, skipped", [(10*MS-1, 0), (10*MS, 1), (12*MS, 1), (30*MS, 2)])
+def test_late_sample_consumes_its_publication_interval_only_once(delay, skipped):
+    clock = Clock()
+    cadence = Cadence(clock=clock.read, sleep=clock.sleep)
+    cadence.align(clock.now - 10*MS)
+    first = cadence.wait()
+    clock.now += 20*MS + min(delay, 12*MS)
+    assert cadence.wait() == first + 20*MS
+    clock.now = first + 20*MS + delay  # Include time spent handing off state.
+    cadence.sampled(clock.now)
+    assert cadence.skipped == skipped and not clock.sleeps
+    assert cadence.wait() == first + (2 + skipped)*20*MS
+    assert cadence.wait() == first + (3 + skipped)*20*MS

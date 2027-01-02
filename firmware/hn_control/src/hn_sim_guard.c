@@ -4,6 +4,28 @@
 
 _Static_assert(sizeof(position_mrad) / sizeof(position_mrad[0]) == HN_AXES,
                "IF-12 slot count mismatch");
+_Static_assert(sizeof(measured_mrad) / sizeof(measured_mrad[0]) == HN_AXES,
+               "IF-12 measurement count mismatch");
+
+bool hn_sim_measurement_valid(unsigned slot, const hn_feedback_axis *v)
+{
+    return slot < HN_AXES && v && !v->fault &&
+           v->q_mrad >= measured_mrad[slot][0] && v->q_mrad <= measured_mrad[slot][1] &&
+           v->dq_mrad_s >= -MEASURED_SPEED_MRAD_S && v->dq_mrad_s <= MEASURED_SPEED_MRAD_S &&
+           v->tau_mNm >= -MEASURED_EFFORT_MNM && v->tau_mNm <= MEASURED_EFFORT_MNM;
+}
+
+bool hn_sim_travel_valid(int16_t previous, int16_t position, uint64_t before_us, uint64_t now_us)
+{
+    if (now_us <= before_us) return false;
+    const int32_t delta = (int32_t)position - previous;
+    const uint64_t distance = (uint64_t)(delta < 0 ? -delta : delta) * 1000000u;
+    // Both terms are nanoradians. Compute minimum time to avoid multiplying
+    // an unbounded elapsed time and to retain sub-millisecond precision.
+    return distance <= DELTA_ERROR_NRAD ||
+           now_us - before_us >= (distance - DELTA_ERROR_NRAD + MAX_VELOCITY_MRAD_S - 1) /
+                                 MAX_VELOCITY_MRAD_S;
+}
 
 bool hn_sim_targets_valid(const hn_target axes[HN_AXES])
 {

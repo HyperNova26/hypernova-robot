@@ -6,6 +6,7 @@ from unittest.mock import Mock
 import pytest
 
 from hn_gateway.sensor_gateway import SensorGateway
+from hn_patrol.campus_guard import CampusGuard
 from hn_patrol.engine import Observation, Patrol
 from hn_patrol.route import CampusMap
 
@@ -54,3 +55,32 @@ def test_hold_cannot_be_bypassed_by_return_or_old_resume(app):
         with pytest.raises(ValueError, match="OBSTACLE_BLOCKED"):
             app._command("blocked", action, {})
     app.sim.sensors.estimator.resume.assert_not_called()
+
+
+def test_costmap_expires_after_corridor_clears_stop_and_poll_still_work(app):
+    w, d = app.sim, app.driver
+    d.goal = d.handle = None
+    d.cancel_unconfirmed = False
+    d.actions = d.canceled = 0
+    d.events, d.diag = [], {}
+    d.motion = SimpleNamespace(active=False, mode=0, reason="STOP", generation=0)
+    w.blocked_reason, w.sensor_stop_confirmed, w.step = "", lambda: True, Mock()
+    token = app.handle("claim", body={"operator": "test"})["token"]
+    app.patrol.map.sim_nogo = True
+    guard = w.campus_monitor.guard = CampusGuard(app.patrol.map)
+    guard._gid = b"map"
+    guard._reject("NAV2_COSTMAP_STALE")
+    app.patrol.campus_status = lambda: dict(ready=False, reason=guard.reason)
+    assert guard.evidence is None
+    state = app.handle("state", token)
+    assert not state["nav2"]["sensors"]["ready"]
+    assert not state["nav2"]["ready"]
+    app.handle("command", token, {"action": "stop", "request_id": "stale-stop"})
+    app.tick(app.period)
+    w.step.assert_called_once()
+    after = app.handle("state", token)
+    assert after["queue_state"] == "HELD"
+    assert after["nav2"]["reason"] == "NAV2_COSTMAP_STALE"
+    with pytest.raises(ValueError, match="OBSTACLE_BLOCKED"):
+        app._command("stale-arm", "arm", {})
+    w.sensors.estimator.resume.assert_not_called()

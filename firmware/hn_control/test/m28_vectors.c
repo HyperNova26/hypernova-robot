@@ -194,11 +194,11 @@ static int scenario(hn_identity id, uint32_t *words)
     for (unsigned axis = 0; axis < 3; ++axis) {
         hn_transmission tx[HN_LEGS];
         const uint32_t now = t + 400 + 110*axis;
-        uint8_t rx[HN_MOTOR_RX_LEN] = {0};
-        reply_bytes((uint8_t)axis, HN_MOTOR_FOC, NULL, rx);
+        uint8_t rx[HN_LEGS][HN_MOTOR_RX_LEN] = {{0}};
         for (unsigned leg = 0; leg < HN_LEGS; ++leg) {
             CHECK(hn_board_take(&b, port[leg], false, now, &tx[leg]));
             CHECK(tx[leg].ticket.slot == 3*leg+axis);
+            reply_bytes((uint8_t)axis, HN_MOTOR_FOC, &tx[leg].bytes[7], rx[leg]);
             digest = digest * 31u + hn_crc16(tx[leg].bytes, HN_MOTOR_TX_LEN);
         }
         for (unsigned leg = 0; leg < HN_LEGS; ++leg) {
@@ -210,7 +210,7 @@ static int scenario(hn_identity id, uint32_t *words)
             CHECK(!b.uart[leg].de && b.uart[leg].phase == HN_UART_RX);
         }
         for (unsigned leg = 0; leg < HN_LEGS; ++leg)
-            CHECK(hn_board_rx(&b, port[leg], tx[leg].ticket, now+70, rx, 8, false, false,
+            CHECK(hn_board_rx(&b, port[leg], tx[leg].ticket, now+70, rx[leg], 8, false, false,
                               now+70) == HN_SERIAL_PARTIAL);
         if (!axis) {
             CHECK(hn_board_rx(&b, port[0], prior, now+90, old, sizeof old, true, false, now+90)
@@ -218,7 +218,7 @@ static int scenario(hn_identity id, uint32_t *words)
             CHECK(!r->control.motion.answered && r->bus[0].used == 8 && b.uart[0].used == 8);
         }
         for (unsigned leg = 0; leg < HN_LEGS; ++leg)
-            CHECK(hn_board_rx(&b, port[leg], tx[leg].ticket, now+100, rx+8, 8, true, false,
+            CHECK(hn_board_rx(&b, port[leg], tx[leg].ticket, now+100, rx[leg]+8, 8, true, false,
                               now+100) == HN_SERIAL_COMPLETE);
     }
     CHECK(r->control.confirmed == 1 && r->control.motion.answered == HN_ALL_AXES);

@@ -142,7 +142,7 @@ class IntegratedRig(SensorRig):
             world.devices.latch_emergency()
         self.twist, self.scan = self._plant.read(drive)
         before = world.x, world.y
-        world.x, world.y, world.yaw = self.estimator.measure(t, self.twist, self.scan)
+        world.x, world.y, world.yaw = self.estimate(t)
         after = world.x, world.y
         guard = world.campus_monitor.guard
         if not guard.campus.free(*after) or not guard.campus._clear(before, after):
@@ -169,6 +169,9 @@ class IntegratedRig(SensorRig):
                      command=drive.command, base_pos_z=data.qpos[2], height_hits_z=hits)
         world.status.publish(world.estimator.update(state, t))
         return drive.fault or fault
+
+    def estimate(self, t):
+        return self.estimator.measure(t, self.twist, self.scan)
 
     def save(self):
         if self.stream:

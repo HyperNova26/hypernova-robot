@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <fstream>
 #include <iostream>
 #include <stdexcept>
@@ -129,6 +130,7 @@ struct Rig {
     transmit(wave, second);
     hn_board_can_error(&b, HN_FDCAN_BUS_OFF, trip);
     CHECK(b.support.active && c.stop == HN_IO_FAULT && c.confirmed == 1 && c.rx.accepted == 2);
+    CHECK(!b.catch_requested);
     CHECK(!c.motion.answered && c.motion.sent == 0x249 && !b.runtime.armed && !c.rx.bound);
     flush();
     hn_transmission tx{};
@@ -340,6 +342,7 @@ void handover_transport(uint8_t board) {
     CHECK(x.b.runtime.armed && x.c.rx.active && !x.b.support.active);
     hn_board_watch(&x.b, expiry);
     CHECK(x.c.stop == HN_LINK_FAULT && x.c.confirmed == 1);
+    CHECK(x.b.catch_requested && x.b.requested_us == expiry);
     CHECK(hn_board_push(&x.b, &lost, second, expiry) == HN_FDCAN_FAULT);
     x.locked();
   }
@@ -352,7 +355,7 @@ void handover_transport(uint8_t board) {
     x.service(t);
     CHECK(hn_board_push(&x.b, &p, second, t) == HN_FDCAN_HANDOVER);
     CHECK(hn_board_push(&x.b, &p, t+100, t+100) == HN_FDCAN_FILTERED);
-    CHECK(x.b.support.first_us == t && x.b.support.active && !x.b.runtime.armed);
+    CHECK(x.b.support.first_us == t && x.b.support.active && !x.b.runtime.armed && !x.b.catch_requested);
     x.service(t+HN_GROUP_US);
     hn_board_watch(&x.b, t+HN_GROUP_US);
     CHECK(!x.b.support.active && x.b.catch_requested && x.b.requested_us == t+HN_GROUP_US);
@@ -406,6 +409,111 @@ void axis_trial(uint8_t board, unsigned slot, const std::string &name, std::ostr
   x.record(out, name, slot);
 }
 
+void implausible_measurement(uint8_t board, unsigned slot, unsigned field, bool initial) {
+  Rig x(board);
+  auto &b = x.b;
+  if (!initial) x.prime();
+  const auto start = initial ? first : second;
+  x.service(start);
+  x.command(initial ? 1 : 2, start);
+  for (unsigned i = 0; i < slot%3; ++i) x.complete(i, start + 110*i, false);
+  const auto t = start + 110*(slot%3);
+  auto wave = x.start(slot%3, t, false);
+  if (field == 0) x.motor[slot].q = initial ? 24. : 48.;
+  x.transmit(wave, t);
+  auto &e = wave[slot/3];
+  if (field) {
+    const unsigned offset = field == 1 ? 5 : 3;
+    const uint16_t raw = field == 1 ? 8000 : 1000;  // 31 rad/s or 24.7 Nm joint-side.
+    e.rx[offset] = uint8_t(raw);
+    e.rx[offset+1] = uint8_t(raw >> 8);
+    m22::seal_feedback(e.rx);
+  }
+  const auto trip_us = t+100;
+  CHECK(x.receive(e, trip_us) == HN_SERIAL_FAULT);
+  CHECK(x.c.stop == HN_BAD_REPLY && x.c.detail == HN_MOTOR_RANGE && x.c.failed_slot == slot);
+  CHECK(!x.c.motor_fault && !x.c.motor_errors && !(x.c.motion.answered & (1u << slot)));
+  CHECK(x.c.confirmed == (initial ? 0u : 1u) && x.c.rx.accepted == x.c.confirmed+1);
+  CHECK(b.catch_requested && b.requested_us == trip_us && !b.runtime.inhibited);
+  x.locked();
+  hn_frame report[1+HN_LEGS]{};
+  CHECK(hn_board_stage(&b, 1, trip_us) && hn_board_deliver(&b, report, trip_us));
+  for (unsigned i = 0; i <= HN_LEGS; ++i) {
+    hn_message m{};
+    CHECK(hn_decode(&report[i], &m));
+    CHECK(i ? !m.body.fb.valid : (m.body.status.fault_bits && m.body.status.applied == x.c.confirmed));
+  }
+  x.flush();
+  hn_transmission tx[HN_LEGS]{};
+  CHECK(hn_board_protect(&b, trip_us+HN_REPLY_US, tx) == 15);
+  for (const auto &p : tx) CHECK(p.ticket.mode == HN_MOTOR_BRAKE);
+  hn_board_power(&b, false, trip_us+HN_REPLY_US+1);
+  CHECK(b.runtime.inhibited && b.requested_us == trip_us && x.c.stop == HN_BAD_REPLY);
+  x.locked();
+}
+
+// FL hip, synthetic positive direction and 1 mrad rotor zero. Recompute
+// the actual motor CRC without telling either receiver that this is a test.
+void set_hip(Exchange &e, int q_mrad) {
+  const auto raw = uint32_t(std::lround((1 + q_mrad * 6.33) * 32768. / 6283.18));
+  e.rx[5] = e.rx[6] = 0;
+  for (unsigned i = 0; i < 4; ++i) e.rx[7+i] = uint8_t(raw >> (8*i));
+  m22::seal_feedback(e.rx);
+}
+
+void travel_trial(uint8_t board, unsigned elapsed, int from, int to, bool allowed) {
+  Rig x(board);
+  x.service(first);
+  x.command(1, first);
+  auto initial = x.start(0, first, false);
+  x.transmit(initial, first);
+  set_hip(initial[0], from);
+  for (const auto &e : initial) CHECK(x.receive(e, first+100) == HN_SERIAL_COMPLETE);
+  for (unsigned i = 1; i < 3; ++i) x.complete(i, first+110*i, false);
+  const auto t = first+elapsed;
+  x.service(t);
+  x.command(2, t);
+  auto wave = x.start(0, t, false);
+  x.transmit(wave, t);
+  set_hip(wave[0], to);
+  // Vary callback latency so it cannot give extra budget or shrink it.
+  const auto event = t + (allowed ? 83 : 249);
+  CHECK(x.receive(wave[0], event) == (allowed ? HN_SERIAL_COMPLETE : HN_SERIAL_FAULT));
+  if (allowed) {
+    CHECK(x.c.stop == HN_RUN && x.c.measured[0].q_mrad == to);
+  } else {
+    CHECK(x.c.stop == HN_BAD_REPLY && x.c.detail == HN_MOTOR_RANGE && x.c.failed_slot == 0);
+    CHECK(x.c.measured[0].q_mrad == from && x.c.confirmed == 1 && !x.c.motion.answered);
+    CHECK(x.b.catch_requested && x.b.requested_us == event);
+    x.soft_abort();
+  }
+}
+
+void travel_guard(uint8_t board) {
+  travel_trial(board, 20000, -950, 950, false);
+  travel_trial(board, 20000, 950, -950, false);
+  for (const unsigned dt : {10000u, 20000u, 30000u}) {
+    const int limit = int(30 * dt / 1000) + 1;
+    travel_trial(board, dt, 0, limit, true);
+    travel_trial(board, dt, 0, limit+1, false);
+  }
+  // Local support inherits the last host samples. A pose can be within
+  // the support envelope yet unreachable in the first sub-ms handover.
+  Rig x(board);
+  x.prime();
+  const uint32_t t = first+350;
+  hn_board_can_error(&x.b, HN_FDCAN_BUS_OFF, t);
+  CHECK(x.b.support.active && !x.b.catch_requested);
+  x.flush();
+  auto wave = x.start(0, t+250, true);
+  x.transmit(wave, t+250);
+  set_hip(wave[0], 100);
+  CHECK(x.receive(wave[0], t+350) == HN_SERIAL_FAULT);
+  CHECK(!x.b.support.active && x.b.support.detail == HN_MOTOR_RANGE && x.b.catch_requested);
+  CHECK(x.c.stop == HN_IO_FAULT && x.c.confirmed == 1);
+  x.locked();
+}
+
 void gate(uint8_t board, const std::string &name, std::ostream &out) {
   Rig x(board);
   auto &b = x.b;
@@ -422,10 +530,14 @@ void gate(uint8_t board, const std::string &name, std::ostream &out) {
   if (name != "dma") hn_board_can_error(&b, name == "loss" ? HN_FDCAN_LOSS : HN_FDCAN_BUS_OFF, b.now_us);
   const bool rail_fault = name == "no_power" || name == "old_power";
   CHECK(x.c.stop == (rail_fault ? HN_INTERLOCK : HN_IO_FAULT) && !b.support.active);
+  CHECK(b.catch_requested == (name != "missing"));
+  if (b.catch_requested) CHECK(b.requested_us == x.c.stopped_us);
+  const auto requested = b.requested_us;
   x.locked();
   // A fresh power observation and a second CAN error cannot upgrade a stop.
   hn_board_can_error(&b, HN_FDCAN_BUS_OFF, b.now_us);
   x.locked();
+  CHECK(b.requested_us == requested);
   x.record(out, name);
 }
 
@@ -502,10 +614,14 @@ int main(int argc, char **argv) {
     for (uint8_t board : {HN_PCBA, HN_R7}) {
       rail_monitor(board);
       handover_transport(board);
+      implausible_measurement(board, 0, 0, true);
+      travel_guard(board);
       for (const auto &name : {"seq", "boot", "mcu_boot", "generation", "fifo", "busy", "range",
                                "early", "stale", "old_power", "cut", "can", "interlock"})
         handover(board, name);
       for (unsigned slot = 0; slot < HN_AXES; ++slot) {
+        for (unsigned field = 0; field < 3; ++field)
+          implausible_measurement(board, slot, field, false);
         for (const auto &name : {"crc", "motor_error", "timeout"}) {
           axis_trial(board, slot, name, out);
           ++axes;
@@ -523,6 +639,7 @@ int main(int argc, char **argv) {
     }
     out.close();
     std::cout << "M38 rail monitor passed on PCBA and R7\n";
+    std::cout << "SIM measurement rejection passed: 74 CRC-valid faults and latched support requests\n";
     std::cout << "M45 IF-12 host handover passed on PCBA and R7\n";
     std::cout << "M30 support SIM passed: " << axes << " axis and " << gates << " system trials\n";
   } catch (const std::exception &e) {
