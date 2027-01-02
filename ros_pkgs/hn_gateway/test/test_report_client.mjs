@@ -8,6 +8,19 @@ const src = readFileSync(new URL("../../../runtime/cloud/static/cloud.js", impor
 const body = src.slice(src.indexOf("async function report("), src.indexOf("function request("));
 const client = request => vm.runInNewContext(body + "\nreport", {request, atob, TextDecoder});
 
+test("joint lookup must match both the requested mission and exact SIM step", async () => {
+  const id = "run_1", key = id + "/joints/10";
+  const read = frame => client((op, path) => {
+    assert.equal(op, "report");
+    assert.equal(path, key);
+    return { run: { id }, step: 10, frame };
+  })(key);
+  assert.equal((await read({run_id: id, step: 10})).frame.step, 10);
+  assert.equal((await read(null)).frame, null);
+  for (const frame of [{run_id: id, step: 11}, {run_id: "other", step: 10}, undefined])
+    await assert.rejects(read(frame), /실행 ID/);
+});
+
 test("report pages preserve UTF-8 across split characters and require a single snapshot", async () => {
   const run = "trial_4", token = "grant";
   const doc = {run: {id: run}, samples: ["한".repeat(30000)]};

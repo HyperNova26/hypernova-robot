@@ -286,6 +286,8 @@ if [[ $milestone == m3[456] ]]; then node "$gateway/test/test_m34_diagnostics.mj
 if [[ $milestone == m36 ]]; then
     node "$gateway/test/test_m36_ui.mjs"
     node "$gateway/test/test_m42_ui.mjs"
+    node "$gateway/test/test_m48_handoff.mjs"
+    node "$gateway/test/test_report_client.mjs"
     node "$gateway/test/test_nav_failure.mjs"
 fi
 if [[ $milestone == m3[3456] ]]; then

@@ -3,6 +3,7 @@
 import json
 import math
 
+from . import blackbox
 from .handoff import unfinished
 from .queue import decode_route, require
 from .store import Reader
@@ -13,6 +14,14 @@ def length(path):
 
 
 class ReportReader(Reader):
+    def joint_frame(self, run_id, step):
+        """Return only the requested cycle. A later sample must not cover a gap."""
+        require(self.one("SELECT id FROM runs WHERE id=?", run_id), "NO_RUN")
+        window = blackbox.page(self.db, run_id, after=step-1, limit=1)
+        frames = window and window["frames"]
+        frame = frames[0] if frames and frames[0]["step"] == step else None
+        return dict(run=dict(id=run_id), step=step, frame=frame)
+
     def _report_route(self, run, events):
         selected = [e["detail"] for e in events if e["kind"] == "SELECTED"]
         if not selected:
@@ -58,4 +67,5 @@ class ReportReader(Reader):
                       revision=route["revision"] if route else None,
                       charges=self.rows("SELECT * FROM charges WHERE run_id=? ORDER BY item_id", run_id))
         result["unfinished"] = unfinished(result)
+        result["blackbox"] = blackbox.summary(self.db, run_id)
         return result

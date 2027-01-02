@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """M36 free-body SIM, optical manual control and scan-derived corridor closure."""
+from functools import partial
 import math
 import socket
 
@@ -11,11 +12,14 @@ from hn_patrol.perception import Perception
 from hn_patrol.route import FRAME
 from hn_patrol.sim_mission import ANCHORS
 from hn_patrol.velocity_lease import sample_once
+from hn_policy.session import SLOTS
 from integrated_plant import PhysicalSensors
 from m33_gait import OmniTrot
 from m33_plant import PilotRig
 from m35_drive import Fixture
+from m36_blackbox import JointRecorder
 from m36_routes import campus_routes, first, intrusion, second
+from m38_feedback import decode_feedback
 from sensor_plant import dock_prior
 
 
@@ -122,6 +126,8 @@ class PatrolRig(PilotRig):
                          board=self.profile.board, **kwargs)
         self.timing = timing
         self.drive.monitor_supply()
+        decode = partial(decode_feedback, session=self.drive.device_session)
+        self.joints = stack.enter_context(JointRecorder(work/"patrol.db", self.profile.board, SLOTS, decode=decode))
         self._plant = CampusSensors(self.campus, self.case)
         self.estimator = Perception(self.campus, dock_prior(self.campus), bidirectional=True,
                                     independent_position=True)
@@ -142,6 +148,11 @@ class PatrolRig(PilotRig):
         self.closures = ScanClosures(self.campus)
         self.closure_update = None
         self.sent = {}
+
+    def record(self, world, intent, before):
+        super().record(world, intent, before)
+        if world.driver:
+            self.joints.capture(world.steps, world.driver.patrol.clock(), intent, self.drive)
 
     def observations(self, t):
         self.landmarks = self._plant.survey() if self.scan is not None else []

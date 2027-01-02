@@ -11,6 +11,14 @@ import subprocess
 import sys
 
 
+def report_target(key):
+    """Only allow a run ID or one bounded SIM cycle under that run."""
+    match = isinstance(key, str) and re.fullmatch(r"([a-zA-Z0-9_-]{1,128})(?:/joints/([1-9][0-9]{0,14}))?", key)
+    if not match:
+        raise ValueError("NO_RUN")
+    return match[1], int(match[2]) if match[2] else None
+
+
 @dataclass(frozen=True)
 class ReportSource:
     run_id: str
@@ -21,8 +29,7 @@ class ReportSource:
 
     @classmethod
     def capture(cls, patrol, run_id):
-        if not isinstance(run_id, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", run_id):
-            raise ValueError("NO_RUN")
+        report_target(run_id)
         if patrol.owner is None:
             # Only older, ephemeral fixtures lack a file. Copy the image on
             # the owner thread; the reader still never touches its connection.
@@ -70,7 +77,9 @@ def main(run_id, path, device, inode):
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA query_only=ON")
         db.execute("BEGIN")  # Pin run, events, route and samples to one WAL snapshot.
-        result = ReportReader(db).report(run_id)
+        reader = ReportReader(db)
+        run_id, step = report_target(run_id)
+        result = reader.report(run_id) if step is None else reader.joint_frame(run_id, step)
     encoded = json.dumps(result, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode()
     sys.stdout.buffer.write(encoded)
 

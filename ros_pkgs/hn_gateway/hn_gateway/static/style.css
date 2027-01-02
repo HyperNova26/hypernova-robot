@@ -612,6 +612,28 @@ hr {
 #report {
   overflow-wrap: anywhere;
 }
+#joint-step {
+  width: 8em;
+}
+.joint-table {
+  overflow-x: auto;
+  break-inside: avoid;
+}
+.joint-table table {
+  width: 100%;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  border-collapse: collapse;
+  text-align: right;
+}
+.joint-table :is(th, td) {
+  padding: 5px 3px;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--line);
+}
+.joint-table th:first-child {
+  text-align: left;
+}
 .panel-proof {
   display: flex;
   align-items: center;

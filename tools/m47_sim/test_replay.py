@@ -15,6 +15,7 @@ from . import replay
 def tree(tmp_path, monkeypatch):
     """Stub the expensive physics and SQLite work, keeping the recorded results independent."""
     monkeypatch.setattr(sys, "path", list(sys.path))
+    monkeypatch.setattr(replay, "verify_joints", lambda folder, board, ids: dict(frames_by_run=dict.fromkeys(ids, 1)))
     binary = tmp_path/"hn-m22.abcdefgh/sanitized/loop_bridge"
     binary.parent.mkdir(parents=True)
     binary.write_bytes(b"local SIM")
@@ -29,6 +30,7 @@ def tree(tmp_path, monkeypatch):
         for name in replay.MAP:
             (folder/"campus_v3"/name).write_text(name)
         (folder/"patrol.db").write_text(case)
+        (folder/"patrol.db.joints.sqlite3").write_text("axes-" + case)
         (folder/"bundle.json").write_text(json.dumps(bundle))
         (folder/"source.json").write_text(json.dumps({"guard_run_id": guard}))
         (folder/("m36.json" if case == "patrol" else "m42.json")).write_text(json.dumps({"case": case}))
@@ -63,6 +65,7 @@ def test_replay_complete(tree):
     assert tuple(result) == replay.CASES
     for case, item in result.items():
         assert item["evidence"]["patrol.db"] == item["restart"]["database_sha256"]
+        assert item["evidence"]["patrol.db.joints.sqlite3"] == replay.sha(tree/case/"patrol.db.joints.sqlite3")
         assert item["evidence"]["bus.jsonl.gz"] == replay.sha(tree/case/"bus.jsonl.gz")
 
 

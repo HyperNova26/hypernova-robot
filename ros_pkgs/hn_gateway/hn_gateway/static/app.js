@@ -1241,7 +1241,8 @@ function brief(event) {
     .filter(Boolean)
     .join(" · ");
 }
-const systemRun = (p) => p?.mode === "SIM" && ["M32-MuJoCo-Campus-v3", "M33-MuJoCo-Campus-v3", "M36-MuJoCo-Campus-v3"].includes(p.control);
+const systemRun = (p) => p?.mode === "SIM" &&
+  ["M32-MuJoCo-Campus-v3", "M33-MuJoCo-Campus-v3", "M36-MuJoCo-Campus-v3", "M42-MuJoCo-Campus-v3"].includes(p.control);
 const physicsRun = (p) => p?.mode === "SIM" && (String(p.control).startsWith("M26-") ||
   (systemRun(p) && p.joint_feedback === "IF12_GO_SIM_12"));
 function isCampusRun(run) {
@@ -1342,7 +1343,47 @@ function panelEvidence(data) {
   }
   return cards.length ? "<h2>모의 경고등 점검 증거</h2>" + cards.join("") : "";
 }
-function reportText(data) {
+function jointTable(frame, step) {
+  if (!frame || frame.axes?.length !== 12) return `<p>주기 ${step} · 12축 기록 없음</p>`;
+  const value = n => Number.isFinite(n) ? n.toFixed(3) : "—";
+  return `<p>주기 ${step} · SIM ${(frame.sim_ms/1000).toFixed(2)}초 · ${esc(label(frame.phase))}
+    · ${frame.command_valid ? "12축 목표" : "목표 일부 또는 전체 없음"}
+    · ${frame.feedback_valid ? "응답 확인" : "응답 미확인"} ${esc(label(frame.fault || ""))}</p>
+    <div class="joint-table"><table><thead><tr><th>관절</th><th>목표<br>rad</th><th>위치<br>rad</th>
+    <th>속도<br>rad/s</th><th>토크<br>N·m</th></tr></thead><tbody>${frame.axes.map(a =>
+      `<tr><th scope="row">${esc(a.joint)}</th><td>${value(a.target_rad)}</td>` +
+      [a.position_rad, a.velocity_rad_s, a.torque_nm].map(n => `<td>${value(frame.feedback_valid ? n : null)}</td>`).join("") +
+      "</tr>").join("")}</tbody></table></div>`;
+}
+function jointReport(data, interactive) {
+  const log = data.blackbox;
+  if (!log || log.run_id !== data.run.id || log.latest?.run_id !== data.run.id)
+    return physicsRun(data.run.provenance) ? "<p>12축 주기별 기록 없음</p>" : "";
+  const { first_step: start, last_step: end } = log;
+  const selected = data.jointSelection || { step: end, frame: log.latest };
+  return `<h2>12축 기록 · ${esc(log.board)} SIM</h2>
+    <p>주기 ${start}~${end} · 50 Hz · 응답 확인 ${log.confirmed_frames}/${log.frames} · 기록 누락 ${log.dropped}
+    · ${log.sealed ? "기록 종료" : "저장 완료 미확인"}</p>
+    ${interactive ? `<div class="rows"><label>주기 <input id="joint-step" type="number" min="${start}" max="${end}"
+      value="${selected.step}" step="1"></label>${btn("joints", data.run.id, "12축 조회", true)}</div>` : ""}
+    <div${interactive ? ' id="joint-frame"' : ""}>${jointTable(selected.frame, selected.step)}</div>`;
+}
+async function openJointFrame(id) {
+  const source = replay, log = source?.blackbox, stream = state.event_stream;
+  if (!log || id !== source.run.id || id !== log.run_id) return;
+  const step = $("joint-step").valueAsNumber;
+  if (!Number.isSafeInteger(step) || step < log.first_step || step > log.last_step)
+    throw Error(`${log.first_step}~${log.last_step} 사이의 주기를 입력하세요.`);
+  const result = await api("report/" + encodeURIComponent(id) + "/joints/" + step);
+  if (tab !== "history" || source !== replay || state.event_stream !== stream || $("joint-step").valueAsNumber !== step)
+    return;
+  const frame = result.frame;
+  if (result.run?.id !== id || result.step !== step || (frame !== null && (frame?.run_id !== id || frame.step !== step)))
+    throw Error("요청한 임무 또는 주기와 다른 기록입니다.");
+  source.jointSelection = { step, frame };
+  html("joint-frame", jointTable(frame, step));
+}
+function reportText(data, interactive = false) {
   const r = data.run;
   const campus = isCampusRun(r);
   const missingRoute = data.missed == null;
@@ -1359,6 +1400,7 @@ function reportText(data) {
     <p>주행 거리　${Number(data.distance_m || 0).toFixed(2)} m · 경로 ${esc(revision)} · ${esc(r.provenance.mode)}</p>
     ${campus ? campusReport(r.provenance) : r.provenance.mode === "SIM" ? "<p>ROS 2 · Nav2 자동 순찰 · 모의 점검</p>" : ""}
     <p>${physicsRun(r.provenance) ? "모의 관절 응답을 사용했습니다. 실기 영상은 없습니다." : "관절 피드백 · 실기 영상　자료 없음"}</p>
+    ${jointReport(data, interactive)}
     <h2>지점별 점검</h2>${lines(visited)}
     ${panelEvidence(data)}
     <h2>미점검 지점</h2>${lines(missingRoute ? ["실행 당시 경로를 확인할 수 없습니다."] : data.missed.length ? data.missed : ["없음"])}
@@ -1394,7 +1436,7 @@ async function openRun(id, at) {
       btn("pdf", id, "인쇄 · PDF 저장", true) +
       btn("close", id, "닫기", true) +
       "</div>" +
-      reportText(data),
+      reportText(data, true),
   );
   $("report").scrollIntoView({ block: "nearest" });
   scrub();
@@ -1505,6 +1547,7 @@ document.querySelector("aside").addEventListener("click", async (e) => {
     )
       await command(op, { route_id: id, token: route.token });
   } else if (op === "report") await openRun(b.dataset.id);
+  else if (op === "joints") await openJointFrame(b.dataset.id);
   else if (op === "jump") {
     const e = state.events.find((v) => v.id === id);
     await openRun(e.run_id, e.at);

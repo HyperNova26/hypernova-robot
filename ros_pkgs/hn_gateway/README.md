@@ -13,6 +13,38 @@ HYPER 한 대의 대기열과 실행 기록을 관리합니다. **MOCK**은 ROS 
 [M11 횡단 시험](../../docs/architecture/m11-campus-stress.md)에서도 같은 API를 사용합니다.
 위험을 감지하면 보류하고, 정지 및 통로 확인 전에는 일시정지로 화면 사유가 바뀌어도 재개와 귀환을 거절합니다.
 
+## 수동 개입 후 귀환과 임무별 관절 기록
+
+12축 SIM에서 수동 조종을 마치거나 전방이 막히면 먼저 정지를 확인합니다. 순찰을 이어 갈 수 있는지와 충전소까지 돌아갈 수 있는지를 따로 계산합니다.
+
+- 주황색 경로는 남은 순찰입니다. `resume`에는 `detour.token`을 `detour_token`으로 보냅니다.
+- 보라색 경로는 승인한 동선을 되짚는 조기 귀환입니다. **귀환 경로 승인**을 누르면 거리와 예비 10%p를 포함한 필요 잔량을 확인합니다. `return`에는 `return_review.token`을 `return_token`으로 보냅니다. 두 승인 모두 현재 실행 ID와 대기열 판본이 필요합니다.
+- `review_required`가 참이고 해당 경로가 없으면 그 방향으로 출발할 수 없습니다. 위치를 잃으면 위치 확인과 경로 재승인 절차를 먼저 거칩니다. 통로·잔량·방위·정지는 승인 시점과 첫 목표 발행 전에 다시 검사합니다. 승인된 귀환을 마치면 실행 사유는 `EARLY_RETURN`이고 남은 지점은 미점검, 다음 임무는 대기 상태입니다.
+
+**기록 → 결과와 재생 → 12축 기록**에서 마지막 주기를 확인하고 주기 번호를 입력해 이전 값을 조회합니다. 인쇄본에는 선택한 주기가 들어갑니다. 목표각은 모의 GO 드라이브가 해석한 값입니다. 위치·속도·토크는 그 주기의 IF-12 응답에서 읽습니다. 비활성 목표와 확인하지 못한 측정값은 대시로 표시합니다.
+
+- `GET /api/report/{run_id}`의 `blackbox`는 기록된 주기 범위, 저장 수, 응답 확인 수, 누락 수, 기록 종료 여부와 마지막 주기를 담습니다. 이전 실행에 파일이 없거나 읽을 수 없으면 `null`입니다.
+- `GET /api/report/{run_id}/joints/{step}`은 해당 주기 한 건을 반환합니다. 누락된 주기는 `frame: null`입니다. WSS에서는 같은 읽기 권한으로 `report`에 `{run_id}/joints/{step}`을 전달합니다. 조회는 조종권을 연장하지 않습니다.
+- 제어 루프는 50 Hz 표본을 크기가 제한된 큐에 넘깁니다. 별도 스레드가 IF-12 세션·순번·시각·CRC와 12축 값을 검사하고 저장합니다. `sealed`는 기록 종료 여부입니다. 임무 성공 여부와 `dropped`, `confirmed_frames`는 따로 확인합니다. 보관할 때는 SIM을 정상 종료한 뒤 같은 폴더의 `patrol.db`와 `patrol.db.joints.sqlite3`를 함께 복사합니다.
+
+### 전정대 단거리 12축 시험
+
+ROS 2 및 v3 자산을 준비한 뒤 첫 터미널에서 아래 명령으로 새 SIM을 시작합니다.
+
+```bash
+bash ros_pkgs/hn_patrol/test/verify_sim.sh --board L3_SIM --policy CampusTrot --m36 --serve --port 8836
+```
+
+두 번째 터미널에서는 NumPy, SciPy, aiohttp가 있는 Python 환경으로 아래 명령을 실행합니다. 임시 로컬 TLS 중계기에서 한 운영자가 두 임무를 등록하고, W1 점검 후 일시정지와 W 키 조종을 거쳐 귀환합니다. 조종권 요청 전의 새 SIM과 사용하지 않은 출력 경로가 필요합니다.
+
+```bash
+PYTHONPATH=runtime:ros_pkgs/hn_patrol:ros_pkgs/hn_patrol/test:ros_pkgs/hn_gateway \
+  python3 -B ros_pkgs/hn_gateway/test/reviewed_return_trial.py \
+    --url http://127.0.0.1:8836 --output /tmp/hn-return.json
+```
+
+도서관 W1의 잔량 부족과 전방 차단은 `ros_pkgs/hn_patrol/test/test_library_return.py`에서 지도·금지 마스크·지형 제외층과 모의 위치·잔량으로 재현합니다. 위 단거리 시험과 장거리 왕복의 판정은 구분합니다.
+
 ## M42 위치 복구
 
 [위치 복구 SIM](../../docs/architecture/m42-position-recovery.md)에서는 위치와 방위를 확인한 뒤 남은 경로를 따로 승인합니다.

@@ -4,6 +4,7 @@ import asyncio
 import base64
 import json
 from pathlib import Path
+import sys
 import tempfile
 import threading
 import time
@@ -22,12 +23,36 @@ class Reports(CloudFixture):
     async def asyncSetUp(self):
         database = tempfile.TemporaryDirectory(prefix="hn-history-")
         self.addCleanup(database.cleanup)
-        port = stationary_gateway(self, Path(database.name)/"patrol.db")
+        self.database = Path(database.name)/"patrol.db"
+        port = stationary_gateway(self, self.database)
         self.robot_options = ("--sim-port", str(port))
         p = self.local.patrol
         with p.transaction():
             p.write("INSERT INTO runs(id,name,status,provenance) VALUES('trip','도서관','HELD','{}')")
         await super().asyncSetUp()
+
+    async def test_operator_and_observer_get_only_the_exact_run_and_cycle(self):
+        from types import SimpleNamespace as Record
+        from test_sim_link import PKGS
+        with patch.object(sys, "path", [str(PKGS/"hn_patrol"/"test"), *sys.path]):
+            from m36_blackbox import JointRecorder
+        values = [i/100 for i in range(12)]
+        drive = Record(world=Record(drives=Record(target=Record(tolist=lambda: values))),
+                       report=dict(ok=True, valid=True, confirmed=7, applied=7, sample_ms=800,
+                                   q=values, dq=values, tau=values), seq=7, now=820000, halt=False, fault="")
+        with JointRecorder(self.database, "L3_SIM", list(map(str, range(12))),
+                           decode=lambda report, seq, now: Record(**report)) as log:
+            log.capture(40, 1., dict(run="trip", attempt=1, phase="NAV"), drive)
+        _, observer = await self.reader("observer")
+        summary = (await observer("report", "trip"))["blackbox"]
+        self.assertEqual(summary["frames"], 1)
+        self.assertEqual(summary["latest"]["axes"][-1]["position_rad"], .11)
+        for read in (observer, self.rpc):
+            reply = await read("report", "trip/joints/40")
+            self.assertEqual(reply["frame"], summary["latest"])
+            self.assertIsNone((await read("report", "trip/joints/39"))["frame"])
+            for key in ("other/joints/40", "trip/joints/0", "trip/joints/41/extra", "trip/../state"):
+                await read("report", key, status=400)
 
     async def test_large_snapshot_survives_live_changes_and_rejects_foreign_cursor(self):
         p = self.local.patrol

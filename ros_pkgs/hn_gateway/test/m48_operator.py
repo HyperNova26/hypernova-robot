@@ -18,6 +18,7 @@ import aiohttp
 
 from m36_http_trial import PatrolOperator
 from m42_http_trial import RecoveryOperator
+from hn_patrol.report_worker import report_target
 
 CLOUD = Path(__file__).resolve().parents[3] / "runtime/cloud"
 sys.path.insert(0, str(CLOUD))
@@ -153,7 +154,12 @@ data_dir = "robot"
                 result = await self.rpc("report_part", token, cursor, (200,), ws)
             result = json.loads(raw)
         if op == "report" and status == 200:
-            assert result["run"]["id"] == body
+            run, step = report_target(body)
+            assert result["run"]["id"] == run
+            if step is not None:
+                assert result["step"] == step
+                frame = result["frame"]
+                assert frame is None or (frame["run_id"] == run and frame["step"] == step)
         return result
 
     async def clip(self, report, store, folder):

@@ -3,12 +3,12 @@
 import base64
 from http.client import HTTPConnection, HTTPException
 import json
-import re
 import secrets
 from threading import Lock
 import time
 
 from hn_gateway.gateway import validate
+from hn_patrol.report_worker import report_target
 from report_pages import MAX_REPORT
 
 
@@ -84,8 +84,7 @@ class SimGatewayClient:
             connection.close()
 
     def report_snapshot(self, run_id):
-        if not isinstance(run_id, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", run_id):
-            raise ValueError("NO_RUN")
+        report_target(run_id)
         return self._request("report/" + run_id, report=True)
 
     def observe(self, token=""):

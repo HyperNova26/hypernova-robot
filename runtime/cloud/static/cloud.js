@@ -258,7 +258,10 @@ $("cloud-login").onsubmit = (event) => {
       }
       part = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(raw));
     }
-    if (part?.run?.id !== run) throw invalid();
+    const target = /^([a-zA-Z0-9_-]{1,128})(?:\/joints\/([1-9][0-9]{0,14}))?$/.exec(run);
+    if (!target || part?.run?.id !== target[1]) throw invalid();
+    if (target[2] && (part.step !== Number(target[2]) ||
+        (part.frame !== null && (part.frame?.step !== part.step || part.frame.run_id !== target[1])))) throw invalid();
     return part;
   }
 

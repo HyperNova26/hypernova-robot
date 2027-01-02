@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 """Recompute three trusted local SIM trials without writing to the recordings."""
 import gzip
+from contextlib import closing
 import json
 import os
 from pathlib import Path
+import sqlite3
 import subprocess
 import sys
 from zipfile import ZipFile
@@ -19,7 +21,7 @@ else:
     from .records import equal, loads, read
 
 CASES = ("recover", "mismatch", "patrol")
-FILES = ("audit.json", "restart.json", "source.json", "bundle.json", "patrol.db",
+FILES = ("audit.json", "restart.json", "source.json", "bundle.json", "patrol.db", "patrol.db.joints.sqlite3",
          "ticks.jsonl", "bus.jsonl.gz", "physics.npz")
 MAP = ("SOURCE_COMMIT", "map.yaml", "map.png", "keepout_mask.yaml", "keepout_mask.png",
        "sim_nogo.yaml", "sim_nogo.pgm")
@@ -62,6 +64,67 @@ def _validate_raw(folder, case):
     trial = read(folder/("m36.json" if case == "patrol" else "m42.json"))
     if trial["case"] != case:
         raise ValueError(f"{case} wrong trial")
+
+
+def verify_joints(folder, board, run_ids):
+    """Replay the successful two-job patrol against the independently saved GO and IF-12 frames."""
+    from hn_patrol.blackbox import page, summary
+    from hn_policy.limits import SLOTS
+    from m23_motor import Motors
+    from m38_feedback import SESSIONS, decode_feedback
+
+    def frames(db, run):
+        after = 0
+        while after is not None:
+            batch = page(db, run, after, 100)
+            if not batch:
+                raise ValueError("missing joint log")
+            yield from batch["frames"]
+            after = batch["next_after"]
+
+    peer, sent = Motors(), set()
+    counts = dict.fromkeys(run_ids, 0)
+    with (closing(sqlite3.connect((folder/"patrol.db").as_uri()+"?mode=ro", uri=True)) as db,
+          (folder/"ticks.jsonl").open("rb") as ticks, gzip.open(folder/"bus.jsonl.gz") as bus):
+        records = {run: frames(db, run) for run in run_ids}
+        for line in bus:
+            packet = loads(line)
+            if packet["op"] == "send":
+                for key, raw in packet["tx"].items():
+                    peer.accept(int(key), bytes.fromhex(raw), packet["us"]+43)
+                    sent.add(int(key))
+            if packet["op"] != "report" or not packet["valid"]:
+                continue
+            tick = loads(ticks.readline())
+            seq = tick["physics"]["seq"]
+            if sent != set(range(12)) or packet["confirmed"] != seq:
+                raise ValueError("incomplete patrol bus cycle")
+            sent.clear()
+            intent = tick["intent"]
+            run = intent and intent["run"]
+            if not run:
+                continue
+            state = decode_feedback(packet, seq+1, packet["sample_ms"]*1000+20000, session=SESSIONS[board])
+            sample = next(records[run], None) if run in records else None
+            if (not sample or sample["run_id"] != run or sample["seq"] != state.applied
+                    or sample["step"] != tick["step"] or sample["attempt"] != intent["attempt"]
+                    or sample["phase"] != intent["phase"] or not sample["command_valid"]
+                    or not sample["feedback_valid"]):
+                raise ValueError("patrol joint cycle mismatch")
+            for i, axis in enumerate(sample["axes"]):
+                if (axis["joint"] != SLOTS[i] or axis["target_rad"] != peer.target[i]
+                        or (axis["position_rad"], axis["velocity_rad_s"], axis["torque_nm"])
+                        != (state.q[i], state.dq[i], state.tau[i])):
+                    raise ValueError("patrol joint value mismatch")
+            counts[run] += 1
+        if ticks.readline() or sent:
+            raise ValueError("unmatched patrol bus cycle")
+        for run, count in counts.items():
+            log = summary(db, run)
+            if (not count or not log or log["board"] != board or not log["sealed"] or log["dropped"]
+                    or log["frames"] != count or log["confirmed_frames"] != count or next(records[run], None)):
+                raise ValueError("incomplete patrol joint history")
+    return dict(frames_by_run=counts, matched_axes=sum(counts.values())*12)
 
 
 def _verify(patrol, data):
@@ -113,6 +176,8 @@ def _verify(patrol, data):
         runs.update(ids)
         results[case] = dict(audit=_match(folder/"audit.json", audit),
                              restart=_match(folder/"restart.json", restart), evidence=evidence)
+        if case == "patrol":
+            results[case]["joints"] = verify_joints(folder, profile.board, ids)
     for case, result in results.items():
         if _snapshot(patrol/case, case) != result["evidence"]:
             raise ValueError(f"{case} evidence changed during replay")

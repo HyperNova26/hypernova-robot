@@ -1,0 +1,143 @@
+# SPDX-License-Identifier: Apache-2.0
+"""SIM mission ownership, confirmed feedback and bounded recorder failure."""
+from contextlib import closing
+import json
+import sqlite3
+from threading import Event
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+from hn_patrol.blackbox import page, path_for, summary
+from m36_blackbox import JointRecorder
+
+
+NAMES = tuple(f"joint_{i}" for i in range(12))
+
+
+def decode(report, seq, now):
+    if report["applied"] != seq-1 or report["sample_ms"] != now//1000-20:
+        raise ValueError("stale")
+    return SimpleNamespace(**report)
+
+
+def capture(log, run, step, *, halt=False, stale=False):
+    q = np.arange(12, dtype=float)/10
+    peer = SimpleNamespace(target=q.copy() if not halt else np.full(12, np.nan))
+    report = dict(valid=True, ok=True, confirmed=step, applied=step, sample_ms=step*20 - 20*stale,
+                  q=(q+.002).tolist(), dq=(-q).tolist(), tau=(q*2).tolist())
+    drive = SimpleNamespace(world=SimpleNamespace(drives=peer), halt=halt, report=report, seq=step,
+                            now=(step+1)*20000, fault="MOTOR_CRC" if halt else "")
+    log.capture(step, 1000+step*.02, dict(run=run, phase="HELD" if halt else "NAV", attempt=1), drive)
+    # Neither a reused array nor a reused host report can rewrite an earlier sample.
+    peer.target.fill(42.)
+    report["q"].clear()
+
+
+def test_two_missions_replay_by_step_and_no_stale_feedback(tmp_path):
+    path = tmp_path/"patrol.db"
+    with closing(sqlite3.connect(path)) as db:
+        assert summary(db, "first") is None and page(db, "first") is None
+        assert not path_for(path).exists()
+        with JointRecorder(path, "L3_SIM", NAMES, decode=decode) as log:
+            capture(log, None, 1)
+            capture(log, "first", 2)
+            capture(log, "first", 3)
+            capture(log, "second", 4)
+            capture(log, "second", 5, stale=True)
+            capture(log, "second", 6, halt=True)
+            capture(log, None, 7)
+        first = summary(db, "first")
+        assert first["sealed"] and first["frames"] == first["confirmed_frames"] == 2
+        assert first["dropped"] == 0 and (first["first_step"], first["last_step"]) == (2, 3)
+        frame = first["latest"]
+        assert frame["command_valid"] and frame["feedback_valid"] and frame["sim_ms"] == 60
+        assert frame["axes"][7] == dict(joint="joint_7", target_rad=.7, position_rad=.702,
+                                         velocity_rad_s=-.7, torque_nm=1.4)
+        first_page = page(db, "first", limit=1)
+        assert first_page["next_after"] == 2 and first_page["frames"][0]["step"] == 2
+        assert page(db, "first", 2) == dict(run_id="first", frames=[frame], next_after=None)
+        assert page(db, "first", 3)["frames"] == []
+        assert summary(db, "other") is None
+        second = summary(db, "second")
+        assert second["frames"] == 3 and second["confirmed_frames"] == 1
+        _, stale, stop = page(db, "second")["frames"]
+        assert stale["command_valid"] and not stale["feedback_valid"]
+        assert stop["fault"] == "MOTOR_CRC" and not stop["command_valid"] and not stop["feedback_valid"]
+        for axis in stop["axes"]:
+            assert all(value is None for key, value in axis.items() if key != "joint")
+        assert all(axis["position_rad"] is None for axis in stale["axes"])
+        json.dumps(second, allow_nan=False)
+        for after, limit in ((-1, 1), (0, True), (2**63, 2), (1, 101), (0, 0)):
+            with pytest.raises(ValueError, match="INVALID_BLACKBOX_PAGE"):
+                page(db, "second", after, limit)
+
+
+def test_slow_disk_never_blocks_control_and_loss_is_reported(tmp_path):
+    path = tmp_path/"patrol.db"
+    entered, release = Event(), Event()
+
+    class SlowRecorder(JointRecorder):
+        def _append(self, *args):
+            entered.set()
+            assert release.wait(2.)
+            super()._append(*args)
+
+    with pytest.raises(RuntimeError, match="dropped=1"):
+        with SlowRecorder(path, "R7", NAMES, decode=decode, capacity=1) as log:
+            capture(log, "run", 1)
+            assert entered.wait(1.)
+            capture(log, "run", 2)
+            capture(log, "run", 3)
+            release.set()
+    with closing(sqlite3.connect(path)) as db:
+        evidence = summary(db, "run")
+        assert evidence["frames"] == 2 and evidence["dropped"] == 1
+
+
+def test_missing_or_damaged_optional_sidecar_never_invents_evidence(tmp_path):
+    path = tmp_path/"patrol.db"
+    with closing(sqlite3.connect(":memory:")) as transient:
+        assert summary(transient, "run") is None
+    with closing(sqlite3.connect(path)) as db:
+        path_for(path).write_bytes(b"not a recording")
+        assert summary(db, "run") is None and page(db, "run") is None
+        with pytest.raises(FileExistsError):
+            with JointRecorder(path, "L3_SIM", NAMES, decode=decode):
+                pytest.fail("would overwrite evidence from a previous boot")
+        assert path_for(path).read_bytes() == b"not a recording"
+
+
+def test_isolated_report_worker_distinguishes_an_exact_step_from_a_gap(tmp_path):
+    from hn_patrol.report_worker import ReportSource
+    from hn_patrol.store import Store
+
+    path = tmp_path/"patrol.db"
+    with closing(Store(path)) as store:
+        store.write("INSERT INTO runs(id, provenance) VALUES(?,?)", "mission", "{}")
+        with JointRecorder(path, "L3_SIM", NAMES, decode=decode) as log:
+            capture(log, "mission", 41)
+            capture(log, "mission", 43)
+        report = json.loads(ReportSource.capture(store, "mission").render())
+        assert report["blackbox"]["latest"]["step"] == 43
+        assert json.loads(ReportSource.capture(store, "mission/joints/42").render())["frame"] is None
+        exact = json.loads(ReportSource.capture(store, "mission/joints/41").render())["frame"]
+        assert exact["run_id"] == "mission" and exact["step"] == 41 and len(exact["axes"]) == 12
+        with pytest.raises(ValueError, match="NO_RUN"):
+            ReportSource.capture(store, "other/joints/41").render()
+
+
+def test_plausible_axis_values_without_if12_wire_confirmation_are_not_feedback(tmp_path, monkeypatch):
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[3]
+    monkeypatch.syspath_prepend(str(root/"firmware/hn_control/test"))
+    monkeypatch.syspath_prepend(str(root/"runtime"))
+    from m38_feedback import decode_feedback
+    path = tmp_path/"patrol.db"
+    with JointRecorder(path, "R7", NAMES, decode=decode_feedback) as log:
+        capture(log, "unverified", 41)
+    with closing(sqlite3.connect(path)) as db:
+        frame = summary(db, "unverified")["latest"]
+    assert frame["command_valid"] and not frame["feedback_valid"]
+    assert all(axis["position_rad"] is None for axis in frame["axes"])

@@ -22,6 +22,7 @@ async function consoleUI(report) {
     buttons.push(el);
   }
   nodes.set("sample", element()); // Inserted dynamically by openRun.
+  for (const id of ["joint-step", "joint-frame"]) nodes.set(id, element());
   const get = id => nodes.get(id), aside = element();
   const select = query => buttons.filter(b => query.split(", ").some(part => {
     const match = part.match(/^\[data-(\w+)(?:="([^"]*)")?\]$/);
@@ -56,6 +57,11 @@ async function consoleUI(report) {
     fetch: async (path, { method }) => {
       assert.equal(method, "GET");
       reads.push(path);
+      if (path.includes("/joints/")) {
+        const step = Number(path.split("/").at(-1));
+        const frame = step === 41 ? { ...report.blackbox.latest, step, feedback_valid: false } : null;
+        return { ok: true, json: () => ({ run: { id: report.run.id }, step, frame }) };
+      }
       if (path !== "/api/state") assert.equal(path, "/api/report/" + report.run.id);
       return { ok: true, json: () => structuredClone(path === "/api/state" ? status : report) };
     },
@@ -104,6 +110,31 @@ function earlyReturn() {
                  { idx: 2, name: "HOME", status: "RETURN_SUBSTITUTED", reason: run.reason }],
     events: [{ id: 1, run_id: run.id, at: samples[0].at + .8, kind: "REQUEST", detail: { action: "return" } }] };
 }
+
+test("history loads one cycle on demand and prints selected evidence without filling gaps", async () => {
+  const data = earlyReturn(), id = data.run.id;
+  const axes = Array.from({ length: 12 }, (_, i) => ({ joint: "hip_" + i,
+    target_rad: .123, position_rad: .456, velocity_rad_s: -.55, torque_nm: 1.345 }));
+  data.blackbox = { run_id: id, board: "L3_SIM", sealed: true, first_step: 41, last_step: 43,
+    frames: 2, confirmed_frames: 1, dropped: 1, latest: { run_id: id, step: 43, sim_ms: 860,
+      feedback_valid: true, command_valid: true, phase: "NAV", axes } };
+  const ui = await consoleUI(data);
+  ui.run('tab = "history"; render()');
+  await ui.click("report", id);
+  assert.match(ui.get("report").innerHTML, /응답 확인 1\/2 · 기록 누락 1/);
+  assert.match(ui.get("report").innerHTML, /hip_11.*0\.123.*0\.456/);
+  ui.get("joint-step").valueAsNumber = 41;
+  await ui.click("joints", id);
+  assert.equal(ui.reads.at(-1), "/api/report/prior-run/joints/41");
+  assert.match(ui.get("joint-frame").innerHTML, /응답 미확인/);
+  assert.doesNotMatch(ui.get("joint-frame").innerHTML, /0\.456/);
+  await ui.click("pdf", id);
+  assert.match(ui.printed[0].html, /주기 41 · SIM/);
+  assert.doesNotMatch(ui.printed[0].html, /id="joint-step"/);
+  ui.get("joint-step").valueAsNumber = 42;
+  await ui.click("joints", id);
+  assert.match(ui.get("joint-frame").innerHTML, /주기 42 · 12축 기록 없음/);
+});
 
 test("F19 event jump, live alarm and print preview preserve the same early-return evidence", async () => {
   const source = earlyReturn();
