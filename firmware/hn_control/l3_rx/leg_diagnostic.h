@@ -7,18 +7,20 @@
 #endif
 #include "hn_l3_feedback.h"
 
+enum { HN_LEG_AXES = 3 };
+
 // Private memory ABI of the simulation fixture. No 12-axis record, status,
 // authorization or command can be constructed from a single leg.
 typedef struct {
     uint32_t state, mask, sequence, raw_inputs;
-    hn_feedback_axis axes[3];
+    hn_feedback_axis axes[HN_LEG_AXES];
     uint16_t reserved;
 } hn_leg_result;
 
 typedef struct {
     hn_bench_rx lane;
-    uint64_t now_us, first_us, captures[3];
-    hn_feedback_axis axes[3];
+    uint64_t now_us, first_us, captures[HN_LEG_AXES];
+    hn_feedback_axis axes[HN_LEG_AXES];
     uint32_t mask, sequence;
     bool active;
 } hn_leg_receiver;

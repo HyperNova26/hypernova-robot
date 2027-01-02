@@ -7,8 +7,8 @@ import struct
 import sys
 import tempfile
 
-from emulate import (Target, check, rejected, WAITING, COMPLETE, REJECT, SESSION, FIRST, PERIOD,
-                     WINDOW, RAM, GPIO, DMA, UC_ARM_REG_PC)
+from emulate import (Target, check, reference_frames, rejected, WAITING, COMPLETE, SESSION,
+                     FIRST, PERIOD, WINDOW, RAM, GPIO, DMA)
 
 LEGS = ("FL", "FR", "RL", "RR")
 EMPTY = bytes(32)
@@ -21,13 +21,9 @@ class LegTarget(Target):
     layout, empty = struct.Struct("<4I32s"), EMPTY
 
     def select(self, lane, now=90000, identity=SESSION):
-        self.validate()
         check(self.get(self.symbols["leg_selector"]) == 0, "selector survived reset")
         self.put(self.symbols["leg_selector"], lane+1)
-        self.cpu.mem_write(self.symbols["session"], struct.pack("<4I", *identity))
-        self.step(now)
-        check(self.result() == (WAITING, 0, 0, 0, EMPTY), "leg session open")
-        return self
+        return self.bind(now, identity)
 
 
 def receive(t, lane, group, start, seq):
@@ -54,6 +50,22 @@ def receive(t, lane, group, start, seq):
           "wrong leg publication")
     check(stats[1:5] == tuple(3*seq if i == lane else 0 for i in range(4)), "unexpected source")
     return payload[:30]
+
+
+def check_period_boundaries(out, go):
+    # The first complete telegram starts a leg round, independently of the
+    # millisecond alignment required by the 12-axis IF-12 observer.
+    earliest, expiry = PERIOD-WINDOW, PERIOD+WINDOW
+    for interval in (earliest-1, earliest, expiry-1, expiry):
+        t = LegTarget(out).select(0)
+        receive(t, 0, go[:48], FIRST, 1)
+        start = FIRST+interval
+        if interval in (earliest, expiry-1):
+            receive(t, 0, go[192:240], start, 2)
+        else:
+            t.step(start)
+            t.feed(0, go[192:208])
+            rejected(t, start+40)
 
 
 def faults(out, go, bus):
@@ -108,11 +120,8 @@ def faults(out, go, bus):
     t.feed(2, go[320:336])
     rejected(t, start+40+WINDOW)
     trace.append(t.stats()[5])
-    before = t.stats()
     t.feed(2, go[480:528])
-    t.cpu.emu_start(t.cpu.reg_read(UC_ARM_REG_PC) | 1, 0, count=500000)
-    check(t.stats() == before and t.result() == (REJECT, 0, 0, 0, EMPTY)
-          and t.cpu.reg_read(UC_ARM_REG_PC) != t.poll, "automatic recovery")
+    t.check_latched(start+PERIOD+120)
     # The same healthy three frames never complete the normal 12-axis image.
     normal = Target(out).bind()
     normal.step(FIRST)
@@ -125,8 +134,7 @@ def faults(out, go, bus):
 
 
 def verify(arm, out):
-    go, bus = (arm/"go.bin").read_bytes(), (arm/"if12.bin").read_bytes()
-    check(len(go) == 576 and len(bus) == 1200, "missing M46 reference")
+    go, bus = reference_frames(arm)
     samples = bytearray()
     for lane in range(4):
         # Deliberately straddle a millisecond boundary and TIM2 rollover.
@@ -141,6 +149,7 @@ def verify(arm, out):
             payload = receive(t, lane, group, start+i*PERIOD, i+1)
             check(payload == bus[ref:ref+30] and t.result()[3] == 3, "leg reference mismatch")
             samples.extend(payload)
+    check_period_boundaries(out, go)
     trace = faults(out, go, bus)
     report = dict(simulated_mmio=True, physical_authorization=False, tx_frames=0, if12_frames=0,
                   motion_allowed=False, restart_allowed=False, axes=3, go_frames=36,

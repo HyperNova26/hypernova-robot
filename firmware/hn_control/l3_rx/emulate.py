@@ -28,6 +28,12 @@ def check(ok, error):
         raise ValueError(error)
 
 
+def reference_frames(arm):
+    go, bus = (arm/"go.bin").read_bytes(), (arm/"if12.bin").read_bytes()
+    check(len(go) == 576 and len(bus) == 1200, "missing M46 reference")
+    return go, bus
+
+
 class Target:
     symbols_file, image_file = "symbols.txt", "rx.bin"
     required = ("hn_l3_feedback_step", "hn_encode")
@@ -169,6 +175,14 @@ class Target:
         check(self.cpu.reg_read(UC_ARM_REG_PC) == self.poll or self.stats()[0], "poll timeout")
         return self.stats()
 
+    def check_latched(self, now):
+        """Resume at the stopped PC. Calling step() would force a new poll."""
+        before = self.stats()
+        self.put(TIM2+0x24, now & 0xffffffff)
+        self.cpu.emu_start(self.cpu.reg_read(UC_ARM_REG_PC) | 1, 0, count=500000)
+        check(self.stats() == before and self.result() == (REJECT, 0, 0, 0, self.empty)
+              and self.cpu.reg_read(UC_ARM_REG_PC) != self.poll, "automatic recovery after loss")
+
 
 def receive(t, group, start, seq, *, split=False):
     """Four parallel UARTs, one 16-byte RX telegram per 40 us per lane."""
@@ -228,15 +242,10 @@ def missing_response(out, go, missing, delay):
         return t.result()[4]
     rejected(t, start+delay)
     trace.append(t.stats()[5])
-    # After expiry, resume at the actual stopped PC, never jump back into
-    # rx_poll. A full next round must not reopen the failed session.
-    before = t.stats()
+    # A full next round must not reopen the failed session.
     for lane in range(4):
         t.feed(lane, go[384+48*lane:432+48*lane])
-    t.put(TIM2+0x24, start+PERIOD+120)
-    t.cpu.emu_start(t.cpu.reg_read(UC_ARM_REG_PC) | 1, 0, count=500000)
-    check(t.stats() == before and t.result() == (REJECT, 0, 0, 0, EMPTY)
-          and t.cpu.reg_read(UC_ARM_REG_PC) != t.poll, "automatic recovery after loss")
+    t.check_latched(start+PERIOD+120)
     trace.append(t.stats()[5])
     return trace
 
@@ -317,8 +326,7 @@ def replay(out, source, destination):
 
 
 def verify(arm, out):
-    go, bus = (arm/"go.bin").read_bytes(), (arm/"if12.bin").read_bytes()
-    check(len(go) == 576 and len(bus) == 1200, "missing M46 reference")
+    go, bus = reference_frames(arm)
     t = Target(out).bind()
     t.put(GPIO+0x10, 0x802)
     capture = bytearray()
