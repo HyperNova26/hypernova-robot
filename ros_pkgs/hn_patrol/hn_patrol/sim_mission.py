@@ -2,7 +2,8 @@
 """SIM mission composition. Live trials and recovery use identical route policies."""
 from functools import partial
 
-from .corridor import CorridorPatrol, strip_aligned
+from .corridor import CorridorPatrol
+from .corridor_geometry import strip_aligned
 from .recovery import RecoveryPatrol
 
 

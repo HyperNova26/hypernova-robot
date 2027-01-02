@@ -4,7 +4,7 @@ import math
 
 import numpy as np
 
-from .corridor import PLANNING_MARGIN, bypass, clear, valid_path
+from .corridor_geometry import PLANNING_MARGIN, bypass, clear, valid_path
 from .localization import ANGLES, MOUNT_X, RANGE_M
 from .obstacle import CLEAR_NS, SCAN_TTL_NS
 from .route import BODY_RADIUS

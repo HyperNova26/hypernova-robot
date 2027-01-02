@@ -5,7 +5,8 @@ import secrets
 import time
 
 from .absolute_fix import solve
-from .corridor import DrawnPatrol, near
+from .corridor import DrawnPatrol
+from .corridor_geometry import near
 from .localization import PositionTracker
 from .obstacle import SCAN_TTL_NS
 from .patrol_scan import detour

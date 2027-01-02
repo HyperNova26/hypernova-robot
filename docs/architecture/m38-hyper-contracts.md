@@ -62,7 +62,9 @@ flowchart TD
 ### 관제 요청과 위치 복구
 
 [HTTP 서버](../../ros_pkgs/hn_gateway/hn_gateway/server.py)는 같은 출처의 JSON 요청을 처리한다. 조종권은 한 세션에만 발급한다.
-[허용 필드와 유효성 검사](../../ros_pkgs/hn_gateway/hn_gateway/gateway.py)는 HTTP 요청과 임무 엔진 사이의 기준이다.
+[명령 형식](../../ros_pkgs/hn_gateway/hn_gateway/protocol.py)은 로컬 관제와 원격 SIM 어댑터에서 함께 검사한다.
+[게이트웨이](../../ros_pkgs/hn_gateway/hn_gateway/gateway.py)가 세션, 조종권과 중복 요청을 확인한다.
+아래 HTTP 경로는 로봇 측 API다. 외부 단말의 접속과 계정 검사는 [중계기](../../runtime/cloud/relay.py)가 담당한다.
 
 | 경계 | 요청·응답 | 거부·만료 조건 |
 | --- | --- | --- |
@@ -70,7 +72,12 @@ flowchart TD
 | 임무 | `POST /api/command`에 `request_id`, `ticket`, `action`, `params`를 보낸다. 큐 변경 시 `params.expected_queue_version`을 전달한다. | 같은 세션의 재시도는 원래 ID를 유지한다. 응답 재조회로 승인·실행 횟수를 늘리지 않는다. 조종권이 바뀌면 이전 출발·재개 응답을 재사용할 수 없다. 상태와 판본을 다시 확인한다. |
 | 위치 | [복구 관제](../../ros_pkgs/hn_gateway/hn_gateway/recovery_gateway.py)의 `CONFIRM`에서 `confirm_position`에 실행 ID, 큐 판본, `token`을 전달한다. | 관측이 만료되거나 세션이 끊기면 후보를 폐기한다. 감시기의 위치 보류 재검사는 로컬 SIM에 한정하며 이동 허가를 만들지 않는다. |
 | 경로 | `REVIEW`에서 재검토한 뒤 `resume`에 같은 `run_id`, 갱신한 큐 판본과 해당 경로의 `detour_token`을 보낸다. | 위치 토큰과 경로 토큰은 교환할 수 없다. 검토 실패, 시작점 불일치, 잔량 부족 또는 다른 고장이 있으면 보류한다. |
+| 검토 중 조기 귀환 | 남은 점검을 포기할 때는 현재 실행과 큐 판본을 확인하고 `return`에 `return_review.token`을 `return_token`으로 보낸다. | 검토가 필요한 상태에서 귀환안이 없거나 승인값이 다르면 `RETURN_APPROVAL_REQUIRED`다. 재개와 귀환의 승인값은 서로 대체할 수 없다. |
 | 이력 | `GET /api/events?after=순번`과 `GET /api/report/실행ID`로 읽는다. [DB 재기동 검사](../../ros_pkgs/hn_gateway/test/m34_restart.py)가 임무·점검·충전 이력을 대조한다. | 재기동 시 이전 목표·주행 세대·위치 확인과 경로 승인을 재사용하지 않는다. |
+
+[경로 검토](../../ros_pkgs/hn_patrol/hn_patrol/corridor.py)는 같은 정지 상태에서도 재개안과 조기 귀환안을 따로 만든다.
+승인 시 지도·경로 판본, 실행·시도·구간, 검토 순번과 금지 구역을 다시 대조한다. 수동 조종권을 새로 받으면 같은 위치에서도 이전 승인은 폐기된다.
+[검토 회귀 시험](../../ros_pkgs/hn_patrol/test/test_review_return.py)은 승인 후 출발 전의 배터리·정지·자세 변화도 검사한다.
 
 ### 통합 SIM의 ROS 2 연결
 

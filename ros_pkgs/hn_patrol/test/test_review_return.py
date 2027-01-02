@@ -118,6 +118,24 @@ def test_return_token_cannot_outlive_review(patrol, change):
     assert not p.state["goal"] and not p.state["early"] and p.state["phase"] == "HELD"
 
 
+@pytest.mark.parametrize("action, key, arg", [("resume", "detour", "detour_token"),
+                                              ("return", "return_review", "return_token")])
+def test_review_from_previous_stop_cannot_replace_current_proposal(patrol, action, key, arg):
+    """Even an intact proposal at the same pose belongs to just one manual grant."""
+    p = patrol
+    manual(p)
+    old = p.snapshot()[key]
+    p.require_rejoin()
+    assert not p.tick(W1)
+    current = p.snapshot()[key]
+    assert current["sequence"] > old["sequence"] and current["path"] == old["path"]
+    p.state[key] = old
+    with pytest.raises(ValueError, match="DETOUR_CHANGED"):
+        p.command("late", action, **{arg: old["token"]})
+    assert p.state["phase"] == "HELD" and not p.state["goal"]
+    assert not p.state["early"] and not p.state.get("station_review")
+
+
 @pytest.mark.parametrize("stage", ["approval", "dispatch"])
 @pytest.mark.parametrize("change", [dict(soc=.101), dict(yaw=math.pi/2), dict(station_available=False),
                                    dict(pack="other"), dict(charging=True), dict(docked=True),
