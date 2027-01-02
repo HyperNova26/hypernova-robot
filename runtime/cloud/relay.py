@@ -15,14 +15,13 @@ from aiohttp import web, WSMsgType
 
 from accounts import Accounts, Identity
 from archive import Archive
-from common import ALLOWED, MAX_CLIP, OPERATIONS, READ, console_origin, read_key
+from common import ALLOWED, MAX_CLIP, OPERATIONS, READ, RESERVED, console_origin, queue_kind, read_key
 
 
 HERE = Path(__file__).resolve().parent
 WEB = HERE.parents[1] / "ros_pkgs/hn_gateway/hn_gateway/static"
 NETWORK_ERRORS = (ConnectionError, TimeoutError, ValueError, RecursionError, OverflowError, sqlite3.Error)
 PRIVATE = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer"}
-RESERVED = frozenset({"stop", "revoke", "release", "key_up"})
 
 
 def parse(msg):
@@ -68,18 +67,13 @@ class Link:
             return None
         # Pending RPCs have already left the relay. Retain their IDs so even
         # a late response still matches the right login and request.
-        op, body = obj["op"], obj["body"]
-        if op == "command" and isinstance(body, dict) and body.get("action") == "stop":
-            op = "stop"
-        elif (op == "teleop" and isinstance(body, dict) and body.get("pressed") is False
-              and body.get("prepare") is not True):
-            op = "key_up"
-        if op in RESERVED:
-            if sum(item == op for item in self.pending.values()) >= 4:
+        kind = queue_kind(obj["op"], obj["body"])
+        if kind in RESERVED:
+            if sum(item == kind for item in self.pending.values()) >= 4:
                 raise asyncio.QueueFull
         elif sum(item not in RESERVED for item in self.pending.values()) >= 16:
             raise asyncio.QueueFull
-        self.pending[seq] = op
+        self.pending[seq] = kind
         return dict(obj, session=self.session)
 
 

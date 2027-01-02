@@ -18,7 +18,7 @@ from yarl import URL
 HERE = Path(__file__).resolve().parent
 PACKAGES = HERE.parents[1] / "ros_pkgs"
 sys.path[:0] = [str(HERE), str(PACKAGES / "hn_gateway"), str(PACKAGES / "hn_patrol")]
-from common import ALLOWED, READ, read_key
+from common import ALLOWED, READ, RESERVED, queue_kind, read_key
 from recorder import Recorder, SimRecorder
 from report_pages import ReportPages
 from sim_client import SimGatewayClient, SimIdentityError
@@ -319,20 +319,18 @@ async def sim_stream(robot, ws):
                 pages.expire(robot.clients)
                 await asyncio.sleep(0)
                 continue
-            key_up = (op == "teleop" and isinstance(body, dict) and body.get("pressed") is False
-                      and body.get("prepare") is not True)
-            stop = op == "command" and isinstance(body, dict) and body.get("action") == "stop"
-            if stop or key_up or op in ("claim", "close", "release", "revoke"):
+            kind = queue_kind(op, body)
+            if kind in RESERVED or op in ("claim", "close"):
                 # Only the intake task changes session membership and grants.
                 # An authorized withdrawal bypasses a slow report, ordinary
                 # write or outbound reply. Never replay queued inputs after it.
                 if ((op == "close" and job.reply["session"] == robot.operator)
                         or (op == "revoke" and robot.grant and body == {"grant": robot.grant})
-                        or ((stop or key_up or op == "release") and robot.gateway.token
+                        or (kind in ("stop", "key_up", "release") and robot.gateway.token
                             and job.token == robot.gateway.token)):
                     for _ in range(writes.qsize()):
                         old = writes.get_nowait()
-                        if key_up and old.op != "teleop":
+                        if kind == "key_up" and old.op != "teleop":
                             # Key release only fences manual input. Keep an
                             # unrelated pause, cancel or queue edit in order.
                             writes.put_nowait(old)

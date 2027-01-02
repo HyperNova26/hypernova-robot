@@ -131,6 +131,29 @@ class CloudFixture(unittest.IsolatedAsyncioTestCase):
         return ws, rpc
 
 
+class QueueContract(unittest.TestCase):
+    def test_manual_prepare_cannot_use_the_key_release_or_stop_reservation(self):
+        from accounts import Identity
+        from relay import Link
+
+        link = Link(object(), object(), Identity("operator", "operator", 1))
+
+        def submit(op, body):
+            return link.request(dict(type="rpc", id=link.last_id + 1, op=op, token="", body=body))
+
+        for _ in range(16):
+            submit("state", None)
+        for body in (dict(pressed=False, prepare=True), dict(pressed=True), dict(pressed=0)):
+            with self.subTest(body=body), self.assertRaises(asyncio.QueueFull):
+                submit("teleop", body)
+        for _ in range(4):
+            self.assertEqual(submit("teleop", dict(pressed=False))["op"], "teleop")
+        with self.assertRaises(asyncio.QueueFull):
+            submit("teleop", dict(pressed=False))
+        self.assertEqual(submit("command", dict(action="stop"))["op"], "command")
+        self.assertEqual(submit("release", {})["op"], "release")
+
+
 class CloudLink(CloudFixture):
     async def test_separate_credentials_origin_and_single_operator(self):
         for route, kwargs, status in [

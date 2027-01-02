@@ -91,6 +91,25 @@ class GatewayTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.request("command", action="arm", request_id="stale-arm", ticket=req["ticket"])
 
+    def test_replacing_gateway_keeps_queue_receipt_but_retires_motion_and_fault_ids(self):
+        enqueue = dict(request_id="enqueue-once", action="enqueue", ticket=self.ticket(),
+                       params=dict(route_id=1, expected_queue_version=self.patrol.state["queue_version"]))
+        receipt = self.request("command", **enqueue)
+        arm = dict(request_id="arm-once", action="arm", ticket=self.ticket(),
+                   params=dict(run_id=None, expected_queue_version=self.patrol.state["queue_version"]))
+        self.request("command", **arm)
+        stimulus = dict(request_id="inject-once", action="clear", ticket=self.ticket())
+        self.request("inject", **stimulus)
+
+        self.app = Gateway(self.patrol, self.sim, clock=lambda: self.now)
+        self.token = self.app.handle("claim", body={"operator": "교대자"})["token"]
+        self.assertEqual(self.request("command", **enqueue), receipt)
+        for op, request in (("command", arm), ("inject", stimulus)):
+            with self.subTest(op=op), self.assertRaisesRegex(ValueError, "REQUEST_SESSION_CHANGED"):
+                self.request(op, **dict(request, ticket=self.ticket()))
+        self.assertEqual(self.patrol.state["queue_state"], "HELD")
+        self.assertEqual(len(self.request("state")["queue"]), 1)
+
     def test_old_ticket_cannot_cancel_new_job_or_target_missing_run(self):
         route = self.command("save", name="제자리", points=[dict(x=0, y=0)])
         self.command("approve", **route)

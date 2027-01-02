@@ -6,60 +6,23 @@ import math
 import re
 import secrets
 import time
+from typing import NamedTuple
 
 from hn_patrol.control import keyboard
 from hn_patrol.report_worker import ReportSource
 
+from .protocol import ACTIONS, FAULTS, QUEUE_ACTIONS, RUN_ACTIONS, check, parse_command, validate
 
-RUN_ACTIONS = {"arm", "pause", "resume", "return", "cancel", "confirm_position"}
-QUEUE_ACTIONS = RUN_ACTIONS | {"enqueue", "schedule", "unschedule", "reorder", "delete"}
-ACTIONS = {
-    "save": {"name", "points", "home", "route_id"}, "approve": {"route_id", "token"},
-    "delete": {"route_id"}, "enqueue": {"route_id", "scheduled_at"},
-    "schedule": {"route_id", "scheduled_at", "weekdays"}, "unschedule": {"schedule_id"},
-    "reorder": {"ids"}, "cancel": {"item_id", "run_id"},
-    "ack": {"event_id", "note"},
-    "confirm_position": {"run_id", "token"},
-    "arm": {"run_id"}, "pause": {"run_id"}, "resume": {"run_id", "detour_token"}, "stop": set(),
-    "return": {"run_id", "return_token"},
-}
-FAULTS = {"clear", "tilt", "collapse", "stale", "obstacle", "low_battery", "incident", "undock_failure",
-          "estop", "reset_estop", "dock_failure", "charge_stalled", "station_unavailable", "bms"}
+
+__all__ = ["Gateway", "LEASE", "DEADMAN", "ACTIONS", "FAULTS", "QUEUE_ACTIONS", "RUN_ACTIONS", "check", "validate"]
 LEASE = 1.5
 DEADMAN = 0.2
 
 
-def check(condition, message):
-    if not condition:
-        raise ValueError(message)
-
-
-def validate(action, params):
-    """Keep malformed network values out of the SQLite parameter bindings."""
-    # Editing or retiring a route can also cancel pending jobs and schedules.
-    versioned = action in QUEUE_ACTIONS or (action == "save" and "route_id" in params)
-    allowed = ACTIONS.get(action, set()) | ({"expected_queue_version"} if versioned else set())
-    check(action in ACTIONS and params.keys() <= allowed, "지원하지 않는 명령 또는 필드입니다.")
-    if action in RUN_ACTIONS:
-        check("run_id" in params, "RUN_ID_REQUIRED")
-        if action in ("resume", "return", "confirm_position") or (action == "cancel" and "item_id" not in params):
-            check(bool(params["run_id"]), "RUN_ID_REQUIRED")
-    if versioned:
-        check("expected_queue_version" in params, "QUEUE_VERSION_REQUIRED")
-    for key, value in params.items():
-        if key == "run_id":
-            check(value is None or isinstance(value, str), "실행 ID 오류")
-        elif key.endswith("_id") or key == "expected_queue_version":
-            check(type(value) is int and 0 <= value < 2**63, "항목 번호 또는 판본 오류")
-        elif key in ("ids", "weekdays"):
-            check(isinstance(value, list) and all(type(n) is int and 0 <= n < 2**63 for n in value),
-                  "순서 또는 요일 오류")
-        elif key in ("name", "token", "note", "detour_token", "return_token"):
-            check(isinstance(value, str), "문자열이 필요합니다.")
-        elif key == "points":
-            check(isinstance(value, list) and all(isinstance(p, dict) for p in value), "지점 형식 오류")
-    if action == "cancel" and "item_id" in params:
-        check(params["item_id"] > 0, "취소 대상 오류")
+class _Receipt(NamedTuple):
+    key: str
+    reply: dict
+    session_only: bool
 
 
 class Gateway:
@@ -108,7 +71,7 @@ class Gateway:
         # Preserve queue receipts for reconnecting clients, but strip approvals
         # and motion replies. Keep their IDs so a MOCK stimulus cannot repeat.
         for request_id, entry in self.replies.items():
-            if entry and entry[2]:
+            if entry and entry.session_only:
                 self.replies[request_id] = None
         self._zero()
         # Apply loss before another tab can claim control between two ticks.
@@ -160,14 +123,7 @@ class Gateway:
         now = self.clock()
         self._expire(now)
         if op == "state":
-            state = self.snapshot()
-            state.update(event_stream=self.event_stream, ack_version=self.ack_version)
-            ticket = self._issue_ticket(token, now)
-            if ticket and self._manual and state["teleop"]["fresh"]:
-                self._manual.acknowledge(ticket)
-            state["session"] = {"owner": self.operator, "mine": bool(ticket), "ticket": ticket,
-                                "speed": self.speed, "manual": bool(self.motion)}
-            return state
+            return self._session_state(token, now)
         if op == "_report_source":
             return ReportSource.capture(self.patrol, body)
         if op == "report":
@@ -177,15 +133,7 @@ class Gateway:
             return self.patrol.events(after=body)
         check(isinstance(body, dict), "JSON 객체가 필요합니다.")
         if op == "claim":
-            check(not self.token, "다른 조종 세션이 사용 중입니다.")
-            name = body.get("operator")
-            check(isinstance(name, str) and 1 <= len(name.strip()) <= 32 and name.isprintable(),
-                  "운영자 이름은 1~32자로 입력하세요.")
-            self.operator, self.token = name.strip(), secrets.token_urlsafe(32)
-            self.lease = now + LEASE
-            self.heartbeat_seq = self.input_seq = 0
-            self._connection(True)
-            return {"token": self.token}
+            return self._claim(body, now)
         if not self._owns(token):
             raise PermissionError("조종권이 없습니다. 상태를 확인하고 다시 요청하세요.")
         if op == "release":
@@ -193,66 +141,90 @@ class Gateway:
             return {}
         if self.mode != "MOCK" and (op == "inject" or (op == "teleop" and self._manual is None)):
             raise ValueError("SIM_CONTROL_UNAVAILABLE")
+        ticket = body.get("ticket")
+        stamp = self.tickets.get(ticket) if isinstance(ticket, str) else None
         if op in ("heartbeat", "teleop"):
             seq = body.get("seq")
             check(type(seq) is int and seq > 0, "순번이 필요합니다.")
-        ticket = body.get("ticket")
-        stamp = self.tickets.get(ticket) if isinstance(ticket, str) else None
-        if op == "heartbeat":
-            check(stamp is not None and seq > self.heartbeat_seq, "연결 확인 응답이 만료되었습니다.")
-            self.heartbeat_seq = seq
-            # A delayed heartbeat cannot extend the session by its queueing delay.
-            self.lease = max(self.lease, stamp + LEASE)
-            if self._manual:
-                self._manual.heartbeat(stamp)
-            return {}
-        if op == "teleop":
-            check(seq > self.input_seq, "이미 처리한 조종 입력입니다.")
-            self.input_seq = seq
-            if self._manual:
-                return self._manual.handle(body, stamp, now)
-            if body.get("pressed") is False:
-                self._zero()
-                self.press_ready = stamp is not None and now < stamp + DEADMAN
-                return {}
-            try:
-                check(body.get("pressed") is True and self.press_ready, "조종 버튼을 놓고 다시 누르세요.")
-                check(stamp is not None and now < stamp + DEADMAN, "조종 화면이 오래되었습니다.")
-                v = [body.get(key) for key in ("vx", "vy", "wz")]
-                check(all(type(x) in (float, int) and math.isfinite(x) for x in v)
-                      and math.hypot(*v[:2]) <= 1 and abs(v[2]) <= 1.5, "속도 범위를 확인하세요.")
-                if "keys" in body:
-                    pressed, candidate = keyboard(body["keys"], deadman=body["pressed"])
-                    check(pressed and candidate == tuple(v), "조종 키와 속도가 일치하지 않습니다.")
-                    v = candidate
-                check(self.sim.teleop(*v, True), "자동 실행을 보류한 뒤 정지와 가상 화면을 확인하세요.")
-                self.motion = stamp + DEADMAN
-            except (ValueError, TypeError, OverflowError):
-                self._zero()
-                raise
-            return {}
+            if op == "heartbeat":
+                return self._heartbeat(seq, stamp)
+            return self._teleop(body, seq, stamp, now)
         check(op in ("command", "inject"), "지원하지 않는 요청입니다.")
+        return self._submit(op, body, stamp)
+
+    def _session_state(self, token, now):
+        state = self.snapshot()
+        state.update(event_stream=self.event_stream, ack_version=self.ack_version)
+        ticket = self._issue_ticket(token, now)
+        if ticket and self._manual and state["teleop"]["fresh"]:
+            self._manual.acknowledge(ticket)
+        state["session"] = {"owner": self.operator, "mine": bool(ticket), "ticket": ticket,
+                            "speed": self.speed, "manual": bool(self.motion)}
+        return state
+
+    def _claim(self, body, now):
+        check(not self.token, "다른 조종 세션이 사용 중입니다.")
+        name = body.get("operator")
+        check(isinstance(name, str) and 1 <= len(name.strip()) <= 32 and name.isprintable(),
+              "운영자 이름은 1~32자로 입력하세요.")
+        self.operator, self.token = name.strip(), secrets.token_urlsafe(32)
+        self.lease = now + LEASE
+        self.heartbeat_seq = self.input_seq = 0
+        self._connection(True)
+        return {"token": self.token}
+
+    def _heartbeat(self, seq, stamp):
+        check(stamp is not None and seq > self.heartbeat_seq, "연결 확인 응답이 만료되었습니다.")
+        self.heartbeat_seq = seq
+        # A delayed heartbeat cannot extend the session by its queueing delay.
+        self.lease = max(self.lease, stamp + LEASE)
+        if self._manual:
+            self._manual.heartbeat(stamp)
+        return {}
+
+    def _teleop(self, body, seq, stamp, now):
+        check(seq > self.input_seq, "이미 처리한 조종 입력입니다.")
+        self.input_seq = seq
+        if self._manual:
+            return self._manual.handle(body, stamp, now)
+        if body.get("pressed") is False:
+            self._zero()
+            self.press_ready = stamp is not None and now < stamp + DEADMAN
+            return {}
+        try:
+            check(body.get("pressed") is True and self.press_ready, "조종 버튼을 놓고 다시 누르세요.")
+            check(stamp is not None and now < stamp + DEADMAN, "조종 화면이 오래되었습니다.")
+            v = [body.get(key) for key in ("vx", "vy", "wz")]
+            check(all(type(x) in (float, int) and math.isfinite(x) for x in v)
+                  and math.hypot(*v[:2]) <= 1 and abs(v[2]) <= 1.5, "속도 범위를 확인하세요.")
+            if "keys" in body:
+                pressed, candidate = keyboard(body["keys"], deadman=body["pressed"])
+                check(pressed and candidate == tuple(v), "조종 키와 속도가 일치하지 않습니다.")
+                v = candidate
+            check(self.sim.teleop(*v, True), "자동 실행을 보류한 뒤 정지와 가상 화면을 확인하세요.")
+            self.motion = stamp + DEADMAN
+        except (ValueError, TypeError, OverflowError):
+            self._zero()
+            raise
+        return {}
+
+    def _submit(self, op, body, stamp):
         request_id = body.get("request_id")
         check(isinstance(request_id, str) and re.fullmatch(r"[a-zA-Z0-9_-]{8,80}", request_id),
               "요청 ID가 올바르지 않습니다.")
-        action, params = body.get("action"), body.get("params", {})
-        check(isinstance(action, str) and isinstance(params, dict), "요청 형식 오류")
-        if op == "command":
-            validate(action, params)
-            if action in ("arm", "return", "resume", "confirm_position"):
-                check(not self.patrol.state.get("handoff"), "HANDOFF_PENDING")
-            if action == "ack":
-                params = dict(params, operator=self.operator)
-        else:
-            check(action in FAULTS and not params, "지원하지 않는 모의 시험입니다.")
+        action, params = parse_command(body, inject=op == "inject")
+        if action in ("arm", "return", "resume", "confirm_position"):
+            check(not self.patrol.state.get("handoff"), "HANDOFF_PENDING")
+        if action == "ack":
+            params = dict(params, operator=self.operator)
         # The durable request log lives in Patrol. This cache also prevents
         # repeat side-effects (deadman withdrawal and simulation fault injection).
         key = json.dumps([op, action, params], sort_keys=True, allow_nan=False)
         if request_id in self.replies:
-            check(self.replies[request_id] is not None, "REQUEST_SESSION_CHANGED")
-            prior, reply, _ = self.replies[request_id]
-            check(prior == key, "이미 사용한 요청 ID입니다.")
-            return reply
+            prior = self.replies[request_id]
+            check(prior is not None, "REQUEST_SESSION_CHANGED")
+            check(prior.key == key, "이미 사용한 요청 ID입니다.")
+            return prior.reply
         check(stamp is not None or action == "stop", "관제 상태를 새로 확인하세요.")
         if op == "inject":
             self.sim.inject(action)
@@ -265,11 +237,11 @@ class Gateway:
                 self.ack_version += 1
         # A failed run/version/ID check must not disturb the current owner.
         # No motion tick can run between the command and this invalidation.
-        if action in {"stop", "pause", "cancel", "return", "resume", "arm", "confirm_position"} or op == "inject":
+        if op == "inject" or action in RUN_ACTIONS or action == "stop":
             self._zero()
             self.tickets.clear()
         session_only = op == "inject" or action in RUN_ACTIONS or action in ("save", "approve")
-        self.replies[request_id] = (key, reply, session_only)
+        self.replies[request_id] = _Receipt(key, reply, session_only)
         if len(self.replies) > 512:
             self.replies.popitem(last=False)
         return reply

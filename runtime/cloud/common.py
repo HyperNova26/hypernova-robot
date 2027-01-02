@@ -9,6 +9,18 @@ from urllib.parse import urlsplit
 
 OPERATIONS = frozenset({"map", "state", "events", "report", "report_part", "claim", "release",
                         "heartbeat", "command", "teleop", "inject"})
+RESERVED = frozenset({"stop", "revoke", "release", "key_up"})
+
+
+def queue_kind(op, body):
+    """Use the same withdrawal classes for relay capacity and SIM dispatch."""
+    if op == "command" and isinstance(body, dict) and body.get("action") == "stop":
+        return "stop"
+    # Preparing manual control also sends pressed=False. It must wait in order.
+    if (op == "teleop" and isinstance(body, dict) and body.get("pressed") is False
+            and body.get("prepare") is not True):
+        return "key_up"
+    return op
 
 
 def console_origin(origin):

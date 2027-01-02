@@ -7,7 +7,7 @@ import secrets
 from threading import Lock
 import time
 
-from hn_gateway.gateway import validate
+from hn_gateway.protocol import parse_command
 from hn_patrol.report_worker import report_target
 from report_pages import MAX_REPORT
 
@@ -131,10 +131,7 @@ class SimGatewayClient:
         if not owns:
             raise PermissionError("조종권이 없습니다.")
         if op == "command":
-            action, params = body.get("action"), body.get("params", {})
-            if not isinstance(action, str) or not isinstance(params, dict):
-                raise ValueError("요청 형식 오류")
-            validate(action, params)
+            parse_command(body)
         try:
             return self._request(op, local, body)
         except PermissionError:

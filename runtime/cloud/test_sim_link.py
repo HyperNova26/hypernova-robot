@@ -271,6 +271,21 @@ class SimLink(CloudFixture):
 
 
 class Identity(unittest.TestCase):
+    def test_bad_commands_never_reach_http_and_stop_keeps_original_body(self):
+        client = SimGatewayClient.__new__(SimGatewayClient)
+        client._grant_lock = threading.Lock()
+        client.token, client._local = "web-token", "local-token"
+        with patch.object(client, "_request", return_value={}) as request:
+            for body in (dict(action=[]), dict(action="stop", params=[]), dict(action="clear"),
+                         dict(action="ack", params={"event_id": 1, "operator": "other"}),
+                         dict(action="arm", params={"run_id": None})):
+                with self.subTest(body=body), self.assertRaises(ValueError):
+                    client.handle("command", "web-token", body)
+            request.assert_not_called()
+            stop = dict(action="stop", request_id="stop-once")
+            client.handle("command", "web-token", stop)
+            request.assert_called_once_with("command", "local-token", stop)
+
     def test_replacement_stream_is_not_a_temporary_camera_outage(self):
         client = SimGatewayClient.__new__(SimGatewayClient)
         client.stream, client.grid = "original", {"version": "v3"}
