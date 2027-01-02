@@ -1,26 +1,28 @@
 # 문서 색인
 
+2026-10-30 기준입니다.
+
 ## 프로젝트
 
 - [프로젝트 범위](./project-scope.md)
 - [아키텍처](./architecture/README.md)
-- [한 대 순찰 시스템 설계 v2](./architecture/single-robot-patrol.md) · [장치 연동과 비상정지](./architecture/device-integration.md)
-- [개발 순서와 F01~F20 인수 조건](./architecture/patrol-acceptance.md)
-- [M47 동일 빌드 인수 평가와 원시 기록 재검증](./architecture/m47-sim-evidence.md)
-- [M46 L3 수신 전용 펌웨어와 Jetson ARM64 실행 환경](./architecture/m46-l3-observer.md)
-- [M45 펌웨어와 시스템 안전 제어 수정 및 SIM 검증](./architecture/m45-safety-control.md)
-- [M1~M44 최초 목표 대비 평가와 실물 구동 전 SW 과제](./architecture/m44-goal-review.md)
-- [M44 시스템 SW·펌웨어 실행과 인수인계](./architecture/m44-handoff.md) · [계층별 인터페이스](./architecture/m38-hyper-contracts.md)
-- [M43 실물 연동 준비와 수신 전용 검증](./architecture/m43-device-readiness.md)
-- [M42 위치 복구와 예외 대응](./architecture/m42-position-recovery.md)
-- [M41 단일 기체 최종 통합 인수 평가](./architecture/m41-final-acceptance.md)
-- [SW 아키텍처 이해하기](./architecture/software-architecture-overview.md)
 
 ## 개발
 
 - [개발 시작 안내](./development/getting-started.md)
+- [Docker 개발 환경](../docker/README.md) — 호스트 준비, 이미지, `./docker/hn` 사용법
+- [빠른 시작 — 보행](./development/quickstart-locomotion.md) — `hn:sim`에서 학습, ONNX export, onnxruntime 실행
+- [빠른 시작 — 인지·SW](./development/quickstart-perception.md) — `hn:ros`에서 LIO, 시각화, 컨테이너 사이 통신
+- [공용 Python 환경](./development/python-env.md)
+- [시뮬레이터 사이 보행 차이](./development/sim-parity.md)
+- [로봇 상태 토픽 인터페이스](./interfaces/locomotion-status.md) — `/locomotion/status`(정지·보행·낙상), 상태 코드, 시험 방법, 알려진 한계
+- [SW 인터페이스 계약](./interfaces/sw-contract.md) — SW 모듈·관제 앱 토픽(`/sw/`, `/ai/`), QoS, 끊김 판단 시간, 모드 전환, 사유 코드(`hn_interfaces`의 SW 정의)
+- [시뮬레이터 장면 변환 안내](../sim_scenes/README.md) — `.sh` 실행기·`.py` 구현, 기본 0.5 m 전체 점군 voxel 변환과 빈 분해 출력 폴더 준비
+- [기존 PAIR360 주차장 장면 보관 안내](../sim_scenes/pair360_parking/README.md)
 - [저장소 및 데이터 정책](./development/repository-policy.md)
 - [라이선스 정책](../LICENSE.md)
+
+지면 분리와 후속 차량·기타 객체 분류·분리는 미완료입니다. 구현·개선과 실제 PAIR360 데이터 검증은 S-004 후속 작업에서 다룹니다. 현재 전체 점군 변환과 빈 출력 폴더 생성은 이 과정의 완료를 의미하지 않습니다.
 
 ## 운용
 

@@ -1,0 +1,262 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 HYPERNOVA contributors
+#
+# 시뮬레이터(tools/demo/run_route.sh NAV=1)와 연결하는 Nav2(ROS 2 Jazzy) 설정. 2026-11-30 기준, G-009.
+# 단위: m, rad, s. 모든 노드가 시뮬레이션 시간(/clock, 시뮬레이터 하네스가 정책 스텝 50 Hz로 발행)을 씁니다.
+#
+# frame(시뮬레이터 하네스 policies/route_walk/sim_nav.py가 냄)
+#   pair360_map → odom    항등(시뮬레이터 정답 위치라 drift 없음). 지도 frame은 PAIR360 지도 좌표(ADR-0006)
+#   odom → trunk          몸통(robot base). /odom(nav_msgs/Odometry)도 같은 값
+#   trunk → mlx_lidar     URDF front_lidar 장착 위치(description/hn_v1_hyper)
+# 입력 토픽: /map·/keepout_filter_mask(이 launch의 map_server, filter_mask_server), /lidar/obstacle_points(지면을 뺀 LiDAR 점)
+# 출력: /cmd_vel(geometry_msgs/Twist) → 시뮬레이터가 정책 속도 명령으로 씀(±1.0 m/s, ±1.0 rad/s로 자름)
+#
+# 지도와 금지 구역(map.yaml, keepout_mask.yaml)은 S-017(PR #29, sim_scenes/pair360_v3/nav2/) 파일이고 launch 인자 map_dir로 줍니다.
+# 시뮬레이터 이동 금지 층(sim_nogo.yaml, tools/map/sim_nogo_mask.py)을 global costmap의 두 번째 static layer로 얹습니다. 지형 팀이 mesh_v3에
+# 넣은 연석·화단 벽(시뮬레이터에서는 충돌체)이 S-017 지도에는 없어서, 없으면 Nav2가 시뮬레이터에서 지나갈 수 없는 곳으로 경로를 냅니다.
+# 기동 순서는 launch의 hn_nav2_sim bringup이 강제합니다: filter_mask_server·costmap_filter_info_server → costmap(planner·controller) → map_server.
+# 순서가 틀리면 금지 구역이 일부만 반영됩니다(PR #29 README).
+
+map_server:
+  ros__parameters:
+    use_sim_time: true
+    yaml_filename: ""              # launch가 <map_dir>/map.yaml로 채움
+    frame_id: pair360_map
+    topic_name: map
+
+filter_mask_server:
+  ros__parameters:
+    use_sim_time: true
+    yaml_filename: ""              # launch가 <map_dir>/keepout_mask.yaml로 채움
+    topic_name: /keepout_filter_mask
+    frame_id: pair360_map
+
+costmap_filter_info_server:
+  ros__parameters:
+    use_sim_time: true
+    type: 0                        # 0 = keep-out
+    filter_info_topic: /costmap_filter_info
+    mask_topic: /keepout_filter_mask
+    base: 0.0
+    multiplier: 1.0
+
+planner_server:
+  ros__parameters:
+    use_sim_time: true
+    expected_planner_frequency: 1.0
+    planner_plugins: ["GridBased"]
+    GridBased:
+      plugin: "nav2_navfn_planner::NavfnPlanner"
+      tolerance: 0.5
+      use_astar: true
+      allow_unknown: false
+
+controller_server:
+  ros__parameters:
+    use_sim_time: true
+    controller_frequency: 20.0
+    odom_topic: /odom
+    min_x_velocity_threshold: 0.001
+    min_y_velocity_threshold: 0.5
+    min_theta_velocity_threshold: 0.001
+    failure_tolerance: 0.3
+    progress_checker_plugins: ["progress_checker"]
+    goal_checker_plugins: ["general_goal_checker"]
+    controller_plugins: ["FollowPath"]
+    progress_checker:
+      plugin: "nav2_controller::SimpleProgressChecker"
+      required_movement_radius: 0.3
+      movement_time_allowance: 15.0
+    general_goal_checker:
+      plugin: "nav2_controller::SimpleGoalChecker"
+      # 0.5 m(플래너 tolerance와 같음). RPP는 경로 끝 0.3 m 안에서 전진을 멈추고 방향만 맞추는데, 정책이 명령 0에서도 약 2 cm/s로
+      # 밀리고 끝부분 위치가 흔들려 0.3 m로는 도착이 선언되지 않았습니다(2026-11-30 Isaac Lab, 목표 0.45 m 앞에서 140 s 회전)
+      xy_goal_tolerance: 0.5
+      yaw_goal_tolerance: 3.14        # 도착 방향은 보지 않음
+      stateful: true
+    FollowPath:
+      # Regulated Pure Pursuit. 속도는 정책이 확인된 0.5 m/s(경로 걷기 시험과 같음)
+      plugin: "nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController"
+      desired_linear_vel: 0.5
+      lookahead_dist: 1.0
+      min_lookahead_dist: 0.5
+      max_lookahead_dist: 1.5
+      lookahead_time: 1.5
+      use_velocity_scaled_lookahead_dist: false
+      rotate_to_heading_angular_vel: 0.6
+      use_rotate_to_heading: true
+      rotate_to_heading_min_angle: 0.6
+      # 정책은 0.1 rad/s 같은 작은 회전 명령에는 거의 돌지 않습니다. 가속 제한이 작으면 '측정 회전 속도 0 + 가속x주기'에 묶여
+      # 명령이 0.1에서 오르지 못하고 제자리에 섭니다(2026-11-30 MuJoCo). 첫 주기에 바로 0.6 rad/s를 내도록 크게 둡니다.
+      max_angular_accel: 12.0
+      transform_tolerance: 0.2
+      # 정책은 0.1 m/s 같은 작은 전진 명령에도 거의 나가지 않아서, 목표 앞 감속을 0.3 m/s에서 멈춥니다(2026-11-30 MuJoCo: 0.1이면 목표 0.45 m 앞에서 섬)
+      min_approach_linear_velocity: 0.3
+      approach_velocity_scaling_dist: 0.6
+      use_collision_detection: true
+      max_allowed_time_to_collision_up_to_carrot: 1.5
+      use_regulated_linear_velocity_scaling: true
+      use_cost_regulated_linear_velocity_scaling: false
+      regulated_linear_scaling_min_radius: 0.9
+      regulated_linear_scaling_min_speed: 0.3
+      allow_reversing: false
+      max_robot_pose_search_dist: 10.0
+
+local_costmap:
+  local_costmap:
+    ros__parameters:
+      use_sim_time: true
+      update_frequency: 5.0
+      publish_frequency: 2.0
+      global_frame: odom
+      robot_base_frame: trunk
+      rolling_window: true
+      width: 8
+      height: 8
+      resolution: 0.05
+      # v1 HYPER 기본 자세의 몸통·다리 범위(trunk 기준 x -0.425..0.283, y ±0.202 m, URDF에서 잼)에 1~2 cm를 더한 값
+      footprint: "[[0.30, 0.21], [0.30, -0.21], [-0.44, -0.21], [-0.44, 0.21]]"
+      plugins: ["obstacle_layer", "inflation_layer"]
+      obstacle_layer:
+        plugin: "nav2_costmap_2d::ObstacleLayer"
+        enabled: true
+        observation_sources: lidar
+        lidar:
+          # 지면을 뺀 점만 받으므로 높이로 거르지 않습니다(지형이 경사라 절대 높이로는 지면을 가를 수 없음)
+          topic: /lidar/obstacle_points
+          data_type: "PointCloud2"
+          sensor_frame: mlx_lidar
+          marking: true
+          clearing: true
+          min_obstacle_height: -100.0
+          max_obstacle_height: 100.0
+          obstacle_max_range: 6.0
+          raytrace_max_range: 6.0
+          inf_is_valid: false
+      inflation_layer:
+        plugin: "nav2_costmap_2d::InflationLayer"
+        inflation_radius: 0.5
+        cost_scaling_factor: 5.0
+      always_send_full_costmap: true
+
+global_costmap:
+  global_costmap:
+    ros__parameters:
+      use_sim_time: true
+      update_frequency: 1.0
+      publish_frequency: 1.0
+      global_frame: pair360_map
+      robot_base_frame: trunk
+      resolution: 0.1                # 지도·금지 구역 격자와 같음(0.1 m)
+      track_unknown_space: true
+      use_maximum: true              # static layer 둘을 최댓값으로 합침(시뮬레이터 이동 금지 층의 '모름' 칸은 건너뜀)
+      footprint: "[[0.30, 0.21], [0.30, -0.21], [-0.44, -0.21], [-0.44, 0.21]]"
+      plugins: ["static_layer", "sim_nogo_layer", "obstacle_layer", "inflation_layer"]
+      filters: ["keepout_filter"]
+      static_layer:
+        plugin: "nav2_costmap_2d::StaticLayer"
+        map_subscribe_transient_local: true
+        map_topic: /map              # 절대 이름(costmap 네임스페이스 안 상대 이름이면 /global_costmap/map이 됨, PR #29 README)
+      sim_nogo_layer:
+        plugin: "nav2_costmap_2d::StaticLayer"
+        map_subscribe_transient_local: true
+        map_topic: /sim_nogo_map
+      obstacle_layer:
+        plugin: "nav2_costmap_2d::ObstacleLayer"
+        enabled: true
+        observation_sources: lidar
+        lidar:
+          topic: /lidar/obstacle_points
+          data_type: "PointCloud2"
+          sensor_frame: mlx_lidar
+          marking: true
+          clearing: true
+          min_obstacle_height: -100.0
+          max_obstacle_height: 100.0
+          obstacle_max_range: 6.0
+          raytrace_max_range: 6.0
+          inf_is_valid: false
+      inflation_layer:
+        plugin: "nav2_costmap_2d::InflationLayer"
+        inflation_radius: 0.5
+        cost_scaling_factor: 5.0
+      keepout_filter:
+        plugin: "nav2_costmap_2d::KeepoutFilter"
+        enabled: true
+        filter_info_topic: /costmap_filter_info
+      always_send_full_costmap: true
+
+behavior_server:
+  ros__parameters:
+    use_sim_time: true
+    local_costmap_topic: local_costmap/costmap_raw
+    global_costmap_topic: global_costmap/costmap_raw
+    local_footprint_topic: local_costmap/published_footprint
+    global_footprint_topic: global_costmap/published_footprint
+    cycle_frequency: 10.0
+    behavior_plugins: ["spin", "backup", "wait"]
+    spin:
+      plugin: "nav2_behaviors::Spin"
+    backup:
+      plugin: "nav2_behaviors::BackUp"
+    wait:
+      plugin: "nav2_behaviors::Wait"
+    local_frame: odom
+    global_frame: pair360_map
+    robot_base_frame: trunk
+    transform_tolerance: 0.2
+    simulate_ahead_time: 2.0
+    max_rotational_vel: 0.8
+    min_rotational_vel: 0.2
+    rotational_acc_lim: 2.0
+
+bt_navigator:
+  ros__parameters:
+    use_sim_time: true
+    global_frame: pair360_map
+    robot_base_frame: trunk
+    odom_topic: /odom
+    bt_loop_duration: 10
+    default_server_timeout: 20
+    wait_for_service_timeout: 1000
+    navigators: ["navigate_to_pose", "navigate_through_poses"]
+    navigate_to_pose:
+      plugin: "nav2_bt_navigator::NavigateToPoseNavigator"
+    navigate_through_poses:
+      plugin: "nav2_bt_navigator::NavigateThroughPosesNavigator"
+
+waypoint_follower:
+  ros__parameters:
+    use_sim_time: true
+    loop_rate: 20
+    stop_on_failure: false
+    waypoint_task_executor_plugin: "wait_at_waypoint"
+    wait_at_waypoint:
+      plugin: "nav2_waypoint_follower::WaitAtWaypoint"
+      enabled: true
+      waypoint_pause_duration: 0
+
+lifecycle_manager_filters:
+  ros__parameters:
+    use_sim_time: true
+    autostart: false                 # hn_nav2_sim bringup이 순서대로 켭니다
+    node_names: ["filter_mask_server", "costmap_filter_info_server"]
+
+lifecycle_manager_navigation:
+  ros__parameters:
+    use_sim_time: true
+    autostart: false
+    node_names: ["controller_server", "planner_server", "behavior_server", "bt_navigator", "waypoint_follower"]
+
+sim_nogo_server:
+  ros__parameters:
+    use_sim_time: true
+    yaml_filename: ""              # launch가 sim_nogo_yaml로 채움
+    frame_id: pair360_map
+    topic_name: /sim_nogo_map
+
+lifecycle_manager_map:
+  ros__parameters:
+    use_sim_time: true
+    autostart: false
+    node_names: ["sim_nogo_server", "map_server"]

@@ -19,6 +19,10 @@ $RECYCLE.BIN/
 .env
 .env.*
 !.env.example
+# docker/.env는 버전 고정이라 커밋하고, 개인 설정(.env.local)만 제외한다
+!docker/.env
+!docker/.env.local.example
+docker/.env.local
 *.pem
 *.key
 *.p12
@@ -58,7 +62,7 @@ cmake-build-*/
 # Runtime logs and crash artifacts
 *.log
 *.core
-core.*
+core.[0-9]*
 
 # Robot recordings and generated sensor data
 *.bag
@@ -91,14 +95,31 @@ incident.webm
 *.pt
 *.pth
 *.onnx
+*.onnx.data
 *.engine
 checkpoints/
 runs/
 results/
 wandb/
+# 정책 예외(2026-11-10, PR #21 리뷰 요청): v0 Rough 대표 checkpoint 하나만 추적합니다.
+# sha256 e50fa99677e1621429ffd0bbbdb4706c589ad99f3ccb49ec420c4c0fc6be27f4
+!/policies/urdf_v0/pretrained/hn_go2v0_rough_model_3849.pt
+# v1 HYPER Rough-Lidar 대표 checkpoint 하나(2026-11-24, 배포용 기준 정책). 계약: policies/urdf_v1/policy_io.yaml
+# (2026-11-16의 Rough GT model_2998 예외는 입력 232차원이라 지금 과제로 안 돌아가서 삭제. 커밋 acff5c6에 남아 있음)
+# sha256 99fd3de8835d0b8fb3d5fceaaec9e6d327abdb6e56e87ab9cc8f9a1b7cb58389
+!/policies/urdf_v1/pretrained/hn_hyperv1_rough_lidar_model_4999.pt
 
 # Local datasets and ad-hoc downloads
 /data/
+
+# Generated map scenes (Asia/Seoul MMDD output directories)
+/sim_scenes/[0-9][0-9][0-9][0-9]_demo_whole/
+/sim_scenes/[0-9][0-9][0-9][0-9]_demo_disassembled/
+
+# S-004 local review input and generated scene files; keep only code and documentation in Git.
+/sim_scenes/S004_ground_final/input/
+/sim_scenes/S004_ground_final/review/*.npz
+/sim_scenes/S004_ground_final/result/
 
 # CAD / EDA temporary and generated files
 ~$*.SLDPRT
@@ -117,3 +138,8 @@ __Previews/
 dist/
 artifacts/
 exports/local/
+temp/
+
+# Personal AI assistant configuration (shared CLAUDE.md / AGENTS.md stay tracked)
+CLAUDE.local.md
+.claude/settings.local.json
