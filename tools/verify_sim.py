@@ -21,18 +21,33 @@ GATEWAY = Path("ros_pkgs/hn_gateway/test")
 sys.path.insert(0, str(ROOT / PATROL))
 from gait_assets import SCENE_FILES, SOURCE, TERRAIN
 
-QUICK = (FW.parent / "m43_pins", FW / "test_sim_workspace.py", FW / "test_m39_feedback.py",
-         "runtime/test", "tools/m41_sim", "tools/m46_sim/test_offline.py", "tools/test_verify_sim.py",
-         "tools/m47_sim", "tools/m48_sim", "tools/m6_sim/test_handoff.py", GATEWAY / "test_m48_gateway.py",
-         PATROL / "test_m36_profile.py", PATROL / "test_m36_scan.py", GATEWAY / "test_scan_closures.py",
-         PATROL / "test_sim_receive.py", PATROL / "test_costmap_handoff.py", PATROL / "test_receive_cadence.py",
-         PATROL / "test_control.py", GATEWAY / "test_receive_cadence_dispatch.py",
-         PATROL / "test_position_input.py", PATROL / "test_station_restart.py",
-         PATROL / "test_review_return.py", PATROL / "test_blackbox.py", PATROL / "test_library_return.py",
-         GATEWAY / "test_sensor_gateway.py", GATEWAY / "test_m34_diagnostics.py",
-         PATROL / "test_settle_cli.py", PATROL / "test_sim_recorder.py", GATEWAY / "test_patrol_sample.py",
-         PATROL / "test_engine.py", PATROL / "test_m42_absolute_fix.py", PATROL / "test_m42_recovery.py",
-         GATEWAY / "test_m41_dispatch.py", GATEWAY / "test_m42_gateway.py")
+QUICK = (
+    "runtime/test",
+    "tools/m41_sim",
+    "tools/m46_sim/test_offline.py",
+    "tools/test_verify_sim.py",
+    "tools/m47_sim",
+    "tools/m48_sim",
+    "tools/m6_sim/test_handoff.py",
+    FW / "test_host_feedback.py",
+    FW / "test_sim_workspace.py",
+    FW.parent / "m43_pins",
+    PATROL / "test_blackbox.py",
+    PATROL / "test_control.py",
+    PATROL / "test_control_delivery.py",
+    PATROL / "test_engine.py",
+    PATROL / "test_library_return.py",
+    PATROL / "test_mission_returns.py",
+    PATROL / "test_position_recovery.py",
+    PATROL / "test_scan_approval.py",
+    PATROL / "test_settle_cli.py",
+    GATEWAY / "test_dispatch.py",
+    GATEWAY / "test_operator_handoff.py",
+    GATEWAY / "test_patrol_sample.py",
+    GATEWAY / "test_scan_closures.py",
+    GATEWAY / "test_sensor_gateway.py",
+    GATEWAY / "test_stop_diagnostics.py",
+)
 ASSETS = ("nav2_v3/map.yaml", "nav2_v3/map.png", "nav2_v3/keepout_mask.yaml", "nav2_v3/keepout_mask.png",
           "pair360_map_v3/derived/nav2_sim_nogo/sim_nogo.yaml", "pair360_map_v3/derived/nav2_sim_nogo/sim_nogo.pgm",
           *(TERRAIN / f for f in SCENE_FILES))
@@ -177,7 +192,9 @@ def run(out, env, full, l3=False):
             build = f"{target}/hn-m22.????????"
             pin(f"{build}/*.o", f"{build}/hn_sim_limits.h")
             for mode in ("native", "sanitized"):
-                pin(f"{build}/{mode}/loop_bridge", f"{build}/{mode}/vectors.bin", f"{build}/{mode}/*.jsonl")
+                for program in manifest.BRIDGE_PROGRAMS:
+                    pin(f"{build}/{mode}/{program}")
+                pin(f"{build}/{mode}/vectors.bin", f"{build}/{mode}/*.jsonl")
         bus = patrol / "recover/bus.jsonl.gz"
         step("observer", "bash", "tools/m43_sim/verify_sim.sh", out / "observer", bus)
         pin("observer.log", "observer/*.json", "observer/reports/*", "observer/arm/**/*",

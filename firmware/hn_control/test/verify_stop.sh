@@ -13,7 +13,7 @@ work=$(hn_new_sim_workspace "m231")
 echo "M23.1 build and reports: $work"
 hn_build_control_sim "$test_dir" "$work"
 hn_use_control_sim "$root" "$test_dir"
-python3 -B -m pytest -q -p no:cacheprovider "$root/policies/hn_policy/test/test_session.py" "$test_dir"/test_m23*.py
+python3 -B -m pytest -q -p no:cacheprovider "$root/policies/hn_policy/test/test_session.py" "$test_dir/test_motor_response.py"
 trial=(python3 -B "$test_dir/m231_trial.py" --root "$assets")
 if [[ $# == 0 ]]; then
     "${trial[@]}" --bridge "$build/native/loop_bridge" --out "$work/reports"

@@ -8,9 +8,9 @@ HYPER 한 대의 대기열과 실행 기록을 관리합니다. **MOCK**은 ROS 
 노트북과 가상 기체가 각각 TLS 중계 서버에 연결합니다. 개인별 역할과 조종권을 확인하고, 모의 사건 전후 각 5초의 영상을 별도 HTTPS 연결로 전송합니다.
 기존 로컬 HTTP 서버의 공개 범위는 그대로입니다.
 
-[M10 캠퍼스 3D 보행 시험](../../docs/architecture/m10-campus-gait.md)은 같은 게이트웨이 API를 프로세스 내부에서 사용합니다.
+[M10 캠퍼스 3D 보행 시험](../../docs/architecture/patrol-scenarios.md#기능별-시험-선택)은 같은 게이트웨이 API를 프로세스 내부에서 사용합니다.
 `--gait`는 HTTP 서버를 열지 않습니다. 보행 모델 고장 시 조종 응답이 유지돼도 시작·재개·귀환을 거절합니다.
-[M11 횡단 시험](../../docs/architecture/m11-campus-stress.md)에서도 같은 API를 사용합니다.
+[M11 횡단 시험](../../docs/architecture/patrol-scenarios.md#기능별-시험-선택)에서도 같은 API를 사용합니다.
 위험을 감지하면 보류하고, 정지 및 통로 확인 전에는 일시정지로 화면 사유가 바뀌어도 재개와 귀환을 거절합니다.
 
 ## 수동 개입 후 귀환과 임무별 관절 기록
@@ -47,13 +47,13 @@ PYTHONPATH=runtime:ros_pkgs/hn_patrol:ros_pkgs/hn_patrol/test:ros_pkgs/hn_gatewa
 
 ## M42 위치 복구
 
-[위치 복구 SIM](../../docs/architecture/m42-position-recovery.md)에서는 위치와 방위를 확인한 뒤 남은 경로를 따로 승인합니다.
+[위치 복구 SIM](../../docs/architecture/patrol-execution.md#6-위치-유실과-재승인)에서는 위치와 방위를 확인한 뒤 남은 경로를 따로 승인합니다.
 화면에 표시하는 관측 횟수와 일치점 수는 가상 기준점과 LiDAR에서 얻습니다. 관측이 만료되거나 조종권이 바뀌면 새 승인이 필요합니다.
 `bash ros_pkgs/hn_patrol/test/verify_sim.sh --m42 --serve`로 관제를 열 수 있습니다. 자동 오류 주입은 기록 시험에서만 동작합니다.
 
 ## M34 보드 진단과 조종권
 
-[모의 시험](../../docs/architecture/m34-hardware-readiness.md)에서 모터 응답 오류가 발생하면 축·다리 진단, 제동 응답 수, 기체 지지와 재출발 금지를 관제와 실행 이력에 함께 남깁니다.
+[모의 시험](../../docs/architecture/patrol-acceptance.md)에서 모터 응답 오류가 발생하면 축·다리 진단, 제동 응답 수, 기체 지지와 재출발 금지를 관제와 실행 이력에 함께 남깁니다.
 CAN 단절 중에는 마지막 정상 관측과 미확인을 구분합니다. 지지 판정은 시뮬레이션 전용입니다.
 
 [운영자와 회수 담당자의 상호 TLS 시험](../../tools/m34_ops/README.md)은 별도 루프백 MOCK 서버에서 진행합니다.
@@ -69,7 +69,7 @@ CAN 단절 중에는 마지막 정상 관측과 미확인을 구분합니다. �
 - `bash ros_pkgs/hn_patrol/test/verify_sim.sh --m33 corridor --serve`로 평면 Nav2에서 W2로 가는 길이 막히는 상황을 재현합니다.
   검토 화면의 기존 경로와 우회 제안을 비교한 뒤 승인합니다. 안전한 동선이 없으면 보류합니다.
 
-[시험 범위와 결과](../../docs/architecture/m33-patrol-operations.md)에서 영상과 주행 기록, 사건 복구 및 PDF 대조 방법을 확인할 수 있습니다.
+[시험 범위와 결과](../../docs/architecture/patrol-scenarios.md#기능별-시험-선택)에서 영상과 주행 기록, 사건 복구 및 PDF 대조 방법을 확인할 수 있습니다.
 
 ## M32 전체 시스템 통합
 
@@ -79,20 +79,20 @@ CAN 단절 중에는 마지막 정상 관측과 미확인을 구분합니다. �
 
 수동 전환은 자동 실행 보류 → 정지 확인 → 조종 준비 → W 또는 전진 버튼 → 해제 → 정지 확인 → 재개 순서입니다.
 고장 또는 주행 후 조종권 단절로 세션이 종료되면 서버를 새로 기동합니다.
-[준비 사항과 자동 시험](../../docs/architecture/m32-system-integration.md)에서 일곱 조건과 지지 실패의 판정 기준을 확인할 수 있습니다.
+[준비 사항과 자동 시험](../../docs/architecture/patrol-scenarios.md#기능별-시험-선택)에서 일곱 조건과 지지 실패의 판정 기준을 확인할 수 있습니다.
 
 ## M27 인수 기록과 인계서
 
-[시뮬레이션 인수 절차](../../docs/architecture/m27-acceptance.md)에서 로컬 Firefox로 조기 귀환과 인계서 출력을 검증합니다.
+[시뮬레이션 인수 절차](../../docs/architecture/patrol-acceptance.md)에서 로컬 Firefox로 조기 귀환과 인계서 출력을 검증합니다.
 보고서의 `route_evidence`는 실행 시 보존한 판본(`SNAPSHOT`)과 과거 승인 내역으로 확인한 기록(`LEGACY`)을 구분합니다.
 근거가 없거나 불일치하면 `MISSING` 또는 `INVALID`로 표시하고 `missed`와 `revision`은 `null`입니다. 빈 미점검 목록과 구별해야 합니다.
 
-[M27.1 고장 시 지지](../../docs/architecture/m27-1-fault-support.md)에서는 `nav2.stop_observation`에 독립 관측 결과와 제동 응답 수를 제공합니다.
+[M27.1 고장 시 지지](../../docs/architecture/firmware-system-acceptance.md)에서는 `nav2.stop_observation`에 독립 관측 결과와 제동 응답 수를 제공합니다.
 제동 응답이 12개여도 구동 피드백은 0축일 수 있습니다. 고장 상태에서는 `SUPPORTED`여도 `motion_stopped`와 `ready`를 거짓으로 유지하고 재개를 거절합니다.
 
 ## M26 3D 통합 순찰
 
-[기체·지형 준비와 검증 기준](../../docs/architecture/m26-integrated-patrol.md)을 확인한 뒤 실행합니다.
+[기체·지형 준비와 검증 기준](../../docs/architecture/patrol-scenarios.md#기능별-시험-선택)을 확인한 뒤 실행합니다.
 
 ```bash
 ROS_DOMAIN_ID=84 bash ros_pkgs/hn_patrol/test/verify_sim.sh --m26 --serve --port 8826
@@ -113,7 +113,7 @@ ROS_DOMAIN_ID=85 bash ros_pkgs/hn_patrol/test/verify_sim.sh --m25 --serve --port
 [로컬 화면](http://127.0.0.1:8825/)에서 조종권을 요청하고 전정대 예시 경로를 대기열에 추가한 뒤 자동 실행을 켭니다.
 주행 상태에서 지도 정합, 최근 스캔, 근접 거리와 감속 비율을 확인합니다. 기록에서 W1 정상과 W2 이상 영상을 재생하고 이상 사건에 확인 메모를 남길 수 있습니다.
 M25는 자동 순찰 전용입니다. 예시 경로의 두 위치에만 모의 경고등을 설정했습니다. 다른 위치에서 점검을 요청하면 영상 누락으로 보류합니다.
-[센서·판정 기준과 고장 시험](../../docs/architecture/m25-sensor-patrol.md)을 참고하세요.
+[센서·판정 기준과 고장 시험](../../docs/architecture/patrol-scenarios.md#기능별-시험-선택)을 참고하세요.
 
 ## M24 웹 관제와 3D 수동 조종
 
@@ -126,7 +126,7 @@ ROS_DOMAIN_ID=64 bash ros_pkgs/hn_patrol/test/verify_sim.sh --m24 --serve --port
 [로컬 관제 화면](http://127.0.0.1:8824/)에서 조종권을 요청하고 전정대와 도서관 예시 경로를 순서대로 대기열에 추가하세요.
 자동 순찰 중 수동으로 전환하려면 **3D 조종 → 자동 실행 보류 → 정지 확인 → 조종 준비** 순서로 진행하세요.
 키를 놓으면 수동 제어권을 폐기합니다. 다시 움직이려면 새로 준비하고, 자동으로 돌아가려면 순찰 탭에서 재개하세요.
-3D는 평면 SIM과 캠퍼스 격자를 투영합니다. 3 m 원은 참고 범위입니다. [시험 절차와 판정 범위](../../docs/architecture/m24-web-patrol.md)를 참고하세요.
+3D는 평면 SIM과 캠퍼스 격자를 투영합니다. 3 m 원은 참고 범위입니다. [시험 절차와 판정 범위](../../docs/architecture/patrol-scenarios.md#기능별-시험-선택)를 참고하세요.
 
 ## M9 캠퍼스 v3와 Nav2 연결
 
@@ -154,7 +154,7 @@ ROS_DOMAIN_ID=38 bash ros_pkgs/hn_patrol/test/verify_sim.sh --campus --serve
 
 M9는 PAIR360과 팀 촬영본을 바탕으로 만든 캠퍼스 격자를 사용합니다. M8과 M9 모두 기체가 평면에서 이동하며 점검·충전을 모의합니다. 3 m 원은 화면 참고 범위입니다.
 실내외 현장 주행, 3D 관절 보행, 실제 카메라 판정과 이동 장애물 회피는 검증 범위에 포함되지 않습니다.
-M8·M9에서는 웹 수동 조종과 고장 주입이 잠겨 있습니다. 웹 고장 주입은 MOCK에서만 지원합니다. [M9 시험과 차단 조건](../../docs/architecture/m9-campus-nav2.md)을 참고하세요.
+M8·M9에서는 웹 수동 조종과 고장 주입이 잠겨 있습니다. 웹 고장 주입은 MOCK에서만 지원합니다. [M9 시험과 차단 조건](../../docs/architecture/patrol-scenarios.md#기능별-시험-선택)을 참고하세요.
 
 ## M8 웹과 Nav2 연결
 
@@ -176,7 +176,7 @@ ROS_DOMAIN_ID=36 bash ros_pkgs/hn_patrol/test/verify_sim.sh --serve
 5. **운용 정지**는 진행 중인 임무를 종료하고 이후 임무를 보류합니다. **기록 → 결과와 재생**에서 각 임무의 궤적과 점검·충전·Nav2 이력을 구분해 확인합니다. 서버 종료 전 필요한 기록을 저장합니다. Ctrl+C로 종료하면 메모리 DB가 사라집니다.
 
 M8은 캠퍼스 데이터 없이 합성 평면에서 실행합니다. 두 SIM 모두 점검 지점에서 위치·방향·정지가 확인되면 정상 판정을 모의로 넣고 증거 식별자를 `sim://synthetic/실행ID/목표ID`로 저장합니다.
-[M8 시험 방법과 보류 조건](../../docs/architecture/m8-web-nav2.md)을 참고하세요.
+[M8 시험 방법과 보류 조건](../../docs/architecture/patrol-scenarios.md#기능별-시험-선택)을 참고하세요.
 
 ## M5 MOCK 실행
 
@@ -201,7 +201,7 @@ python3 -B -m hn_gateway --demo --map "$HOME/hypernova-data/nav2_v3" --speed 4
 2. **순찰**에서 승인 경로를 선택해 대기열에 추가하고 **자동 실행 켜기**를 누릅니다. 최초 출발 시각은 한국 표준시로 입력합니다. 반복 일정은 매일 또는 요일별로 만듭니다.
 3. **경로**에서 지도를 눌러 지점을 만들고 방문 방향·필수 여부·점검·귀환점을 정합니다. 검증 후 보정 전 주황색 선과 계획 파란 선을 비교해 새 판본을 승인합니다. 지도 드래그, 휠 확대, 동선·추적·전체 보기를 지원합니다. 입체 보기는 평면을 기울여 표시합니다. 감지권은 배율과 무관하게 3 m입니다.
 4. **모의 시험**에서 잔량 부족, 다음 점검 이상, 기울어짐 등을 주입합니다. 운용 정지는 임무를 종료하고 후속 실행을 보류합니다. 일시정지는 진행 지점을 유지합니다. 이상 해소만으로 임무를 재개하지 않습니다.
-5. **조종**은 자동 실행 보류와 안정 정지 후 **조종 준비**를 누릅니다. [W·A·S·D 또는 방향키](../../docs/architecture/m18-control-api.md), Z·X 회전 키, 화면 버튼 중 하나를 누르는 동안만 이동합니다. 방향이 겹치면 해제하고 다시 준비해야 합니다. 전방 시점은 지도를 회전한 모의 표시입니다. 실제 카메라 지연이나 보행 성능을 시험하지 않습니다.
+5. **조종**은 자동 실행 보류와 안정 정지 후 **조종 준비**를 누릅니다. [W·A·S·D 또는 방향키](../../docs/architecture/control-interfaces.md#자동-주행과-수동-조종의-공통-입력), Z·X 회전 키, 화면 버튼 중 하나를 누르는 동안만 이동합니다. 방향이 겹치면 해제하고 다시 준비해야 합니다. 전방 시점은 지도를 회전한 모의 표시입니다. 실제 카메라 지연이나 보행 성능을 시험하지 않습니다.
 6. **기록**에서 사건 확인자와 메모를 남기고, 실행 결과·미점검 목록과 당시 궤적을 재생합니다. **인쇄 · PDF 저장**에서 브라우저의 PDF 저장 대상을 선택합니다. 인쇄 대화상자가 열린 동안에도 서버의 세션 만료는 계속됩니다. 실행 중에는 별도 관찰 탭에서 인쇄하는 편이 안전합니다.
 
 ### 가상 비상정지 해제

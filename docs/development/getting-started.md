@@ -46,6 +46,6 @@ HYPER 구현이 포함된 작업 브랜치에서 아래 명령을 사용합니�
 python3 -B tools/verify_sim.py
 ```
 
-[계층별 코드](../architecture/m39-layer-separation.md)와 [인터페이스](../architecture/m38-hyper-contracts.md)를 기준으로 영향 범위를 정합니다.
-전체 실행은 [통합 시험 준비](../architecture/m44-handoff.md#2-통합-시험-준비)를 마친 환경에서 `--full`을 추가합니다.
+[계층별 코드](../architecture/control-interfaces.md#변경할-때-먼저-볼-코드)와 [인터페이스](../architecture/control-interfaces.md)를 기준으로 영향 범위를 정합니다.
+전체 실행은 [통합 시험 준비](../architecture/simulation-guide.md#2-통합-시험-준비)를 마친 환경에서 `--full`을 추가합니다.
 실기 시험의 전제는 [안전 지침](../operations/safety.md)과 [인수 조건](../architecture/firmware-system-acceptance.md)에서 별도로 확인합니다.

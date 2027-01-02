@@ -13,7 +13,7 @@ work=$(hn_new_sim_workspace "m23")
 echo "M23 build and reports: $work"
 hn_build_control_sim "$test_dir" "$work"
 hn_use_control_sim "$root" "$test_dir"
-python3 -B -m pytest -q -p no:cacheprovider "$test_dir"/test_m23_*.py
+python3 -B -m pytest -q -p no:cacheprovider "$test_dir/test_motor_response.py"
 if [[ $# == 0 ]]; then
     python3 -B "$test_dir/m23_trial.py" --root "$assets" --bridge "$build/native/loop_bridge" --out "$work/reports"
     python3 -B "$test_dir/m23_trial.py" --root "$assets" --bridge "$build/sanitized/loop_bridge" --out "$work/sanitized"

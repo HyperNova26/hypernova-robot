@@ -10,7 +10,7 @@ import pytest
 
 from hn_patrol import control
 from hn_patrol.velocity_lease import VelocityLease
-from test_velocity_lease import SPEED, decision
+from test_lease_status import SPEED, decision
 
 
 @pytest.mark.parametrize("key,velocity", [

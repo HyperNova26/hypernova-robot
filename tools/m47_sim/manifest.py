@@ -7,6 +7,10 @@ from pathlib import Path
 import subprocess
 
 
+# Both virtual bridges are built for each mode, even on a receive-only L3 check.
+BRIDGE_PROGRAMS = ("loop_bridge", "loop_bridge_l3")
+
+
 def sha(path):
     if path.is_symlink() or not path.is_file():
         raise ValueError(f"expected a regular evidence file: {path}")

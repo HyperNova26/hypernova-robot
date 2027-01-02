@@ -38,15 +38,21 @@ SOURCES = (
     "ros_pkgs/hn_patrol/test/campus_runtime.py", "ros_pkgs/hn_patrol/test/verify_sim.sh",
     "ros_pkgs/hn_patrol/test/sim_paths.sh",
 )
-M35_SOURCES = tuple(
-    f"{directory}/{pattern}"
-    for directory in ("firmware/hn_control/test", "ros_pkgs/hn_patrol/test", "ros_pkgs/hn_gateway/test")
-    for pattern in ("m35*.py", "test_m35_*.py")
+M35_SOURCES = (
+    "firmware/hn_control/test/m35*.py", "firmware/hn_control/test/test_policy_*.py",
+    "ros_pkgs/hn_patrol/test/m35*.py", "ros_pkgs/hn_gateway/test/m35*.py",
 )
 M36_SOURCES = tuple(
     f"{directory}/{pattern}"
     for directory in ("ros_pkgs/hn_patrol/test", "ros_pkgs/hn_gateway/test")
-    for pattern in ("m33*.py", "m36*.py", "test_m36*.py", "m42*.py", "test_m42*.py")
+    for pattern in ("m33*.py", "m36*.py", "m42*.py")
+) + (
+    "ros_pkgs/hn_patrol/test/test_scan_approval.py", "ros_pkgs/hn_patrol/test/test_position_recovery.py",
+    "ros_pkgs/hn_gateway/test/test_motion_authority.py", "ros_pkgs/hn_gateway/test/test_patrol_reports.py",
+    "ros_pkgs/hn_gateway/test/test_operator_handoff.py", "ros_pkgs/hn_gateway/test/console_fixture.mjs",
+    "ros_pkgs/hn_gateway/test/test_console_controls.mjs", "ros_pkgs/hn_gateway/test/test_console_map.mjs",
+    "ros_pkgs/hn_gateway/test/test_console_history.mjs", "ros_pkgs/hn_gateway/test/test_console_recovery.mjs",
+    "ros_pkgs/hn_gateway/test/test_report_client.mjs",
 )
 ACTOR_INPUTS = ("policies/route_walk/*.py", "policies/urdf_v1/policy_io.yaml",
                 "policies/urdf_v1/pretrained/hn_hyperv1_rough_lidar_model_4999.pt")
@@ -92,11 +98,7 @@ def inputs(root, *, m33=False, m35=False, m36=False, profile=None):
             from m36_profile import Profile
             profile = profile or Profile()
             policy = profile.policy
-            patterns += M36_SOURCES + ("ros_pkgs/hn_gateway/test/test_m36_ui.mjs",
-                                      "ros_pkgs/hn_gateway/test/test_m42_ui.mjs",
-                                      "ros_pkgs/hn_gateway/test/test_m48_handoff.mjs",
-                                      "ros_pkgs/hn_gateway/test/test_report_client.mjs",
-                                      "ros_pkgs/hn_gateway/test/m40_stability.py",
+            patterns += M36_SOURCES + ("ros_pkgs/hn_gateway/test/m40_stability.py",
                                       "ros_pkgs/hn_patrol/test/m33_camera.py",
                                       "ros_pkgs/hn_patrol/test/m33_plant.py",
                                       "ros_pkgs/hn_gateway/test/m33_http_trial.py",

@@ -47,8 +47,8 @@ python3 -B tools/m34_localization/verify.py --data "$data" --output "$out/locali
     echo '3f5e2e047f8e491553c733d8d258878db35493c73f72dc82a1dfa9bab045ee95  SHA256SUMS' | sha256sum -c -
     sha256sum --quiet -c SHA256SUMS
 )
-HN_M34_PILOT="$m33/evidence/pilot/m33.json" node "$gateway/test/test_m32_ui.mjs" | tee "$out/display.log"
-for test in test_m33_display test_m33_events test_m34_diagnostics; do node "$gateway/test/$test.mjs"; done
+HN_M34_PILOT="$m33/evidence/pilot/m33.json" node "$gateway/test/test_console_controls.mjs" | tee "$out/display.log"
+for test in test_console_map test_console_history; do node "$gateway/test/$test.mjs"; done
 source /opt/ros/jazzy/setup.bash
 source "$work/install/local_setup.bash"
 source "$root/tools/fastdds_sim.sh"

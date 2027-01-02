@@ -7,7 +7,7 @@ import struct
 
 from m41_sim.evaluate import INTERFACE, bench_gate, check_arm, require, shared_inputs, sim_only
 from m43_sim.audit import LEGS, audit
-from m47_sim.manifest import sha
+from m47_sim.manifest import BRIDGE_PROGRAMS, sha
 from m47_sim.records import equal, loads, read
 from m47_sim.replay import build_dir
 
@@ -35,7 +35,8 @@ def _mcu(firmware, patrol):
             require(hashes[name] == hashes["sanitized/"+Path(name).name], "MCU sanitizer mismatch")
     # The firmware log stores build-time absolute paths. Never open them on a relocated archive.
     expected = {Path(mode) / name: sha(fw / mode / name) for mode in ("native", "sanitized")
-                for name in ("loop_bridge", "vectors.bin", "runtime.jsonl", "board.jsonl", "support.jsonl", "partial.jsonl")}
+                for name in (*BRIDGE_PROGRAMS, "vectors.bin", "runtime.jsonl", "board.jsonl",
+                             "support.jsonl", "partial.jsonl")}
     lines = (firmware / "builds.sha256").read_text().splitlines()
     for line in lines:
         digest, name = line.split("  ", 1)

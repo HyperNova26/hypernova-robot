@@ -12,7 +12,7 @@
 
 ## 실행
 
-[기존 관측기 준비 방법](../../docs/architecture/m46-l3-observer.md)에 따라 도구와 로컬 Git 객체를 준비합니다.
+[기존 관측기 준비 방법](../../docs/architecture/l3-receiver.md)에 따라 도구와 로컬 Git 객체를 준비합니다.
 저장소 최상위에서 사용 중이지 않은 ROS 도메인과 새 출력 폴더를 지정합니다.
 
 ```bash

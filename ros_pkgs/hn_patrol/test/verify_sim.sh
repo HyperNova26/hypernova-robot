@@ -281,18 +281,14 @@ gateway="$root/ros_pkgs/hn_gateway"
 . "$pkg/test/sim_paths.sh"
 export PYTHONPATH="$root/runtime:$pkg:$gateway:${PYTHONPATH:-}"
 python3 -B -m pytest -p no:cacheprovider -q "$pkg/test" "$gateway/test"
-if [[ $milestone == m3[23456] ]]; then node "$gateway/test/test_m32_ui.mjs"; fi
-if [[ $milestone == m3[456] ]]; then node "$gateway/test/test_m34_diagnostics.mjs"; fi
-if [[ $milestone == m36 ]]; then
-    node "$gateway/test/test_m36_ui.mjs"
-    node "$gateway/test/test_m42_ui.mjs"
-    node "$gateway/test/test_m48_handoff.mjs"
-    node "$gateway/test/test_report_client.mjs"
-    node "$gateway/test/test_nav_failure.mjs"
-fi
+if [[ $milestone == m3[23456] ]]; then node "$gateway/test/test_console_controls.mjs"; fi
 if [[ $milestone == m3[3456] ]]; then
-    node "$gateway/test/test_m33_events.mjs"
-    node "$gateway/test/test_m33_display.mjs"
+    node "$gateway/test/test_console_history.mjs"
+    node "$gateway/test/test_console_map.mjs"
+fi
+if [[ $milestone == m36 ]]; then
+    node "$gateway/test/test_console_recovery.mjs"
+    node "$gateway/test/test_report_client.mjs"
 fi
 if [[ ${1:-} == --mock ]]; then exit 0; fi
 
@@ -362,16 +358,16 @@ if ((stage >= 10)); then
         TMPDIR="$work" bash "$fw/verify_sim.sh" | tee "$work/m22.log"
         build=$(sed -n 's/^M22 build and reports: //p' "$work/m22.log")
         export PYTHONPATH="$root/policies:$root/tools:$fw:$root/ros_pkgs/hn_device/test:$PYTHONPATH"
-        tests=("$fw"/test_m23_*.py "$fw"/test_m26_*.py "$fw"/test_m271_*.py)
+        tests=("$fw"/test_motor_response.py "$fw"/test_drive_authority.py "$fw"/test_passive_support.py)
         demo=patrol
         port=8826
         if [[ $milestone == m3[23456] ]]; then
             python3 -B "$pkg/test/m32_bundle.py" "$work" --build "$build" "${manifest_args[@]}"
-            tests+=("$fw"/test_m32_*.py)
+            tests+=("$fw"/test_steering_gait.py)
             demo=complete
             port=8832
             if [[ $milestone == m3[3456] ]]; then
-                tests+=("$fw"/test_m33_*.py)
+                tests+=("$fw"/test_omni_gait.py)
                 demo=${trials[0]}
                 port=8833
             fi
@@ -382,7 +378,7 @@ if ((stage >= 10)); then
                 if (( recovery )); then demo=survey; port=8842; fi
             fi
             if [[ $milestone == m3[56] ]]; then
-                tests+=("$root"/runtime/test "$fw"/test_m39_*.py "$fw"/test_m35_*.py "$root"/policies/hn_policy/test/test_*.py)
+                tests+=("$root"/runtime/test "$fw"/test_host_feedback.py "$fw"/test_policy_*.py "$root"/policies/hn_policy/test/test_*.py)
             fi
         fi
         python3 -B -m pytest -p no:cacheprovider -q "${tests[@]}"

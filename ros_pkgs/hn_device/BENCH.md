@@ -10,7 +10,7 @@
 
 ## M43 보드별 수신 환경
 
-[보드별 패키지 검증](../../docs/architecture/m43-device-readiness.md)은 관측기만 빌드합니다.
+[보드별 패키지 검증](../../docs/architecture/l3-receiver.md#pcbar7-수신-회귀)은 관측기만 빌드합니다.
 `observation`은 현재 관측 품질을, `hazards`와 `first_hazard`, `first_hazard_ms`는 같은 프로세스에서 누적한 위험과 최초 감지 시각을 나타냅니다.
 `STOPPED`나 `OBSERVED`일 때도 `body_support=UNKNOWN`이며 `motion_allowed`와 `restart_allowed`는 항상 거짓입니다.
 

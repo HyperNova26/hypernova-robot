@@ -7,15 +7,15 @@
 단일 다리의 수신·기록만 시험할 때는 [M4 BENCH 시뮬레이션](./BENCH.md)을 사용합니다.
 `--bench`를 지정하면 M3 명령 경로는 실행되지 않습니다.
 [M34 수신 전용 시험](./BENCH.md#m34--jetson과-stm32-수신-전용-시험)은 두 가상 보드의 포트와 수신 시각을 검사하고 보행 기록의 GO 응답과 IF-12를 대조합니다.
-[M21 정책 교체와 고장 시험](../../docs/architecture/m21-policy.md)은 별도 옵션 `--policy`로 실행합니다.
+[M21 정책 교체와 고장 시험](../../docs/architecture/control-interfaces.md#정책을-교체할-때-지킬-계약)은 별도 옵션 `--policy`로 실행합니다.
 기본 M3 모의 보행기 대신 [정책 시험 노드](./test/policy_node.py)를 같은 발행자 이름으로 하나만 실행하며 제어권과 가상 MCU의 검사 경로를 유지합니다.
 
 M3에서는 HYPER v1 한 대의 제어권을 한 프로세스가 결정합니다. 별도 프로세스에서 속도와 관절 목표를 받아
 허가와 유효 기한을 다시 확인합니다. 모든 구동 관련 토픽은 `/sim/m3/` 아래에 있습니다.
 실물 CAN·시리얼·모터와 연결하는 코드가 없습니다.
 
-[M18 제어 API](../../docs/architecture/m18-control-api.md)의 `prepare_joint_batch()`가 AUTO와 TELEOP의 관절 목표를 같은 규칙으로 검사합니다.
-[펌웨어팀 인계표](../../docs/architecture/m18-joint-ranges.md)와 [12축 JSON](../../docs/architecture/m18-joint-ranges.json)은 SIM 목표각과 미확정 실물 값을 구분합니다.
+[M18 제어 API](../../docs/architecture/control-interfaces.md#자동-주행과-수동-조종의-공통-입력)의 `prepare_joint_batch()`가 AUTO와 TELEOP의 관절 목표를 같은 규칙으로 검사합니다.
+[펌웨어팀 인계표](../../docs/architecture/hyper-joint-limits.md#9-펌웨어와-if-12의-단위-변환)와 [12축 JSON](../../docs/architecture/m18-joint-ranges.json)은 SIM 목표각과 미확정 실물 값을 구분합니다.
 [가상 MCU의 C11 검사기](../../firmware/hn_control/src/hn_sim_guard.c)는 IF-12 4개 조각이 모두 도착하면 전송 단위로 12축을 다시 검사합니다.
 위반 시 수락·적용 순번을 갱신하지 않고 활성 출력과 대기 명령을 폐기합니다. 새 세대에도 검사기가 필요합니다.
 C++ 시험은 앞다리의 정수 mrad 조합 857,802쌍에 대해 호스트와 MCU를 기준식과 대조하고 경계 밖 입력, 허가 재사용과 만료를 확인합니다.

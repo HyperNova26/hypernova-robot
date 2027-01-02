@@ -46,7 +46,7 @@ add_executable(loop_bridge_l3 loop_bridge.cpp ${CONTROL_SOURCES}
 target_compile_definitions(loop_bridge_l3 PRIVATE HN_L3_SIM_DRIVE)
 target_include_directories(loop_bridge_l3 PRIVATE ../include ${L3_LINK}/include "${LIMIT_DIR}")
 target_link_libraries(loop_bridge_l3 PRIVATE go hn_device_protocol::hn_device_protocol)
-add_executable(test_m26_reboot test_m26_reboot.cpp)
+add_executable(test_m26_reboot test_reboot.cpp)
 target_link_libraries(test_m26_reboot PRIVATE control virtual_motor)
 add_executable(test_serial test_serial.cpp)
 target_link_libraries(test_serial PRIVATE control)

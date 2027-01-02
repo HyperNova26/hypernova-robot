@@ -45,8 +45,11 @@ if [[ $milestone == m37 || $milestone == m38 ]]; then
     "${trial[@]}" --bridge "$build/sanitized/loop_bridge" --replay
     echo "M37 native and ASan/UBSan evidence matched. See physical outcomes in $work/stops/summary.json"
     if [[ $milestone == m38 ]]; then
-        python3 -B -m pytest -q -p no:cacheprovider "$here"/test_m26_loop.py "$here"/test_m35_*.py "$here"/test_m38_*.py "$here"/test_m39_*.py "$root"/runtime/test \
-            "$root"/ros_pkgs/hn_gateway/test/test_m38_*.py "$root"/ros_pkgs/hn_patrol/test/test_m38_*.py
+        python3 -B -m pytest -q -p no:cacheprovider \
+            "$here/test_drive_authority.py" "$here"/test_policy_*.py \
+            "$here/test_feedback_status.py" "$here/test_host_feedback.py" "$root/runtime/test" \
+            "$root/ros_pkgs/hn_gateway/test/test_stop_diagnostics.py" \
+            "$root/ros_pkgs/hn_patrol/test/test_motion_assessment.py"
         for trial in m38_contracts m38_faults m40_reversal l3_closed_loop; do
             for variant in native sanitized; do
                 python3 -Bu "$here/$trial.py" --root "$assets" --data "${HN_DATA_DIR:-$HOME/hypernova-data}" \

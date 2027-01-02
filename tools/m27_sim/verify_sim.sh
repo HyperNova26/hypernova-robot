@@ -68,8 +68,8 @@ if [[ ! ${replay:-} ]]; then
     export ROS_DOMAIN_ID=$((base+21)) ROS_HOME="$out/ros-home" ROS_LOG_DIR="$out/ros-log"
     HN_M27_GUARD_DOMAIN=$ROS_DOMAIN_ID python3 -B -m pytest -p no:cacheprovider -q \
         "$h/test/test_sim_ros.py" --junitxml="$ev/guard.xml"
-    python3 -B -m pytest -p no:cacheprovider -q "$p/test/test_m27_missions.py" \
-        "$g/test/test_m27_operations.py" "$g/test/test_m27_evidence.py" "$p/test/test_integrated_restart.py" \
+    python3 -B -m pytest -p no:cacheprovider -q "$p/test/test_mission_acceptance.py" \
+        "$g/test/test_operator_session.py" "$g/test/test_inspection_reports.py" "$p/test/test_integrated_restart.py" \
         "$p/test/test_engine.py::test_fault_clear_reconnect_never_implies_motion" \
         "$g/test/test_sim_gateway.py" "$g/test/test_sim_teleop.py" "$p/test/test_campus_inputs.py" \
         --junitxml="$ev/acceptance.xml"

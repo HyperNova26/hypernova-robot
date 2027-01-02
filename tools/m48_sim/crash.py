@@ -33,7 +33,7 @@ def _open(path, case, boot, now):
 
     if case == "position":
         from hn_patrol.recovery import RecoveryPatrol
-        from test_m42_absolute_fix import ANCHORS, campus
+        from test_position_recovery import ANCHORS, campus
         return RecoveryPatrol(path, campus(), anchors=ANCHORS, clock=clock)
     if case == "handoff":
         from hn_patrol.attended import AttendedPatrol
@@ -44,7 +44,7 @@ def _open(path, case, boot, now):
 def _stage(path, case):
     if case == "position":
         # Five independent frames, operator confirmation, no route approval yet.
-        from test_m42_recovery import LostRun, POSE
+        from test_position_recovery import LostRun, POSE
         lost = LostRun(path)
         review = lost.review()
         p = lost.p

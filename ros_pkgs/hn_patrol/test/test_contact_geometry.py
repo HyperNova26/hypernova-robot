@@ -1,15 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Geometric regression cases, independent of ROS, MuJoCo and campus assets."""
+"""Check contact geometry and associate solver events with pre-step poses."""
 import json
 import math
+import os
+from pathlib import Path
 import struct
 from types import SimpleNamespace
 
 import numpy as np
 import pytest
+from scipy.spatial import ConvexHull
 from scipy.spatial.transform import Rotation
 
 from contact_geometry import audit_pair, surface_distance
+from contact_probe import reconcile
+from refine_comparison import windows
+from refine_coverage import exterior_error, witnesses
+from refine_geometry import read_faces, sections
+import refine_probe as probe
 
 
 A = np.array([[0., 0., 0.], [2., 0., 0.], [0., 2., 0.]])
@@ -115,3 +123,201 @@ def test_bad_transform_or_contact_identity_rejected(tmp_path):
     snapshot["xmat"][0] = np.diag([1., -1., 1.])
     with pytest.raises(ValueError, match="rigid transform"):
         audit_pair(urdf, model, snapshot, 0, 1, -.00001)
+
+
+@pytest.mark.parametrize("defect", ["omission", "timing", "geom", "distance", "inactive", "passed", None])
+def test_diagnosis_cannot_replace_or_relabel_failed_solver_evidence(defect):
+    row = dict(physics_step=342859, geoms=[312, 336], active=True)
+    report = dict(replay_match=True, self_contact_steps=1, warmup_steps=179, recorded_passed=False,
+                  contact_examples=[dict(row, separation_m=-.000001)])
+    row["geometry"] = dict(convex_distance_m=-.000001)
+    if defect == "omission":
+        report["self_contact_steps"] += 1
+    elif defect == "timing":
+        row["physics_step"] += 1
+    elif defect == "geom":
+        row["geoms"] = [312, 323]
+    elif defect == "distance":
+        row["geometry"]["convex_distance_m"] *= -1
+    elif defect == "inactive":
+        row["active"] = False
+    elif defect == "passed":
+        report["recorded_passed"] = True
+    if defect:
+        with pytest.raises(ValueError):
+            reconcile(report, [row])
+    else:
+        diagnosis = reconcile(report, [row])
+        assert row["mission_time_s"] == 424.99375
+        assert (row["mission_tick"], row["substep"]) == (21249, 11)
+        assert not diagnosis["hardware_approved"] and not diagnosis["policy_approved"]
+        assert not diagnosis["replay"]["recorded_passed"]
+
+
+def pyramid():
+    # The four slanted edges span two cuts. No original vertex lies in the middle slab.
+    v = np.array([[-1., -1., -2.], [1., -1., -2.], [1., 1., -2.], [-1., 1., -2.], [0., 0., 2.]])
+    return v[ConvexHull(v).simplices]
+
+
+@pytest.mark.parametrize("cuts", [[-1., 1.], [-1., 0., .5, 1.], [0.]])
+def test_every_clipped_triangle_is_covered_on_both_sides(cuts):
+    source = pyramid()
+    parts = list(sections(source, cuts))
+    assert len(parts) == len(cuts)+1
+    volume = 0.
+    for pts, lo, hi in zip(parts, [-np.inf, *cuts], [*cuts, np.inf], strict=True):
+        assert (pts[:, 2] >= lo).all() and (pts[:, 2] <= hi).all()
+        assert exterior_error(pts, witnesses(source, lo, hi)) < 1e-12
+        volume += ConvexHull(pts).volume
+    assert volume == pytest.approx(16/3)
+    for j, cut in enumerate(cuts):
+        left, right = parts[j:j+2]
+        assert np.array_equal(left[left[:, 2] == cut], right[right[:, 2] == cut])
+
+
+def test_vertex_exactly_on_plane_and_zero_area_faces_survive():
+    source = np.concatenate((pyramid(), np.zeros((1, 3, 3))))
+    for part in sections(source, [0.]):
+        assert np.any((part == 0).all(axis=1))
+
+
+def test_removing_an_outer_vertex_fails_coverage():
+    pts = pyramid().reshape(-1, 3)
+    with pytest.raises(ValueError, match="uncovered"):
+        exterior_error(pts * .999, pts)
+
+
+@pytest.mark.parametrize("cuts", [[.1, .1], [1., 0.], [np.nan], [-2.], [2.], [3.]])
+def test_invalid_or_flat_sections_fail(cuts):
+    with pytest.raises(ValueError):
+        list(sections(pyramid(), cuts))
+
+
+@pytest.mark.parametrize("raw", [b"", b"a"*84, bytes(80)+bytes([2, 0, 0, 0])+bytes(50)])
+def test_invalid_stl_rejected(tmp_path, raw):
+    p = tmp_path / "bad.stl"
+    p.write_bytes(raw)
+    with pytest.raises(ValueError):
+        read_faces(p)
+
+
+@pytest.mark.parametrize("bad", [None, "truncated", "new", "warmup", "short", "wrong_case"])
+def test_windows_never_drop_or_double_count_events(bad):
+    r = dict(case="library", robustness=dict(name="library"), turn={}, self_contacts=4,
+             applied_v01_checked=240, step_count=200,
+             contact_examples=[dict(physics_step=t*16+1) for t in (60, 62, 80, 150)])
+    if bad == "truncated":
+        r["contact_examples"].pop()
+    if bad == "new":
+        r["refine"] = {}
+    if bad == "warmup":
+        r["contact_examples"][0]["physics_step"] = 16
+    if bad == "short":
+        r["contact_examples"][-1]["physics_step"] = 235*16
+    if bad == "wrong_case":
+        r["case"] = "patrol"
+    if not bad:
+        assert windows(r) == {15: 90, 105: 160}
+    else:
+        with pytest.raises(ValueError):
+            windows(r)
+
+
+def evidence():
+    event = dict(physics_step=17, active=True, geoms=[10, 20], separation_m=-.00001)
+    row = dict(physics_step=17, active=True, geoms=[10, 20], leg="FR", mission_tick=0,
+               mission_time_s=1/800, substep=1, qpos=[0., 0., .3, 1.] + [0.]*15,
+               geometry=dict(geoms=[10, 20], convex_distance_m=-.00001))
+    replay = dict(replay_match=True, recorded_passed=False, self_contact_steps=1,
+                  warmup_steps=1, physics_steps=32, contact_examples=[event])
+    return dict(contacts=[row], replay=replay, hardware_approved=False, policy_approved=False)
+
+
+@pytest.mark.parametrize("bad", ["omitted", "wrong_step", "inactive", "pose", "nan", "quat",
+                                 "wrong_geom", "time", "bogus_approval"])
+def test_pre_step_evidence_is_bound_to_the_recording(bad):
+    report = evidence()
+    row, event = next(probe._records(report))
+    if bad == "omitted":
+        report["contacts"].clear()
+    elif bad == "wrong_step":
+        event["physics_step"] += 1
+    elif bad == "inactive":
+        event["active"] = False
+    elif bad == "pose":
+        row["qpos"].pop()
+    elif bad == "nan":
+        row["qpos"][8] = np.nan
+    elif bad == "quat":
+        row["qpos"][3] = .99
+    elif bad == "wrong_geom":
+        row["geometry"]["geoms"][0] += 1
+    elif bad == "time":
+        row["substep"] = 2
+    else:
+        report["hardware_approved"] = True
+    with pytest.raises(ValueError):
+        list(probe._records(report))
+
+
+def test_minimum_includes_unmodified_parts_and_filters_only_world_contacts(monkeypatch):
+    groups = dict(thigh=[2, 3], calf=[4], foot=[5], parent_child_hip=[6])
+    monkeypatch.setattr(probe, "_parts", lambda model, leg: ([0, 1], groups))
+    m = SimpleNamespace(geom=lambda i: SimpleNamespace(name=f"geom{i}"),
+                        geom_bodyid=np.array([1, 1, 2, 2, 3, 4, 5, 0]))
+    state = SimpleNamespace(contact=[
+        SimpleNamespace(geom=np.array([5, 7]), dist=-.001, efc_address=0),
+        SimpleNamespace(geom=np.array([1, 3]), dist=-.002, efc_address=1)])
+    mj = SimpleNamespace(mj_geomDistance=lambda m, d, a, b, *args: -.002 if (a, b) == (1, 3) else .1)
+    measured = probe._measure(mj, m, state, "FR")
+    assert measured["trunk_distances"]["thigh"] == dict(
+        distance_m=-.002, pair=["geom1", "geom3"], pairs=4)
+    assert measured["self_contacts"] == [dict(pair=["geom1", "geom3"], active=True, distance_m=-.002)]
+
+
+def test_filtered_parent_child_overlap_does_not_hide_other_geometry():
+    gaps = {k: dict(distance_m=.004) for k in ("thigh", "calf", "foot", "parent_child_hip")}
+    gaps["parent_child_hip"]["distance_m"] = -.0017
+    measured = dict(self_contacts=[], trunk_distances=gaps)
+    assert probe._passes("FR", False, False, measured)
+    assert not probe._passes("FR", False, True, measured)
+    for key in ("thigh", "calf", "foot"):
+        gaps[key]["distance_m"] = 0.
+        assert not probe._passes("FR", False, False, measured)
+        gaps[key]["distance_m"] = .004
+    measured["self_contacts"].append(dict(active=False))
+    assert not probe._passes("FR", False, False, measured)
+
+
+def test_positive_control_requires_active_matching_slab_contact_and_source_crossing():
+    pair = ["hn_FR_thigh_thigh_c03_slab3", "hn_base_trunk_c05_slab4"]
+    event = dict(pair=pair, distance_m=-.001, active=True)
+    measured = dict(self_contacts=[event], trunk_distances=dict(thigh=dict(distance_m=-.001)))
+    assert probe._passes("FR", True, True, measured)
+    assert not probe._passes("FL", True, True, measured)
+    assert not probe._passes("FR", True, False, measured)
+    event["active"] = False
+    assert not probe._passes("FR", True, True, measured)
+    event["active"] = True
+    event["distance_m"] = 0.
+    assert not probe._passes("FR", True, True, measured)
+
+
+@pytest.mark.skipif(not os.getenv("HN_REFINE_PROBE_ROOT"), reason="requires pinned SIM assets and M13/M16 logs")
+def test_recorded_front_legs_and_static_positive_controls():
+    default = Path(__file__).resolve().parents[3] / "artifacts"
+    artifacts = Path(os.getenv("HN_REFINE_ARTIFACTS", default)).expanduser()
+    paths = [artifacts/"m14-contact-timing-6c283d9"/"contacts.json"]
+    paths.extend(artifacts/"m16-turn-d0357c5"/"probes"/f"contacts-{i}.json" for i in (1, 2))
+    result = probe.compare(Path(os.environ["HN_REFINE_PROBE_ROOT"]),
+                           Path(os.getenv("HN_DATA_DIR", "~/hypernova-data")).expanduser(), paths)
+    assert result["passed"] and result["samples"] == 13
+    assert set(result["positive_controls"]) == {"FR", "FL"}
+    assert not result["dynamic_replay"] and not result["hardware_approved"] and not result["policy_approved"]
+    for source in result["sources"]:
+        for sample in source["samples"]:
+            gap = sample["refined"]["trunk_distances"]["thigh"]
+            assert gap["pairs"] == 180 and 0 < gap["distance_m"] < sample["source_gap_m"]
+            assert not sample["refined"]["self_contacts"]
+    json.dumps(result, allow_nan=False)

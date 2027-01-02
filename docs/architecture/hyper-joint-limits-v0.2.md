@@ -2,7 +2,7 @@
 
 # HYPER v1 관절 운용 한계 v0.2 · 시뮬레이션 학습 후보
 
-2026-12-30 · SW팀 · [설정 JSON](../../policies/hyper/joint_limits_v0.2_sim.json) · [기존 v0.1](./hyper-joint-limits.md) · [정적 검사 결과](./hyper-joint-limits-v0.2-static.json)
+2026-12-30 · SW팀 · [설정 JSON](../../policies/hyper/joint_limits_v0.2_sim.json) · [기존 v0.1](./hyper-joint-limits.md) · [정적 검사 재현](#재현)
 
 **결정** — SW팀은 학습에 필요한 동작을 확보하면서 기구 간섭과 구동기 한계에 여유를 두는 범위를 정한다.
 이번 비교에서는 hip의 안쪽 움직임만 앞 0.05 rad, 뒤 0.10 rad 더 허용한다.

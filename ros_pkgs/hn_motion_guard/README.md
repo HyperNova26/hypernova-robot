@@ -12,7 +12,7 @@ ROS 상태 출력은 `/sim/guard/` 아래에만 둡니다. 실기와 같은 ROS 
 
 기본 빌드는 위의 읽기 전용 `guard_monitor`를 유지합니다.
 [M5 SIM 시험](../hn_patrol/README.md)에서 `-DHN_BUILD_M5=ON`으로 빌드하면 `guard_nav`가 추가됩니다.
-[M38 계약](../../docs/architecture/m38-hyper-contracts.md)에 따라 이 빌드의 감시기는 `GuardAssessment`도 발행합니다. 속도 판정기는 표시용 진단을 구독하지 않습니다.
+[M38 계약](../../docs/architecture/control-interfaces.md)에 따라 이 빌드의 감시기는 `GuardAssessment`도 발행합니다. 속도 판정기는 표시용 진단을 구독하지 않습니다.
 이 프로세스는 M3의 제어권 판정을 사용해 승인한 주행·수동 명령 또는 0을 SimNav의 `/cmd_vel`로 보냅니다.
 복구 명령은 격리합니다. 전용 localhost 도메인, 새 실행 ID, 예상한 발행자와 단일 SimNav 수신기가 필요합니다.
 M7에서는 같은 수신기가 `/sim/m5/decision`도 구독해야 합니다. [수신기](../hn_patrol/hn_patrol/guarded_sim_nav.py)가 실행·세대·원본 만료와 속도를 함께 검사합니다.

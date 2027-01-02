@@ -9,14 +9,14 @@
 
 **검증 범위** · 로컬 12축 SIM에서 전정대 단거리 순찰과 예약 점검, 선충전과 귀환을 확인했다.
 별도 장거리 시험은 도서관 W2 점검 후 귀환 선회 중 보류됐다. 실제 캠퍼스 완주, 외부 서버 배포와 실물 구동은 미검증이다.
-[구간별 결과와 판정](./m48-restart-handoff.md)에서 두 시험을 구분한다.
+[구간별 결과와 판정](./patrol-scenarios.md)에서 두 시험을 구분한다.
 
 | 찾아볼 내용 | 기준 문서 |
 | --- | --- |
-| 처음 실행하거나 실패 지점을 찾을 때 | [준비와 실행 명령](./m44-handoff.md) · [동일 빌드 검사와 기록 재생](./m47-sim-evidence.md) |
-| 코드를 변경할 때 | [모듈별 수정 위치](./m39-layer-separation.md) · [인터페이스 계약](./m38-hyper-contracts.md) |
-| 임무를 운영할 때 | [예약·충전·보류와 재개](./patrol-execution.md) · [위치 복구](./m42-position-recovery.md) |
-| 모터와 안전 조건을 확인할 때 | [L3 관측·가상 제어](./m46-l3-observer.md) · [안전 제어](./m45-safety-control.md) · [물리 차단 설계](./device-integration.md) |
+| 처음 실행하거나 실패 지점을 찾을 때 | [준비와 실행 명령](./simulation-guide.md) · [동일 빌드 검사와 기록 재생](./simulation-guide.md#어떤-결과를-신뢰할-수-있는가) |
+| 코드를 변경할 때 | [모듈별 수정 위치](./control-interfaces.md#변경할-때-먼저-볼-코드) · [인터페이스 계약](./control-interfaces.md) |
+| 임무를 운영할 때 | [예약·충전·보류와 재개](./patrol-execution.md) · [위치 복구](./patrol-execution.md#6-위치-유실과-재승인) |
+| 모터와 안전 조건을 확인할 때 | [L3 관측·가상 제어](./l3-receiver.md) · [안전 제어](./firmware-system-acceptance.md#기동과-제어권) · [물리 차단 설계](./device-integration.md) |
 | 기능별 인수 기준을 확인할 때 | [F01~F20](./patrol-acceptance.md) · [이동 권한 결정](../decisions/0008-single-robot-motion-authority.md) · [장치 경계 결정](../decisions/0009-device-boundary.md) |
 
 ## 현재 로컬 SIM의 실행 흐름
@@ -55,9 +55,9 @@
 [SimNav](https://github.com/HyperNova26/hypernova-robot/blob/44c6847/policies/route_walk/sim_nav.py#L88-L186),
 [위치추정 메시지](https://github.com/HyperNova26/hypernova-robot/blob/44c6847/ros_pkgs/hn_interfaces/msg/LocalizationStatus.msg)다.
 
-## 2. 실행 구조 제안
+## 2. Jetson 배치 설계
 
-아래는 Jetson 배치 목표다. M8·M9는 단일 호스트의 로컬 HTTP와 JavaScript 화면을 사용한다.
+아래는 Jetson 배치 목표다. 평면 SIM은 단일 호스트의 로컬 HTTP와 JavaScript 화면을 사용한다.
 게이트웨이와 순찰 실행기는 한 이벤트 루프에서 상태와 SQLite를 갱신하고, Nav2와 최종 이동 허가 판정기는 별도 프로세스로 실행한다.
 
 Jetson Orin Nano에서 시스템 SW를 **네 프로세스**로 나눈다. Nav2와 보행 정책은 기존 실행 구성을 활용한다.
@@ -228,7 +228,7 @@ NC2 입력, 접촉기 개방, 후단 전압, 몸체 정지의 확인 여부를 �
 - 기록에는 승인 경로와 실제 궤적, 제어권 전환, 안전 판정, 기체·SW·펌웨어·지도·보정값 버전, 최종 명령과 피드백을 연결한다. 사건 시점 영상과 상태를 함께 재생하고 재생 중에도 실시간 경보와 실행 대상을 표시한다.
 - 실행 대상과 보드 판본을 화면에 고정 표시한다. 진단·기록 재생 화면은 읽기 전용이다.
 
-## 7. 실행 환경과 개발 순서
+## 7. 실행 환경과 시험 경계
 
 한 번 기동할 때 한 환경만 선택한다. 환경별로 ROS 도메인·프로세스 접근 권한·저장 경로를 분리한다.
 실행 중 프로필 전환, 구성 불일치 시 다른 환경으로의 자동 전환, 시험 데이터의 실기 구동 경로 유입을 막는다.
@@ -237,28 +237,12 @@ NC2 입력, 접촉기 개방, 후단 전압, 몸체 정지의 확인 여부를 �
 | --- | --- | --- |
 | `MOCK` | 가상 시계, 가상 MCU, 가짜 보행 수신기·충전기로 판정과 저장을 시험한다. 실기 장치를 열 수 없다. | M5 웹 관제에서 v3 격자와 마스크, 대기열·충전·점검·SQLite 기록을 시험했다. M3의 가상 MCU는 별도 그래프다. |
 | `SIM` | 한 시뮬레이터의 보행·Nav2·지도·가상 충전을 연결한다. 실물 CAN과 모터에 접근할 수 없다. | 평면 주행과 12축 MuJoCo 결과를 구분한다. 단거리 순찰에는 후진을 허용하고 장거리 시험에는 선회 우선 설정을 쓴다. |
-| `BENCH` | 지정한 다리의 Hip·Thigh·Calf 3축과 전원·고장을 관측한다. 구동 송신, 임무 큐 실행, Nav2와 Teleop을 열지 않는다. | [L3 단일 다리 진단](./m46-l3-observer.md#단일-다리-3축-진단)은 가상 보드의 수신만 검증했다. 12축 주행 자격을 부여하지 않는다. |
+| `BENCH` | 지정한 다리의 Hip·Thigh·Calf 3축과 전원·고장을 관측한다. 구동 송신, 임무 큐 실행, Nav2와 Teleop을 열지 않는다. | [L3 단일 다리 진단](./l3-receiver.md#단일-다리-3축-진단)은 가상 보드의 수신만 검증했다. 12축 주행 자격을 부여하지 않는다. |
 | `REAL` | 검증한 4개 버스와 12축 전체를 요구한다. 한 축이라도 빠지면 보행을 막는다. 충전은 현장 인계 방식이다. | M6의 독립 차단·단계별 실물 시험을 통과한 구성만 운용한다. |
 
 현행 [RunTarget](https://github.com/HyperNova26/hypernova-robot/blob/44c6847/ros_pkgs/hn_interfaces/msg/RunTarget.msg)에 `BENCH`가 없다.
 기존 MOCK=0, SIM=1, REAL=2를 유지하고 BENCH를 별도 값으로 추가하는 안을 제안한다. 합의 전에는 격리된 전용 진단 화면에서만 BENCH를 표시한다.
 이전 수신기는 알 수 없는 환경에서 명령을 차단해야 한다.
 
-**M1 상태·안전 모델 → M2 통신 계약 → M3 가상 MCU → M4 단일 다리 관측과 M5 순찰 통합 병행 → M6 실물 구동 검증** 순으로 진행한다.
-실물 장비가 늦어져도 M5와 M6 모의 시험은 진행할 수 있다. M6 실물 시험 진입에는 M4·M5 기록이 모두 필요하다. 이후의 모의 시험과 L3 관측 결과만으로 실물 구동을 승인할 수 없다.
-구체적인 산출물과 합격 조건은 [개발 순서와 인수 시험](./patrol-acceptance.md)에 모은다.
-
-## 구현 이력 찾아보기
-
-각 문서에 적힌 보드, 정책, 지도와 시험 결과는 해당 시점의 조합에만 적용한다.
-
-| 기능 | 당시 구현과 시험 |
-| --- | --- |
-| 장치 계약과 순찰 기초 | [M1](../../ros_pkgs/hn_motion_guard/README.md) · [M2](../../ros_pkgs/hn_device_protocol/README.md) · [M3](../../ros_pkgs/hn_device/README.md) · [M4](../../ros_pkgs/hn_device/BENCH.md) · [M5](../../ros_pkgs/hn_patrol/README.md) · [M6](../../tools/m6_sim/README.md) · [M7](./m7-simulation.md) |
-| 웹·Nav2·지형과 보행 | [M8](./m8-web-nav2.md) · [M9](./m9-campus-nav2.md) · [M10](./m10-campus-gait.md) · [M11](./m11-campus-stress.md) · [M12](./m12-gait-reliability.md) · [M13](./m13-robustness.md) |
-| 접지·도착·선회·Fast DDS | [M14](./m14-contact-timing.md) · [M15](./m15-arrival.md) · [M16](./m16-turn.md) · [M17](./m17-refine.md) · [M18](./m18-fastdds.md) · [M19](./m19-freshness.md) · [12축 범위](./m18-joint-ranges.md) |
-| 예약·정책·가상 모터와 정지 | [M20](./m20-queue.md) · [M21](./m21-policy.md) · [M22](./m22-motor-bus.md) · [M23](./m23-closed-loop.md) · [M23.1](./m23-1-safe-stop.md) |
-| 관제·센서·기체 지지 | [M24](./m24-web-patrol.md) · [M25](./m25-sensor-patrol.md) · [M26](./m26-integrated-patrol.md) · [M27](./m27-acceptance.md) · [M27.1](./m27-1-fault-support.md) |
-| MCU와 부분 고장 | [M28](./m28-mcu-runtime.md) · [M29](./m29-board-sim.md) · [M30](./m30-fault-stop.md) · [M31](./m31-partial-stop.md) |
-| 통합 순찰과 정책 교체 | [M32](./m32-system-integration.md) · [M33](./m33-patrol-operations.md) · [M34](./m34-hardware-readiness.md) · [M35](./m35-policy-integration.md) · [M36](./m36-integrated-patrol.md) · [M37](./m37-fault-stop.md) |
-| 계층 분리와 인수 평가 | [M38](./m38-hyper-contracts.md) · [M39](./m39-layer-separation.md) · [M40](./m40-patrol-stability.md) · [M41](./m41-final-acceptance.md) · [M42](./m42-position-recovery.md) · [M43](./m43-device-readiness.md) |
+[실기 시험 진입 조건](./patrol-acceptance.md#5-m6-실물-구동과-충전-인수-조건)에는 장치 관측 기록과 순찰 기록이 모두 필요하다.
+관측 전용 펌웨어와 가상 보드 시험만으로 실물 구동을 승인하지 않는다.
