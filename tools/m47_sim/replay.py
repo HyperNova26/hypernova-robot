@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Recompute three trusted local SIM trials without writing to the recordings."""
 import gzip
-from contextlib import closing
+from contextlib import ExitStack, closing
 import json
 import os
 from pathlib import Path
@@ -66,65 +66,75 @@ def _validate_raw(folder, case):
         raise ValueError(f"{case} wrong trial")
 
 
-def verify_joints(folder, board, run_ids):
-    """Replay the successful two-job patrol against the independently saved GO and IF-12 frames."""
-    from hn_patrol.blackbox import page, summary
-    from hn_policy.limits import SLOTS
+def _patrol_cycles(folder, board):
+    """Reconstruct GO targets and confirmed IF-12 observations independently of the joint log."""
+    from hn_patrol.blackbox import AXIS_COUNT, STEP_MS
     from m23_motor import Motors
     from m38_feedback import SESSIONS, decode_feedback
 
-    def frames(db, run):
-        after = 0
-        while after is not None:
-            batch = page(db, run, after, 100)
-            if not batch:
-                raise ValueError("missing joint log")
-            yield from batch["frames"]
-            after = batch["next_after"]
-
     peer, sent = Motors(), set()
-    counts = dict.fromkeys(run_ids, 0)
-    with (closing(sqlite3.connect((folder/"patrol.db").as_uri()+"?mode=ro", uri=True)) as db,
-          (folder/"ticks.jsonl").open("rb") as ticks, gzip.open(folder/"bus.jsonl.gz") as bus):
-        records = {run: frames(db, run) for run in run_ids}
+    slots = set(range(AXIS_COUNT))
+    with (folder/"ticks.jsonl").open("rb") as ticks, gzip.open(folder/"bus.jsonl.gz") as bus:
         for line in bus:
             packet = loads(line)
             if packet["op"] == "send":
                 for key, raw in packet["tx"].items():
-                    peer.accept(int(key), bytes.fromhex(raw), packet["us"]+43)
-                    sent.add(int(key))
+                    slot = int(key)
+                    peer.accept(slot, bytes.fromhex(raw), packet["us"]+43)
+                    sent.add(slot)
             if packet["op"] != "report" or not packet["valid"]:
                 continue
             tick = loads(ticks.readline())
             seq = tick["physics"]["seq"]
-            if sent != set(range(12)) or packet["confirmed"] != seq:
+            if sent != slots or packet["confirmed"] != seq:
                 raise ValueError("incomplete patrol bus cycle")
             sent.clear()
-            intent = tick["intent"]
-            run = intent and intent["run"]
-            if not run:
-                continue
-            state = decode_feedback(packet, seq+1, packet["sample_ms"]*1000+20000, session=SESSIONS[board])
-            sample = next(records[run], None) if run in records else None
-            if (not sample or sample["run_id"] != run or sample["seq"] != state.applied
-                    or sample["step"] != tick["step"] or sample["attempt"] != intent["attempt"]
-                    or sample["phase"] != intent["phase"] or not sample["command_valid"]
-                    or not sample["feedback_valid"]):
-                raise ValueError("patrol joint cycle mismatch")
-            for i, axis in enumerate(sample["axes"]):
-                if (axis["joint"] != SLOTS[i] or axis["target_rad"] != peer.target[i]
-                        or (axis["position_rad"], axis["velocity_rad_s"], axis["torque_nm"])
-                        != (state.q[i], state.dq[i], state.tau[i])):
-                    raise ValueError("patrol joint value mismatch")
-            counts[run] += 1
+            # Even idle cycles consume a tick and advance the simulated motor peer.
+            if tick["intent"] and tick["intent"]["run"]:
+                now_us = (packet["sample_ms"] + STEP_MS) * 1000
+                state = decode_feedback(packet, seq+1, now_us, session=SESSIONS[board])
+                yield tick, peer.target, state
         if ticks.readline() or sent:
             raise ValueError("unmatched patrol bus cycle")
+
+
+def _check_joint_sample(sample, tick, targets, state, names):
+    intent = tick["intent"]
+    if (not sample or sample["run_id"] != intent["run"] or sample["seq"] != state.applied
+            or sample["step"] != tick["step"] or sample["attempt"] != intent["attempt"]
+            or sample["phase"] != intent["phase"] or not sample["command_valid"]
+            or not sample["feedback_valid"]):
+        raise ValueError("patrol joint cycle mismatch")
+    for i, (axis, name) in enumerate(zip(sample["axes"], names, strict=True)):
+        if (axis["joint"] != name or axis["target_rad"] != targets[i]
+                or (axis["position_rad"], axis["velocity_rad_s"], axis["torque_nm"])
+                != (state.q[i], state.dq[i], state.tau[i])):
+            raise ValueError("patrol joint value mismatch")
+
+
+def verify_joints(folder, board, run_ids):
+    """Compare both patrol jobs, streaming each mission in a single read transaction."""
+    from hn_patrol.blackbox import history
+    from hn_policy.limits import SLOTS
+
+    counts = dict.fromkeys(run_ids, 0)
+    with ExitStack() as stack:
+        db = stack.enter_context(closing(sqlite3.connect((folder/"patrol.db").as_uri()+"?mode=ro", uri=True)))
+        records = {run: stack.enter_context(history(db, run)) for run in counts}
+        cycles = stack.enter_context(closing(_patrol_cycles(folder, board)))
+        for tick, targets, state in cycles:
+            run = tick["intent"]["run"]
+            if run not in records:
+                raise ValueError("patrol joint cycle mismatch")
+            _, frames = records[run]
+            _check_joint_sample(next(frames, None), tick, targets, state, SLOTS)
+            counts[run] += 1
         for run, count in counts.items():
-            log = summary(db, run)
-            if (not count or not log or log["board"] != board or not log["sealed"] or log["dropped"]
-                    or log["frames"] != count or log["confirmed_frames"] != count or next(records[run], None)):
+            log, frames = records[run]
+            if (not count or log["board"] != board or not log["sealed"] or log["dropped"]
+                    or log["frames"] != count or log["confirmed_frames"] != count or next(frames, None)):
                 raise ValueError("incomplete patrol joint history")
-    return dict(frames_by_run=counts, matched_axes=sum(counts.values())*12)
+    return dict(frames_by_run=counts, matched_axes=sum(counts.values())*len(SLOTS))
 
 
 def _verify(patrol, data):

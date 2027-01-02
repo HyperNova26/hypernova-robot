@@ -3,13 +3,14 @@
 from contextlib import closing
 import json
 import sqlite3
+import struct
 from threading import Event
 from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
-from hn_patrol.blackbox import page, path_for, summary
+from hn_patrol.blackbox import frame_at, history, pack_signals, page, path_for, summary
 from m36_blackbox import JointRecorder
 
 
@@ -72,6 +73,34 @@ def test_two_missions_replay_by_step_and_no_stale_feedback(tmp_path):
         for after, limit in ((-1, 1), (0, True), (2**63, 2), (1, 101), (0, 0)):
             with pytest.raises(ValueError, match="INVALID_BLACKBOX_PAGE"):
                 page(db, "second", after, limit)
+
+
+def test_binary_layout_keeps_each_vector_in_slot_order():
+    feedback = SimpleNamespace(q=range(12, 24), dq=range(24, 36), tau=range(36, 48))
+    assert pack_signals(range(12), feedback) == struct.pack("<48d", *range(48))
+    # A short q and long dq still add up to 48 doubles, but shift every velocity.
+    feedback.q, feedback.dq = range(11), range(13)
+    with pytest.raises(ValueError, match="vector length"):
+        pack_signals(range(12), feedback)
+
+
+def test_offline_history_pins_counters_and_rows_while_report_can_read_new_state(tmp_path):
+    path = tmp_path/"patrol.db"
+    with JointRecorder(path, "L3_SIM", NAMES, decode=decode) as log:
+        capture(log, "run", 1)
+        capture(log, "run", 2)
+    with closing(sqlite3.connect(path)) as db, closing(sqlite3.connect(path_for(path))) as edit:
+        with history(db, "run") as (meta, frames):
+            with edit:
+                edit.execute("UPDATE missions SET dropped=1")
+                edit.execute("UPDATE frames SET phase='HELD' WHERE step=2")
+            assert meta["dropped"] == 0 and [row["phase"] for row in frames] == ["NAV", "NAV"]
+            assert summary(db, "run")["dropped"] == 1 and frame_at(db, "run", 2)["phase"] == "HELD"
+        with edit:
+            edit.execute("UPDATE missions SET joints=?", (json.dumps([None, *NAMES[1:]]),))
+        assert summary(db, "run") is None and frame_at(db, "run", 2) is None
+        with pytest.raises(ValueError, match="invalid axis names"), history(db, "run"):
+            pytest.fail("replay accepted an invalid axis")
 
 
 def test_slow_disk_never_blocks_control_and_loss_is_reported(tmp_path):

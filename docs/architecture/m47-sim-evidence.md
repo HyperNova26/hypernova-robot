@@ -2,11 +2,11 @@
 
 # M47 · 동일 빌드 인수 평가와 원시 기록 재검증
 
-2027-01-01 · `SW/single-robot-patrol` · 기준 커밋 `71e714b` 이후 변경분 · 단일 기체 · 로컬 MOCK·SIM
+M47 평가 2027-01-01 · `SW/single-robot-patrol` · 당시 기준 커밋 `71e714b` · 단일 기체 · 로컬 MOCK·SIM
 
 **기체 인수는 보류한다.** 고장 시 기체 지지에 실패했고, 위치 복구는 독립 기준점을 이용할 수 있는 구간에서 확인했다.
-이번 변경은 [M44 평가](./m44-goal-review.md)에서 지적한 판정 근거의 누락과 서로 다른 실행 기록의 혼용을 다룬다.
-주행 정책, 관절 한계, 모터 출력, 하드웨어 승인 조건은 변경하지 않았다.
+M47에서는 [M44 평가](./m44-goal-review.md)에서 지적한 판정 근거의 누락과 서로 다른 실행 기록의 혼용을 다뤘다.
+아래 실행 절차는 현재 코드 기준이다. M47 당시 결과와 이후 추가한 관절 기록 검사를 구분한다.
 
 ## 어떤 결과를 신뢰할 수 있는가
 
@@ -28,7 +28,36 @@
 JSON 중복 키, 무한대, 숫자와 참·거짓의 혼동, 중복 물리 배열, 누락되거나 교체된 기록은 거부한다.
 보류가 기대되는 `mismatch`의 결과는 `HELD`여야 한다. 임무 완료로 집계하지 않는다.
 
+## 임무별 12축 기록과 재생
+
+[SIM 기록기](../../ros_pkgs/hn_patrol/test/m36_blackbox.py)는 명령을 보낼 때의 임무 ID와 20 ms 주기를 함께 저장한다.
+제어 루프는 표본을 대기열에 넣고, 별도 스레드가 `patrol.db` 옆의 `patrol.db.joints.sqlite3`에 쓴다.
+대기열이 가득 차면 제어를 기다리게 하지 않고 누락을 `dropped`에 기록한다. 누락이 있으면 종료 시 검증에 실패한다.
+
+| 조회 경로 | 결과 |
+| --- | --- |
+| `GET /api/report/{run_id}` | `blackbox`에 마지막 표본, 전체·응답 확인 주기 수, 누락 수와 기록 종료 여부를 담는다. 관절 기록을 읽을 수 없으면 `blackbox`는 `null`이고 임무 보고서는 유지된다. |
+| `GET /api/report/{run_id}/joints/{step}` | 해당 임무의 정확한 SIM 주기를 `frame`으로 돌려준다. 빈 주기는 `null`로 남기며, 존재하지 않는 임무는 `NO_RUN`으로 거부한다. |
+
+[조회 모듈](../../ros_pkgs/hn_patrol/hn_patrol/blackbox.py)에서 `sim_ms`는 시뮬레이션 시작부터 `step × 20`이다.
+축별 `target_rad`는 가상 GO 모터가 해석한 목표각이다. 비활성 축은 `null`이다.
+같은 주기의 IF-12 응답 5개와 세션을 확인해야 `position_rad`, `velocity_rad_s`, `torque_nm`을 표시한다.
+확인하지 못하면 `feedback_valid=false`이고 세 값 모두 `null`이다.
+
+세 시나리오 모두 관절 파일의 해시를 확인한다. 두 임무가 성공하는 `patrol`에서는 임무마다 한 번의 읽기 트랜잭션으로
+표본을 순서대로 읽으며 `ticks.jsonl`의 임무·시도·단계와 `bus.jsonl.gz`에서 다시 해석한 목표·응답을 대조한다.
+모든 표본이 일치하고 `sealed=true`, `dropped=0`, `frames=confirmed_frames`여야 통과한다.
+임무가 없는 대기 주기는 관절 표본 수에서 제외한다. 이 검사는 실물 관절의 동작이나 기체 지지를 보증하지 않는다.
+
 ## 실행과 결과 확인
+
+저장소 루트에서 관절 기록과 재생 로직만 확인할 때는 작은 시험용 DB와 모의 주기를 사용한다.
+실제 SIM 원시 기록을 대조하려면 아래 전체 검사를 실행한다.
+
+~~~bash
+PYTHONPATH=ros_pkgs/hn_patrol python3 -B -m pytest -q -p no:cacheprovider \
+  ros_pkgs/hn_patrol/test/test_blackbox.py tools/m47_sim/test_replay.py
+~~~
 
 [통합 환경과 지도 준비](./m44-handoff.md)에 따라 ROS 2 Jazzy, Fast DDS, Nav2, MuJoCo, ARM 도구, OpenSSL을 준비한다.
 아래 명령은 [L3 환경](./m46-l3-observer.md)의 Linux ARM64 교차 컴파일러, QEMU와 L3 넷리스트까지 사용한다.
@@ -58,7 +87,7 @@ python3 -IB tools/m47_sim/manifest.py "$run" --sha256 "$expected"
 | `features`, `feature_counts` | 이번 인수 시나리오에서 F01~F20별로 확인한 동작과 남은 조건이다. |
 | `acceptance`, `hardware_approved`, `policy_approved` | 전체 인수와 실기·정책 승인 여부다. 기대한 안전 실패를 정확히 재현해도 승인을 부여하지 않는다. |
 
-## 기능별 평가 범위
+## M47 당시 기능별 평가 범위
 
 [기능별 인수 기준](./patrol-acceptance.md)에 따라 [이번 실행의 표](../../tools/m47_sim/features.py)를 생성한다.
 [M41 누적 판정](./m41-final-acceptance.md)의 과거 합격은 가져오지 않는다.
@@ -79,7 +108,7 @@ M47 당시 인수 시나리오에서 **부분 확인 17개, 실패 1개, 미실�
 같은 12축 순찰에서 두 화면을 동시에 관측한 근거로는 쓰지 않는다.
 로컬 관제 권한과 전역 위치 탐색도 각각 별도 시험이며 실제 이동 중 네트워크 단절과 전역 위치 복구를 결합하지 않았다.
 
-## 이번 실행 결과
+## M47 당시 실행 결과
 
 가상 R7 한 대에서 `CampusTrot`과 캠퍼스 v3 지도·통행 금지 마스크·지형 제한층을 사용했다.
 정찬원의 인터페이스 `44c6847`과 L3 넷리스트 `f6414cd`를 각각 고정했다.

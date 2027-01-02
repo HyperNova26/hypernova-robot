@@ -2,7 +2,9 @@
 """Small fixtures for the replay boundary. The full suite exercises real SIM processes."""
 import gzip
 import json
+import sqlite3
 import sys
+from contextlib import closing
 from types import SimpleNamespace
 from zipfile import ZipFile
 
@@ -93,3 +95,44 @@ def test_missing_evidence_and_linked_build(tree):
     (tree/"hn-m22.87654321").symlink_to(replay.build_dir(tree))
     with pytest.raises(ValueError, match="single local"):
         replay.build_dir(tree)
+
+
+@pytest.mark.parametrize("change, message", [
+    ("UPDATE missions SET sealed=0", "incomplete patrol joint history"),
+    ("UPDATE missions SET dropped=1", "incomplete patrol joint history"),
+    ("UPDATE frames SET step=3 WHERE step=2", "patrol joint cycle mismatch"),
+    ("UPDATE frames SET signals=(SELECT signals FROM frames WHERE step=1)", "patrol joint value mismatch"),
+])
+def test_joint_replay_checks_both_jobs_and_rejects_modified_logs(tmp_path, monkeypatch, change, message):
+    """Use real SQLite logs and independent cycle values, without the SIM process tree."""
+    for path in ("ros_pkgs/hn_patrol", "ros_pkgs/hn_patrol/test", "policies"):
+        monkeypatch.syspath_prepend(str(replay.ROOT/path))
+    from hn_patrol.blackbox import path_for
+    from hn_policy.limits import SLOTS
+    from m36_blackbox import JointRecorder
+
+    path = tmp_path/"patrol.db"
+    path.touch()
+    runs = ("first", "second")
+    targets = tuple(range(12))
+    peer = SimpleNamespace(target=SimpleNamespace(tolist=lambda: targets))
+    drive = SimpleNamespace(world=SimpleNamespace(drives=peer), halt=False, now=40000, fault="")
+    with JointRecorder(path, "R7", SLOTS, decode=lambda report, *_: SimpleNamespace(**report)) as log:
+        for step, run in enumerate(runs, 1):
+            drive.seq = step
+            drive.report = dict(q=[step]*12, dq=[.5]*12, tau=[.25]*12)
+            log.capture(step, step*.02, dict(run=run, attempt=1, phase="NAV"), drive)
+
+    def cycles(folder, board):
+        for step, run in enumerate(runs, 1):
+            tick = dict(step=step, intent=dict(run=run, attempt=1, phase="NAV"))
+            state = SimpleNamespace(applied=step, q=[step]*12, dq=[.5]*12, tau=[.25]*12)
+            yield tick, targets, state
+
+    monkeypatch.setattr(replay, "_patrol_cycles", cycles)
+    expected = dict(frames_by_run={"first": 1, "second": 1}, matched_axes=24)
+    assert replay.verify_joints(tmp_path, "R7", runs) == expected
+    with closing(sqlite3.connect(path_for(path))) as edit, edit:
+        edit.execute(change)
+    with pytest.raises(ValueError, match=message):
+        replay.verify_joints(tmp_path, "R7", runs)
