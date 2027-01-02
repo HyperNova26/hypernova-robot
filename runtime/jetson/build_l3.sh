@@ -13,8 +13,11 @@ cross=${HN_AARCH64_CC:-aarch64-linux-gnu-gcc}
 [[ $("$cross" -dumpmachine) == aarch64*-linux-gnu ]] || { echo "Expected Linux ARM64 compiler" >&2; exit 1; }
 mkdir -p "$1"
 out=$(realpath "$1")
-src=("$here/l3/observer.c" "$link/src/codec.c")
+control="$link/../hn_control"
+python3 -B "$here/../../tools/generate_hn_sim_limits.py" "$out/hn_sim_limits.h"
+src=("$here/l3/observer.c" "$link/src/codec.c" "$control/src/hn_sim_guard.c")
 flags=(-std=c11 -O2 -Wall -Wextra -Werror -Wpedantic -DHN_L3_OBSERVER
+       -I"$control/include" -I"$out"
        -ffunction-sections -fdata-sections -Wl,--gc-sections -I"$link/include")
 cc "${flags[@]}" "${src[@]}" -o "$out/native"
 cc "${flags[@]}" -fsanitize=address,undefined -no-pie -g "${src[@]}" -o "$out/sanitized"

@@ -2,6 +2,7 @@
 // L3 capture firmware. The only output is a memory record for an observer.
 // No motor request, CAN transmission, enable routine or physical HAL is linked.
 #include "hn_bench_rx.h"
+#include "hn_sim_guard.h"
 #include "l3_pins.h"
 #include <string.h>
 
@@ -53,8 +54,9 @@ static const hn_uart_id ports[] = HN_PIN_UARTS;
 static const uint8_t rx[] = HN_PIN_RX, de[] = HN_PIN_DE;
 static hn_bench_rx lanes[HN_LEGS];
 static hn_feedback_axis axes[HN_AXES];
-static uint32_t epoch, generation, last_us, sample_us, mask, sequence, boot_id;
-static bool active;
+static uint32_t epoch, generation, mask, sequence, boot_id;
+static uint64_t last_us, sample_us, captured[HN_AXES];
+static bool active, clock_set;
 static volatile uint32_t revision = HN_PIN_REVISION;  // restored by reset .data copy
 
 static void init(void)
@@ -89,10 +91,10 @@ static bool bind(const event *e)
         .simulation = true, .listen_only = true, .motor_output_isolated = true
     };
     for (c.leg = 0; c.leg < HN_LEGS; ++c.leg)
-        if (!hn_bench_open(&lanes[c.leg], &c, e->now_us)) return false;
+        if (!hn_bench_open(&lanes[c.leg], &c, last_us)) return false;
     epoch = e->epoch;
     generation = e->generation;
-    sample_us = e->now_us;
+    sample_us = last_us;
     active = true;
     return true;
 }
@@ -131,9 +133,14 @@ static bool snapshot(result *out)
 static bool receive(const event *e, result *out)
 {
     if (e->revision != revision || e->config != HN_CONFIG_L3 || e->isolated != 1 ||
-        e->enables || !boot_id || e->mcu_boot != boot_id || io.boot_id != boot_id ||
-        e->now_us < last_us) return false;
-    last_us = e->now_us;
+        e->enables || !boot_id || e->mcu_boot != boot_id || io.boot_id != boot_id) return false;
+    // As in hn_board, sample the 1 MHz timer at least once per half-range.
+    // Extend before rounding to milliseconds. A wrap is not a session reset.
+    const uint32_t delta = e->now_us - (uint32_t)last_us;
+    if (clock_set && delta > INT32_MAX) return false;
+    last_us += delta;
+    clock_set = true;
+    if (last_us / 1000 > UINT32_MAX) return false;
     out->raw_inputs = io.inputs & 3u;
     if (e->op == OPEN) return bind(e);
     if (!active || e->epoch != epoch || e->generation != lanes[0].id.generation ||
@@ -141,20 +148,29 @@ static bool receive(const event *e, result *out)
     // An incomplete batch expires before the next one can supply a missing
     // axis. Silence and delayed callbacks retire the entire receive epoch.
     uint64_t deadline = (uint64_t)sample_us + SAMPLE_US + (mask ? 0 : PERIOD_US);
-    if (e->now_us >= deadline) return false;
+    if (last_us >= deadline) return false;
     if (e->op == TICK) return !e->length && !e->error;
     if (e->op != DMA || e->leg >= HN_LEGS || e->pin != rx[e->leg]) return false;
+    const uint32_t age = e->now_us - e->captured_us;
+    if (age >= SAMPLE_US || age > last_us) return false;
     hn_bench_sample s;
     if (!hn_bench_dma(&lanes[e->leg], e->epoch, e->port, e->error, e->telegram,
-                      e->length, e->captured_us, e->now_us, &s)) return false;
-    const uint32_t start = e->captured_us / 1000 * 1000;
+                      e->length, last_us - age, last_us, &s)) return false;
+    const uint64_t start = s.captured_us / 1000 * 1000;
     if (!mask) {
         if (sequence && (uint64_t)start != (uint64_t)sample_us + PERIOD_US) return false;
         sample_us = start;
     }
-    if (start != sample_us || e->now_us - start >= SAMPLE_US || mask & (1u << s.slot))
+    if (start != sample_us || last_us - start >= SAMPLE_US || mask & (1u << s.slot))
         return false;
+    // Preserve explicit motor fault reports for diagnostics. A healthy
+    // telegram must also pass the same model checks as the controller.
+    if (!s.value.fault && (!hn_sim_measurement_valid(s.slot, &s.value) ||
+        (sequence && !axes[s.slot].fault &&
+         !hn_sim_travel_valid(axes[s.slot].q_mrad, s.value.q_mrad,
+                              captured[s.slot], s.captured_us)))) return false;
     axes[s.slot] = s.value;
+    captured[s.slot] = s.captured_us;
     mask |= 1u << s.slot;
     if (mask == (1u << HN_AXES)-1) {
         if (!++sequence || !snapshot(out)) return false;

@@ -8,6 +8,11 @@ int main(void)
     const hn_identity l3 = {0x83, 0x4c330001, 123, 456, 1};
     hn_message m = {.identity = l3, .seq = 1, .kind = HN_STATUS}, decoded;
     hn_frame frame;
+    const hn_identity sim = {0x84, 0x4c335301, 123, 456, 1};
+#ifndef HN_L3_SIM_DRIVE
+    hn_message other = {.identity = sim, .seq = 1, .kind = HN_STATUS};
+    assert(!hn_board_config(sim.board) && !hn_encode(&other, &frame));
+#endif
 #ifdef HN_L3_OBSERVER
     assert(hn_board_config(HN_L3) == HN_CONFIG_L3 && hn_lookup_axis(HN_L3, HN_CONFIG_L3, 11));
     assert(hn_board_config(HN_R7) == 0 && hn_board_config(HN_PCBA) == 0);
@@ -25,6 +30,12 @@ int main(void)
     m.identity.board = HN_R7;
     m.identity.config = HN_CONFIG_R7;
     assert(!hn_encode(&m, &frame));
+#elif defined(HN_L3_SIM_DRIVE)
+    assert(!hn_board_config(l3.board) && !hn_encode(&m, &frame));
+    assert(!hn_board_config(HN_R7) && !hn_board_config(HN_PCBA));
+    m.identity = sim;
+    m.kind = HN_STOP;
+    assert(hn_board_config(sim.board) == sim.config && hn_encode(&m, &frame) && hn_decode(&frame, &decoded));
 #else
     assert(!hn_board_config(l3.board) && !hn_lookup_axis(l3.board, l3.config, 0));
     assert(!hn_encode(&m, &frame));

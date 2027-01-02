@@ -14,7 +14,7 @@ ROM, RAM, IO = 0x00100000, 0x21000000, 0x31000000
 PORTS, RX = (4, 1, 3, 5), (43, 37, 27, 50)
 CONFIG, REV = 0x4c330001, 0x940e998b
 FIRST_US, STEP_US = 100000, 20000
-MAX_GROUPS = 1 + (0xffffffff - FIRST_US - 11*40 - 10)//STEP_US
+MAX_GROUPS = 1 + (0xffffffff*1000 - FIRST_US)//STEP_US  # IF-12 millisecond epoch
 OPEN, DMA, TICK = 1, 2, 3
 WAITING, COMPLETE, REJECT = 1, 2, 3
 EVENT = struct.Struct("<8I8B16s")
@@ -64,14 +64,17 @@ def descriptors(group, index, **session):
         raw = group[16*i:16*(i+1)]
         check(raw[2] & 15 == i % 3, "wrong axis order")
         yield Event(**session, op=DMA, leg=leg, port=PORTS[leg], pin=RX[leg],
-                    captured=capture, now=capture+10, length=16, data=raw)
+                    captured=capture & 0xffffffff, now=(capture+10) & 0xffffffff, length=16, data=raw)
 
 
 class Machine:
     """Only ROM, RAM and the virtual I/O mailbox exist in the emulated CPU."""
 
+    image = "l3-observer.elf"
+    trace = ("Reset_Handler", "hn_bench_open", "hn_bench_dma", "go_m8010_decode", "hn_encode")
+
     def __init__(self, folder):
-        elf = folder/"l3-observer.elf"
+        elf = folder/self.image
         symbols = subprocess.check_output(["arm-none-eabi-nm", str(elf)], text=True)
         self.names = {parts[2]: int(parts[0], 16) for line in symbols.splitlines()
                       if len(parts := line.split()) == 3}
@@ -93,8 +96,7 @@ class Machine:
         # Every store to a control pin or virtual register is visible.
         self.writes = []
         cpu.hook_add(uc.UC_HOOK_MEM_WRITE, self._io_write, begin=IO, end=READY-1)
-        self.visits = dict.fromkeys(("Reset_Handler", "hn_bench_open", "hn_bench_dma",
-                                     "go_m8010_decode", "hn_encode"), 0)
+        self.visits = dict.fromkeys(self.trace, 0)
         for name in self.visits:
             pc = self.names[name]
             cpu.hook_add(uc.UC_HOOK_CODE, self._visit, name, begin=pc, end=pc)

@@ -4,7 +4,22 @@ import json
 
 import pytest
 
-from .l3 import observations, stream_evidence
+from .l3 import DRIVE_CASES, drive_evidence, observations, stream_evidence
+
+
+def test_virtual_drive_needs_all_cases_and_the_same_patrol_as_the_observer():
+    visits = dict(hn_board_rx=24, go_m8010_encode=24, go_m8010_decode=24, hn_control_begin=2, hn_control_brake=1)
+    data = dict(simulation_only=True, hardware_approved=False, flashable=False, actuator_support_verified=False,
+                physical_tx_frames=0, board_id=0x84, config=0x4c335301, timer_wrap=True,
+                jetson_arm64_native_match=True, cases=sorted(DRIVE_CASES), visits=visits,
+                recorded_rounds=2, recorded_motor_commands=24, source_sha256="a"*64)
+    assert drive_evidence(data, "a"*64, 2)["matched_commands"] == 24
+    for change in (dict(recorded_rounds=1), dict(source_sha256="b"*64), dict(recorded_motor_commands=23),
+                   dict(cases=data["cases"][:-1]), dict(visits=dict(visits, hn_board_rx=23)),
+                   dict(timer_wrap=False), dict(jetson_arm64_native_match=False), dict(board_id=0x83),
+                   dict(hardware_approved=True), dict(physical_tx_frames=1), dict(actuator_support_verified=True)):
+        with pytest.raises(ValueError):
+            drive_evidence(dict(data, **change), "a"*64, 2)
 
 
 @pytest.mark.parametrize("index, change", [

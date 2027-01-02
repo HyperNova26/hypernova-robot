@@ -30,6 +30,16 @@ enum {
 #define HN_CONFIG_L3 UINT32_C(0x4c330001)
 #endif
 
+// Distinct wire identity for the memory-only L3 controller fixture. Neither
+// the passive observer nor the PCBA/R7 build accepts these frames.
+#ifdef HN_L3_SIM_DRIVE
+#ifdef HN_L3_OBSERVER
+#error "L3 capture and simulated drive are separate images"
+#endif
+#define HN_L3_SIM UINT8_C(0x84)
+#define HN_CONFIG_L3_SIM UINT32_C(0x4c335301)
+#endif
+
 typedef struct { uint16_t id; uint8_t len; uint8_t data[HN_LEN]; } hn_frame;
 
 typedef struct {
@@ -69,7 +79,7 @@ typedef struct {
 // 11-bit IDs STOP 080, HANDOVER 081, HOST_HB 100, STATUS 110, CMD 120+part, FB 130+part, IMU 140.
 // All multibyte fields LE. See README for offsets. Two SIM drive boards, nonzero
 // config/boots/generation/seq. Validate group CRC (including zero) at assembly.
-// The isolated L3 build accepts only its own STATUS and FB observations.
+// The isolated L3 observer accepts only its own STATUS and FB observations.
 // STATUS valid <=63, flags <=15, battery <=1000. FB valid <=7, IMU valid <=1.
 // CRC-16/CCITT-FALSE. No C struct image is ever sent on the wire.
 uint16_t hn_crc16(const uint8_t *bytes, uint32_t length);

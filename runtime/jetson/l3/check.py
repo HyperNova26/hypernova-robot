@@ -9,7 +9,7 @@ import sys
 
 SESSION = (123, 456, 1)
 CAN = struct.Struct("<QI4B64s")
-AXES = [[-1000 + i, 2000 - i, -3000 + i, 230 + i, 0] for i in range(12)]
+AXES = [[(100, 800, -1500)[i % 3] + i, 2000 - i, -3000 + i, 230 + i, 0] for i in range(12)]
 
 
 def envelope(now, can_id, content, flags=0):
@@ -46,6 +46,11 @@ def alter(frame, offset, value):
 
 def tick(us):
     return struct.pack("<Q72x", us)
+
+
+def measurement(frame, offset, value):
+    lo, hi = struct.pack("<h", value)
+    return alter(alter(frame, offset, lo), offset+1, hi)
 
 
 def check(ok, *context):
@@ -104,6 +109,10 @@ def run(program):
     expect(first[:2] + [alter(first[2], 26, 99)], "STAMP")
     expect(first[:2] + [alter(first[2], 60, 3)], "INCOMPLETE")
     expect(first[:4] + [alter(first[4], 58, 1)], "MOTOR_FAULT")
+    for field, value in ((30, 3539), (32, 30003), (34, -23713), (50, 0)):
+        expect(first[:1] + [measurement(first[1], field, value)], "MEASUREMENT")
+    expect(first + second[:1] + [measurement(second[1], 30, 702)], "TRAVEL", 1)
+    expect(first + second[:1] + [measurement(second[1], 30, 701)], "INCOMPLETE", 1)
     expect(first + [tick(10_119_999)], count=1)
     expect(first + [tick(10_120_000)] + second, "TIMEOUT", 1)
     expect(first + group(2, start=10_120_000), "TIMEOUT", 1)

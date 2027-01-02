@@ -4,6 +4,7 @@
 // --stream uses only the local monotonic clock and an inherited local pipe.
 #define _POSIX_C_SOURCE 200809L
 #include "hn_link.h"
+#include "hn_sim_guard.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -121,7 +122,13 @@ static const char *ingest(observer *o, const uint8_t *wire, uint64_t now, bool s
     for (unsigned i = 0; i < 3; ++i) {
         const hn_feedback_axis *a = &m.body.fb.axes[i];
         if (a->fault) return "MOTOR_FAULT";
-        o->axes[m.part * 3 + i] = *a;
+        const unsigned slot = m.part * 3 + i;
+        if (!hn_sim_measurement_valid(slot, a)) return "MEASUREMENT";
+        // Each slot occurs exactly once per validated 20 ms group. Never
+        // use a delayed or bursty reader clock to permit a larger step.
+        if (o->complete && !hn_sim_travel_valid(o->axes[slot].q_mrad, a->q_mrad,
+                                                0, PERIOD_MS * 1000)) return "TRAVEL";
+        o->axes[slot] = *a;
     }
     if (++o->next > HN_LEGS) {
         o->next = 0;

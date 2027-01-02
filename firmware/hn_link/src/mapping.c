@@ -19,11 +19,16 @@ typedef struct {
                                    {#bus, 1, sign, 2 * (sign), 633}, \
                                    {#bus, 2, sign, 3 * (sign), 633}}}
 
-#ifdef HN_L3_OBSERVER
+#if defined(HN_L3_OBSERVER) || defined(HN_L3_SIM_DRIVE)
 // Logical order of the four test connectors. Keep synthetic calibration out
-// of the drive build and keep this profile distinct from the R7 identity.
+// of physical builds. Only the isolated emulator uses command frames.
 static const board_mapping l3 = {
-    HN_CONFIG_L3, {LEG(UART4, 1), LEG(USART1, -1), LEG(USART3, 1), LEG(UART5, -1)}
+#ifdef HN_L3_SIM_DRIVE
+    HN_CONFIG_L3_SIM,
+#else
+    HN_CONFIG_L3,
+#endif
+    {LEG(UART4, 1), LEG(USART1, -1), LEG(USART3, 1), LEG(UART5, -1)}
 };
 #else
 static const board_mapping pcba = {
@@ -39,6 +44,8 @@ static const board_mapping *lookup_board(uint8_t board)
 {
 #ifdef HN_L3_OBSERVER
     if (board == HN_L3) return &l3;
+#elif defined(HN_L3_SIM_DRIVE)
+    if (board == HN_L3_SIM) return &l3;
 #else
     if (board == HN_PCBA) return &pcba;
     if (board == HN_R7) return &r7;

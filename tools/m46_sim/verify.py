@@ -179,6 +179,9 @@ def run(work, bus):
             and tuple(cpu[k] for k in ("host_boot", "mcu_boot", "generation")) == SESSION, "MCU report")
     blob = (arm/"if12.bin").read_bytes()
     baseline = exercise(work, blob, (arm/"go.bin").read_bytes(), "sample")
+    for target in TARGETS:
+        wrap = reader(work, target, (arm/"wrap.bin").read_bytes())
+        require([r["mcu_ms"] for r in wrap[:-1]] == [4294967, 4294987], "1 MHz timer wrap")
     rejected = disturbances(work, blob)
     recorded = None
     if bus:

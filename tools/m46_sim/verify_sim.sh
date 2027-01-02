@@ -22,6 +22,8 @@ python3 -IB "$fw/m46_pins/generate.py" --output "$work/pins"
 bash "$jet/build_l3.sh" "$work/jetson"
 bash "$fw/m46_arm/verify.sh" "$work/pins" "$work/arm"
 python3 -B "$here/verify.py" "$work" "${extra[@]}"
+bash "$here/build_drive.sh" "$work/drive"
+ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 python3 -B "$here/verify_drive.py" "$work" "${extra[@]}"
 source /opt/ros/jazzy/setup.bash
 source "$root/tools/fastdds_sim.sh"
 export ROS_HOME="$work/ros-home" ROS_LOG_DIR="$work/ros-log"

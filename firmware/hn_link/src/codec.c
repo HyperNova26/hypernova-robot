@@ -89,6 +89,8 @@ static bool message_id(const hn_message *m, uint16_t *id)
 #ifdef HN_L3_OBSERVER
     if (key->board != HN_L3 || key->config != HN_CONFIG_L3 ||
         (m->kind != HN_STATUS && m->kind != HN_FB)) return false;
+#elif defined(HN_L3_SIM_DRIVE)
+    if (key->board != HN_L3_SIM || key->config != HN_CONFIG_L3_SIM) return false;
 #else
     if ((key->board != HN_PCBA && key->board != HN_R7) || !key->config) return false;
 #endif

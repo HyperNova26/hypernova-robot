@@ -14,7 +14,8 @@ READER = ROOT / "runtime/jetson/l3"
 CC = ["cc", "-std=c11", "-Wall", "-Wextra", "-Wpedantic", "-Werror", "-I", LINK / "include"]
 
 
-@pytest.mark.parametrize("flags", [[], ["-DHN_L3_OBSERVER"]], ids=["drive", "observer"])
+@pytest.mark.parametrize("flags", [[], ["-DHN_L3_OBSERVER"], ["-DHN_L3_SIM_DRIVE"]],
+                         ids=["drive", "observer", "l3_sim"])
 def test_board_contract(tmp_path, flags):
     binary = tmp_path / "contract"
     subprocess.run([*CC, *flags, HERE / "contract.c", LINK / "src/mapping.c", LINK / "src/codec.c",
@@ -28,9 +29,19 @@ def test_drive_receiver_excluded():
     assert result.returncode and "must not link the command receiver" in result.stderr
 
 
+def test_controller_cannot_share_observer_build():
+    result = subprocess.run([*CC, "-DHN_L3_OBSERVER", "-DHN_L3_SIM_DRIVE", "-fsyntax-only",
+                             LINK / "src/codec.c"], capture_output=True, text=True)
+    assert result.returncode and "separate images" in result.stderr
+
+
 def test_observer_process(tmp_path):
     binary = tmp_path / "reader"
-    subprocess.run([*CC, "-DHN_L3_OBSERVER", READER / "observer.c", LINK / "src/codec.c",
+    control = ROOT / "firmware/hn_control"
+    subprocess.run([sys.executable, "-B", ROOT / "tools/generate_hn_sim_limits.py",
+                    tmp_path / "hn_sim_limits.h"], check=True)
+    subprocess.run([*CC, "-DHN_L3_OBSERVER", "-I", control / "include", "-I", tmp_path,
+                    READER / "observer.c", LINK / "src/codec.c", control / "src/hn_sim_guard.c",
                     "-o", binary], check=True)
     report = json.loads(subprocess.check_output([sys.executable, "-IB", READER / "check.py", binary]))
     assert report["checks"] >= 84 and report["simulation_only"] is True

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Require the optional L3 observer to consume this run's actual GO feedback."""
+"""Bind both isolated L3 images to the same recorded 12-axis patrol."""
 import gzip
 from pathlib import Path
 import sys
@@ -10,6 +10,27 @@ from m47_sim.records import equal, loads, read
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]/"runtime/jetson"))
 from l3_run import MODE, check, digest
+
+
+DRIVE_CASES = {"nominal", "handover", "bus_off", "range", "jump", "silence", "crc", "estop", "rail",
+               "watchdog", "safety_stale", "host_silent", "bad_target", "expired_grant", "wrong_session",
+               "bad_ack", "bad_feedback", "jump_feedback", "partial_command", "observer_command"}
+
+
+def drive_evidence(report, source, steps):
+    """A command replay may only establish byte equivalence of the virtual path."""
+    cases, visits = report["cases"], report["visits"]
+    require(type(steps) is int and steps > 0 and isinstance(cases, list)
+            and len(cases) == len(DRIVE_CASES) and set(cases) == DRIVE_CASES
+            and isinstance(visits, dict) and all(type(n) is int and n > 0 for n in visits.values())
+            and all(visits.get(k, 0) >= 12*steps for k in ("hn_board_rx", "go_m8010_encode", "go_m8010_decode"))
+            and visits.get("hn_control_begin", 0) >= steps and visits.get("hn_control_brake", 0) > 0
+            and equal(report, dict(simulation_only=True, hardware_approved=False, flashable=False,
+                actuator_support_verified=False, physical_tx_frames=0, board_id=0x84, config=0x4c335301,
+                timer_wrap=True, jetson_arm64_native_match=True, cases=cases, visits=visits,
+                recorded_rounds=steps, recorded_motor_commands=12*steps, source_sha256=source)),
+            "L3 virtual drive incomplete or different from the observer trace")
+    return dict(source="l3/drive/report.json", cases=len(cases), matched_commands=12*steps, physical_tx_frames=0)
 
 
 def stream_evidence(jetson, report, steps):
@@ -61,7 +82,8 @@ def verify(folder, bus, steps):
         rows = list(map(loads, stream))
     observations(rows, steps)
     compare(raw, frames.read_bytes(), rows[:-1])
-    return dict(source="l3/summary.json", manifest_sha256=report["manifest_sha256"],
+    drive = drive_evidence(read(folder/"drive/report.json"), digest(bus), steps)
+    return dict(source="l3/summary.json", manifest_sha256=report["manifest_sha256"], virtual_drive=drive,
                 matched_axes=steps*12, if12_frames=steps*5, tx_frames=0, final_valid=False)
 
 

@@ -183,7 +183,8 @@ def run(out, env, full, l3=False):
             "observer/replay/captures/*", "observer/replay/arm/passive.o")
         if l3:
             step("l3", "bash", "tools/m46_sim/verify_sim.sh", out/"l3", bus)
-            pin("l3.log", "l3/L3/*", "l3/arm/*", "l3/jetson/*.json", "l3/pins/*", "l3/*")
+            pin("l3.log", "l3/L3/*", "l3/arm/*", "l3/jetson/*.json", "l3/pins/*", "l3/*",
+                "l3/drive/report.json", "l3/drive/l3-drive-sim.elf", "l3/drive/jetson-sim", "l3/drive/jetson-sanitized")
         result["current"] = "evidence"
         record()
         print("Replaying the raw patrol, localization and restart records", flush=True)

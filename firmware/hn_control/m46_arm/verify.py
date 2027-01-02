@@ -14,10 +14,14 @@ from emulate import (COMPLETE, CONFIG, Event, IO, Machine, REJECT, RESPONSE,
                      REV, TICK, WAITING, check, descriptors, replay)
 
 
-def telegram(slot, group, fault=0):
+def telegram(slot, group, fault=0, *, angle=None):
     # Independent virtual GO feedback. Never construct requests to motors.
+    if angle is None:
+        angle = (0.1, 0.8, -1.5)[slot % 3]
+    sign = 1 if slot//3 in (0, 2) else -1
+    rotor = sign * (6.33*angle + (1+slot%3)/1000)
     raw = struct.pack("<BBBhhibH", 0xfd, 0xee, 0x10 + slot % 3,
-                      slot+1, group-1, 8192+128*slot+group, 30+slot, fault)
+                      slot+1, group-1, round(rotor*32768/6.28318)+group, 30+slot, fault)
     crc = 0
     for byte in raw:
         crc ^= byte
@@ -42,7 +46,7 @@ def audit(batch, index):
             for axis, (q, dq, tau, temp, fault) in enumerate(struct.iter_unpack("<hhhhH", data[30:60])):
                 slot = 3*(part-1)+axis
                 sign = 1 if part % 2 else -1
-                check(q*sign > 0 and tau*sign > 0 and ((not dq) == (index == 1)) and
+                check(q == (100, 800, -1500)[axis] and tau*sign > 0 and ((not dq) == (index == 1)) and
                       temp == 10*(30+slot) and not fault, "wrong leg or axis")
 
 
@@ -128,6 +132,9 @@ def verify(folder, native):
     cases["same_generation"] = ([first], Event(epoch=8, generation=1, now=100100))
     cases["link_loss"] = (events[:12], Event(op=TICK, now=120500))
     cases["round_gap"] = (events[:12], events[24])
+    cases["joint_outside_model"] = ([], replace(first, data=telegram(0, 0, angle=3.539)))
+    cases["joint_jump"] = ([replace(first, data=telegram(0, 0, angle=-.95)), *events[1:12]],
+                           replace(events[12], data=telegram(0, 1, angle=.95)))
     for prefix, failure in cases.values():
         machine.reset()
         issue(Event(), WAITING)
@@ -136,6 +143,26 @@ def verify(folder, native):
         issue(failure, REJECT)
         issue(replace(first, now=150010, captured=150000), REJECT)
         compare()
+
+    # Cross the wrap once between groups and once during a single DMA callback.
+    for start in (4294960000, 4294967000):
+        machine.reset()
+        issue(Event(now=start-1000), WAITING)
+        wrap = bytearray()
+        for n, event in enumerate(events[:24]):
+            t = start + event.captured - 100000
+            if start == 4294967000 and n == 7:
+                t += 10  # capture before wrap, process after it
+            out = issue(replace(event, captured=t & 0xffffffff, now=(t+10) & 0xffffffff),
+                        COMPLETE if n % 12 == 11 else WAITING)
+            if n % 12 == 11:
+                expected_us = start + n//12*20000
+                check(struct.unpack_from("<Q", out)[0] == expected_us+500 and
+                      struct.unpack_from("<I", out, 42)[0] == expected_us//1000, "timer wrap")
+                wrap.extend(out)
+        issue(Event(op=TICK, now=(start+40500) & 0xffffffff), REJECT)
+        compare()
+    (folder/"wrap.bin").write_bytes(wrap)
 
     # A fault from a motor remains visible. It cannot create a drive grant.
     machine.reset()
