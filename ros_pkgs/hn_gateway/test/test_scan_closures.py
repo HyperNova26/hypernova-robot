@@ -37,6 +37,18 @@ def campus():
                      (0., 0.), {"synthetic": "scan-closures"})
 
 
+@pytest.mark.parametrize("continuation", [None, [[0., 0.], [2., 0.]]])
+def test_one_scan_checks_retreat_even_when_continuation_is_absent(campus, continuation):
+    scanner = ScanClosures(campus)
+    estimate = SimpleNamespace(last_scan=1., localizer=SimpleNamespace(
+        mode="TRACKING", last_ns=10**9, pose=(0., 0., 0.)))
+    retreat = [[0., 0.], [0., 2.]]
+    # The post at (1,1) lies only on the imaginary chord between both ends.
+    update = scanner.observe(1., estimate, ranges((1., 1.), (0., 1.65)), continuation, [], retreat=retreat)
+    assert len(update["added"]) == 1
+    assert update["disks"][0][:2] == pytest.approx([0., 1.65], abs=.09)
+
+
 @pytest.mark.parametrize("approved", [False, True])
 def test_blocked_proposal_or_second_closure_and_observed_reopen(campus, monkeypatch, approved):
     step = 0

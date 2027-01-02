@@ -1069,6 +1069,7 @@ body[data-teleop="true"] #manual-tools .keypad button {
     right: 8px;
   }
 }
+#return-review,
 #recovery,
 #review {
   padding: 12px 14px;
@@ -1077,6 +1078,12 @@ body[data-teleop="true"] #manual-tools .keypad button {
   border-left: 3px solid #c9671c;
   margin: 10px 0;
 }
+#return-review {
+  background: #f3efff;
+  color: #522d93;
+  border-color: #7842bd;
+}
+#return-review small,
 #recovery small,
 #review small {
   display: block;

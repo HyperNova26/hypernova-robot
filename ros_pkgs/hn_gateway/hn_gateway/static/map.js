@@ -341,6 +341,7 @@ function draw() {
     routeLine(visibility.review.original, "#315bc3", 3, [7, 5]);
     routeLine(visibility.review.path, "#b64d0c", 4);
   }
+  if (visibility.retreat) routeLine(visibility.retreat.path, "#7842bd", 4, [11, 4]);
   for (const [x, y, radius] of visibility.exclusions || []) {
     const [a, b] = screen([x, y]);
     ctx.beginPath();

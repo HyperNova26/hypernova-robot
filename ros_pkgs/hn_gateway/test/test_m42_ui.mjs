@@ -113,3 +113,45 @@ test("only a separate current route review may resume", async () => {
   assert.equal(requests[0].action, "resume");
   assert.deepEqual(requests[0].params, { run_id: "r1", expected_queue_version: 14, detour_token: "path-B" });
 });
+
+async function reviewHome() {
+  const ui = await consoleUI(), s = ui.status;
+  s.recovery = s.detour = null;
+  s.review_required = true;
+  s.nav2.ready = s.nav2.stopped = true;
+  s.robot.soc = .625;
+  s.return_review = { run_id: "r1", kind: "EARLY_RETURN", token: "return-A", sequence: 3,
+    remaining_m: 6, required_soc: .112, path: [[6, 0], [0, 0]] };
+  await ui.run("refresh()");
+  return ui;
+}
+
+test("only a separate confirmed retreat can leave W1 with insufficient patrol reserve", async () => {
+  const { handler, get, run, dialogs, requests, status } = await reviewHome();
+  assert.ok(handler("resume").disabled && !handler("return").disabled);
+  assert.match(get("return-distance").textContent, /6.00 m .*11.2% .*10%p/);
+  assert.equal(run("overlay.retreat.token"), "return-A");
+  assert.equal(requests.length, 0);
+  status.return_review.token = "return-B";
+  await assert.rejects(handler("return").onclick(), /변경/);
+  assert.equal(requests.length, 0);
+  await handler("return").onclick();
+  assert.match(dialogs[1][1], /미점검/);
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].action, "return");
+  assert.deepEqual(requests[0].params, { run_id: "r1", expected_queue_version: 14, return_token: "return-B" });
+});
+
+test("lost standstill, alignment, reserve, session or localization invalidates open retreat approval", async () => {
+  for (const change of [
+    s => { s.return_alignment_required = true; }, s => { s.teleop.generation = 1; },
+    s => { s.robot.soc = .11; }, s => { s.session.mine = false; }, s => { s.nav2.stopped = false; },
+    s => { s.recovery = {stage: "GUARD"}; }, s => { s.return_review = null; },
+  ]) {
+    const { handler, status, requests } = await reviewHome();
+    change(status);
+    await assert.rejects(handler("return").onclick(), /변경/);
+    assert.ok(handler("return").disabled);
+    assert.equal(requests.length, 0);
+  }
+});

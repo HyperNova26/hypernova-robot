@@ -122,13 +122,18 @@
               <small id="review-distance"></small>
               <small>파란 점선은 기존 동선, 주황 실선은 제안 경로입니다.</small>
             </aside>
+            <aside id="return-review" hidden>
+              <strong>충전소로 조기 귀환</strong>
+              <small id="return-distance"></small>
+              <small>보라색 경로로 돌아갑니다. 남은 지점은 미점검으로 기록됩니다.</small>
+            </aside>
             <div class="rows">
               <button class="primary" data-command="arm" data-control>자동 실행 켜기</button
               ><button data-command="pause" data-control>일시정지</button
               ><button id="resume" data-command="resume" data-control>재개</button>
             </div>
             <div class="rows">
-              <button data-command="return" data-control>조기 귀환</button
+              <button id="return-button" data-command="return" data-control>조기 귀환</button
               ><button data-command="cancel" data-control>현재 임무 취소</button>
             </div>
             <hr />

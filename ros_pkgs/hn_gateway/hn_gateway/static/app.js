@@ -32,6 +32,8 @@ const labels = {
   REJOIN_REVIEW: "재합류 경로 승인 대기",
   RELOCALIZED_REVIEW: "위치 복구 후 경로 승인 대기",
   DETOUR_APPROVAL_REQUIRED: "현재 경로를 비교하고 재승인하세요.",
+  RETURN_APPROVAL_REQUIRED: "현재 위치에서 충전소까지의 귀환 경로를 확인하고 승인하세요.",
+  RETURN_REVIEWED: "조기 귀환 경로 검토",
   DETOUR_CHANGED: "경로가 변경됐습니다. 다시 확인하세요.",
   WAIT_FOR_CLEARANCE: "장애물 해소와 정지를 기다리는 중입니다.",
   IDLE: "대기",
@@ -314,6 +316,18 @@ function reviewProposal() {
   return recovery.stage === "REVIEW" && run_id && recovery.run_id === run_id && detour?.run_id === run_id && detour.token
     ? detour : null;
 }
+function returnProposal() {
+  const { return_review: path, recovery, run_id } = state;
+  return !recovery && run_id && path?.run_id === run_id && path.kind === "EARLY_RETURN" && path.token
+    ? path : null;
+}
+function returnReady() {
+  const s = state, n = s.nav2;
+  return current() && s.session.ticket && s.phase === "HELD" && s.queue_state === "HELD" &&
+    !s.return_alignment_required && !s.teleop?.generation && !physicsEnded() &&
+    n?.ready && n.connected && n.stopped && (!systemSim() || measuredStop(n)) &&
+    (!inCampus() || n.campus?.ready) && s.robot.soc >= returnProposal()?.required_soc;
+}
 function candidatePose(pose) {
   if (!Array.isArray(pose) || pose.length !== 3 || !pose.every(Number.isFinite)) return "";
   return `X ${pose[0].toFixed(2)} m · Y ${pose[1].toFixed(2)} m · 방위 ${(pose[2]*180/Math.PI).toFixed(1)}°`;
@@ -560,6 +574,19 @@ for (const b of all("[data-command]"))
       ))
     )
       return;
+    if (action === "return" && state.review_required) {
+      const proposal = returnProposal(), owner = sessionId;
+      if (!proposal || !returnReady()) throw Error(label("RETURN_APPROVAL_REQUIRED"));
+      const { token, remaining_m, required_soc, sequence } = proposal;
+      if (!(await ask("충전소 귀환 경로 승인", `<p>보라색 경로 ${remaining_m.toFixed(2)} m · 필요 잔량 ${percent(required_soc)} (예비 10%p 포함)</p>
+        <p>남은 순찰을 종료합니다. 방문하지 않은 지점은 미점검으로 남습니다.</p>
+        <p>검토 번호 ${sequence} · ${esc(token.slice(0, 10))}</p>`, "승인하고 귀환"))) return;
+      await refresh();
+      if (returnProposal()?.token !== token || !returnReady() || owner !== sessionId ||
+          state.run_id !== run_id || state.queue_version !== expected_queue_version)
+        throw Error(label("DETOUR_CHANGED"));
+      return command(action, { run_id, expected_queue_version, return_token: token });
+    }
     const proposal = action === "resume" && reviewProposal();
     if (proposal) {
       const { token, name, remaining_m, sequence } = proposal, owner = sessionId, recovering = !!state.recovery;
@@ -674,6 +701,7 @@ function draw() {
     stale: !lastGood,
     segments: replaying ? replay.segments : segments,
     review: !replaying && !editing ? reviewProposal() : null,
+    retreat: !replaying && !editing ? returnProposal() : null,
     exclusions: replaying || editing ? [] : state.exclusions || [],
     track: replaying ? replay.samples.slice(0, Number($("scrub").value) + 1) : state.trajectory,
   });
@@ -931,6 +959,11 @@ function render() {
     text("review-distance", s.alignment_required ? label("REJOIN_ALIGNMENT") : `필수점 순서 유지 · 귀환 포함 ${proposal.remaining_m.toFixed(2)} m`);
   }
   text("resume", proposal ? "경로 재승인" : "재개");
+  const retreat = returnProposal();
+  $("return-review").hidden = !retreat;
+  if (retreat) text("return-distance", s.return_alignment_required ? label("REJOIN_ALIGNMENT") :
+    `${retreat.remaining_m.toFixed(2)} m · 필요 잔량 ${percent(retreat.required_soc)} (예비 10%p 포함)`);
+  text("return-button", retreat ? "귀환 경로 승인" : "조기 귀환");
   text("title", active?.name || "순찰 대기");
   text("queue-state", label(s.queue_state));
   text(
@@ -975,7 +1008,9 @@ function render() {
       (s.recovery && (a === "arm" || a === "return" || (a === "resume" && !proposal))) ||
       (s.phase === "STOPPING" && ["pause", "resume", "return", "cancel"].includes(a)) ||
       (a === "arm" && (s.run_id || s.queue_state === "ARMED")) ||
-      (a === "resume" && (!s.run_id || s.queue_state !== "HELD" || s.alignment_required)) ||
+      (a === "resume" && (!s.run_id || s.queue_state !== "HELD" || s.alignment_required ||
+        (s.review_required && !proposal))) ||
+      (a === "return" && s.review_required && !returnReady()) ||
       (["return", "cancel"].includes(a) && !s.run_id)
     )
       b.disabled = true;

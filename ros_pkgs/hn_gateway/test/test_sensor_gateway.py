@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """M25 interlocks when a hold outlives a canceled run or a stale web reply."""
+from contextlib import closing
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -9,6 +10,7 @@ from hn_gateway.sensor_gateway import SensorGateway
 from hn_patrol.campus_guard import CampusGuard
 from hn_patrol.engine import Observation, Patrol
 from hn_patrol.route import CampusMap
+from hn_patrol.sim_mission import drawn_patrol
 
 
 @pytest.fixture
@@ -55,6 +57,40 @@ def test_hold_cannot_be_bypassed_by_return_or_old_resume(app):
         with pytest.raises(ValueError, match="OBSTACLE_BLOCKED"):
             app._command("blocked", action, {})
     app.sim.sensors.estimator.resume.assert_not_called()
+
+
+def test_reviewed_return_after_a_passenger_clears_requires_fresh_grid_and_matching_approval(app):
+    with closing(drawn_patrol(":memory:", CampusMap.synthetic(), clock=lambda: 100.)) as patrol:
+        app.patrol = app.driver.patrol = patrol
+        saved = patrol.command("save", "save", name="library", points=[[1., 0.], [3., 0.]])
+        patrol.command("approve", "approve", **saved)
+        patrol.command("enqueue", "enqueue", route_id=saved["route_id"])
+        patrol.command("arm", "arm")
+        first = patrol.tick(Observation(0., 0.))
+        w1 = Observation(1., 0., control="NONE", soc=.103)
+        app.driver.observation = lambda *_: w1
+        assert patrol.arrive(first["id"], first["run_id"], first["attempt"])
+        patrol.tick(Observation(1., 0.))
+        patrol.tick(Observation(1., 0.))
+        patrol.command("pause", "pause")
+        patrol.require_rejoin()
+        patrol.tick(w1)
+        snap = patrol.snapshot()
+        assert not snap["detour"] and snap["return_review"]
+        params = dict(run_id=snap["run_id"], expected_queue_version=snap["queue_version"],
+                      return_token=snap["return_review"]["token"])
+        resume = app.sim.sensors.estimator.resume
+        with pytest.raises(ValueError, match="OBSTACLE_BLOCKED"):
+            app._command("stale-map", "return", params)
+        app.sim.campus_monitor.guard.evidence["stamp_ns"] = 600_000_000
+        with pytest.raises(ValueError, match="OBSTACLE_BLOCKED"):
+            app._command("stale-review", "return", dict(params, return_token="old"))
+        with pytest.raises(ValueError, match="QUEUE_VERSION"):
+            app._command("old-queue", "return", dict(params, expected_queue_version=0))
+        resume.assert_not_called()
+        app._command("approved", "return", params)
+        resume.assert_called_once_with(1., stopped=True)
+        assert patrol.tick(w1)["kind"] == "RETURN"
 
 
 def test_costmap_expires_after_corridor_clears_stop_and_poll_still_work(app):

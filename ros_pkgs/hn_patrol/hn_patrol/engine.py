@@ -204,8 +204,7 @@ class Patrol(Queue):
                 require(not s["early"], "ALREADY_RETURNING")
                 if s["goal"]:
                     self.event("REVOKE", goal_id=s["goal"]["id"], reason="EARLY_RETURN")
-                s.update(early=True, return_path=self._backtrack())
-                self._return_estimate(s["return_path"])
+                self._begin_return()
             elif not s["charge_id"] and not s["early"]:
                 self._next_path()  # Reject rejoining an unrelated corridor before rearming.
             elif s["charge_id"]:
@@ -340,6 +339,10 @@ class Patrol(Queue):
         segments = self._check_route()["segments"]
         prefix = join(*(entry["path"] for entry in segments[:s["idx"] + 1]))
         return self.map.rejoin(self.obs.xy, {"path": prefix[::-1], "map_version": self.map.version})
+
+    def _begin_return(self):
+        self.state.update(early=True, return_path=self._backtrack())
+        self._return_estimate(self.state["return_path"])
 
     def _goal(self, path, point, kind):
         s = self.state

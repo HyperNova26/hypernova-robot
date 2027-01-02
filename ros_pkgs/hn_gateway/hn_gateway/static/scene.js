@@ -11,7 +11,7 @@ let sample, frame = 0, pose, stamp = 0, stride = 0;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const xy = (p) => (Array.isArray(p) ? p : [p.x, p.y]);
 
-function paintGround({ img, grid, segments, track, review, exclusions }, { x, y, yaw }) {
+function paintGround({ img, grid, segments, track, review, retreat, exclusions }, { x, y, yaw }) {
   const px = grid.resolution * density;
   ground.fillStyle = "#d4dcdf";
   ground.fillRect(0, 0, tile.width, tile.height);
@@ -53,6 +53,7 @@ function paintGround({ img, grid, segments, track, review, exclusions }, { x, y,
     route(review.original, "#315bc3", [.24, .13]);
     route(review.path, "#b64d0c", []);
   }
+  if (retreat) route(retreat.path, "#7842bd", [.35, .13]);
   // Apply the same world transform as the map, including its metre scale.
   ground.setLineDash([]);
   for (const [cx, cy, radius] of exclusions || []) {
@@ -282,7 +283,7 @@ export function update(img, grid, world, overlay) {
     return;
   }
   sample = { img, grid, cells: pixels, robot: r, track: overlay.track, segments: overlay.segments,
-    review: overlay.review, exclusions: overlay.exclusions,
+    review: overlay.review, retreat: overlay.retreat, exclusions: overlay.exclusions,
     moving: r.speed > .02 || Math.abs(r.angular_speed) > .05 };
   if (!frame) frame = requestAnimationFrame(animate);
 }

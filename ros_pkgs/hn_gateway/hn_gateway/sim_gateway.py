@@ -58,7 +58,10 @@ class SimGateway(Gateway):
             if crossing and self.sim.crossing_pending:
                 check(self.sim.crossing_clear(observation.still), "WAIT_FOR_CLEARANCE")
                 pending_version = self.patrol.state["queue_version"]
-            check(action == "return" or observation.still, "WAIT_FOR_SAFE_STOP")
+            # An ordinary early return may first request a stop. Reviewed
+            # paths start from a measured standstill at the approved pose.
+            check((action == "return" and "return_token" not in params) or observation.still,
+                  "WAIT_FOR_SAFE_STOP")
         result = super()._command(request_id, action, params)
         # The durable request log can return a past success without rearming.
         if (pending_version is not None and self.patrol.state["queue_version"] > pending_version

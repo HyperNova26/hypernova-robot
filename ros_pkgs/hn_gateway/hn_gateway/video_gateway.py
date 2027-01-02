@@ -74,8 +74,9 @@ class PilotGateway(SystemGateway):
         patrol.control_version = "M33-MuJoCo-Campus-v3"
 
     def _command(self, request_id, action, params):
-        proposal = self.patrol.state.get("detour")
-        if action == "resume" and proposal and params.get("detour_token") == proposal["token"]:
+        proposal = self.patrol.state.get("return_review" if action == "return" else "detour")
+        key = "return_token" if action == "return" else "detour_token"
+        if action in ("resume", "return") and proposal and params.get(key) == proposal["token"]:
             o = self._observation(True)
             self.patrol.check_alignment(proposal, [o.x, o.y, o.yaw])
         return super()._command(request_id, action, params)
@@ -90,9 +91,10 @@ class PilotGateway(SystemGateway):
         now = int(self.clock()*1000)
         view = self.sim.sensors.camera.view(now)
         state["teleop"]["forward_only"] = False
-        if state["detour"]:
-            pose = [state["robot"][k] for k in ("x", "y", "yaw")]
-            state["alignment_required"] = not self.patrol.aligned(state["detour"], pose)
+        for key, flag in (("detour", "alignment_required"), ("return_review", "return_alignment_required")):
+            if state.get(key):
+                pose = [state["robot"][k] for k in ("x", "y", "yaw")]
+                state[flag] = not self.patrol.aligned(state[key], pose)
         state["camera"] = view
         state["robot"]["camera_fresh"] = bool(view and view["fresh"])
         state["observation"] = observation(self.driver, now)

@@ -26,7 +26,7 @@ def _rays(pose, scan):
     return origin, rays, r
 
 
-def _returns(campus, path, origin, rays, r):
+def _returns(campus, path, origin, rays, r, retreat=None):
     """Fit each uncharted SIM post independently, including across the rear seam."""
     hits = origin + r[:, None]*rays
     # Exclude static-map returns and cells beside a mapped wall.
@@ -55,7 +55,9 @@ def _returns(campus, path, origin, rays, r):
         center = origin + (float(min(r[cluster])) + POST_RADIUS)*axis
         error = abs(np.linalg.norm(hits[cluster]-center, axis=1) - POST_RADIUS)
         disk = [*center.tolist(), POST_RADIUS + UNCERTAINTY]
-        if max(error) < .07 and not clear(path, [disk]):
+        # Two independent alternatives start at the robot. Joining them
+        # would invent an unapproved segment between their far endpoints.
+        if max(error) < .07 and any(p and not clear(p, [disk]) for p in (path, retreat)):
             yield dict(disk=disk, beams=cluster.tolist(), error_m=float(max(error)))
 
 
@@ -87,7 +89,7 @@ class ScanClosures:
         self.last_ns = None
         self.clear_since = {}
 
-    def observe(self, t, estimator, scan, path, disks):
+    def observe(self, t, estimator, scan, path, disks, *, retreat=None):
         if scan is None:
             return None  # 50 Hz control, 10 Hz scans. Detect missing scans by age.
         now = round(t * 1e9)
@@ -99,7 +101,7 @@ class ScanClosures:
         if self.last_ns is not None and now - self.last_ns >= SCAN_TTL_NS:
             self.clear_since.clear()
         self.last_ns = now
-        if not path and not disks:
+        if not path and not retreat and not disks:
             self.clear_since.clear()
             return None
         rays = _rays(pos.pose, scan)
@@ -114,8 +116,8 @@ class ScanClosures:
                 else:
                     pending[disk] = since
         self.clear_since = pending
-        if path:
-            for hit in _returns(self.campus, path, *rays):
+        if path or retreat:
+            for hit in _returns(self.campus, path, *rays, retreat=retreat):
                 disk = hit["disk"]
                 # Two centre estimates of the same post can differ by twice
                 # the fit uncertainty. Do not churn approvals on scan noise.

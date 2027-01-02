@@ -186,8 +186,10 @@ class PatrolRig(PilotRig):
         # Also observe an unapproved proposal while stopped. A new obstacle
         # there invalidates the pending token before the operator can accept it.
         route = goal or state.get("detour")
+        retreat = state.get("return_review") or state.get("station_review")
         change = self.closure_update = self.closures.observe(
-            world.steps / 50, self.estimator, self.scan, route and route["path"], state.get("scan_exclusions", []))
+            world.steps / 50, self.estimator, self.scan, route and route["path"], state.get("scan_exclusions", []),
+            retreat=retreat and retreat.get("path"))
         hit = change["added"][0] if change and change["added"] else None
         self.decision.update(post_added=introduced, detection=hit, closure_update=change,
                              exclusions=state.get("exclusions", []),

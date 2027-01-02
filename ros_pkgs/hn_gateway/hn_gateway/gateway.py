@@ -20,7 +20,8 @@ ACTIONS = {
     "reorder": {"ids"}, "cancel": {"item_id", "run_id"},
     "ack": {"event_id", "note"},
     "confirm_position": {"run_id", "token"},
-    "arm": {"run_id"}, "pause": {"run_id"}, "resume": {"run_id", "detour_token"}, "stop": set(), "return": {"run_id"},
+    "arm": {"run_id"}, "pause": {"run_id"}, "resume": {"run_id", "detour_token"}, "stop": set(),
+    "return": {"run_id", "return_token"},
 }
 FAULTS = {"clear", "tilt", "collapse", "stale", "obstacle", "low_battery", "incident", "undock_failure",
           "estop", "reset_estop", "dock_failure", "charge_stalled", "station_unavailable", "bms"}
@@ -53,7 +54,7 @@ def validate(action, params):
         elif key in ("ids", "weekdays"):
             check(isinstance(value, list) and all(type(n) is int and 0 <= n < 2**63 for n in value),
                   "순서 또는 요일 오류")
-        elif key in ("name", "token", "note", "detour_token"):
+        elif key in ("name", "token", "note", "detour_token", "return_token"):
             check(isinstance(value, str), "문자열이 필요합니다.")
         elif key == "points":
             check(isinstance(value, list) and all(isinstance(p, dict) for p in value), "지점 형식 오류")

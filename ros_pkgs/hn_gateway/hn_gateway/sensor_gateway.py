@@ -41,8 +41,13 @@ class SensorGateway(SimGateway):
         status = self._status()
         release = status["latched"]
         if release:
-            expected = "resume" if self.patrol.state["run_id"] else "arm"
-            check(action == expected and status["ready"], status["reason"])
+            state = self.patrol.state
+            expected = "resume" if state["run_id"] else "arm"
+            review = state.get("return_review")
+            retreat = (action == "return" and review and state["run_id"]
+                       and params.get("run_id") == state["run_id"] == review["run_id"]
+                       and params.get("return_token") == review["token"])
+            check((action == expected or retreat) and status["ready"], status["reason"])
             check(self._observation(True).still, "WAIT_FOR_SAFE_STOP")
             version = self.patrol.state["queue_version"]
         result = super()._command(request_id, action, params)
