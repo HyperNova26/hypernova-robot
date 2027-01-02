@@ -2,11 +2,14 @@
 
 # M44 · HYPER v1 시스템 SW와 펌웨어 인수인계
 
-2027-01-01 · 단일 기체 · ROS 2 Jazzy · Fast DDS · [인터페이스 계약](./m38-hyper-contracts.md) · [변경할 코드 찾기](./m39-layer-separation.md)
+2027-01-02 · 단일 기체 · ROS 2 Jazzy · Fast DDS · [인터페이스 계약](./m38-hyper-contracts.md) · [변경할 코드 찾기](./m39-layer-separation.md)
 
 **현재 판정은 실물 구동 보류다.** 자동 시험은 정상 동작과 의도한 차단을 재현한다.
 [F15](./m37-fault-stop.md)는 일부 고장에서 기체 지지에 실패한다. [F16](./m42-position-recovery.md)은 독립 기준점과 스캔이 일치하는 모의 구간에서만 위치를 복구한다.
 12축 순찰은 모의 정책 `CampusTrot`을 사용한다. 학습 정책 4999는 관절 한계 때문에 구동 미승인 상태다.
+
+처음 읽을 때는 [한 대의 실행 흐름](./single-robot-patrol.md)과 [현재 시나리오별 결과](./m48-restart-handoff.md)를 먼저 확인한다.
+기본 검사는 1절, 캠퍼스 12축 단거리 재현은 2절과 3절을 사용한다. 5절은 M44 당시의 기록이다.
 
 ## 1. 첫 실행
 
@@ -35,6 +38,9 @@ SW 브랜치에 `main`을 병합할 필요는 없다.
 ~~~bash
 git cat-file -e '44c6847207db06d232d8eee19bccab473123f815^{commit}' || git fetch origin main
 ~~~
+
+L3 회로를 읽는 관측기 시험에는 [추가 기준 파일과 교차 도구](./m46-l3-observer.md#로컬-재현)가 필요하다.
+`--board L3_SIM`은 순찰 모의 기체의 선택이고, `--full --l3`는 수신·가상 제어 시험을 추가하는 옵션이다.
 
 ### 실행 환경
 
@@ -66,6 +72,20 @@ WSS 시험은 `HN_CLOUD_PYTHON`, `HN_ACTOR_PYTHON`, `python3` 순으로 처음 �
 [지도 적재](../../ros_pkgs/hn_patrol/README.md)와 [3D 입력 대조](../../ros_pkgs/hn_patrol/test/gait_assets.py)를 참고한다.
 
 ## 3. 통합 실행과 판정
+
+### 전정대 단거리부터 재현하기
+
+~~~bash
+ROS_DOMAIN_ID=61 bash ros_pkgs/hn_patrol/test/verify_sim.sh --board L3_SIM --m36 patrol
+~~~
+
+출력된 작업 경로의 `patrol/`에서 `audit.json`의 기체·정지 판정, `m36.json`의 두 임무 방문·충전 내역과
+`restart.json`의 재기동 결과를 확인한다. [관절 기록 조회](./m47-sim-evidence.md#임무별-12축-기록과-재생)에는
+`patrol.db`와 같은 실행의 `patrol.db.joints.sqlite3`가 모두 필요하다. 12축 목표와 응답을 다시 계산하려면 원시 버스와 주기 기록도 보존한다.
+
+[조기 귀환과 장거리 시험](./m48-restart-handoff.md#시나리오별-판정)은 별도 실행이다. 단거리 완주로 도서관 왕복을 통과 처리하지 않는다.
+
+### 전체 검사 실행하기
 
 ~~~bash
 python3 -B tools/verify_sim.py --full --check
@@ -119,7 +139,9 @@ ROS_DOMAIN_ID=61 bash ros_pkgs/hn_patrol/test/verify_sim.sh --m42 --serve
 대기열에 등록하고 자동 실행을 켠다. 보류 후에는 정지 관측을 확인한다. 수동 입력을 해제하면 남은 경로를 다시 검토한다.
 이 모드에서는 위치 상실을 강제로 주입하지 않는다. 종료할 때는 먼저 관제에서 정지하고 실행 터미널에서 Ctrl+C를 누른다.
 
-실행 기록은 로컬에 보관한다. 지도와 원본 버스 기록, 가중치, DB, 빌드 결과는 [저장소 정책](../development/repository-policy.md)을 따른다.
+실행 기록은 로컬에 보관한다. 개인 배포 설정은 `runtime/cloud/profiles/*.local.toml`로 관리한다.
+커밋 전 `git status --short`에서 계정 DB·인증서·사건 영상과 로컬 설정이 포함되지 않았는지 확인한다.
+지도와 원본 버스 기록, 가중치, DB, 빌드 결과는 [저장소 정책](../development/repository-policy.md)을 따른다.
 
 ## 5. M44 인수인계 당시 결과
 
