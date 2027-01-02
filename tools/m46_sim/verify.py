@@ -65,6 +65,45 @@ def exercise(work, blob, raw, name):
     return rows
 
 
+def matched_capture(path, expected):
+    require(path.is_file() and not path.is_symlink(), "missing register RX capture")
+    blob = path.read_bytes()
+    require(blob == expected, "register RX differs from Cortex-M4 reference")
+    return blob
+
+
+def register_sample(work, expected):
+    """The vendor-backed image is optional. A partial run is never a successful fallback."""
+    rx = work/"rx"
+    if not rx.exists() and not rx.is_symlink():
+        return None, expected
+    require(rx.is_dir() and not rx.is_symlink() and
+            all(p.is_file() and not p.is_symlink() for p in (rx/"report.json", rx/"rx.bin")),
+            "missing register RX build or report")
+    require(not (rx/"recorded.canfd").exists() and not (rx/"recorded.canfd").is_symlink(),
+            "stale register RX recording")
+    blob = matched_capture(rx/"if12.bin", expected)
+    report = json.loads((rx/"report.json").read_bytes())
+    fields = dict(simulated_mmio=True, physical_authorization=False, tx_frames=0,
+                  common_feedback=True, reference_match=True, reset_verified=True,
+                  duplicate_rejected=True, crc_rejected=True, silence_timeout=True,
+                  missing_axis_rejected=True, silent_lane_rejected=True, timer_wrap=True,
+                  motion_allowed=False, restart_allowed=False, axes=12, go_frames=36, if12_frames=15,
+                  go_sha256=digest(work/"arm/go.bin"), if12_sha256=digest(rx/"if12.bin"),
+                  image_sha256=digest(rx/"rx.bin"))
+    require(isinstance(report, dict) and all(type(report.get(k)) is type(v) and report[k] == v
+                                            for k, v in fields.items()), "unverified register RX report")
+    return report, blob
+
+
+def register_recording(work, go, expected):
+    rx = work/"rx"
+    capture = rx/"recorded.canfd"
+    subprocess.run([sys.executable, "-B", CONTROL/"l3_rx/emulate.py", "--replay", rx, go, capture],
+                   check=True)
+    return matched_capture(capture, expected)
+
+
 def disturbances(work, blob):
     # A session key is supplied by the test owner. Never learn it from the wire.
     first, second = blob[:400], blob[400:800]
@@ -183,13 +222,14 @@ def run(work, bus, board="R7"):
             and cpu["reset_verified"] is True and cpu["groups"] == 3 and cpu["go_frames"] == 36
             and cpu["if12_frames"] == 15 and len(cpu["rejected"]) >= 26
             and tuple(cpu[k] for k in ("host_boot", "mcu_boot", "generation")) == SESSION, "MCU report")
-    blob = (arm/"if12.bin").read_bytes()
+    register, blob = register_sample(work, (arm/"if12.bin").read_bytes())
     baseline = exercise(work, blob, (arm/"go.bin").read_bytes(), "sample")
     for target in TARGETS:
         wrap = reader(work, target, (arm/"wrap.bin").read_bytes())
         require([r["mcu_ms"] for r in wrap[:-1]] == [4294967, 4294987], "1 MHz timer wrap")
     rejected = disturbances(work, blob)
     recorded = None
+    stream_blob, stream_rows = blob, baseline
     if bus:
         with gzip.open(bus, "rt") as stream:
             rows = [json.loads(line) for line in stream]
@@ -199,18 +239,27 @@ def run(work, bus, board="R7"):
         go, capture = work/"recorded.go", work/"recorded.canfd"
         go.write_bytes(raw)
         subprocess.run([sys.executable, "-B", CONTROL/"m46_arm/emulate.py", arm, go, capture], check=True)
-        observed = exercise(work, capture.read_bytes(), raw, "recorded")
+        stream_blob = capture.read_bytes()
+        if register is not None:
+            stream_blob = register_recording(work, go, stream_blob)
+        # Exact byte equality lets one pass through all three readers verify both images.
+        stream_rows = exercise(work, stream_blob, raw, "recorded")
         recorded = dict(source_sha256=digest(bus), raw_go_sha256=digest(go), capture_sha256=digest(capture),
-                        groups=len(observed)-1, matched_axes=len(raw)//16, if12_frames=capture.stat().st_size//80)
+                        groups=len(stream_rows)-1, matched_axes=len(raw)//16, if12_frames=len(stream_blob)//80)
     expected = bundle(work, cpu, baseline)
-    probe = live_check(work, expected, capture.read_bytes() if bus else blob, observed if bus else baseline)
-    save(work/"chain.json", dict(MODE, manifest_sha256=expected, sample_axes=len(baseline[:-1])*12,
-                                 stream=probe, stream_checks=live[0],
-                                 datagram_checks=datagrams[0], socketcan_cross_built=True,
-                                 socketcan_tested=False, source_board=board if bus else None,
-                                 recorded=recorded, session=SESSION, observer_checks=checks[0]["checks"],
-                                 disturbed_streams=rejected, reset_verified=True, native_match=True,
-                                 mcu_rejections=len(cpu["rejected"]), damaged_files_rejected=len(FILES)+1))
+    probe = live_check(work, expected, stream_blob, stream_rows)
+    chain = dict(MODE, manifest_sha256=expected, sample_axes=(len(baseline)-1)*12,
+                 stream=probe, stream_checks=live[0], datagram_checks=datagrams[0],
+                 socketcan_cross_built=True, socketcan_tested=False, source_board=board if bus else None,
+                 recorded=recorded, session=SESSION, observer_checks=checks[0]["checks"],
+                 disturbed_streams=rejected, reset_verified=True, native_match=True,
+                 mcu_rejections=len(cpu["rejected"]), damaged_files_rejected=len(FILES)+1)
+    if register is not None:
+        chain["register_rx"] = dict(
+            register, jetson_readers=TARGETS,
+            sample=dict(groups=len(baseline)-1, matched_axes=chain["sample_axes"], reference_match=True),
+            recorded=dict(recorded, reference_match=True) if recorded else None)
+    save(work/"chain.json", chain)
     print("PASS L3 Cortex-M4 → ARM64. Recording:", recorded)
 
 

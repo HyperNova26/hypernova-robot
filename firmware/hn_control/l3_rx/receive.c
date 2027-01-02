@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // STM32G474RE L3 register-level RX demonstrator. No command or TX path.
-// Counts valid packets only. These observations cannot authorize motion.
+// Only a complete current sample can yield a passive IF-12 memory record.
 #include "stm32g4xx_hal.h"
 #include "l3_pins.h"
-#include "go_m8010.h"
+#include "hn_l3_feedback.h"
 
 _Static_assert(HN_PIN_BOARD == HN_L3 && HN_PIN_CONFIG == HN_CONFIG_L3 &&
                HN_PIN_RX_ONLY && !HN_PIN_REAL_ALLOWED, "L3 observer only");
@@ -17,9 +17,21 @@ static DMAMUX_Channel_TypeDef *const mux[] = {DMAMUX1_Channel0, DMAMUX1_Channel1
 static const uint8_t request[] = {DMA_REQUEST_UART4_RX, DMA_REQUEST_USART1_RX,
                                   DMA_REQUEST_USART3_RX, DMA_REQUEST_UART5_RX};
 static FDCAN_HandleTypeDef can;
-enum { RING = 128, CLOCK_FAULT = 1, UART_FAULT, CAN_FAULT, DMA_LOSS, CAN_LOSS };
+enum { RING = 128, CLOCK_FAULT = 1, UART_FAULT, CAN_FAULT, DMA_LOSS, CAN_LOSS, RX_REJECT };
 static volatile uint8_t ring[HN_LEGS][RING];
 static unsigned tail[HN_LEGS];
+static uint32_t empty_at[HN_LEGS];
+static const hn_uart_id ports[] = HN_PIN_UARTS;
+
+// The simulator supplies this identity out of band after reset. Never learn
+// it from monitored bus traffic, or accept an in-place session replacement.
+typedef struct { uint32_t host_boot, mcu_boot, generation, epoch; } rx_session;
+static volatile rx_session session;
+static uint32_t boot_id;
+static hn_l3_feedback receiver;
+static volatile hn_l3_result publication;
+_Static_assert(sizeof(rx_session) == 16 && sizeof(hn_l3_result) == 416, "RX fixture ABI");
+
 static volatile struct {
     uint32_t fault, count[HN_LEGS], slots, rejected, can_count, can_seq, input;
 } observation;
@@ -80,8 +92,14 @@ static bool clocks(void)
     RCC->AHB1ENR |= RCC_AHB1ENR_DMA1EN | RCC_AHB1ENR_DMAMUX1EN;
     RCC->APB2ENR |= RCC_APB2ENR_USART1EN;
     RCC->APB1ENR1 |= RCC_APB1ENR1_UART4EN | RCC_APB1ENR1_UART5EN |
-                      RCC_APB1ENR1_USART3EN | RCC_APB1ENR1_FDCANEN;
+                      RCC_APB1ENR1_USART3EN | RCC_APB1ENR1_FDCANEN | RCC_APB1ENR1_TIM2EN;
     (void)RCC->APB1ENR1;
+    // Free-running microseconds. The common controller extends the 32-bit wrap.
+    TIM2->PSC = 63;
+    TIM2->ARR = UINT32_MAX;
+    TIM2->EGR = TIM_EGR_UG;
+    TIM2->SR = 0;
+    TIM2->CR1 = TIM_CR1_CEN;
     return true;
 }
 
@@ -123,29 +141,25 @@ static bool lane_start(unsigned i)
     return wait_bits(&uart[i]->ISR, USART_ISR_REACK, USART_ISR_REACK);
 }
 
-static bool lane_poll(unsigned i)
+static bool lane_pending(unsigned i, unsigned *pending)
 {
     uint32_t flags = (DMA1->ISR >> (4*i)) & 15u;
     if ((uart[i]->ISR & (USART_ISR_ORE | USART_ISR_FE | USART_ISR_NE | USART_ISR_PE)) ||
         (flags & DMA_ISR_TEIF1) || (flags & 6u) == 6u) return false;
     DMA1->IFCR = (flags & 6u) << (4*i);
-    unsigned end = (RING - dma[i]->CNDTR) % RING;
-    // Keep an incomplete packet across polls. Search again one byte after a bad CRC.
-    while ((end + RING - tail[i]) % RING >= GO_M8010_RX_LEN) {
-        uint8_t frame[GO_M8010_RX_LEN];
-        for (unsigned k = 0; k < sizeof frame; ++k)
-            frame[k] = ring[i][(tail[i]+k) % RING];
-        unsigned id = frame[2] & 15;
-        if (id < 3 && go_m8010_is_feedback(frame)) {
-            ++observation.count[i];
-            observation.slots |= 1u << (3*i + id);
-            tail[i] = (tail[i] + sizeof frame) % RING;
-        } else {
-            ++observation.rejected;
-            tail[i] = (tail[i] + 1) % RING;
-        }
-    }
+    unsigned remaining = dma[i]->CNDTR;
+    if (remaining > RING) return false;
+    *pending = (RING - remaining + RING - tail[i]) % RING;
     return true;
+}
+
+static void reject(uint32_t fault)
+{
+    receiver.active = false;
+    receiver.mask = observation.slots = 0;
+    publication = (hn_l3_result){.state = HN_L3_REJECT};
+    ++observation.rejected;
+    observation.fault = fault;
 }
 
 static bool can_poll(void)
@@ -173,9 +187,60 @@ __attribute__((noinline)) void rx_poll(void)
 {
     observation.input = ((port(HN_PIN_ESTOP_AUX)->IDR >> (HN_PIN_ESTOP_AUX % 16)) & 1u) |
                         (((port(HN_PIN_DOCK)->IDR >> (HN_PIN_DOCK % 16)) & 1u) << 1);
-    for (unsigned i = 0; i < HN_LEGS; ++i)
-        if (!lane_poll(i)) { observation.fault = DMA_LOSS; return; }
-    if (!can_poll()) observation.fault = CAN_LOSS;
+    if (!can_poll()) { reject(CAN_LOSS); return; }
+
+    const rx_session id = session;
+    const uint32_t now = TIM2->CNT;
+    unsigned pending[HN_LEGS];
+    for (unsigned i = 0; i < HN_LEGS; ++i) {
+        if (!lane_pending(i, &pending[i])) { reject(DMA_LOSS); return; }
+        // Until the lane drains, the last empty poll bounds the age of
+        // every byte, including the leading bytes of a split telegram.
+        if (!pending[i]) empty_at[i] = now;
+        else if (!boot_id || now - empty_at[i] >= HN_L3_SAMPLE_US) {
+            reject(RX_REJECT);
+            return;
+        }
+    }
+    if (!boot_id && !id.mcu_boot) return;
+    hn_l3_event e = {
+        .config = HN_PIN_CONFIG, .revision = HN_PIN_REVISION, .isolated = 1,
+        .host_boot = id.host_boot, .mcu_boot = id.mcu_boot,
+        .generation = id.generation, .epoch = id.epoch, .now_us = now,
+        .op = boot_id ? HN_L3_TICK : HN_L3_OPEN
+    };
+    if (!boot_id) boot_id = id.mcu_boot;
+    // Tick even when no UART advances. Never retain a previous COMPLETE.
+    hn_l3_result out;
+    hn_l3_feedback_step(&receiver, &e, boot_id, observation.input, &out);
+    if (out.state == HN_L3_REJECT) { reject(RX_REJECT); return; }
+    for (unsigned i = 0; i < HN_LEGS; ++i) {
+        if (pending[i] < HN_MOTOR_RX_LEN) continue;
+        // At most one telegram per UART per observation. Do not invent
+        // per-frame timestamps when several frames arrive between polls.
+        e.op = HN_L3_DMA;
+        e.leg = i;
+        e.port = ports[i];
+        e.pin = rx[i];
+        e.length = HN_MOTOR_RX_LEN;
+        e.captured_us = now;
+        for (unsigned k = 0; k < HN_MOTOR_RX_LEN; ++k)
+            e.telegram[k] = ring[i][(tail[i]+k) % RING];
+        tail[i] = (tail[i] + HN_MOTOR_RX_LEN) % RING;
+        pending[i] -= HN_MOTOR_RX_LEN;
+        if (!pending[i]) empty_at[i] = now;
+        hn_l3_feedback_step(&receiver, &e, boot_id, observation.input, &out);
+        if (out.state == HN_L3_REJECT) { reject(RX_REJECT); return; }
+        ++observation.count[i];
+        if (out.state == HN_L3_COMPLETE) {
+            // No unread suffix or thirteenth frame may straddle a group.
+            for (unsigned j = 0; j < HN_LEGS; ++j)
+                if (pending[j]) { reject(RX_REJECT); return; }
+            break;
+        }
+    }
+    observation.slots = out.state == HN_L3_COMPLETE ? (1u << HN_AXES)-1 : out.mask;
+    publication = out;
 }
 
 void l3_main(void)

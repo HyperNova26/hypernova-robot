@@ -2,6 +2,7 @@
 """Native L3 boundary checks without ROS, cross compilers or EE branch history."""
 import json
 from pathlib import Path
+import runpy
 import subprocess
 import sys
 
@@ -12,6 +13,67 @@ ROOT = HERE.parents[1]
 LINK = ROOT / "firmware/hn_link"
 READER = ROOT / "runtime/jetson/l3"
 CC = ["cc", "-std=c11", "-Wall", "-Wextra", "-Wpedantic", "-Werror", "-I", LINK / "include"]
+
+
+@pytest.fixture
+def verifier(monkeypatch):
+    monkeypatch.setattr(sys, "path", [str(HERE), *sys.path])
+    return runpy.run_path(str(HERE / "verify.py"))
+
+
+def test_register_sample_requires_complete_matching_evidence(tmp_path, verifier):
+    verify, digest = verifier["register_sample"], verifier["digest"]
+    blob = bytes(1200)
+    assert verify(tmp_path, blob) == (None, blob)
+    rx, arm = tmp_path/"rx", tmp_path/"arm"
+    rx.mkdir()
+    with pytest.raises(ValueError, match="missing register RX build"):
+        verify(tmp_path, blob)
+    arm.mkdir()
+    (arm/"go.bin").write_bytes(bytes(576))
+    (rx/"rx.bin").write_bytes(b"test image")
+    (rx/"if12.bin").write_bytes(blob)
+    report = dict(simulated_mmio=True, physical_authorization=False, tx_frames=0, axes=12,
+                  common_feedback=True, reference_match=True, reset_verified=True,
+                  duplicate_rejected=True, crc_rejected=True, silence_timeout=True,
+                  missing_axis_rejected=True, silent_lane_rejected=True, timer_wrap=True,
+                  motion_allowed=False, restart_allowed=False, go_frames=36, if12_frames=15,
+                  image_sha256=digest(rx/"rx.bin"), go_sha256=digest(arm/"go.bin"),
+                  if12_sha256=digest(rx/"if12.bin"))
+    for field, value in (("image_sha256", ""), ("go_sha256", ""), ("if12_sha256", ""),
+                         ("tx_frames", 1), ("motion_allowed", True), ("restart_allowed", 0),
+                         ("common_feedback", False), ("missing_axis_rejected", False),
+                         ("silence_timeout", False), ("reset_verified", False)):
+        (rx/"report.json").write_text(json.dumps({**report, field: value}))
+        with pytest.raises(ValueError, match="unverified register"):
+            verify(tmp_path, blob)
+    (rx/"report.json").write_text(json.dumps(report))
+    assert verify(tmp_path, blob) == (report, blob)
+    with pytest.raises(ValueError, match="differs"):
+        verify(tmp_path, b"\x01"+blob[1:])
+    (rx/"recorded.canfd").write_bytes(blob)
+    with pytest.raises(ValueError, match="stale"):
+        verify(tmp_path, blob)
+
+
+@pytest.mark.parametrize("match", [True, False])
+def test_register_recording_checks_replay_bytes(tmp_path, verifier, monkeypatch, match):
+    rx, go = tmp_path/"rx", tmp_path/"recorded.go"
+    rx.mkdir()
+    go.write_bytes(bytes(192))
+    expected = bytes(400)
+
+    def emulate(command, *, check):
+        assert check and command == [sys.executable, "-B", ROOT/"firmware/hn_control/l3_rx/emulate.py",
+                                     "--replay", rx, go, rx/"recorded.canfd"]
+        command[-1].write_bytes(expected if match else expected[:-1]+b"\x01")
+
+    monkeypatch.setattr(subprocess, "run", emulate)
+    if match:
+        assert verifier["register_recording"](tmp_path, go, expected) == expected
+    else:
+        with pytest.raises(ValueError, match="differs"):
+            verifier["register_recording"](tmp_path, go, expected)
 
 
 @pytest.mark.parametrize("flags", [[], ["-DHN_L3_OBSERVER"], ["-DHN_L3_SIM_DRIVE"]],

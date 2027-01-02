@@ -21,7 +21,8 @@ git -C "$root" archive 44c6847207db06d232d8eee19bccab473123f815 "$motor"/{includ
 flags=(-DHN_L3_OBSERVER -std=c11 -Os -Wall -Wextra -Werror -Wpedantic -ffp-contract=off
        -fdata-sections -ffunction-sections -Wl,--gc-sections -I./pins -I"$control/include"
        -I"$control/m34_bench" -I"$link/include" -I"$motor/include")
-src=("$here/observer.c" "$control/m34_bench/hn_bench_rx.c" "$control/src/hn_motor.c" "$control/src/hn_sim_guard.c"
+src=("$here/observer.c" "$control/m34_bench/hn_l3_feedback.c" "$control/m34_bench/hn_bench_rx.c"
+     "$control/src/hn_motor.c" "$control/src/hn_sim_guard.c"
      "$link/src/mapping.c" "$link/src/codec.c" "$motor/src/go_m8010.c")
 gcc "${flags[@]}" -DHN_NATIVE "${src[@]}" -o native
 elf="$out/l3-observer.elf"

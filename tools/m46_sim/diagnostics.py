@@ -61,8 +61,6 @@ def observe(work):
         rclpy.shutdown()
     result = dict(chain, checks_passed=True, topic=TOPIC, rmw="rmw_fastrtps_cpp", diagnostic_rows=len(received),
                   diagnostics_cpu="host", final_event="END", final_valid=False, body_support="UNKNOWN")
-    if (work/"rx/report.json").exists():
-        result["register_rx"] = json.loads((work/"rx/report.json").read_text())
     with (work/"summary.json").open("x") as f:
         json.dump(result, f, indent=2, sort_keys=True)
         f.write("\n")

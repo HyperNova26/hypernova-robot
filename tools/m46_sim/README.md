@@ -50,7 +50,7 @@ Jetson에서 확인한 관절 위치와 적용 순번을 대조합니다. 기록
 
 ## 검증 범위
 
-- [관측기](../../firmware/hn_control/m46_arm/observer.c)는 1 MHz 카운터를 64비트로 확장한 뒤
+- [공통 수신 처리기](../../firmware/hn_control/m34_bench/hn_l3_feedback.c)는 1 MHz 카운터를 64비트로 확장한 뒤
   DMA 시각과 만료를 판정합니다. 그룹 사이 및 DMA 수신 중인 시점에서 32비트 경계를 넘기는 시험을 합니다.
   카운터는 반 주기 이내에 관측해야 하며 IF-12의 32비트 밀리초 범위를 넘으면 세션을 거부합니다.
   MCU와 Jetson 양쪽에서 모델 범위와 직전 관절값 대비 이동량을 확인합니다.
@@ -71,10 +71,13 @@ Jetson에서 확인한 관절 위치와 적용 순번을 대조합니다. 기록
 [기동·수신 코드](../../firmware/hn_control/l3_rx/receive.c)도 빌드한다.
 이 디렉터리에는 CMSIS의 코어 및 STM32G4 기종 헤더와 STM32G4xx HAL의 헤더·FDCAN 소스가 필요하다.
 변수를 생략하면 가상 관측기와 제어기 검사만 실행되므로 레지스터 시험 결과는 `summary.json`의
-`register_rx` 필드로 구별한다. 기존 관측기 시험에서 생성한 `arm` 폴더를 재사용할 수도 있다.
+`register_rx` 필드로 구별한다. 전체 기록 대조와 수신부 단독 시험은 각각 다음과 같이 실행한다.
 
 ```bash
 export HN_STM32_DRIVERS=/path/to/STM32CubeG4/Drivers
+work=$(mktemp -d)/l3
+ROS_DOMAIN_ID=91 bash tools/m46_sim/verify_sim.sh "$work" /path/to/bus.jsonl.gz L3_SIM
+# 단독 시험은 기존 관측기 시험의 arm 폴더만 필요하다.
 bash firmware/hn_control/l3_rx/verify.sh "$work/arm" "$work/rx-only"
 ```
 
@@ -84,8 +87,17 @@ bash firmware/hn_control/l3_rx/verify.sh "$work/arm" "$work/rx-only"
   PB12의 FDCAN2는 버스 관측 모드만 사용하며 외부 CAN 트랜시버의 대기 상태는 바꾸지 않는다.
 - 테스트 설정은 HSI16 기반 64 MHz, UART 4 Mbit/s, 가상 CAN FD 중재 500 kbit/s 및 데이터 2 Mbit/s다.
   수신 순서는 원형 DMA와 FIFO0로 확인한다. [에뮬레이터](../../firmware/hn_control/l3_rx/emulate.py)가
-  준비 플래그와 수신 버퍼를 제공하고 Cortex-M4가 초기화와 패킷 검사를 직접 실행한다.
-  잘못된 CRC, 잘린 패킷, 버퍼 순환, DMA 오류, CAN 손실, PLL 준비 실패를 넣어 검사한다.
+  준비 플래그, TIM2 시각, 세션 식별자와 원시 바이트를 제공한다. Cortex-M4는 DMA 잔량으로
+  패킷을 조립하고 [기존 관측기](../../firmware/hn_control/m46_arm/observer.c)와 같은
+  `hn_l3_feedback_step`으로 세션, CRC, 관절값, 축 중복 및 만료를 검사한다.
+- 20 ms 주기마다 네 UART에 각 3개씩 응답을 넣는다. 드라이버는 폴링할 때 UART별로 최대 한 프레임을 읽고
+  빈 버퍼를 마지막으로 본 시각으로 미처리 바이트의 최대 나이를 제한한다. 데이터가 없어도 시간 검사를 진행한다.
+  500 µs 안에 12축이 모인 폴링에서만 STATUS 1개와 FB 4개를 메모리에 남긴다.
+  부분 수신 중에는 이전 기록이 비어 있고, 누락 만료·CRC 오류·DMA 손실 시 리셋까지 수신을 중단한다.
+  `rx/report.json`의 `mask_trace`는 정상 완료, 일부 응답, 만료, 다음 정상 입력 순서의 축 비트맵이다.
+- `rx/if12.bin`을 `arm/if12.bin`과 비교한다. 순찰 기록도 지정했다면 `rx/recorded.canfd`를
+  `recorded.canfd`와 바이트 단위로 비교한 뒤 레지스터 경로의 결과를 호스트, ASan·UBSan, ARM64 QEMU에서 읽는다.
+  시험이 끝날 때까지 물리 송신은 없으며 CAN 감시 입력 자체는 12축 응답을 채울 수 없다.
 - 이 실행물은 순찰용 제어 이미지와 분리된다. 물리 신호나 처리 여유, 실제 전원 차단을 입증하지 않는다.
   [SocketCAN](https://docs.kernel.org/networking/can.html) 수신 대상도 별도 빌드하며 시험에서는
   로컬 데이터그램을 사용한다. 두 실행물을 관측기 배포 묶음에 넣지 않는다.
