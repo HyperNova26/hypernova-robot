@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 HYPERNOVA contributors
+#
+# 임무·경로 관리 노드 설정. launch/mission.launch.py가 읽습니다.
+# 2026-12-29 기준. 배터리 판단(R-15) 값은 모두 임시값이며 배터리 사양·실측 전입니다(EE·HW 값이 나오면 교체).
+# 단위: 배터리 0~1 비율, m/s. 하드웨어 무관(SIM·실기 공통).
+mission:
+  ros__parameters:
+    battery_per_min: 0.005   # 평균 분당 소모량 (0.005 = 0.5 %/분, 임시값)
+    battery_margin: 0.10     # 여유분 10 %p (SW팀장 결정 2026-11-27)
+    plan_speed_mps: 0.3      # 예상 이동 시간 계산용 계획 속도
+    round_trip: true         # 마지막 경유점에서 출발 위치로 돌아오는 거리까지 셈

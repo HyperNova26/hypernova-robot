@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 HYPERNOVA contributors
+#
+# 안전 위협 관리 노드 설정. launch/safety.launch.py가 읽습니다.
+# 2026-12-23 기준. 값은 모두 docs/interfaces/sw-contract.md "시간 기준"의 임시값이며 시뮬레이터·실기에서 재지 않았습니다.
+# 단위: s(초), Hz. 하드웨어 무관(SIM·실기 공통).
+safety:
+  ros__parameters:
+    cmd_timeout_s: 0.1       # 이동 명령 끊김 (50 Hz 5번)
+    loco_timeout_s: 0.3      # 걷기 상태 /locomotion/status 끊김 (AICV 10 Hz 3번)
+    targets_timeout_s: 0.1   # 관절 목표 끊김 (50 Hz 5번)
+    device_timeout_s: 0.3    # 장치 상태 /sw/device/fault 끊김 (10 Hz 3번, 계약 표에 아직 없음)
+    state_timeout_s: 0.2     # 로봇 상태 /sw/state/robot 끊김 (20 Hz 4번)
+    rate_hz: 50.0            # /cmd_vel, verdict, joint_cmd 내는 주기
