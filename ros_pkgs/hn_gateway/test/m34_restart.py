@@ -38,12 +38,7 @@ def recover(folder, *, m36=False, m42=False):
     directory = folder/"campus_v3"
     campus = CampusMap.load(directory, sim_nogo_yaml=directory/"sim_nogo.yaml")
     engine = Patrol
-    if m42:
-        from functools import partial
-        from hn_patrol.recovery import RecoveryPatrol
-        from m42_plant import ANCHORS
-        engine = partial(RecoveryPatrol, anchors=ANCHORS)
-    elif m36:
+    if m42 or m36:
         from hn_patrol.sim_mission import drawn_patrol
         engine = drawn_patrol
     trial = json.loads((folder/("m42.json" if m42 else "m36.json" if m36 else "m32.json")).read_text())

@@ -7,7 +7,23 @@ from queue import Full
 
 import pytest
 
-from sim_recorder import Recorder, _write
+from sim_recorder import Recorder, _write, isolate_startup_heap
+
+
+@pytest.mark.parametrize("preexisting", [0, 80])
+def test_long_patrol_restores_only_its_own_startup_heap(monkeypatch, preexisting):
+    from contextlib import ExitStack
+    from types import SimpleNamespace
+
+    calls = []
+    monkeypatch.setattr("sim_recorder.gc", SimpleNamespace(
+        get_freeze_count=lambda: preexisting, collect=lambda: calls.append("collect"),
+        freeze=lambda: calls.append("freeze"), unfreeze=lambda: calls.append("restore")))
+    with pytest.raises(InterruptedError), ExitStack() as stack:
+        isolate_startup_heap(stack)
+        assert calls == ([] if preexisting else ["collect", "freeze"])
+        raise InterruptedError
+    assert calls == ([] if preexisting else ["collect", "freeze", "restore"])
 
 
 def _stalled(release, path, rows, ready):

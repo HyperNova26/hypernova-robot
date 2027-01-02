@@ -7,24 +7,30 @@ from contextlib import ExitStack
 import hashlib
 import json
 import math
+import os
 from pathlib import Path
+import subprocess
+import sys
+import threading
 import time
 
 import rclpy
 from rclpy.signals import SignalHandlerOptions
 
 from campus_runtime import CampusInputs
-from hn_gateway.patrol_gateway import PatrolGateway
+from hn_gateway.recovery_gateway import RecoveryGateway
+from hn_gateway.server import Server
 from hn_patrol.sim_mission import drawn_patrol
 from m32_bundle import NAV, admit
 from m36_plant import PatrolRig
+from m36_routes import CAMPUS_SOC
 from planar_world import World
 from sim_console import check_empty_domain
 from sim_http_trial import Trial, stopped
-from sim_recorder import Recorder
-from sim_support import require_local_domain
+from sim_recorder import Recorder, isolate_startup_heap
+from sim_support import require_local_domain, terminate
 from final_veto import FinalVetoProbe, verified_veto
-from route12_audit import acceptance
+from route12_audit import acceptance, remote_evidence
 from route12_timing import ObserverGap, Timing, reproduced
 
 
@@ -66,20 +72,21 @@ class Operator(Trial):
         return jobs
 
 
-def record(op, world):
-    row = op.app.patrol_sample()
+def record(app, world):
+    row = app.patrol_sample()
     # Only the retrospective scorer receives the simulated body's true pose.
     row["truth"] = list(map(float, world.sensors._plant.pose))
     return row
 
 
-def observe(op, world, recorder, result, probe):
+def observe(app, world, recorder, result, *, op=None, probe=None):
+    """Consume one post-control tick at a time, independent of the operator transport."""
     history = deque(maxlen=50)
     result.update(min_soc=1., boots=[world.driver.run], walking=[], charging_motion=False, arrivals=[])
     previous, since = None, None
     end = time.monotonic() + 2200
     while time.monotonic() < end:
-        op.step()
+        yield
         world.timing.mark("operator_done")
         if probe:
             probe.arm(world)
@@ -105,7 +112,7 @@ def observe(op, world, recorder, result, probe):
         sig = tuple(state[k] for k in ("phase", "reason", "run_id", "idx", "charge_id"))
         if sig != previous or world.steps % 25 == 0:
             world.timing.mark("record")
-            row = record(op, world)
+            row = record(app, world)
             recorder.submit(row, progress=sig if sig != previous or world.steps % 250 == 0 else None)
             world.timing.mark("record_done")
             # Purely retrospective. Navigation and inspection never see the truth pose.
@@ -127,7 +134,7 @@ def observe(op, world, recorder, result, probe):
                 result["held_generation"] = world.driver.gen
                 result["held_run"] = state["run_id"]
                 result["post_hold_motion"] = 0
-                if drive.fault or drive.event is not None:
+                if op is not None and (drive.fault or drive.event is not None):
                     try:
                         op.command("resume")
                     except ValueError as exc:
@@ -138,6 +145,10 @@ def observe(op, world, recorder, result, probe):
                   or any(drive.command) or "grant_seq" in drive.evidence):
                 result["post_hold_motion"] += 1
                 raise RuntimeError("motion or new owner after hold")
+            result["held_steps"] = world.steps-since
+            if op is None:
+                # Keep checking every tick, even during report and clip download.
+                continue
             veto = world.final_veto_shutdown()
             if veto is not None:
                 result["held_veto"] = veto
@@ -151,16 +162,73 @@ def observe(op, world, recorder, result, probe):
                 break
         elif since is not None:
             raise RuntimeError("automatic restart after hold")
-        elif state["phase"] == "IDLE" and not state["run_id"] and world.sensor_stop_confirmed():
+        elif op is not None and state["phase"] == "IDLE" and not state["run_id"] and world.sensor_stop_confirmed():
             s = op.state()
             if len(s["runs"]) == 2:
                 break
     else:
         raise TimeoutError("representative patrol timed out")
-    s = op.state()
-    result.update(last=record(op, world), runs=s["runs"], queue=s["queue"], held_steps=world.steps-since if since else 0)
-    result["reports"] = [op.api("report", run["id"]) for run in reversed(s["runs"])]
-    return len(s["runs"]) == 2 and all(run["status"] == "SUCCEEDED" for run in s["runs"])
+
+
+class ObservedGateway(RecoveryGateway):
+    """Keep HTTP dispatch, deadlines and the plant on the standard server loop."""
+    monitor = None
+
+    def __init__(self, patrol, world):
+        super().__init__(patrol, world)
+        self.served = []
+
+    def handle(self, op, token="", body=None):
+        reply = super().handle(op, token, body)
+        if self.monitor is not None and op == "report":
+            # A held run may still collect stationary samples after this read.
+            self.served.append(reply)
+        return reply
+
+    def tick(self, dt):
+        super().tick(dt)
+        if self.monitor is not None:
+            next(self.monitor)
+
+
+def remote_trial(stack, app, inputs, out, result, monitor):
+    server = Server(app, inputs.campus, 0, synthetic=False)
+    stack.callback(server.server_close)
+    stopped_event = threading.Event()
+    executable = os.getenv("HN_CLOUD_PYTHON") or os.getenv("HN_ACTOR_PYTHON") or sys.executable
+    trial = subprocess.Popen([executable, "-B", Path(__file__).with_name("route12_operator.py"),
+                              "--url", f"http://127.0.0.1:{server.server_port}",
+                              "--map", inputs.directory, "--out", out])
+    stack.callback(terminate, trial)
+
+    def watch():
+        try:
+            trial.wait(timeout=2300)
+        finally:
+            stopped_event.set()
+
+    threading.Thread(target=watch, daemon=True).start()
+    next(monitor)
+    app.monitor = monitor
+    try:
+        server.run(stopped_event)
+    finally:
+        app.monitor = None
+        monitor.close()
+        result["last"] = record(app, app.sim)
+    if trial.poll() != 0:
+        raise RuntimeError("loopback WSS operator failed")
+    remote = json.loads((out/"remote.json").read_text())
+    # No issue of a local operator token. Compare the received reports with
+    # the records served by the gateway before crediting either outcome.
+    state = app.patrol.snapshot()
+    result.update(runs=state["runs"], queue=state["queue"], jobs=remote["jobs"],
+                  reports=remote["reports"], link=remote["link"], clips=remote["clips"])
+    reports = app.served
+    store = hashlib.sha256(("SIM/" + app.event_stream).encode()).hexdigest()[:32]
+    result["remote_verified"] = remote_evidence(result, remote, reports, store)
+    return result["remote_verified"] and len(reports) == 2 and all(
+        report["run"]["status"] == "SUCCEEDED" for report in reports)
 
 
 def run(args, stack, result):
@@ -178,25 +246,32 @@ def run(args, stack, result):
     gap = ObserverGap() if args.timing_probe else None
     veto = FinalVetoProbe(args.final_veto_probe) if args.final_veto_probe else None
     sensors = PatrolRig(stack, campus, "route12", out, root, data, binary, record=False, timing=timing)
-    sensors.routes = [dict(name=name, points=points) for name, points in
-                      zip(("전정대 한 바퀴", "도서관 왕복"), campus.demo_points(), strict=True)]
-    sensors.panels = {(p["x"], p["y"]): level for spec in sensors.routes
-                      for p, level in zip(spec["points"], (220, 40), strict=True)}
-    result.update(routes=sensors.routes, map_version=campus.version)
+    result.update(routes=sensors.routes, map_version=campus.version, held_steps=0,
+                  operator="WSS" if args.remote else "in-process", turn_first=True, initial_soc=CAMPUS_SOC)
     world = World(stack, None, root/NAV, out, live=True, campus_inputs=inputs, sensors=sensors,
                   patrol_factory=drawn_patrol, persist=True, turn_first=True, freshness=gap)
     sensors.source["guard_run_id"] = world.driver.run
-    world.devices.power.percentage = .55
+    world.devices.power.percentage = CAMPUS_SOC
+    isolate_startup_heap(stack)
     world.ready()
     patrol = world.driver.patrol
-    app = PatrolGateway(patrol, world)
+    app = ObservedGateway(patrol, world)
     patrol.control_version = "M36-MuJoCo-Campus-v3"
     try:
+        if args.remote:
+            with timing:
+                world.timing = timing
+                return remote_trial(stack, app, inputs, out, result, observe(app, world, recorder, result))
         op = Operator(app)
         result["jobs"] = op.launch(sensors.routes)
         with timing:
             world.timing = timing
-            return observe(op, world, recorder, result, gap or veto)
+            for _ in observe(app, world, recorder, result, op=op, probe=gap or veto):
+                op.step()
+        s = op.state()
+        result.update(last=record(app, world), runs=s["runs"], queue=s["queue"])
+        result["reports"] = [op.api("report", run["id"]) for run in reversed(s["runs"])]
+        return len(s["runs"]) == 2 and all(run["status"] == "SUCCEEDED" for run in s["runs"])
     finally:
         world.timing = None
         app._disconnect()
@@ -228,7 +303,8 @@ def run(args, stack, result):
         if veto:
             report.update(final_veto_probe=veto.trace)
         (out/"timing.json").write_text(json.dumps(report, allow_nan=False, indent=2)+"\n")
-        result["timing"] = {k: v for k, v in report.items() if k not in ("history", "slowest_motion", "worst_interval")}
+        result["timing"] = {k: v for k, v in report.items()
+                            if k not in ("history", "input_history", "slowest_motion", "worst_interval")}
         if gap:
             result["probe_reproduced"] = reproduced(report, result)
         if veto:
@@ -241,13 +317,15 @@ if __name__ == "__main__":
     cli.add_argument("--out", required=True, type=Path)
     cli.add_argument("--data", required=True, type=Path)
     probes = cli.add_mutually_exclusive_group()
+    probes.add_argument("--remote", action="store_true", help="use the local WSS relay and robot adapter")
     probes.add_argument("--timing-probe", action="store_true")
     probes.add_argument("--final-veto-probe", choices=("deadline", "revoked"))
     args = cli.parse_args()
     probe = args.timing_probe or bool(args.final_veto_probe)
     args.out.mkdir()
     result = dict(passed=False, sources={name: hashlib.sha256(Path(__file__).with_name(name).read_bytes()).hexdigest()
-                                         for name in ("route12.py", "route12_audit.py", "route12_timing.py", "final_veto.py")})
+                                         for name in ("route12.py", "route12_operator.py", "route12_audit.py",
+                                                      "route12_timing.py", "final_veto.py")})
     try:
         with ExitStack() as stack:
             passed = run(args, stack, result)

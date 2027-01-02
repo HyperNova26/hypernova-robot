@@ -19,7 +19,7 @@ from hn_gateway.sim_gateway import SimGateway
 from hn_patrol.engine import Patrol
 from hn_patrol.route import CampusMap
 from planar_world import World
-from sim_recorder import Recorder
+from sim_recorder import Recorder, isolate_startup_heap
 from sim_support import require_local_domain, terminate
 
 
@@ -108,23 +108,19 @@ def run(args, stack):
             if not sensors.m35:
                 raise ValueError("WRONG_ENVIRONMENT")
             patrol_factory = drawn_patrol
-            if recovery:
-                from functools import partial
-                from hn_patrol.recovery import RecoveryPatrol
-                from m42_plant import ANCHORS
-                patrol_factory = partial(RecoveryPatrol, anchors=ANCHORS)
         elif args.m33:
             from hn_patrol.corridor import CorridorPatrol
             from hn_patrol.sim_mission import strip_patrol
             patrol_factory = CorridorPatrol if args.m33 == "corridor" else strip_patrol
         world = World(stack, None, args.nav2, args.work, live=True, campus_inputs=inputs, sensors=sensors,
-                      patrol_factory=patrol_factory, persist=bool(args.m34 or args.m35 or args.m36))
+                      patrol_factory=patrol_factory, persist=bool(args.m34 or args.m35 or args.m36),
+                      turn_first=args.m36 == "route12")
         if args.m35 or args.m36:
             sensors.source["guard_run_id"] = world.driver.run
         patrol = world.driver.patrol
         if args.m36:
-            from m36_routes import INITIAL_SOC
-            world.devices.power.percentage = INITIAL_SOC
+            from m36_routes import CAMPUS_SOC, INITIAL_SOC
+            world.devices.power.percentage = CAMPUS_SOC if args.m36 == "route12" else INITIAL_SOC
             world.charge_stalled = args.m36 == "stall"
         elif recorded:
             world.devices.power.percentage = .109 if args.m32 in ("complete", "stall") else .55
@@ -159,7 +155,9 @@ def run(args, stack):
     stopped = threading.Event()
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *_: stopped.set())
-    if args.m36 and not args.serve:
+    if args.m36 == "route12":
+        isolate_startup_heap(stack)
+    elif args.m36 and not args.serve:
         # Keep Python's full-heap collection of the growing bus/physics trace
         # outside a bounded recording. Normal short-lived collections remain on.
         import gc
@@ -167,14 +165,10 @@ def run(args, stack):
         gc.collect()
         gc.set_threshold(*gc.get_threshold()[:2], 1_000_000)
     world.ready()
-    if recovery:
+    if args.m36:
         from hn_gateway.recovery_gateway import RecoveryGateway
         gateway = RecoveryGateway(patrol, world)
-        patrol.control_version = "M42-MuJoCo-Campus-v3"
-    elif args.m36:
-        from hn_gateway.patrol_gateway import PatrolGateway
-        gateway = PatrolGateway(patrol, world)
-        patrol.control_version = "M36-MuJoCo-Campus-v3"
+        patrol.control_version = "M42-MuJoCo-Campus-v3" if recovery else "M36-MuJoCo-Campus-v3"
     elif args.m33:
         from hn_gateway.video_gateway import CorridorGateway, PilotGateway
         if args.m33 == "corridor":
@@ -304,7 +298,7 @@ if __name__ == "__main__":
     parser.add_argument("--m34", choices=("complete", "early", "frame", "scan", "disconnect", "crc"))
     parser.add_argument("--m35", choices=("handoff", "complete", "crc"))
     parser.add_argument("--m36", choices=("patrol", "blocked", "stall", "missing", "return", "serve",
-                                            "recover", "mismatch", "survey"),
+                                            "recover", "mismatch", "survey", "route12"),
                         nargs="?", const="serve")
     parser.add_argument("--m33", choices=("pilot", "freeze", "disconnect", "corridor"))
     parser.add_argument("--root", type=Path)
@@ -320,7 +314,7 @@ if __name__ == "__main__":
         parser.error("interruptions require a scripted WSS 12-axis trial")
     if args.m36 and (not args.campus or args.m24 or args.m25 or args.m26 or args.m32 or args.m33
                      or args.m34 or args.m35 or not args.root or not args.bridge
-                     or (args.m36 in ("serve", "survey")) != args.serve):
+                     or (args.m36 in ("serve", "survey", "route12")) != args.serve):
         parser.error("M36 requires a dedicated v3 SIM, root and bridge. Use --serve separately from recorded cases.")
     if args.m34 or args.m35:
         if args.m32 or args.serve or (args.m34 and args.m35):

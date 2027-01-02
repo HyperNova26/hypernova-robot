@@ -97,7 +97,7 @@ class Timing:
         self.recent = deque(maxlen=64)
         self.row = self.first_veto = self.slowest = self.worst_interval = None
         self.counts, self.max_ms = Counter(), {}
-        self.cadence = self.input_stop = None
+        self.cadence = self.input_stop = self.input_history = None
         self.intervals = Counter(count=0, over_period=0, at_least_two_periods=0, velocity_retried=0,
                                  consumed_retried=0, aged_retried=0, pair_retried=0, retry_budget_reached=0,
                                  work_overrun=0)
@@ -239,6 +239,10 @@ class Timing:
         if self.recent and self.recent[-1]["commit_ns"] is not None:
             self.interval(self.recent[-1], row)
         self.recent.append(row)
+        if self.input_stop and self.input_stop["step"] == row["step"]:
+            # The terminal hold and video retrieval can last much longer than
+            # the rolling history. Preserve the original gap, not just rest.
+            self.input_history = list(self.recent)
         self.counts["ticks"] += 1
         if "release_ns" in row:
             service = row["service"]
@@ -288,6 +292,7 @@ class Timing:
                     intervals=dict(self.intervals, largest_late_component=self.largest_late_component,
                                    distribution=self.distribution()),
                     slowest_motion=self.slowest, worst_interval=self.worst_interval,
+                    input_history=self.input_history,
                     veto=bool(self.first_veto), history=self.first_veto or list(self.recent))
 
 

@@ -1,6 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 """Operator inputs for the local M36 trial. Never used to whitelist saved routes."""
 INITIAL_SOC = .1225
+CAMPUS_SOC = .55
+
+
+def campus_routes(campus):
+    return [dict(name=name, points=points) for name, points in
+            zip(("전정대 한 바퀴", "도서관 왕복"), campus.demo_points(), strict=True)]
 
 
 def first(campus):

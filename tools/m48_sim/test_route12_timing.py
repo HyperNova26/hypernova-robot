@@ -73,6 +73,19 @@ def test_history_is_bounded_and_committed_interval_includes_next_sample_wait():
     assert (interval["ms"], interval["from_commit_ms"], interval["before"]["step"]) == (27, 19, 2)
 
 
+def test_input_stop_keeps_the_failed_sample_through_a_long_shutdown():
+    trace = Timing()
+    for step in range(1, 187):
+        trace.begin(step)
+        trace.row.update(window_ns=step*20_000_000, commit_ns=None)
+        if step == 71:
+            trace.input_stop = dict(step=step, reason="MOTION_INPUT_GAP")
+    report = trace.report()
+    assert not report["veto"] and len(report["input_history"]) == 64
+    assert report["input_history"][-1]["step"] == report["input_stop"]["step"] == 71
+    assert report["history"][-1]["step"] == 186
+
+
 def test_gc_observer_is_removed_even_on_failed_run():
     trace = Timing()
     before = gc.callbacks.copy()

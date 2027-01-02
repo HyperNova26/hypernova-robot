@@ -62,3 +62,58 @@ def test_acceptance_requires_charge_and_panel_evidence(complete):
 def test_estimated_arrival_does_not_override_physics(complete):
     complete["arrivals"][-1]["physical_m"] = .21
     assert not acceptance(complete)
+
+
+def test_remote_held_job_is_auditable_but_never_counts_as_completion(complete):
+    from copy import deepcopy
+    from route12_audit import remote_evidence
+
+    store = "e"*32
+    complete.update(held_steps=100, post_hold_motion=0, held_run="2",
+                    last=dict(phase="HELD", reason="NAV_FAILED", stopped=True,
+                              command=[0., 0., 0.], physics=dict(feedback_axes=12)))
+    for i, report in enumerate(complete["reports"], 1):
+        report["events"] = [dict(kind="INCIDENT", id=i, at=10*i)]
+    complete["reports"][-1]["run"].update(status="HELD", reason="NAV_FAILED")
+    complete["runs"] = [r["run"] for r in reversed(complete["reports"])]
+    complete["queue"] = [dict(id=2, status="HELD")]
+    link = dict(mode="SIM", transport="WSS", profile="loopback", store_id=store,
+                calls=dict(claim=1, command=7, heartbeat=31, state=90, report=2, release=1))
+    remote = dict(link=link, phase="HELD", reason="NAV_FAILED", stopped=True,
+                  queue=deepcopy(complete["queue"]), runs=deepcopy(complete["runs"]),
+                  reports=deepcopy(complete["reports"]),
+                  clips=[dict(store_id=store, run_id=str(i), kind="INCIDENT", event_id=i, at=10*i,
+                              before_ms=5000, after_ms=5000, window_ms=5000, source="SIM",
+                              fps=5, frames=51) for i in (1, 2)])
+
+    def verified(record=complete, wire=remote, origin=store):
+        return remote_evidence(record, wire, complete["reports"], origin)
+
+    assert verified() and not acceptance(complete)
+    assert not verified(origin="d"*32)
+    for mutation in (dict(held_steps=20), dict(post_hold_motion=1), dict(held_run="1"),
+                     dict(boots=[1, 2]), dict(charging_motion=True)):
+        assert not verified(record=dict(complete, **mutation))
+    for mutation in (dict(stopped=False), dict(reason=""), dict(queue=[]), dict(clips=remote["clips"][:1]),
+                     dict(link=dict(link, transport="HTTP")), dict(link=dict(link, profile="public")),
+                     dict(link=dict(link, calls=dict(link["calls"], command=6)))):
+        assert not verified(wire=dict(remote, **mutation))
+    for field, change in (("after_ms", 0), ("event_id", 1), ("frames", 5), ("run_id", "1")):
+        altered = deepcopy(remote)
+        altered["clips"][1][field] = change
+        assert not verified(wire=altered)
+    remote["reports"][1]["run"]["status"] = "SUCCEEDED"
+    assert not verified()
+
+
+def test_long_route_uses_same_two_approved_specs_as_the_operator():
+    from m36_routes import CAMPUS_SOC, campus_routes
+
+    class Campus:
+        def demo_points(self):
+            return [[(1., 2.)], [(3., 4.)]]
+
+    assert CAMPUS_SOC == .55
+    assert campus_routes(Campus()) == [
+        dict(name="전정대 한 바퀴", points=[(1., 2.)]),
+        dict(name="도서관 왕복", points=[(3., 4.)])]

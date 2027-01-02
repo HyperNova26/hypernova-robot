@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """One robot, one writer. All navigation intents become visible after SQLite commit."""
+from collections import deque
 from dataclasses import dataclass
 import hashlib
 import json
@@ -106,6 +107,9 @@ class Patrol(Queue):
         self.obs = None
         self._observed_at = self._observed_steady = None
         self._last_sample = None
+        self._trail = deque(maxlen=2000)
+        self._trail_run = None
+        self._trail_cursor = 0
         self._cached = None
         self._cached_source = None
         self.state = initial()
@@ -730,6 +734,27 @@ class Patrol(Queue):
                 return None
             raise
 
+    def _recent_trajectory(self, run):
+        """Read only new committed samples. The control thread owns this bounded display cache."""
+        if run != self._trail_run:
+            self._trail.clear()
+            self._trail_run, self._trail_cursor = run, 0
+        if run is None:
+            return []
+        # A nested read must not cache rows that may still roll back.
+        transient = self.db.in_transaction
+        changes = self.db.execute(
+            "SELECT id,x,y FROM samples WHERE run_id=? AND id>? ORDER BY id DESC LIMIT ?",
+            (run, 0 if transient else self._trail_cursor, self._trail.maxlen)).fetchall()
+        if transient:
+            return [(x, y) for _, x, y in reversed(changes)]
+        for sample_id, x, y in reversed(changes):
+            self._trail.append((x, y))
+            self._trail_cursor = sample_id
+        # The API still emits JSON arrays. Immutable points keep callers from
+        # editing earlier snapshots, without allocating 2,000 pairs per poll.
+        return list(self._trail)
+
     def snapshot(self):
         with self.lock:
             s = self.state
@@ -753,12 +778,12 @@ class Patrol(Queue):
             schedules = self.rows("SELECT * FROM schedules WHERE active ORDER BY scheduled_at")
             for row in schedules:
                 row["weekdays"] = json.loads(row["weekdays"])
-            samples = self.rows("SELECT x,y FROM samples WHERE run_id=? ORDER BY id DESC LIMIT 2000", s["run_id"])
+            trajectory = self._recent_trajectory(s["run_id"])
             last = self.one("SELECT max(id) AS id FROM events")["id"] or 0
             return dict(result, goal=json.loads(encode(g)), mode=self.mode, now=now, routes=routes,
                         map_version=self.map.version, station=list(self.map.station), schedules=schedules,
                         runs=runs, queue=active + self.pending(now), events=self.events(max(0, last-100)),
-                        trajectory=[[r["x"], r["y"]] for r in reversed(samples)])
+                        trajectory=trajectory)
 
     def _report_route(self, run, events):
         selected = [e["detail"] for e in events if e["kind"] == "SELECTED"]

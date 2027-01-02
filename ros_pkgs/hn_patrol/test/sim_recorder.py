@@ -1,10 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 """Lossless JSONL evidence for a single SIM producer. No ROS or device handles."""
 from copy import deepcopy
+import gc
 import json
 import multiprocessing as mp
 from queue import Full
 import time
+
+
+def isolate_startup_heap(stack):
+    """Keep the long-lived ROS/physics graph out of per-session cyclic scans.
+
+    The campus SIM owns its process. Leave collection on for allocations made
+    during patrol, including web requests, and restore before graph teardown.
+    Never unfreeze a heap owned by an embedding caller.
+    """
+    if not gc.get_freeze_count():
+        gc.collect()
+        gc.freeze()
+        stack.callback(gc.unfreeze)
 
 
 def _write(path, rows, ready):

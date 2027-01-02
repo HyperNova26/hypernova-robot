@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """M36 free-body SIM, optical manual control and scan-derived corridor closure."""
 import math
+import socket
 
 import numpy as np
 
@@ -8,12 +9,13 @@ from hn_patrol.localization import PositionFix, RANGE_M, ScanLocalizer
 from hn_patrol.patrol_scan import detect
 from hn_patrol.perception import Perception
 from hn_patrol.route import FRAME
+from hn_patrol.sim_mission import ANCHORS
 from hn_patrol.velocity_lease import sample_once
 from integrated_plant import PhysicalSensors
 from m33_gait import OmniTrot
 from m33_plant import PilotRig
 from m35_drive import Fixture
-from m36_routes import first, intrusion, second
+from m36_routes import campus_routes, first, intrusion, second
 from sensor_plant import dock_prior
 
 
@@ -83,35 +85,60 @@ class CampusSensors(RangeSensors):
                                    tuple(local.pose.tolist()), local.matches)
         return np.minimum(raw, RANGE_M), position
 
+    def survey(self):
+        # Like the ray caster, this simulated instrument exposes only relative
+        # measurements. It cannot provide a pose to navigation or the tracker.
+        x, y, yaw = self.pose.tolist()
+        c, s = math.cos(yaw), math.sin(yaw)
+        observations = []
+        for name, (px, py) in ANCHORS.items():
+            dx, dy = px-x, py-y
+            if math.hypot(dx, dy) <= RANGE_M:
+                observations.append([name, round(c*dx+s*dy, 3), round(c*dy-s*dx, 3)])
+        return observations
+
 
 class PatrolRig(PilotRig):
     separate_receive = True
     input_fault = ""
 
-    def __init__(self, *args, timing=None, **kwargs):
+    def __init__(self, stack, *args, timing=None, **kwargs):
         factory = actor if timing is None else lambda mode: TimedFixture(timing)
-        super().__init__(*args, m35=True, policy=factory, **kwargs)
+        super().__init__(stack, *args, m35=True, policy=factory, **kwargs)
         self.timing = timing
         self.drive.monitor_supply()
         self._plant = CampusSensors(self.campus, self.case)
         self.estimator = Perception(self.campus, dock_prior(self.campus), bidirectional=True,
                                     independent_position=True)
+        parent, child = socket.socketpair(socket.AF_UNIX, socket.SOCK_DGRAM)
+        self.review_socket = stack.enter_context(parent)
+        self.review_socket.setblocking(False)
+        self.recovery_fd = stack.enter_context(child).fileno()
         self.scenario = self.case
         # Disable the older M32 one-shot battery-loss injection named "blocked".
         self.case = "m36"
-        self.routes = [first(self.campus), second(self.campus)]
+        long_route = self.scenario == "route12"
+        self.routes = campus_routes(self.campus) if long_route else [first(self.campus), second(self.campus)]
         panels = [p for route in self.routes for p in route["points"]]
-        self.panels = {(p["x"], p["y"]): level for p, level in zip(panels, (220, 40, 220), strict=True)}
+        levels = (220, 40, 220, 40) if long_route else (220, 40, 220)
+        self.panels = {(p["x"], p["y"]): level for p, level in zip(panels, levels, strict=True)}
         if self.scenario == "missing":
             self.panels.pop((panels[0]["x"], panels[0]["y"]))
         self.detected = None
         self.sent = {}
 
+    def observations(self, t):
+        self.landmarks = self._plant.survey() if self.scan is not None else []
+        return self._plant.sample(t, self.twist, self.scan)
+
     def estimate(self, t):
-        if not isinstance(self._plant, CampusSensors):  # M42 surveyed recovery uses the 3 m instrument.
-            return super().estimate(t)
-        self.scan, position = self._plant.sample(t, self.twist, self.scan)
+        self.scan, position = self.observations(t)
         return self.estimator.measure(t, self.twist, self.scan, position=position)
+
+    def terminal(self, d, intent, fault):
+        # Loss vetoes velocity, while the same simulated MCU maintains support
+        # during independent position review. Keep all drive interlocks.
+        return super().terminal(d, intent, "" if fault == "LOCALIZATION_LOST" else fault)
 
     def sample_command(self, nav):
         consumed = getattr(self, "decision", {}).get("policy", {}).get("grant_seq")

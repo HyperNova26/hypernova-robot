@@ -32,7 +32,11 @@ python runtime/cloud/demo.py
 
 ## 12축 캠퍼스 SIM 연결
 
-먼저 M36·M42 통합 SIM을 실행하고 전용 HTTP 관제 주소 `http://127.0.0.1:PORT/`가 출력될 때까지 기다린다. 아래 예시는 기존 Gateway 포트가 18080인 경우다.
+대표 경로는 `bash ros_pkgs/hn_patrol/test/verify_sim.sh --route12 --serve --port 18080`으로 시작한다.
+장거리 WSS 시험과 같은 55% 잔량과 선회 우선 설정으로 전정대·도서관 경로 두 건을 검토 대기 상태로 제공한다.
+단거리 순찰과 위치 복구는 각각 `--m36 --serve`, `--m42 --serve`로 실행할 수 있다.
+
+전용 HTTP 관제 주소 `http://127.0.0.1:PORT/`가 출력될 때까지 기다린다. 아래 예시는 기존 Gateway 포트가 18080인 경우다.
 
 ~~~bash
 python -B runtime/cloud/demo.py --port 9443 --sim-port 18080
@@ -53,6 +57,8 @@ python -B runtime/cloud/demo.py --port 9443 --sim-port 18080
 ~~~bash
 python -B runtime/cloud/check_sim_browser.py --origin https://127.0.0.1:9443 --credentials "${DEMO_DIR:?}"
 ~~~
+
+같은 명령에 `--operator`를 붙이면 Firefox가 임시 운영자 계정으로 조종권을 요청하고 가상 기체를 전진시킨다. 다른 운영자와 대기 임무가 없는 새 캠퍼스 SIM에서만 실행한다. W 키를 누르고 있을 때 적용 명령과 모의 보행을 확인한 뒤 키 해제, 다른 탭으로 전환, 새로고침 후 재로그인을 차례로 시험한다. 매번 12축 응답, 정지·지지, 이동 허가 해제와 새 준비 없이 누른 W 키의 차단을 확인한다. 재로그인 후에는 조종권도 없어야 한다. 이 시험 뒤에는 연결 상실로 주행이 잠기므로 다음 주행 전에 SIM을 다시 시작한다. `--output 경로.json`으로 각 구간의 화면 관측값을 저장할 수 있다.
 
 ## 계정과 권한
 

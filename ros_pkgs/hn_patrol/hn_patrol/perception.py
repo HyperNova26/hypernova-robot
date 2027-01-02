@@ -9,11 +9,15 @@ class Perception:
         self.localizer = (PositionTracker if independent_position else ScanLocalizer)(campus, prior)
         self.guard = CorridorGuard(ANGLES, mount_x=MOUNT_X, bidirectional=bidirectional)
         self.last_scan = None
+        self.position = None
 
     def measure(self, t, twist, scan, *, position=None):
         self.localizer.predict(t, twist)
         observed = scan is not None and self.guard.observe(t, scan)
         if isinstance(self.localizer, PositionTracker):
+            # Keep only this tick's input for an independent, stopped review.
+            # receive() deliberately ignores new samples once LOST is latched.
+            self.position = position if observed else None
             self.localizer.receive(t, position)
         elif position is not None:
             raise ValueError("position input not configured")

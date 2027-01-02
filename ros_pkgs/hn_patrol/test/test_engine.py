@@ -2,6 +2,7 @@
 """Acceptance regressions for one queue, one robot and the virtual charger."""
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
+import json
 import math
 
 import pytest
@@ -37,6 +38,38 @@ def until(sim, check, seconds=60):
 
 def identity(g):
     return g["id"], g["run_id"], g["attempt"]
+
+
+def test_live_trajectory_is_bounded_incremental_and_run_scoped(system):
+    p, _ = system
+    p.db.executemany("INSERT INTO runs(id) VALUES(?)", [("first",), ("second",)])
+    insert = "INSERT INTO samples(run_id,x,y) VALUES(?,?,?)"
+    p.db.executemany(insert, (("first", i, -i) for i in range(2010)))
+    p.state["run_id"] = "first"
+    first = p.snapshot()["trajectory"]
+    assert json.loads(json.dumps(first)) == [[i, -i] for i in range(10, 2010)]
+    first.pop()
+    current = p.snapshot()["trajectory"]
+    assert len(current) == 2000 and current[0] is first[0]
+    with pytest.raises(TypeError):
+        current[0][1] = 2
+    with pytest.raises(InterruptedError):
+        with p.transaction():
+            p.write(insert, "first", 9999, 0)
+            assert p.snapshot()["trajectory"][-1] == (9999, 0)
+            raise InterruptedError
+    assert p.snapshot()["trajectory"] == current
+    p.write(insert, "first", 2010, -2010)
+    updated = p.snapshot()["trajectory"]
+    assert len(updated) == 2000 and updated[0] is current[1] and updated[-1] == (2010, -2010)
+    assert current[-1] == (2009, -2009)
+    p.write(insert, "second", 1, 2)
+    p.state["run_id"] = "second"
+    assert p.snapshot()["trajectory"] == [(1, 2)]
+    p.state["run_id"] = None
+    assert p.snapshot()["trajectory"] == []
+    p.state["run_id"] = "first"
+    assert p.snapshot()["trajectory"] == updated
 
 
 @pytest.mark.parametrize("soc,need,back,full,expected", [

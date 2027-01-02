@@ -6,8 +6,10 @@ import pytest
 
 from hn_patrol import corridor, engine, recovery
 from hn_patrol.engine import Observation
+from hn_patrol.localization import PositionFix, PositionTracker
 from hn_patrol.perception import Perception
 from hn_patrol.recovery import RecoveryPatrol
+from hn_patrol.route import FRAME
 from test_m42_absolute_fix import ANCHORS, campus, observations, ranges
 
 
@@ -18,9 +20,14 @@ class LostRun:
     """Lose the estimate after W1. Keep SIM, mission and receipt clocks distinct."""
     def __init__(self, path):
         self.path, self.grid = path, campus()
-        self.now, self.steady, self.stamp = 100., 30., 11.
-        self.estimator = Perception(self.grid, (-.7, 0., 0.), bidirectional=True)
-        self.estimator.measure(self.stamp, (0., 0., 0.), None)
+        self.now, self.steady, self.stamp = 100., 30., .02
+        self.estimator = Perception(self.grid, POSE, bidirectional=True, independent_position=True)
+        self.estimator.measure(self.stamp, (0., 0., 0.), ranges(self.grid, POSE),
+                               position=self.sample(POSE))
+        for step in range(2, 17):
+            self.stamp = step/50
+            self.estimator.measure(self.stamp, (0., 0., 0.), ranges(self.grid, POSE) if step % 5 == 1 else None)
+        assert self.estimator.status(self.stamp)["position_age_ms"] == 300
         assert self.estimator.localizer.mode == "LOST"
         p = self.p = self.open()
         p.tick(Observation(0., 0.))
@@ -47,13 +54,17 @@ class LostRun:
         self.steady += .01
         return self.p.tick(Observation(*pose, **fields))
 
-    def frame(self, pose=POSE, *, scope=None):
+    def sample(self, pose):
+        return PositionFix(round(self.stamp*1e9), self.grid.version, FRAME, "trunk", "TRACKING", pose)
+
+    def frame(self, pose=POSE, *, scope=None, transform=lambda fix: fix):
         scan = ranges(self.grid, pose)
         for i in range(5):
             self.now += .02
             self.steady += .02
             self.stamp += .02
-            self.estimator.measure(self.stamp, (0., 0., 0.), scan if i == 4 else None)
+            self.estimator.measure(self.stamp, (0., 0., 0.), scan if i == 4 else None,
+                                   position=transform(self.sample(pose)) if i == 4 else None)
         self.p.position.observe(self.estimator, self.p.scope() if scope is None else scope, self.now,
                                 self.stamp, observations(pose=pose), scan)
 
@@ -95,6 +106,32 @@ def test_reinitialize_only_after_three_frames_and_require_five_to_review(lost):
         assert estimator.guard is guard and bool(p.position.token) == (n == 5)
         assert p.state["phase"] == "HELD" and not p.state["goal"] and not p.snapshot()["detour"]
     assert estimator.localizer.mode == "TRACKING" and p.position.matches >= 8
+    assert isinstance(estimator.localizer, PositionTracker)
+
+
+@pytest.mark.parametrize("damage", [
+    None, {"stamp_ns": 20_000_000}, {"map_version": "other"}, {"status": "LOST"},
+    {"pose": (.7, 0., .16)}, {"pose": (.8, 0., .04)},
+])
+def test_survey_and_clear_scans_cannot_replace_lost_position_stream(lost, damage):
+    from dataclasses import replace
+    old = lost.estimator.localizer
+    for _ in range(5):
+        lost.frame(transform=lambda sample: None if damage is None else replace(sample, **damage))
+        lost.tick()
+        assert lost.estimator.localizer is old and old.mode == "LOST"
+        assert lost.p.position.samples == 0 and not lost.p.position_current()
+        assert lost.p.state["phase"] == "HELD" and not lost.p.state["goal"]
+    assert lost.fix() and lost.estimator.localizer is not old
+
+
+def test_second_position_outage_after_recovery_preserves_the_300_ms_veto(lost):
+    lost.review()
+    for _ in range(3):
+        lost.frame(transform=lambda sample: None)
+        lost.tick()
+    assert lost.estimator.status(lost.stamp)["reason"] == "LOCALIZATION_LOST"
+    assert not lost.p.state.get("confirmed_position") and not lost.p.snapshot()["detour"]
 
 
 def test_two_distinct_approvals_restart_only_the_unfinished_leg(lost):

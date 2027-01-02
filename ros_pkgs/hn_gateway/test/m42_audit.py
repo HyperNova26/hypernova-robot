@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Replay M42 from the operator's receipts through the simulated R7 and all twelve joints."""
 import argparse
+from dataclasses import replace
 import gzip
 import hashlib
 import json
@@ -12,9 +13,11 @@ import numpy as np
 
 from hn_patrol.absolute_fix import solve
 from hn_patrol.corridor import covered, token, valid_path
+from hn_patrol.localization import PositionTracker
 from hn_patrol.perception import Perception
 from hn_patrol.queue import route_token
 from hn_patrol.route import CampusMap
+from hn_patrol.sim_mission import ANCHORS
 from m32_audit import handoff
 from m33_audit import telemetry
 from m35_replay import PolicyReplay
@@ -97,10 +100,11 @@ def approvals(folder, trial, campus, recover):
 class RecoveryTrace:
     """Re-run perception separately from the plant and check all intervals, including braking."""
     def __init__(self, campus, trial, owners, recover):
-        from m42_plant import ANCHORS, SurveySensors
+        from m36_plant import CampusSensors
         self.campus, self.owners, self.recover = campus, owners, recover
-        self.sensor, self.anchors = SurveySensors(campus, trial["case"]), ANCHORS
-        self.estimator = Perception(campus, dock_prior(campus), bidirectional=True)
+        self.sensor = CampusSensors(campus, trial["case"])
+        self.estimator = Perception(campus, dock_prior(campus), bidirectional=True, independent_position=True)
+        self.withdrawn = []
         self.run = trial["run_id"]
         self.fix = events(trial["reports"][0], "POSITION_CONFIRMED")[0]["detail"] if recover else None
         self.last_frame = self.matches = None
@@ -120,7 +124,14 @@ class RecoveryTrace:
             check(row["position_samples"] == self.samples+1 and prev["scan"] and prev["stopped"]
                   and prev["intent"]["connected"] and prev["intent"]["phase"] == "HELD",
                   "unobserved position evidence")
-            fix = solve(self.campus, self.anchors, prev["landmarks"], prev["scan"], prev["step"]/50)
+            stamp = prev["step"]/50
+            fix = solve(self.campus, ANCHORS, prev["landmarks"], prev["scan"], stamp)
+            tracker = PositionTracker(self.campus, fix.pose.tolist())
+            tracker.time = stamp
+            tracker.receive(stamp, self.estimator.position)
+            check(tracker.mode == "TRACKING" and math.dist(fix.pose[:2], tracker.pose[:2]) <= .04
+                  and abs(math.remainder(fix.pose[2]-tracker.pose[2], math.tau)) <= .03,
+                  "missing or conflicting campus position")
             if not self.samples:
                 self.candidate = fix.pose.tolist()
             else:
@@ -129,7 +140,7 @@ class RecoveryTrace:
             check(math.dist(fix.pose[:2], self.candidate[:2]) <= .04 and
                   abs(math.remainder(fix.pose[2]-self.candidate[2], math.tau)) <= .03, "inconsistent position")
             if row["position_samples"] == 3:
-                self.estimator.localizer = fix
+                self.estimator.localizer = tracker
                 self.installed = prev["step"]
         self.samples = row.get("position_samples", 0)
         return self.estimator.status(row["step"]/50)
@@ -173,7 +184,7 @@ class RecoveryTrace:
         if moving:
             owner = self.owners[row["generation"]]
             check(row["authority"] == "ACTIVE" and row["goal_name"] == owner[1] and row["dispatched"]
-                  and (not self.lost or self.resumed) and (row["odom_spike"] or row["guard"] == "READY"),
+                  and (not self.lost or self.resumed) and row["guard"] == "READY",
                   "movement while ineligible")
             self.first = self.first or step
             self.moved += 1
@@ -181,31 +192,51 @@ class RecoveryTrace:
 
     def measure(self, row, drive):
         step = row["step"]
-        twist, scan = self.sensor.read(drive)
+        twist, raw = self.sensor.read(drive)
+        scan, position = self.sensor.sample(step/50, twist, raw)
+        landmarks = self.sensor.survey() if scan is not None else []
         xy = self.sensor.pose[:2].tolist()
         check(row["truth"] == self.sensor.pose.tolist() and row["twist"] == list(twist)
               and row["scan"] == (None if scan is None else scan.tolist())
-              and (not row["intent"] or row["landmarks"] == self.sensor.landmarks), "changed sensor input")
-        spike = bool(self.first and not self.lost and step-self.first >= 40 and scan is not None)
-        check(row.get("odom_spike", False) is spike, "mistimed odometry fault")
-        pose = self.estimator.measure(step/50, (2., 0., 0.) if spike else twist, scan)
+              and row["landmarks"] == landmarks, "changed sensor input")
+        withdrawn = bool(self.first and 40 <= step-self.first < 55 and scan is not None)
+        if withdrawn:
+            check(position is not None and position.status == "TRACKING", "position source not live")
+            self.withdrawn.append(step)
+            position = None
+        elif not self.recover and self.first and step-self.first >= 55 and position is not None:
+            x, y, yaw = position.pose
+            position = replace(position, pose=(x, y, yaw+.12))
+        check(row["position_withdrawn"] is withdrawn and row["position_input"] ==
+              (dict(vars(position), pose=list(position.pose)) if position else None), "changed position stream")
+        pose = self.estimator.measure(step/50, twist, scan, position=position)
         check(row["estimated"] == pose and row["sensors"] == self.estimator.status(step/50),
               "localization replay mismatch")
-        if spike:
-            check(row["sensors"]["reason"] == "LOCALIZATION_LOST" and row["lost"] and self.moved
-                  and row["goal_name"] == "W1" and row["intent"]["attempt"] == 1, "missing W1 loss")
+        if not self.lost and row["sensors"]["reason"] == "LOCALIZATION_LOST":
+            check(len(self.withdrawn) == 3 and step == self.withdrawn[0]+10
+                  and row["before"]["position_age_ms"] == 300 and row["sensors"]["scan_age_ms"] == 0
+                  and row["before"]["reason"] == "LOCALIZATION_LOST" and not any(row["applied"])
+                  and row["lost"] and self.moved and row["goal_name"] == "W1"
+                  and row["intent"]["attempt"] == 1, "missing 300 ms W1 loss or late veto")
             self.lost = step
         if self.lost and row["m1_reason"] == "LOCALIZATION_LOST":
             check(not row["m1_eligible"], "M1 granted motion during loss")
             self.guard_loss = self.guard_loss or step
         if not self.recover and self.stopped and scan is not None and row["intent"]["connected"]:
-            try:
-                solve(self.campus, self.anchors, self.sensor.landmarks, scan, step/50)
-            except ValueError as exc:
-                check(str(exc) == "ANCHOR_RESIDUAL", "unexpected position rejection")
-                self.rejected += 1
+            if position is not None:
+                try:
+                    fix = solve(self.campus, ANCHORS, landmarks, scan, step/50)
+                except ValueError as exc:
+                    check(str(exc) == "SCAN_MAP_CONFLICT" and not row["position_samples"],
+                          "unexpected survey rejection")
+                    fix = None
             else:
-                raise ValueError("inconsistent landmarks admitted")
+                fix = None
+            if fix is not None:
+                check(abs(math.remainder(fix.pose[2]-position.pose[2], math.tau)) > .03
+                      and not row["position_samples"] and self.estimator.localizer.mode == "LOST",
+                      "conflicting independent position admitted")
+                self.rejected += 1
         check(self.campus.free(*xy) and self.campus._clear(self.previous, xy)
               and (not self.leg or covered(self.previous, xy, self.leg)), "body outside approved corridor")
         if row["sensors"]["ready"]:
@@ -214,6 +245,7 @@ class RecoveryTrace:
 
     def result(self, replay):
         check(self.first and self.lost and self.guard_loss and self.stopped and self.held_ticks
+              and self.withdrawn == [self.lost-10, self.lost-5, self.lost]
               and list(self.seen) == list(self.owners) and max(self.errors) <= .15, "incomplete movement or loss")
         check([x["generation"] for x in replay.installations] == list(self.owners)
               and all(x["mode"] == 1 and x["moving_steps"] for x in replay.installations)
@@ -225,6 +257,7 @@ class RecoveryTrace:
             check(not (self.installed or self.confirmed or self.released or self.resumed)
                   and self.rejected >= 2 and self.prior["lost"], "failed fix escaped hold")
         return dict(moving_steps=self.moved, first_motion_step=self.first, lost_step=self.lost,
+                    position_outage_ms=300, withdrawn_steps=self.withdrawn,
                     m1_lost_step=self.guard_loss, stopped_step=self.stopped, installed_step=self.installed,
                     position_confirmed_step=self.confirmed, m1_released_step=self.released, resumed_step=self.resumed,
                     stopped_wait_steps=self.held_ticks, nonzero_while_held=0, rejected_scans=self.rejected,

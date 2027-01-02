@@ -6,12 +6,18 @@ import time
 
 from .absolute_fix import solve
 from .corridor import DrawnPatrol, near
+from .localization import PositionTracker
 from .obstacle import SCAN_TTL_NS
 from .patrol_scan import detour
 from .queue import require
 
 
 TTL = SCAN_TTL_NS / 1e9
+
+
+def _agree(a, b):
+    return (math.dist(a[:2], b[:2]) <= .04
+            and abs(math.remainder(a[2]-b[2], math.tau)) <= .03)
 
 
 class PositionEvidence:
@@ -50,8 +56,16 @@ class PositionEvidence:
             self.drop(str(exc))
             return
         pose = candidate.pose.tolist()
-        if self.pose and (math.dist(self.pose[:2], pose[:2]) > .04
-                          or abs(math.remainder(self.pose[2]-pose[2], math.tau)) > .03):
+        # An anchor solution and near scan alone cannot restore the independent
+        # position stream. Validate the original, synchronous sample against
+        # the survey, without feeding it back into the lost tracker.
+        tracker = PositionTracker(self.campus, pose)
+        tracker.time = stamp
+        tracker.receive(stamp, estimator.position)
+        if tracker.mode != "TRACKING":
+            self.drop("INDEPENDENT_POSITION_REQUIRED")
+            return
+        if not _agree(pose, tracker.pose) or (self.pose and not _agree(self.pose, pose)):
             self.drop("POSITION_DISAGREEMENT")
             return
         self.scope, self.captured, self.received = scope, now, received
@@ -61,7 +75,7 @@ class PositionEvidence:
             self.pose = pose
         if self.samples == 3:
             # Preserve the actual obstacle guard, its latches and its clock.
-            estimator.localizer = candidate
+            estimator.localizer = tracker
             self.installed = now
         if self.samples == 5:
             # Two later frames give M1 time to observe the corrected pose.

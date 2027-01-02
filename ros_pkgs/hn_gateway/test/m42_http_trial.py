@@ -77,7 +77,7 @@ class RecoveryOperator(PatrolOperator):
         while True:
             s = self.state()
             rec = self.held_at(s, "SEARCHING")
-            assert rec["reason"] == "ANCHOR_RESIDUAL" and not rec["token"] and not rec["pose"]
+            assert rec["reason"] in ("POSITION_DISAGREEMENT", "SCAN_MAP_CONFLICT") and not rec["token"] and not rec["pose"]
             elapsed = time.monotonic() - start
             if elapsed >= 1.1:
                 self.result["held_s"] = elapsed
@@ -127,7 +127,7 @@ class RecoveryOperator(PatrolOperator):
         run = self.result["run_id"] = self.start(campus)
         stage = "SEARCHING" if case == "mismatch" else "CONFIRM"
         s = self.wait(lambda x: (x.get("recovery") or {}).get("stage") == stage
-                      and (stage == "CONFIRM" or x["recovery"]["reason"] == "ANCHOR_RESIDUAL")
+                      and (stage == "CONFIRM" or x["recovery"]["reason"] == "POSITION_DISAGREEMENT")
                       and x["nav2"]["motion_stopped"] and x["robot"]["camera_fresh"], 35)
         self.sample("candidate", s)
         candidate = self.result["candidate"] = self.held_at(s, stage)
