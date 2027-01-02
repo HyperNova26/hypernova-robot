@@ -32,7 +32,7 @@ sys.path[:0] = sys.argv[1:]
 from hn_runtime.supervisor import Supervisor
 from hn_runtime.motion import MotionOwner
 from hn_patrol.sim_mission import drawn_patrol
-assert not set(sys.modules).intersection(('rclpy', 'mujoco', 'hn_gateway', 'm18_joint_ranges'))
+assert not set(sys.modules).intersection(('rclpy', 'mujoco', 'hn_gateway', 'joint_ranges'))
 """, *paths], check=True, cwd=tmp_path)
 
 
@@ -83,17 +83,18 @@ class Actor:
 
 
 def tick(host, seq, commit=None, dispatch=None, quiet=401, *, connected=True, inhibited=False,
-         permit=True, change_feedback=None, session=SESSION):
+         permit=True, change_feedback=None, session=SESSION, received=None):
     now = 1000 + 20 * (seq - 1)
     moving = commit is not None
     command = MOVE if moving else ZERO
+    received = command if received is None else received
     sample = dict(run_id=7, generation=1, seq=seq, mode=1, retired=False,
                   issued_ms=now-4, expires_ms=now+70, received_ms=now-2,
-                  twist=list(command), velocity=list(command))
+                  twist=list(received), velocity=list(received))
     window = ControlWindow(start_ns=now*MS, run_id=7, generation=1, intent_generation=1,
                            connected=connected, canceling=not connected, deadline_ms=now+250, manual=0,
                            manual_until_ms=0, limit_ms=now+70, source_ms=(now-5,)*3,
-                           lease=(now, now-4, now+70), authorized=command, session=session)
+                           lease=(now, now-4, now+70), authorized=received, session=session)
     feedback = DeviceFeedback(now-20, now-18, seq-1, NOMINAL, (0.,)*12, (0.,)*12, None, None, session)
     if change_feedback:
         feedback = replace(feedback, **change_feedback)
@@ -115,6 +116,30 @@ def host():
 
 def send_once(sample, send):
     send(1063*MS, sample["seq"], sample["expires_ms"], MOVE)
+
+
+def test_new_owner_waits_for_feedback_after_install_then_requires_a_new_read():
+    control = Supervisor(ObservationSource(Sensors(), start_us=1_000_000), lambda _: Actor(), session=SESSION)
+    tick(control, 1)
+    tick(control, 2)
+    assert control.needs_feedback_round(1) and not control.needs_feedback_round(2)
+    # A valid grant can arrive before the first post-install IF-12 reply.
+    sent = []
+    tick(control, 3, received=MOVE, dispatch=lambda ttl, pos: sent.append(ttl))
+    assert sent == [40] and not control.actor.calls and not control.needs_feedback_round(1)
+    assert "grant_seq" not in control.receipt
+    tick(control, 4, commit=send_once)
+    assert control.actor.calls == 1 and control.receipt["grant_seq"] == 4
+    assert control.receipt["observed_ms"] * MS > control.control.ready_ns
+
+
+def test_bypassing_post_install_hold_still_refuses_old_observation():
+    control = Supervisor(ObservationSource(Sensors(), start_us=1_000_000), lambda _: Actor(), session=SESSION)
+    tick(control, 1)
+    tick(control, 2)
+    with pytest.raises(ValueError, match="OBSERVATION"):
+        tick(control, 3, commit=lambda *_: pytest.fail("stale observation reached dispatch"))
+    assert not control.actor.calls
 
 
 @pytest.mark.parametrize("inhibited,permit", [

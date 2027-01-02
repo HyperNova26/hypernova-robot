@@ -11,7 +11,7 @@ from hn_patrol.corridor import CorridorPatrol, token
 from hn_patrol.engine import Observation, length
 from hn_patrol.inspection import classify_panel, evidence_id
 from hn_patrol.route import CampusMap
-from m36_reports import HOLDS, _closure, _goals, _ledger, _requests, _review, _terminal, _visits, validate
+from audits.patrol_reports import HOLDS, _closure, _goals, _ledger, _requests, _review, _terminal, _visits, validate
 
 
 @pytest.fixture

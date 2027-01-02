@@ -10,7 +10,7 @@ if [[ $# -gt 1 || ( $# -eq 1 && "$1" != "--physics" ) ]]; then
     echo "Usage: bash firmware/hn_control/test/verify_sim.sh [--physics | --build-only]" >&2
     exit 2
 fi
-root=$(git -C "$test_dir" rev-parse --show-toplevel)
+root=$(cd "$test_dir/../../.." && pwd)
 source "$test_dir/sim_workspace.sh"
 work=$(hn_new_sim_workspace m22)
 echo "M22 build and reports: $work"

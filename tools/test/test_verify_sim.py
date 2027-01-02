@@ -2,9 +2,11 @@
 """Failure paths use empty directories and subprocess stubs, never a ROS graph."""
 import json
 import os
+import shutil
 
 import pytest
 
+import sim_inputs
 import verify_sim as sim
 
 
@@ -126,3 +128,45 @@ def test_l3_requires_full(monkeypatch):
     with pytest.raises(SystemExit) as exc:
         sim.main()
     assert exc.value.code == 2
+
+
+def test_zip_uses_matching_inputs_only(tmp_path, monkeypatch):
+    name = "ros_pkgs/hn_interfaces"
+    source = tmp_path / "source"
+    dest = tmp_path / "build"
+    shutil.copytree(sim_inputs.ROOT / name, source / name)
+    monkeypatch.setattr(sim_inputs, "ROOT", source)
+    monkeypatch.setattr(sim_inputs.shutil, "which", lambda _: None)
+    assert sim_inputs.REFERENCE == sim.SOURCE
+    sim_inputs.prepare(dest, [name])
+    assert sim_inputs.fingerprint(dest, name)[0] == sim_inputs.INPUTS[name]
+    file = source / name / "package.xml"
+    file.write_bytes(file.read_bytes() + b"changed")
+    with pytest.raises(ValueError, match="changed SIM inputs"):
+        sim_inputs.prepare(tmp_path / "changed", [name])
+    file.unlink()
+    with pytest.raises(ValueError, match="changed SIM inputs"):
+        sim_inputs.prepare(tmp_path / "missing", [name])
+    with pytest.raises(ValueError, match="Unknown SIM input"):
+        sim_inputs.prepare(dest, ["../unlisted"])
+
+
+def test_source_manifest_records_removed_files(tmp_path, monkeypatch):
+    path = tmp_path / "tools/verify_sim.py"
+    path.parent.mkdir()
+    path.write_text("example")
+
+    def listing(cmd, **kwargs):
+        if cmd[1] == "rev-parse":
+            return "test"
+        if "--deleted" in cmd:
+            return "tools/old.py\0"
+        return "tools/old.py\0tools/verify_sim.py\0"
+
+    monkeypatch.setattr(sim.manifest.subprocess, "check_output", listing)
+    snapshot = sim.manifest.sources(tmp_path)
+    assert snapshot["removed"] == ["tools/old.py"]
+    assert set(snapshot["files"]) == {"tools/verify_sim.py"}
+    path.unlink()
+    with pytest.raises(ValueError):
+        sim.manifest.sources(tmp_path)

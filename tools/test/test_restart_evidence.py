@@ -6,9 +6,9 @@ import sys
 
 import pytest
 
-from m48_sim import crash
-from m48_sim.evidence import verify_charge, verify_crashes, verify_device
-from m48_sim.remote_evidence import check_ticks, link
+from hn_sim.scenarios import crash
+from hn_sim.scenarios.evidence import verify_charge, verify_crashes, verify_device
+from hn_sim.scenarios.remote_evidence import check_ticks, link
 
 
 def test_crash_report(tmp_path, monkeypatch):

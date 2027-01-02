@@ -49,7 +49,7 @@ flowchart TD
 | MCU → [장치 피드백](../../runtime/hn_runtime/feedback.py) | 직전 주기의 STATUS 1개와 FB 4개를 검증해 검증한 세션을 포함하는 불변 `DeviceFeedback` 생성. 위치 rad, 속도 rad/s, 토크 N·m, 선택 전압 V와 잔량 0~1 | 응답 불일치, 유효한 접촉기 열림, 도킹·충전·비상정지 등은 정책 입력 전에 거부. 미측정 전압·잔량은 `None` |
 | MCU → [진단과 이력](../../ros_pkgs/hn_gateway/hn_gateway/diagnostics.py) | 최초 정지 원인, 추가 고장 축, 제동 응답·실패·취소, 별도 SIM 지지 관측 | IF-07 `emergency`로 공통 정지 표시. `motor_fault_codes`에는 해당 모터가 보고한 코드만 유지. 재출발 권한 없음 |
 
-기준 ROS 인터페이스는 정찬원의 `44c6847`에서 추출하고 [빌드 입력 대조](../../ros_pkgs/hn_patrol/sim/m32_bundle.py)로 확인한다.
+기준 ROS 인터페이스는 정찬원의 `44c6847`에서 추출하고 [빌드 입력 대조](../../ros_pkgs/hn_patrol/sim/sim_bundle.py)로 확인한다.
 [M48](./patrol-scenarios.md)에서 `Supervisor`는 기동 시 지정한 `FeedbackSession`과 각 `ControlWindow`, `PosturePermit`, 디코딩한 `DeviceFeedback`의 세션을 대조한다.
 호스트·MCU 부팅 ID와 세대, 보드·설정이 일치해야 한다. 이 변경은 호스트 내부에 적용한다.
 기존 `hn_interfaces`, IF-12와 GO 프레임 형식은 유지한다. 새 메시지는 로컬 SIM 전용 `hn_sim_interfaces`에 둔다.
@@ -69,7 +69,7 @@ flowchart TD
 | 위치 | [복구 관제](../../ros_pkgs/hn_gateway/hn_gateway/recovery_gateway.py)의 `CONFIRM`에서 `confirm_position`에 실행 ID, 큐 판본, `token`을 전달한다. | 관측이 만료되거나 세션이 끊기면 후보를 폐기한다. 감시기의 위치 보류 재검사는 로컬 SIM에 한정하며 이동 허가를 만들지 않는다. |
 | 경로 | `REVIEW`에서 재검토한 뒤 `resume`에 같은 `run_id`, 갱신한 큐 판본과 해당 경로의 `detour_token`을 보낸다. | 위치 토큰과 경로 토큰은 교환할 수 없다. 검토 실패, 시작점 불일치, 잔량 부족 또는 다른 고장이 있으면 보류한다. |
 | 검토 중 조기 귀환 | 남은 점검을 포기할 때는 현재 실행과 큐 판본을 확인하고 `return`에 `return_review.token`을 `return_token`으로 보낸다. | 검토가 필요한 상태에서 귀환안이 없거나 승인값이 다르면 `RETURN_APPROVAL_REQUIRED`다. 재개와 귀환의 승인값은 서로 대체할 수 없다. |
-| 이력 | `GET /api/events?after=순번`과 `GET /api/report/실행ID`로 읽는다. [DB 재기동 검사](../../ros_pkgs/hn_gateway/sim/m34_restart.py)가 임무·점검·충전 이력을 대조한다. | 재기동 시 이전 목표·주행 세대·위치 확인과 경로 승인을 재사용하지 않는다. |
+| 이력 | `GET /api/events?after=순번`과 `GET /api/report/실행ID`로 읽는다. [DB 재기동 검사](../../ros_pkgs/hn_gateway/sim/audits/restart_audit.py)가 임무·점검·충전 이력을 대조한다. | 재기동 시 이전 목표·주행 세대·위치 확인과 경로 승인을 재사용하지 않는다. |
 
 [경로 검토](../../ros_pkgs/hn_patrol/hn_patrol/corridor.py)는 같은 정지 상태에서도 재개안과 조기 귀환안을 따로 만든다.
 승인 시 지도·경로 판본, 실행·시도·구간, 검토 순번과 금지 구역을 다시 대조한다. 수동 조종권을 새로 받으면 같은 위치에서도 이전 승인은 폐기된다.
@@ -118,8 +118,8 @@ flowchart TD
 
 | 변경 | 수정 위치 | 변경 후 확인할 경계 |
 | --- | --- | --- |
-| L3 배선·수신 진단 | [L3 핀 생성기](../../firmware/hn_control/m46_pins/generate.py)와 [수신부](../../firmware/hn_control/l3_rx/) | [단일 다리와 12축 검사](./l3-receiver.md)를 분리한다. 3축 진단 성공으로 이동 허가를 발급하지 않는다. |
-| PCBA·R7 GPIO 핀 변경 | [설계별 핀 표와 생성기](../../firmware/hn_control/m43_pins/) | 설계 판본·예약선·충돌·미확인 입력을 대조하고 [수신 묶음](./l3-receiver.md#pcbar7-수신-회귀)을 두 보드 모두 재검사 |
+| L3 배선·수신 진단 | [L3 핀 생성기](../../firmware/hn_control/boards/l3/pins/generate.py)와 [수신부](../../firmware/hn_control/boards/l3/rx/) | [단일 다리와 12축 검사](./l3-receiver.md)를 분리한다. 3축 진단 성공으로 이동 허가를 발급하지 않는다. |
+| PCBA·R7 GPIO 핀 변경 | [설계별 핀 표와 생성기](../../firmware/hn_control/boards/pcba_r7/pins/) | 설계 판본·예약선·충돌·미확인 입력을 대조하고 [수신 묶음](./l3-receiver.md#pcbar7-수신-회귀)을 두 보드 모두 재검사 |
 | 위치 상실과 승인 | [독립 관측](../../ros_pkgs/hn_patrol/hn_patrol/absolute_fix.py), [복구 상태](../../ros_pkgs/hn_patrol/hn_patrol/recovery.py), [관제](../../ros_pkgs/hn_gateway/hn_gateway/recovery_gateway.py) | 위치 확인·경로 승인 분리, 보류 중 영속도, 세션 해제와 재기동 시 승인 폐기 |
 | 같은 보드에서 다리별 UART 연결 변경 | [보드 매핑](../../firmware/hn_link/src/mapping.c)과 구성 ID | 호스트와 MCU가 같은 매핑으로 정방향·역방향 조회. [독립 기대값](../../ros_pkgs/hn_device_protocol/test/test_mapping.cpp)으로 포트와 24개 시험 슬롯 확인 |
 | 장치 상태 해석, 선택 계측 추가 | [피드백 변환](../../runtime/hn_runtime/feedback.py)과 해당 수집부 | 세션·순번·CRC·측정 시각이 맞는 STATUS 1개와 FB 4개만 채택. 미측정은 `None`, 0과 구별 |
@@ -130,7 +130,7 @@ flowchart TD
 | 재개·조기 귀환 승인 | [순찰 실행기](../../ros_pkgs/hn_patrol/hn_patrol/corridor.py) | 제안과 승인 시 같은 실행·판본·구간을 대조한다. 남은 순찰과 귀환의 소요량, 승인값과 종료 결과는 따로 검사한다. |
 | 화면·명령 형식 | [공통 필드 검사](../../ros_pkgs/hn_gateway/hn_gateway/protocol.py)와 [게이트웨이](../../ros_pkgs/hn_gateway/hn_gateway/gateway.py) | 로컬과 원격에서 같은 요청을 수락한다. 세션과 요청 ID, 큐 판본, 수동 조종권은 로봇 측에서 재검사한다. |
 | 관제 연결·배포 주소 | [중계 및 기체 공통 처리](../../runtime/cloud/common.py)와 [배포 설정](../../runtime/cloud/profiles/) | 정지와 키 해제를 먼저 처리한다. 재접속으로 이전 조종권이 살아나지 않는지 확인한다. |
-| 관절 이력과 보고서 | [저장·조회 형식](../../ros_pkgs/hn_patrol/hn_patrol/blackbox.py)과 [원시 재생](../../tools/m47_sim/replay.py) | 실행별 주기와 누락 수를 확인하고 12축 목표·관측을 버스 기록과 대조한다. |
+| 관절 이력과 보고서 | [저장·조회 형식](../../ros_pkgs/hn_patrol/hn_patrol/blackbox.py)과 [원시 재생](../../tools/hn_sim/replay/replay.py) | 실행별 주기와 누락 수를 확인하고 12축 목표·관측을 버스 기록과 대조한다. |
 
 실제 GPIO 핀과 DMA 설정은 실기 드라이버에서 확인할 영역이다. 포트 매핑에 넣은 영점·방향·감속비는 합성 시험값이다.
 안전에 필수인 센서나 기존 필드의 단위·의미를 바꿀 때는 양쪽 계약과 누락·지연·미지원 판본 시험을 함께 갱신한다.
@@ -139,9 +139,9 @@ flowchart TD
 
 1. 최종 속도 판정기가 허가한 명령을 수신한다. `MotionOwner`는 자동·수동 전환, 방향 변경과 정지 조건을 확인한다.
    `motion_budget`은 운영자, 속도, 수동 입력 중 가장 먼저 끝나는 기한과 원본 상태 시각을 대조한다.
-2. [SIM 연결부](../../firmware/hn_control/sim/m35_drive.py)가 호스트 입력을 `ControlWindow`로 옮긴다.
-   [가상 장치](../../firmware/hn_control/sim/m38_feedback.py)는 R7 시험 세션과 브리지 응답을 확인한다.
-   [가상 센서](../../firmware/hn_control/sim/m35_observation.py)가 MuJoCo 상태와 LiDAR 입력을 제공한다.
+2. [SIM 연결부](../../firmware/hn_control/sim/policy_drive.py)가 호스트 입력을 `ControlWindow`로 옮긴다.
+   [가상 장치](../../firmware/hn_control/sim/if12_feedback.py)는 R7 시험 세션과 브리지 응답을 확인한다.
+   [가상 센서](../../firmware/hn_control/sim/policy_observation.py)가 MuJoCo 상태와 LiDAR 입력을 제공한다.
 3. `Supervisor`는 직전 주기 피드백을 받아 정지 자세 또는 보행 제안을 계산한다.
    첫 자세와 정지 복귀는 호스트가 담당한다. 정지 표본 401개와 새 세대를 확인한 뒤 정책을 설치하고, 설치 후 새 관측과 새 허가를 요구한다.
 4. [수신부](../../ros_pkgs/hn_patrol/hn_patrol/guarded_sim_nav.py)가 철회와 전송을 같은 잠금으로 직렬화한다.

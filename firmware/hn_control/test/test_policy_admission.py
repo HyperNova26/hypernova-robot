@@ -320,12 +320,12 @@ def test_decision_arriving_during_inference(mode, seq, change, ttl):
 @pytest.fixture
 def stopped():
     # Only the physical stop check needs the simulated drive and its clock.
-    import m23_loop
-    from m23_world import PERIOD
-    from m26_loop import ZERO
-    from m35_drive import PolicyDrive
+    import motor_loop
+    from robot_world import PERIOD
+    from drive_loop import ZERO
+    from policy_drive import PolicyDrive
 
-    assert ALL == m23_loop.ALL
+    assert ALL == motor_loop.ALL
     d = PolicyDrive.__new__(PolicyDrive)
     d.event, d.seq = 1_000_000, 42
     d.now = d.last_sample = d.last_grid = d.event + 250*PERIOD

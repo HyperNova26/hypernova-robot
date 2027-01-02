@@ -5,9 +5,9 @@ import json
 
 import pytest
 
-from m47_sim import manifest
-from m47_sim.features import features
-from m47_sim.records import equal, loads
+from hn_sim.replay import manifest
+from hn_sim.replay.features import features
+from hn_sim.replay.records import equal, loads
 
 
 @pytest.fixture

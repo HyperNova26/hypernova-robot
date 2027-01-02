@@ -6,12 +6,11 @@ if [[ $# != 1 || -e $1 || -L $1 ]]; then
     echo "Usage: bash runtime/jetson/build.sh NEW_WORKSPACE" >&2
     exit 2
 fi
-root=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
-revision=44c6847207db06d232d8eee19bccab473123f815
+root=$(cd "$(dirname "$0")/../.." && pwd)
 mkdir "$1"
 cd "$1"
 export PYTHONDONTWRITEBYTECODE=1 CMAKE_BUILD_PARALLEL_LEVEL=${CMAKE_BUILD_PARALLEL_LEVEL:-3}
-git -C "$root" archive "$revision" ros_pkgs/hn_interfaces | tar -x
+python3 -B "$root/tools/sim_inputs.py" "$PWD" ros_pkgs/hn_interfaces
 source /opt/ros/jazzy/setup.bash
 source "$root/tools/fastdds_sim.sh"
 export ROS_HOME="$PWD/ros-home" ROS_LOG_DIR="$PWD/ros-log"

@@ -4,7 +4,7 @@ from types import SimpleNamespace as NS
 
 import pytest
 
-from m48_sim.final_veto import verified_veto
+from hn_sim.scenarios.final_veto import verified_veto
 from hn_patrol.assessment import Assessment
 from hn_patrol.sim_shutdown import veto_shutdown
 

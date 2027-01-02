@@ -9,7 +9,7 @@ import pytest
 
 from hn_gateway.patrol_gateway import PatrolGateway
 from hn_patrol.engine import Observation
-from sim_http_trial import summary
+from trials.sim_http_trial import summary
 
 
 @pytest.fixture

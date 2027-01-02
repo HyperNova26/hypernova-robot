@@ -8,8 +8,8 @@ import sys
 
 import pytest
 
-HERE = Path(__file__).resolve().parents[1] / "m46_sim"
-ROOT = HERE.parents[1]
+HERE = Path(__file__).resolve().parents[1] / "hn_sim/l3"
+ROOT = HERE.parents[2]
 LINK = ROOT / "firmware/hn_link"
 READER = ROOT / "runtime/jetson/l3"
 CC = ["cc", "-std=c11", "-Wall", "-Wextra", "-Wpedantic", "-Werror", "-I", LINK / "include"]
@@ -98,7 +98,7 @@ def test_register_recording_checks_replay_bytes(tmp_path, verifier, monkeypatch,
     expected = bytes(400)
 
     def emulate(command, *, check):
-        assert check and command == [sys.executable, "-B", ROOT/"firmware/hn_control/l3_rx/emulate.py",
+        assert check and command == [sys.executable, "-B", ROOT/"firmware/hn_control/boards/l3/rx/emulate.py",
                                      "--replay", rx, go, rx/"recorded.canfd"]
         command[-1].write_bytes(expected if match else expected[:-1]+b"\x01")
 

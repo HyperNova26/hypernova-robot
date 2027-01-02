@@ -10,7 +10,7 @@ from hn_patrol import corridor, engine, recovery
 from hn_patrol.absolute_fix import solve
 from hn_patrol.engine import Observation
 from hn_patrol.localization import PositionTracker
-from recovery_scenario import ANCHORS, ANCHOR_POSE, POSE, LostRun, campus, observations, ranges
+from sim_scenarios.recovery_scenario import ANCHORS, ANCHOR_POSE, POSE, LostRun, campus, observations, ranges
 
 
 STAMP = 77.12

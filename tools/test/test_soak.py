@@ -8,8 +8,8 @@ import sys
 import numpy as np
 import pytest
 
-from m48_sim import device, soak, soak_monitor
-from m48_sim.soak_audit import assess
+from hn_sim.scenarios import device, soak, soak_monitor
+from hn_sim.scenarios.soak_audit import assess
 
 
 def test_sample_cadence_restarts_with_first_observation():

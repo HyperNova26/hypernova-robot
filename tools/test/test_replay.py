@@ -10,7 +10,7 @@ from zipfile import ZipFile
 
 import pytest
 
-from m47_sim import replay
+from hn_sim.replay import replay
 
 
 @pytest.fixture
@@ -54,10 +54,12 @@ def tree(tmp_path, monkeypatch):
         assert flags == ({"m36": True} if folder.name == "patrol" else {"m42": True})
         return restarts[folder.name]
 
-    stubs = dict(m32_bundle=dict(bundle=lambda *a, **k: bundle, inputs=lambda *a, **k: inputs),
-                 gait_assets=dict(validate_assets=lambda *a: None), m34_restart=dict(recover=restart),
-                 m42_audit=dict(verify=audit), m36_audit=dict(verify=audit))
+    stubs = dict(sim_bundle=dict(bundle=lambda *a, **k: bundle, inputs=lambda *a, **k: inputs),
+                 gait_assets=dict(validate_assets=lambda *a: None), restart_audit=dict(recover=restart),
+                 recovery_audit=dict(verify=audit), patrol_audit=dict(verify=audit))
     for name, functions in stubs.items():
+        if name in ("restart_audit", "recovery_audit", "patrol_audit"):
+            name = "audits." + name
         monkeypatch.setitem(sys.modules, name, SimpleNamespace(**functions))
     return tmp_path
 
@@ -109,7 +111,7 @@ def test_joint_replay_checks_both_jobs_and_rejects_modified_logs(tmp_path, monke
         monkeypatch.syspath_prepend(str(replay.ROOT/path))
     from hn_patrol.blackbox import path_for
     from hn_policy.limits import SLOTS
-    from m36_blackbox import JointRecorder
+    from sim_records.joint_recorder import JointRecorder
 
     path = tmp_path/"patrol.db"
     path.touch()

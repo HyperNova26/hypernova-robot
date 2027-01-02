@@ -5,7 +5,7 @@ from fractions import Fraction
 from pathlib import Path
 import sys
 
-from m18_joint_ranges import SLOTS, mrad, profile, require
+from joint_ranges import SLOTS, mrad, profile, require
 from hn_policy.limits import sim_measurement_limits
 
 

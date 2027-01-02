@@ -7,7 +7,7 @@ import xml.etree.ElementTree as ET
 
 import pytest
 
-import m18_joint_ranges as ranges
+import joint_ranges as ranges
 
 
 PUBLISHED = ranges.ROOT / "docs/architecture/m18-joint-ranges.json"

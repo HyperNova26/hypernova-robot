@@ -5,12 +5,12 @@ import math
 import numpy as np
 import pytest
 
-import m26_loop
+import drive_loop
 from hn_policy.session import NOMINAL, Permit, Refused, Session
-from m26_loop import Drive, StraightTrot, ZERO
-from m32_gait import SteeringTrot
-from m33_drive_check import check_direction, displacement
-from m33_gait import OmniTrot
+from drive_loop import Drive, StraightTrot, ZERO
+from steering_gait import SteeringTrot
+from control_trials.direction_check import check_direction, displacement
+from omni_gait import OmniTrot
 
 LEFT, RIGHT, TURN, WALK = (0., .30, 0.), (0., -.30, 0.), (0., 0., .6), (.45, 0., .10)
 
@@ -61,7 +61,7 @@ def test_malformed_lateral_command_or_observation_retires_session(command, feedb
 
 def make_drive(monkeypatch, policy):
     """Isolate admission with a real boot grant and a synthetic dwell count."""
-    monkeypatch.setattr(m26_loop, "StopWorld", lambda *a, **kw: None)
+    monkeypatch.setattr(drive_loop, "StopWorld", lambda *a, **kw: None)
 
     def call(op, now, *args):
         if op == "boot":

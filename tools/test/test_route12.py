@@ -7,8 +7,8 @@ import sys
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]/"ros_pkgs/hn_patrol/sim"))
-from m36_route_odom import BodyRate, STEP_NS
-from m48_sim.route12_audit import acceptance
+from sim_records.route_odometry import BodyRate, STEP_NS
+from hn_sim.scenarios.route12_audit import acceptance
 
 
 def test_navigation_yaw_removes_cyclic_sway_without_clipping_a_real_turn():
@@ -66,7 +66,7 @@ def test_estimated_arrival_does_not_override_physics(complete):
 
 def test_remote_held_job_is_auditable_but_never_counts_as_completion(complete):
     from copy import deepcopy
-    from m48_sim.route12_audit import remote_evidence
+    from hn_sim.scenarios.route12_audit import remote_evidence
 
     store = "e"*32
     complete.update(held_steps=100, post_hold_motion=0, held_run="2",
@@ -111,7 +111,7 @@ def test_remote_held_job_is_auditable_but_never_counts_as_completion(complete):
 
 
 def test_long_route_uses_same_two_approved_specs_as_the_operator():
-    from m36_routes import CAMPUS_SOC, campus_routes
+    from sim_scenarios.patrol_routes import CAMPUS_SOC, campus_routes
 
     class Campus:
         def demo_points(self):

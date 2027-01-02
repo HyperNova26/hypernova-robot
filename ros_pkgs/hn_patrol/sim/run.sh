@@ -53,7 +53,7 @@ if [[ ! $base =~ ^[1-9][0-9]?$ ]] || (( base > 96 )); then
 fi
 
 pkg=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-root=$(git -C "$pkg" rev-parse --show-toplevel)
+root=$(cd "$pkg/../.." && pwd)
 gateway="$root/ros_pkgs/hn_gateway"
 . "$pkg/sim/sim_paths.sh"
 export PYTHONDONTWRITEBYTECODE=1
@@ -72,7 +72,7 @@ if (( stage >= 10 )); then
     build=$(hn_sim_child_dir "$work" m22)
     export PYTHONPATH="$root/policies:$root/tools:$root/firmware/hn_control/sim:$PYTHONPATH"
     if [[ $milestone == m3[236] ]]; then
-        python3 -B "$pkg/sim/m32_bundle.py" "$work" --build "$build" "${manifest_args[@]}"
+        python3 -B "$pkg/sim/sim_bundle.py" "$work" --build "$build" "${manifest_args[@]}"
     fi
     console+=(--root "$work" --data "$data" --bridge "$build/native/$bridge_name")
 fi

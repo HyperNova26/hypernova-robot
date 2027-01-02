@@ -68,7 +68,7 @@ find_package(Python3 REQUIRED COMPONENTS Interpreter)
 set(guard_dir "${CMAKE_CURRENT_SOURCE_DIR}/../../firmware/hn_control")
 set(tools_dir "${CMAKE_CURRENT_SOURCE_DIR}/../../tools")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
-  "${tools_dir}/generate_hn_sim_limits.py" "${tools_dir}/m18_joint_ranges.py")
+  "${tools_dir}/generate_hn_sim_limits.py" "${tools_dir}/joint_ranges.py")
 execute_process(COMMAND "${Python3_EXECUTABLE}" -B "${tools_dir}/generate_hn_sim_limits.py"
   "${CMAKE_CURRENT_BINARY_DIR}/hn_sim_limits.h" COMMAND_ERROR_IS_FATAL ANY)
 add_library(sim_model STATIC src/sim.cpp src/authority.cpp src/joint_control.cpp

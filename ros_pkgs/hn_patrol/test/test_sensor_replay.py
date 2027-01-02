@@ -13,8 +13,8 @@ import pytest
 from hn_patrol.engine import Observation, Patrol
 from hn_patrol.inspection import classify_panel, panel_frame, verify_inspection
 from hn_patrol.route import CampusMap
-from sensor_plant import SensorRig
-from sensor_replay import replay
+from sim_models.sensor_plant import SensorRig
+from sim_records.sensor_replay import replay
 
 
 @pytest.fixture

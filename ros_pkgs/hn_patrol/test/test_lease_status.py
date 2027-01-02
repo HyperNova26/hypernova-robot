@@ -1,13 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 """Grant expiry, motion suppression and state servicing during a lost lease."""
 from collections import deque
+import math
 from types import SimpleNamespace as Fields
 
-import numpy as np
 import pytest
 
 from hn_patrol.velocity_lease import VelocityLease
-from lease_trial import EXPIRED, LeaseTrial, verify_lease
 from state_service import PROFILE, top_up
 
 
@@ -114,6 +113,74 @@ def test_partial_dds_pair_never_waits_or_resumes_same_grant(previous, current, m
     assert fault == ("MOTION_INPUT_GAP" if any(current) else "")
 
 
+EXPIRED = "MOTION_LEASE_EXPIRED"
+
+
+class LeaseTrial:
+    """One opt-in SIM session. A latched fault requires a new session."""
+
+    def __init__(self):
+        self.fault = ""
+        self._watch = None
+        self._last_ms = -1
+        self._deadline = 0
+        self._sample = None
+
+    def check(self, command, now, issued, expires, generation, *, retired, active_generation,
+              goal_id, zero_grant=False):
+        """Use one atomic receiver sample and the matching live AUTO intent.
+
+        Pass active_generation=0 when disconnected, canceled, changing goals,
+        unhealthy or vetoed elsewhere. A fresh zero Motion disarms the watch.
+        A zero *output* alone does not: either half of a DDS pair may arrive first.
+        """
+        if not math.isfinite(now) or now < self._last_ms or now < 0:
+            raise ValueError("nonmonotonic SIM receiver sample")
+        self._last_ms = now
+        if not (issued == expires == 0 or 0 < issued <= now and issued < expires <= issued + 80):
+            raise ValueError("invalid original SIM lease")
+        moving = any(command)
+        if moving and (not issued or now >= expires or retired or zero_grant or not generation):
+            raise ValueError("receiver returned an unleased velocity")
+        self._deadline = expires if moving else 0
+        owner = (generation, goal_id) if generation == active_generation > 0 and goal_id else None
+        if not self.fault:
+            if owner != self._watch or zero_grant:
+                self._watch = None
+            if owner and moving:
+                self._watch = owner
+            elif self._watch and expires and now >= expires:
+                # An intervening valid renewal may never have been sampled by
+                # physics. The receiver remembers the final admitted deadline
+                # across retirement and rejects all later same-generation grants.
+                self.fault = EXPIRED
+            elif retired:
+                # Explicit withdrawal before expiry is not a timeout.
+                self._watch = None
+        self._sample = dict(lease_nav_generation=active_generation, lease_zero_grant=bool(zero_grant),
+                            lease_watched=bool(owner and owner == self._watch), lease_latched=bool(self.fault))
+        return self.fault
+
+    def latch_at_use(self, now_ns):
+        """M19: the original moving grant expired between sampling and integration."""
+        if (not self.may_move or not self._deadline or type(now_ns) is not int
+                or now_ns < self._deadline * 1_000_000):
+            raise ValueError("no expired moving grant at use")
+        self.fault = EXPIRED
+        self._sample["lease_latched"] = True
+
+    def sample(self):
+        """Attach the pre-integration snapshot to this tick, even on a veto."""
+        if self._sample is None:
+            raise RuntimeError("missing M14 receiver sample")
+        return self._sample.copy()
+
+    @property
+    def may_move(self):
+        """The receiver's grant cannot outlive the corresponding live AUTO intent."""
+        return bool(self._sample and self._sample["lease_watched"] and not self.fault)
+
+
 ZERO = (0., 0., 0.)
 
 
@@ -208,98 +275,6 @@ def test_reject_bad_clock_velocity_or_fabricated_extension(moving):
                              (1020, 1081, ZERO), (1080, 1080, SPEED)]:
         with pytest.raises(ValueError):
             watch.check(cmd, now, 1000, expiry, 1, active_generation=1, goal_id="W1", retired=False)
-
-
-@pytest.fixture
-def record():
-    # The final valid grant arrived after sampling k=1, before enabling the FIFO.
-    # First expired tick is 6 (1120 ms). The previous sample's clock was 1100 ms.
-    n, held, stop = 50, 6, 40
-    ts = 1000 + 20 * np.arange(n)
-    watch, receiver = LeaseTrial(), VelocityLease(41)
-    receiver.observe(decision(), 1000)
-    rows = []
-    for i, t in enumerate(ts):
-        if i == 2:
-            receiver.observe(decision(seq=2, issued_ms=1030, expires_ms=1110), 1031)
-        fault = check(watch, receiver, t, active=int(i <= held))
-        assert bool(fault) == (i >= held)
-        rows.append(dict(**watch.sample(), lease_ms=(t, receiver.issued, receiver.expires),
-                         nav_clock=i/50, lease_retired=receiver.retired, lease_generation=1, generation=1,
-                         policy_input=ZERO if fault else SPEED, command=ZERO if fault else SPEED,
-                         stopped=i >= stop, joint_dwell=i >= stop, velocity=ZERO if fault else SPEED,
-                         omega=ZERO, dq=np.zeros(12)))
-    actions = ["acquire", "FollowPath", "revoke", "canceled"]
-    events = [dict(kind="NAV2", detail=dict(event=event, generation=1, identity=["W1", "sim", 1],
-                                            sim_time_s=t)) for event, t in zip(actions, (0., .02, .10, .16))]
-    events += [dict(kind="REVOKE", detail=dict(goal_id="W1", reason=EXPIRED)),
-               dict(kind="HELD", detail=dict(reason=EXPIRED))]
-    report = dict(run=dict(id="sim", attempt=1, status="HELD", reason=EXPIRED), visits=[], events=events)
-    trial = dict(conditions=dict(delay_ms=120), delay_after_step=1, start_ns=1033*10**6)
-    result = dict(step_count=n, held_step=held, last_reason=EXPIRED, robustness=trial, measured_stop=True,
-                  nav_canceling=False, events=actions, nav_actions=1, canceled=1)
-    return result, {key: np.asarray([row[key] for row in rows]) for key in rows[0]}, report
-
-
-def test_reconstruct_immediate_revoke_from_receiver_clock_and_mission(record):
-    assert verify_lease(*record) == dict(fault=EXPIRED, generation=1, deadline_ms=1110., held_step=6,
-                                         expiry_to_sample_ms=10., stop_step=40)
-
-
-def test_expiry_at_use_does_not_shift_the_recorded_receiver_retirement(record):
-    result, a, report = record
-    result.update(freshness={"mode": "edge"}, held_step=5)
-    goal = dict(id="W1", name="W1", run_id="sim", attempt=1)
-    report["events"].append(dict(kind="GOAL", detail=dict(goal=goal)))
-    a["window_request"] = a["policy_input"].copy()
-    a["window_ns"] = a["lease_ms"][:, 0]*10**6
-    a["done_ns"] = a["window_ns"]+15_000_000
-    a["window_ns"][5] = 1110_000_000
-    a["policy_input"][5] = a["command"][5] = ZERO
-    a["turn_request"] = a["policy_input"].copy()
-    a["lease_latched"][5] = True
-    report["events"][2]["detail"]["sim_time_s"] = .08
-    check = verify_lease(result, a, report)
-    assert check["expiry_to_use_ms"] == 0 and check["held_step"] == 5 and check["receiver_step"] == 6
-    goal["id"] = "elsewhere"
-    with pytest.raises(ValueError, match="interrupted goal"):
-        verify_lease(result, a, report)
-    goal["id"] = "W1"
-    a["window_request"][5] = (999., 0., 0.)
-    with pytest.raises(ValueError, match="changed request"):
-        verify_lease(result, a, report)
-    a["window_request"][5] = SPEED
-    a["window_ns"][5] -= 1
-    with pytest.raises(ValueError):
-        verify_lease(result, a, report)
-
-
-@pytest.mark.parametrize("key,tick,value", [
-    ("lease_nav_generation", 6, 0), ("lease_generation", 7, 2), ("lease_watched", 5, False),
-    ("lease_zero_grant", 5, True), ("lease_latched", 5, True), ("lease_latched", 8, False),
-    ("lease_retired", 8, False), ("command", 6, .1), ("stopped", 42, False), ("dq", 36, .03),
-    ("velocity", 36, .03), ("omega", 36, .06)])
-def test_independent_checks_reject_wrong_owner_early_or_late_hold_and_motion(record, key, tick, value):
-    record[1][key][tick] = value
-    with pytest.raises(ValueError):
-        verify_lease(*record)
-
-
-@pytest.mark.parametrize("defect", ["deferred", "extended", "wrong_goal", "late_revoke", "restarted"])
-def test_no_delayed_progress_hold_or_stale_cancellation_can_pass(record, defect):
-    result, arrays, report = record
-    if defect == "deferred":
-        result["held_step"] += 1
-    elif defect == "extended":
-        arrays["lease_ms"][6:, 2] += 10
-    elif defect == "wrong_goal":
-        report["events"][3]["detail"]["identity"][0] = "W2"
-    elif defect == "late_revoke":
-        report["events"][2]["detail"]["sim_time_s"] += .02
-    else:
-        report["events"].append(dict(kind="REACTIVATED"))
-    with pytest.raises(ValueError):
-        verify_lease(*record)
 
 
 class Executor:

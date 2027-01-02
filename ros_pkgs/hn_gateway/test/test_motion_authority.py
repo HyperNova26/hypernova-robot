@@ -15,8 +15,8 @@ from hn_patrol.engine import Patrol
 from hn_patrol.route import CampusMap
 from hn_patrol.sim_mission import drawn_patrol
 from hn_patrol.velocity_lease import sample_once
-from m33_audit import telemetry
-from m33_camera import Camera, HEIGHT, LIFETIME_MS, WIDTH, render
+from audits.pilot_audit import telemetry
+from sim_models.pilot_camera import Camera, HEIGHT, LIFETIME_MS, WIDTH, render
 from teleop_fixture import Rig
 
 
@@ -124,7 +124,7 @@ def test_reverse_key_with_valid_velocity_is_rejected_and_revokes_grant(rig):
 
 def test_optical_sample_is_forward_and_has_its_own_clock(monkeypatch):
     camera = Camera((0., 0.))
-    monkeypatch.setattr("m33_camera.time.monotonic_ns", lambda: 1_000_000_000)
+    monkeypatch.setattr("sim_models.pilot_camera.time.monotonic_ns", lambda: 1_000_000_000)
     assert camera.view(1000) is None
     camera.capture(2, (0.,0.,0.))
     frame = camera.view(1000)

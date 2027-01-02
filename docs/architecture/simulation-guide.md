@@ -13,6 +13,8 @@
 
 ## 실행과 검증 구분
 
+[기능별 코드 위치](./single-robot-patrol.md#코드-위치)에서 담당 영역과 시험 폴더를 찾을 수 있다. 기존 실행 옵션과 결과 파일명은 그대로 사용한다.
+
 - **순찰 화면**만 열 때는 [순찰 실행기](../../ros_pkgs/hn_patrol/sim/run.sh)를 사용한다. 2절의 지도와 실행 환경을 준비한 뒤 아래 명령을 실행한다.
   출력된 로컬 주소를 열고, 종료할 때 터미널에서 Ctrl+C를 누른다.
 - **변경 사항 검증**은 1절의 공통 실행기 또는 각 패키지의 `test/verify_sim.sh`를 사용한다.
@@ -35,7 +37,7 @@ python3 -B tools/verify_sim.py --check
 python3 -B tools/verify_sim.py
 ~~~
 
-- 기본 검사는 합성 지도에서 임무 큐·충전·재개, 위치 승인, 정책과 호스트 경계, 보드별 핀, 고장 판정기와 관제 화면을 확인한다.
+- 기본 검사는 합성 지도에서 임무 큐·충전·재개, 위치 승인, 정책과 호스트 경계, 보드별 핀, 전원 차단, 축별 응답과 관제 화면을 확인합니다.
   v3 지도 원본을 읽는 충전 시험은 전체 실행에서 수행한다.
 - [저장소 CI](../../.github/workflows/sim.yml)는 관련 코드의 PR과 수동 실행에 같은 기본 검사를 사용한다. 원격 지도와 실기 접근 권한이 필요 없다.
 - 실행기는 새 작업 경로를 출력한다. 로그는 단계별로 분리한다. `--out`을 지정할 때는 **존재하지 않는 경로**를 사용한다.
@@ -44,9 +46,16 @@ python3 -B tools/verify_sim.py
 
 ### 기준 코드
 
-현재 브랜치에는 SW 구현이 있다. 정찬원의 ROS 인터페이스, GO 응답 코덱, Nav2 설정, URDF와 정책 입력은 고정한 Git 객체에서 꺼낸다.
-얕은 복제본이나 SW 브랜치만 받은 경우에는 기준 커밋이 없을 수 있다. 아래 확인에 실패하면 전체 이력의 `main`을 받아 다시 확인한다.
-SW 브랜치에 `main`을 병합할 필요는 없다.
+| 받은 방식 | 실행 범위 |
+| --- | --- |
+| 소스 ZIP 또는 얕은 복제본 | 기본 검사, 관제 화면, 전정대 12축 순찰과 가상 충전, 펌웨어 호스트 시험을 실행할 수 있습니다. 압축을 푼 저장소 루트에서 실행합니다. |
+| Git 이력을 포함한 복제본 | 위 항목과 함께 `--full`로 소스와 실행 기록을 대조합니다. `--full --l3`는 별도 회로 자료와 교차 빌드 도구도 필요합니다. |
+
+[공통 입력 준비 도구](../../tools/sim_inputs.py)는 ROS 인터페이스, 모터 코덱, Nav2 설정, URDF와 정책 입력을 기준 커밋 `44c6847`에서 가져옵니다.
+이력이 없으면 압축에 포함된 기준 파일의 경로와 SHA-256을 대조합니다. 누락되거나 변경된 입력은 빌드 전에 거부합니다.
+캠퍼스 지도와 지형은 아래의 별도 자료 9개를 사용합니다. ZIP에 기기 설정이나 과거 빌드 결과를 추가할 필요는 없습니다.
+
+전체 인수 시험을 하려면 Git 복제본에서 아래 명령으로 기준 커밋을 확인합니다. 현재 브랜치에 `main`을 병합할 필요는 없습니다.
 
 ~~~bash
 git cat-file -e '44c6847207db06d232d8eee19bccab473123f815^{commit}' || git fetch origin main
@@ -91,6 +100,9 @@ WSS 시험은 `HN_CLOUD_PYTHON`, `HN_ACTOR_PYTHON`, `python3` 순으로 처음 �
 ~~~bash
 ROS_DOMAIN_ID=61 bash ros_pkgs/hn_patrol/test/verify_sim.sh --board L3_SIM --m36 patrol
 ~~~
+
+제어권이 바뀌면 새 제어권이 설정된 뒤의 관절 응답을 확보할 때까지 정지 자세를 유지합니다.
+이때 받은 속도 명령은 저장하지 않습니다. 다음 제어 주기에 관측과 이동 권한을 다시 확인합니다.
 
 출력된 작업 경로의 `patrol/`에서 `audit.json`의 기체·정지 판정, `m36.json`의 두 임무 방문·충전 내역과
 `restart.json`의 재기동 결과를 확인한다. [관절 기록 조회](./simulation-guide.md#임무별-12축-기록과-재생)에는
@@ -139,7 +151,7 @@ cat "$run/summary.json"
 | 기준 코드·지도 없음 | 기준 커밋과 위 데이터 경로를 확인하고 `--full --check`를 다시 실행한다. 지도를 임의로 생성하거나 금지층을 생략하지 않는다. |
 | 빌드나 기체 지지 판정 불일치 | `bash firmware/hn_control/test/verify_runtime.sh --contracts --arm`으로 [고장 인계](./firmware-system-acceptance.md#제어권과-고장-처리)와 [방향 반전](./patrol-scenarios.md#기능별-시험-선택)을 재현한다. |
 | 위치 상실 후 진행이 멈춤 | `bash ros_pkgs/hn_patrol/test/verify_sim.sh --m42 mismatch`는 보류가 기대 결과다. `recover`는 위치와 경로를 차례로 승인해야 성공한다. |
-| 단일 다리 진단·패키지 문제 | `bash tools/m43_sim/verify_sim.sh "$(mktemp -d)/observer"`로 [수신 시험](./l3-receiver.md#pcbar7-수신-회귀)을 분리한다. 과거 버스 기록이 없으면 합성 입력만 확인한다. |
+| 단일 다리 진단·패키지 문제 | `bash tools/hn_sim/observer/verify_sim.sh "$(mktemp -d)/observer"`로 [수신 시험](./l3-receiver.md#pcbar7-수신-회귀)을 분리한다. 과거 버스 기록이 없으면 합성 입력만 확인한다. |
 | ROS 발행자 충돌·기한 만료 | 전용 도메인과 초기화된 셸에서 다시 실행한다. `web.log`의 최초 차단 사유와 마지막 수락·확인 순번을 대조한다. 실패 기록은 유지한다. |
 
 ### 로컬 관제 실습
@@ -171,14 +183,14 @@ ROS_DOMAIN_ID=61 bash ros_pkgs/hn_patrol/sim/run.sh --m42 --serve
 | 수신 전용 | PCBA·R7 네 다리씩 총 8개 구성의 Cortex-M4 관측값, 진단 CSV, DMA와 IF-12 기록을 대조한다. 선택한 L3에서도 동일한 위치 복구 입력을 사용한다. 송신과 재출발 허가는 0건이어야 한다. |
 | 관제와 위치 | 로컬 MOCK 관제에서 역할·만료·회수·재연결을 검사한다. 캠퍼스 3 m 스캔의 독립 탐색 결과만으로 위치를 확정하거나 이동을 허용하지 않는다. |
 
-[원시 재생](../../tools/m47_sim/replay.py)은 새로 빌드한 계측 MCU와 MuJoCo를 사용한다.
-기존 [정상 순찰 검사](../../ros_pkgs/hn_gateway/sim/m36_audit.py)와 [위치 예외 검사](../../ros_pkgs/hn_gateway/sim/m42_audit.py)를 재사용한다.
+[원시 재생](../../tools/hn_sim/replay/replay.py)은 새로 빌드한 계측 MCU와 MuJoCo를 사용한다.
+기존 [정상 순찰 검사](../../ros_pkgs/hn_gateway/sim/audits/patrol_audit.py)와 [위치 예외 검사](../../ros_pkgs/hn_gateway/sim/audits/recovery_audit.py)를 재사용한다.
 JSON 중복 키, 무한대, 숫자와 참·거짓의 혼동, 중복 물리 배열, 누락되거나 교체된 기록은 거부한다.
 보류가 기대되는 `mismatch`의 결과는 `HELD`여야 한다. 임무 완료로 집계하지 않는다.
 
 ## 임무별 12축 기록과 재생
 
-[SIM 기록기](../../ros_pkgs/hn_patrol/sim/m36_blackbox.py)는 명령을 보낼 때의 임무 ID와 20 ms 주기를 함께 저장한다.
+[SIM 기록기](../../ros_pkgs/hn_patrol/sim/sim_records/joint_recorder.py)는 명령을 보낼 때의 임무 ID와 20 ms 주기를 함께 저장한다.
 제어 루프는 표본을 대기열에 넣고, 별도 스레드가 `patrol.db` 옆의 `patrol.db.joints.sqlite3`에 쓴다.
 대기열이 가득 차면 제어를 기다리게 하지 않고 누락을 `dropped`에 기록한다. 누락이 있으면 종료 시 검증에 실패한다.
 
@@ -207,18 +219,18 @@ PYTHONPATH=ros_pkgs/hn_patrol:ros_pkgs/hn_patrol/sim:tools python3 -B -m pytest 
   ros_pkgs/hn_patrol/test/test_blackbox.py tools/test/test_replay.py
 ~~~
 
-`--full` 실행 종료 시 출력되는 `Summary SHA-256`을 별도로 보관한다. 이후에는 보관한 값으로 [읽기 전용 검사](../../tools/m47_sim/manifest.py)를 실행할 수 있다.
+`--full` 실행 종료 시 출력되는 `Summary SHA-256`을 별도로 보관한다. 이후에는 보관한 값으로 [읽기 전용 검사](../../tools/hn_sim/replay/manifest.py)를 실행할 수 있다.
 이 검사는 Python 3.11 이상에서 기록 파일의 무결성을 확인한다. 보관된 실행 파일은 호출하지 않는다.
 해시 자체가 배포자나 파일의 출처를 인증하지는 않는다.
 `run`은 통합 시험 결과 디렉터리다. `expected`에는 최초 실행 때 보관한 값을 넣는다.
 
 ~~~bash
-python3 -IB tools/m47_sim/manifest.py "$run" --sha256 "$expected"
+python3 -IB tools/hn_sim/replay/manifest.py "$run" --sha256 "$expected"
 ~~~
 
 | 파일 또는 필드 | 해석 |
 | --- | --- |
-| `sources.json` | 기준 커밋과 실제 작업 트리의 소스 해시다. 커밋 전의 새 코드도 포함한다. |
+| `sources.json` | 기준 커밋과 실제 작업 트리의 소스 해시다. 커밋 전의 새 코드와 삭제된 경로도 기록합니다. |
 | `evidence.json` | 대조한 기록의 상대 경로와 해시다. 보관할 때 `summary.json`과 이 목록의 파일들을 같은 구조로 유지한다. |
 | `summary.json`의 `checks_passed` | 선택한 시험 절차가 끝났고 기대한 성공과 차단을 확인했다. 중단·실패 시 거짓이며 `current`가 해당 단계를 가리킨다. |
 | `cases`, `safety`, `receiver`, 선택한 `l3` | 순찰별 실행 ID·주기·응답 수·원본 해시, 기체 지지와 별도 수신기의 결과다. 동일 응답을 다시 읽은 수는 순찰 응답 수에 더하지 않는다. |

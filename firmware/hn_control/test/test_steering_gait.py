@@ -5,11 +5,11 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-import m26_loop as loop
+import drive_loop as loop
 from hn_policy.session import NOMINAL, Permit, Refused, Session
-from m23_world import PERIOD, STEP
-from m26_loop import ZERO, Drive
-from m32_gait import SteeringTrot
+from robot_world import PERIOD, STEP
+from drive_loop import ZERO, Drive
+from steering_gait import SteeringTrot
 
 TURN, WALK, BACK = (0., 0., .3), (.4, 0., .2), (-.4, 0., -.2)
 

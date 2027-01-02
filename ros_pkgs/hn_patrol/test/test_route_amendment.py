@@ -10,8 +10,8 @@ from hn_patrol.approach import CAMPUS_CHECKER, SETTLING_MARGIN_M, TRACKING_RADIU
 from hn_patrol.corridor import CorridorPatrol, bypass, clear, covered
 from hn_patrol.engine import Observation
 from hn_patrol.route import CampusMap
-from m32_routes import closed_approach, route, strip_path
-from m33_corridor import Trial, intrusion
+from sim_scenarios.mission_routes import closed_approach, route, strip_path
+from sim_scenarios.pilot_corridor import Trial, intrusion
 
 
 @pytest.fixture
@@ -210,7 +210,7 @@ def test_wait_interrupted_by_link_loss_still_requires_the_same_dwell_and_approva
 
 
 def test_loss_requires_a_fresh_match_and_subsequent_stationary_observation(trial):
-    from sensor_plant import SensorPlant
+    from sim_models.sensor_plant import SensorPlant
     p = trial.p
     trial.tick(nav_fault="LOCALIZATION_LOST")
     trial.tick()

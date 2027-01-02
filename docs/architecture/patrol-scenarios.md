@@ -20,7 +20,7 @@
 | 전정대 예시 코스와 도서관 왕복 · L3_SIM과 로컬 WSS · `1fa37e0` | 첫 임무와 선충전 완료. 두 번째 임무에서 도서관 W1·W2를 점검하고 귀환 선회 중 진행 부족 | `HELD / NAV_FAILED`. 보류 후 139주기 동안 추가 이동 명령 0건. 도서관 왕복 미완주 |
 
 [단거리 설정](../../ros_pkgs/hn_patrol/sim/planar_world.py)은 후진을 허용한다. 전정대 W2에서 몸체 방향을 유지하고 충전소로 돌아올 수 있다.
-[장거리 실행기](../../tools/m48_sim/route12.py)는 먼저 선회한다. 도서관 W2에서 보류 직전 49주기의 승인값과 전달값이 일치했지만
+[장거리 실행기](../../tools/hn_sim/scenarios/route12.py)는 먼저 선회한다. 도서관 W2에서 보류 직전 49주기의 승인값과 전달값이 일치했지만
 평균 회전 명령은 0.573 rad/s, 모의 몸통의 평균 각속도는 0.027 rad/s였다. 이 관측만으로 정책·지형·접지 중 원인을 확정할 수 없다.
 
 전정대 재실행은 기동과 종료를 포함해 4,972주기였다. 두 임무의 [관절 기록](./simulation-guide.md#임무별-12축-기록과-재생)은
@@ -52,17 +52,15 @@ export PYTHONPATH="$PWD/ros_pkgs/hn_gateway:$PWD/ros_pkgs/hn_patrol:$PWD/ros_pkg
 
 지도·정책·환경 설정은 [시뮬레이션 준비](./simulation-guide.md#2-통합-시험-준비)를 따른다.
 저장소 루트에서 `bash ros_pkgs/hn_patrol/test/verify_sim.sh` 뒤에 아래 옵션을 하나씩 붙인다.
-이전 실행 기록을 재생할 수 있도록 명령 이름과 결과 필드는 유지한다.
+현재 실행기에서 지원하는 시나리오와 재현 조건을 정리했습니다.
 
 | 기능 | 선택 옵션 | 확인할 동작 |
 | --- | --- | --- |
 | 단일 기체와 지도 | `--mock`, `--web`, `--campus` | 1개 큐와 1개 제어권, 승인 경로와 v3 지도·keepout 동시 적용, 웹과 Nav2의 취소·재개 |
-| 보행과 장애물 | `--physics`, `--gait`, `--gait-stress`, `--gait-repeat` | 평면 SIM과 12축을 구분한다. 보행 한계 차단, 통로 이탈, 횡단체와 복합 장애 후 목표 상태를 확인한다. |
-| 접촉·회전·자세 | `--gait-robust`, `--gait-timing`, `--gait-settle`, `--gait-turn`, `--gait-refine` | 마찰·추가 하중·센서 잡음·명령 지연, 정지 자세, 선회 후 전진, 접촉 형상과 관절 한계를 검사한다. |
-| 통신과 입력 만료 | `--gait-fastdds`, `--gait-fresh` | 동기·비동기 발행 자원과 지연, 상태 정체·원래 허가 기한, 같은 세대의 재출발 차단 |
-| 예약과 충전 | `--gait-queue`, `--m24`, `--m32` | 전정대·도서관 순서, 다음 임무와 귀환에 필요한 전력에 10%p 추가, 선충전·중도 충전·정체 보류 |
-| 센서와 점검 | `--m25`, `--m26`, `--m33` | 3 m 모의 LiDAR·주행거리계와 점검 관측, 영상 정체, 수동 인계와 연결 단절, CRC 오류 |
-| 운영 인수 | `--m27`, `--m34`, `--m41` | F01~F20 근거, 반복 순찰·예외, 재기동과 보고서 대조. 과거 실행의 누적 결과를 이번 실행과 구분한다. |
+| 보행과 장애물 | `--physics`, `--m36 blocked` | 평면 모의 주행과 12축 명령을 구분하고 통로 차단 시 정지를 확인합니다. |
+| 예약과 충전 | `--m32`, `--m36 patrol`, `--m36 stall` | 임무 순서, 다음 임무와 귀환에 필요한 전력과 여유 10%p, 선충전과 정체 시 보류를 확인합니다. |
+| 센서와 점검 | `--m33`, `--m34` | 3 m 모의 LiDAR와 점검 관측, 영상 정체, 수동 인계와 연결 단절, CRC 오류를 확인합니다. |
+| 운영 인수 | `--m41` | 반복 순찰·예외, 재기동과 보고서를 대조합니다. 누적 판정은 이전 인수 기록이 있을 때만 진행합니다. |
 | 정책과 제어 경계 | `--m35`, `--m36`, `--m38`, `--m39`, `--m40` | 정책 교체, 12축 관측, 세션과 기한, 우회와 방향 반전, 고장 후 기체 지지 |
 | 위치와 원격 복구 | `--m42`, `--m48` | 위치와 남은 경로를 따로 승인한다. 기준점 불일치, 관제 단절·권한 회수 시 정지하고 자동 재출발을 차단한다. |
 
@@ -79,11 +77,11 @@ export PYTHONPATH="$PWD/ros_pkgs/hn_gateway:$PWD/ros_pkgs/hn_patrol:$PWD/ros_pkg
 최초 위치를 받기 전에는 대기한다. 추적 실패, 유효하지 않은 지도·자세, 예측과 0.2 m 또는 0.2 rad 초과 차이,
 마지막 유효 입력에서 300 ms 이상 경과하면 위치 상실 상태를 유지한다. 새 표본만으로 이동을 재개하지 않는다.
 
-[12축 캠퍼스 시험](../../ros_pkgs/hn_patrol/sim/m36_plant.py)은 10 Hz 모의 거리 스캔과 50 Hz 주행거리계·자이로로
+[12축 캠퍼스 시험](../../ros_pkgs/hn_patrol/sim/sim_models/patrol_plant.py)은 10 Hz 모의 거리 스캔과 50 Hz 주행거리계·자이로로
 위치를 추정한다. 위치 정합에 쓰는 거리 상한 12 m는 이번 SIM의 가정이다.
 장애물 감시와 경로 차단 판정에는 같은 스캔을 3 m로 제한해 전달한다.
 기체 참값은 모의 센서 생성과 사후 오차 판정에만 사용한다.
-[위치 복구 시험](../../ros_pkgs/hn_patrol/sim/m42_plant.py)은 일반 순찰과 같은 위치 추정기와 관제 경로에 입력 단절 또는 불일치만 주입한다.
+[위치 복구 시험](../../ros_pkgs/hn_patrol/sim/sim_models/recovery_plant.py)은 일반 순찰과 같은 위치 추정기와 관제 경로에 입력 단절 또는 불일치만 주입한다.
 [복구 절차](./patrol-execution.md#6-위치-유실과-재승인)는 정지 후 새 위치와 측량 기준점·3 m 벽 관측을 대조한다.
 기준점이 없는 곳에서는 재개할 수 없다. 새 위치 확인과 남은 경로 승인은 각각 별도로 받아야 한다.
 
@@ -124,7 +122,7 @@ Nav2 주행, 실제 도착 여부와 충전은 별도로 판정한다.
 
 ## Fast DDS와 제어 주기
 
-[공통 SIM 설정](../../tools/fastdds_sim.sh)을 M3·M4 가상 장치, 순찰·캠퍼스 비용지도, M6 모의 시험에서 ROS 환경을 불러온 뒤 적용한다.
+[공통 SIM 설정](../../tools/fastdds_sim.sh)을 가상 장치, 순찰과 캠퍼스 비용지도에서 ROS 환경을 불러온 뒤 적용한다.
 각 실행은 별도 도메인에서 한 대로 제한한다. 원격 탐색 서버, 추가 피어, 외부 XML과 수송 설정을 상속하지 않는다.
 `rmw_fastrtps_cpp`, `LOCALHOST`, `RMW_FASTRTPS_USE_QOS_FROM_XML=0`, `SKIP_DEFAULT_XML=1`을 공통으로 쓴다.
 
@@ -132,9 +130,8 @@ Nav2 주행, 실제 도착 여부와 충전은 별도로 판정한다.
 `RMW_FASTRTPS_PUBLICATION_MODE`를 동기(`SYNCHRONOUS`) 또는 비동기(`ASYNCHRONOUS`)로 지정한다.
 동기는 호출 스레드에서 보내고 비동기는 큐를 거쳐 별도 스레드에서 보낸다. 시험은 프로세스를 새로 시작해 방식을 바꾼다.
 
-[시작 검사](../../ros_pkgs/hn_patrol/sim/fastdds_trial.py)는 호스트의 실제 RMW와 호스트·자식 프로세스 11개의 로드된 라이브러리를 확인한다.
-시험 호스트에서 확인한 라이브러리는 `libfastrtps.so.2.14.7`, `librmw_fastrtps_cpp.so`다.
-다음 다섯 토픽에서 지정된 단일 발행자와 `RELIABLE`, `VOLATILE`을 확인한다. 발견 정보만으로 내부 송신 스레드의 실행 시점까지 확인할 수는 없다.
+[시작 검사](../../ros_pkgs/hn_patrol/sim/fastdds_trial.py)는 RMW 구현, 로컬 발견 범위, 발행 모드, 도메인과 외부 설정의 개입 여부를 확인합니다.
+기본 12축 순찰은 동기 발행을 사용합니다. 아래는 연동 시 확인할 발행자와 토픽입니다.
 
 | 발행 노드 | 토픽 |
 | --- | --- |
@@ -172,8 +169,8 @@ M36·M42와 이를 사용하는 M48의 12축 SIM에 적용했다. 기동 중 지
 
 ### 제어 루프와 상태 기록의 분리
 
-위의 수치는 분리 전 실행에서 얻었다. 지금은 [대표 경로](../../tools/m48_sim/route12.py)와
-[50 Hz 제어 기록](../../ros_pkgs/hn_patrol/sim/sensor_plant.py)이 같은 [기록기](../../ros_pkgs/hn_patrol/sim/sim_recorder.py)를 쓴다.
+위의 수치는 분리 전 실행에서 얻었다. 지금은 [대표 경로](../../tools/hn_sim/scenarios/route12.py)와
+[50 Hz 제어 기록](../../ros_pkgs/hn_patrol/sim/sim_models/sensor_plant.py)이 같은 [기록기](../../ros_pkgs/hn_patrol/sim/sim_records/sim_recorder.py)를 쓴다.
 제어 루프는 한 주기의 값을 복사해 순서대로 넘긴다. 별도로 기동한 Python 프로세스가 JSON 변환, 파일 쓰기와 진행 상황 출력을 맡는다.
 기록기는 로봇이나 관제 앱 객체를 받지 않고 ROS 그래프에 참여하지 않는다.
 
@@ -195,11 +192,11 @@ M36·M42와 이를 사용하는 M48의 12축 SIM에 적용했다. 기동 중 지
 | --- | --- | --- |
 | [관제 게이트웨이](../../ros_pkgs/hn_gateway/test/test_operator_handoff.py) | 순찰 프로세스를 유지하고 자동 운행 또는 키 입력 중 관제 객체를 교체했다. | 새 조종권 발급 전에 기존 명령을 철회했다. 이전 관제의 대기 요청, 지연된 키 입력과 뒤늦은 종료 처리가 새 조종권에 영향을 주지 않았다. |
 | [로컬 WSS 중계기와 가상 로봇](../../runtime/cloud/test/test_relay_restart.py) | 두 임무를 등록하고 이동 중 한 프로세스만 강제 종료했다. 두 방향을 따로 검사했다. | 같은 DB와 실행 ID, 두 항목이 유지됐다. 이전 토큰·화면 응답·영상 접근권은 거절했다. 새 세션의 명시적 재개 후 시도 번호가 1 증가했다. |
-| [순찰 저장 프로세스](../../tools/m48_sim/crash.py) | 운행 중, 정지 응답 대기 중, 위치 확인 직후, 중도 충전 인계 중에 SQLite 쓰기 도중 종료했다. 각 DB를 별도 프로세스에서 두 번 복구했다. | 확정한 요청과 방문 이력은 보존하고 미확정 요청은 롤백했다. 재기동 8회에 목표 복원과 이전 도착 응답 수락은 0건이었다. 정지 대기는 새 정지 관측까지 유지했다. |
-| [정책 실행 프로세스와 R7 가상 MCU](../../tools/m48_sim/device.py) | 보행 명령 중 또는 자세 유지 중 한쪽만 강제 종료했다. 호스트 소실 시 기한 직전과 만료 시점을 비교했다. MCU 재시작 후 기한이 남은 IF-12 원문을 새 로컬 허가 전후에 전달했다. | 4개 시나리오에서 중단 전 36주기, 가상 모터 명령·응답 432쌍을 확인했다. 이전 허가·명령 수락과 무승인 송신은 0건이었다. |
+| [순찰 저장 프로세스](../../tools/hn_sim/scenarios/crash.py) | 운행 중, 정지 응답 대기 중, 위치 확인 직후, 중도 충전 인계 중에 SQLite 쓰기 도중 종료했다. 각 DB를 별도 프로세스에서 두 번 복구했다. | 확정한 요청과 방문 이력은 보존하고 미확정 요청은 롤백했다. 재기동 8회에 목표 복원과 이전 도착 응답 수락은 0건이었다. 정지 대기는 새 정지 관측까지 유지했다. |
+| [정책 실행 프로세스와 R7 가상 MCU](../../tools/hn_sim/scenarios/device.py) | 보행 명령 중 또는 자세 유지 중 한쪽만 강제 종료했다. 호스트 소실 시 기한 직전과 만료 시점을 비교했다. MCU 재시작 후 기한이 남은 IF-12 원문을 새 로컬 허가 전후에 전달했다. | 4개 시나리오에서 중단 전 36주기, 가상 모터 명령·응답 432쌍을 확인했다. 이전 허가·명령 수락과 무승인 송신은 0건이었다. |
 
 같은 관제 세션의 중복 요청에는 기존 응답을 돌려준다. 조종권을 새로 받으면 이전 세션의 출발·재개 성공 응답을 사용할 수 없다.
-[관제 권한 시험](../../tools/m34_ops/verify.py)은 같은 요청의 세션 내 재조회와 만료 후 거절, 그 전후의 실행 ID와 시도 번호를 대조한다.
+[관제 권한 시험](../../tools/hn_sim/operators/verify.py)은 같은 요청의 세션 내 재조회와 만료 후 거절, 그 전후의 실행 ID와 시도 번호를 대조한다.
 순찰 DB에서 이전 요청의 처리 이력을 조회해도 명령을 다시 실행하지 않는다.
 
 [호스트 제어기](../../runtime/hn_runtime/supervisor.py)는 기동할 때 지정한 보드·설정·호스트 부팅 ID·MCU 부팅 ID·세대를
@@ -214,15 +211,15 @@ M36·M42와 이를 사용하는 M48의 12축 SIM에 적용했다. 기동 중 지
 
 ~~~bash
 out=$(mktemp -d)
-python3 -B tools/m48_sim/charge.py --out "$out/charge.json"
-python3 -B tools/m48_sim/crash.py --out "$out/crash.json"
-python3 -B tools/m48_sim/campus.py --data "${HN_DATA_DIR:-$HOME/hypernova-data}" --out "$out/campus.json"
+python3 -B tools/hn_sim/scenarios/charge.py --out "$out/charge.json"
+python3 -B tools/hn_sim/scenarios/crash.py --out "$out/crash.json"
+python3 -B tools/hn_sim/scenarios/campus.py --data "${HN_DATA_DIR:-$HOME/hypernova-data}" --out "$out/campus.json"
 python3 -B tools/verify_sim.py --full --l3 --check
 run="$out/run"
 python3 -B tools/verify_sim.py --full --l3 --out "$run"
 ~~~
 
-[결과 대조기](../../tools/m48_sim/evidence.py)가 `wss.log`, `crash.json`, `charge.json`, `campus.json`, `device.json`을 검사한다.
+[결과 대조기](../../tools/hn_sim/scenarios/evidence.py)가 `wss.log`, `crash.json`, `charge.json`, `campus.json`, `device.json`을 검사한다.
 일반 가상 MCU와 ASan·UBSan 계측 빌드의 재기동 결과가 일치해야 한다. 요약은 `summary.json`의 `boundaries.restart`에서 확인한다.
 검사 통과와 실물 인수는 별개다. 고장 시 기체 지지와 독립 위치 복구에 대한 기존 제한을 유지한다.
 
@@ -244,7 +241,7 @@ bash ros_pkgs/hn_patrol/test/verify_sim.sh --final-veto-probe revoked
 실패 시에도 출력된 작업 디렉터리의 `route12/route12.json`, `route12/route12.jsonl`과 `patrol.db`에 해당 시점까지의 관측과 보류 원인을 남긴다.
 해당 기동의 최종 결과만 판정한다. 임무가 보류된 뒤의 이동 횟수는 `post_hold_motion`에서 확인한다.
 
-`--route12 --remote`는 별도 프로세스의 [운영자](../../tools/m48_sim/route12_operator.py)가 로컬 WSS 중계기와 로봇 어댑터를 통해
+`--route12 --remote`는 별도 프로세스의 [운영자](../../tools/hn_sim/scenarios/route12_operator.py)가 로컬 WSS 중계기와 로봇 어댑터를 통해
 경로 두 건을 저장·승인하고 5초 차이로 예약한 후 출발시킨다. 장거리 세 모드 모두 전정대 한 바퀴와 도서관 왕복,
 같은 점검 표식, 초기 잔량 55%, 선회 우선 주행과 같은 속도 추정기를 사용한다. 단거리 `--m36`의 후진 허용 설정은 유지한다.
 
@@ -269,19 +266,19 @@ bash ros_pkgs/hn_patrol/test/verify_sim.sh --final-veto-probe revoked
 ### 장시간 시험
 
 장시간 검사는 기본 통합 시험과 독립적으로 실행한다. `run`은 `tools/verify_sim.py --full`에서 생성한 결과 폴더다.
-가속 시험과 주기 시험에 같은 실행 파일을 제공한다. 실행 파일이 바뀌면 [대조기](../../tools/m48_sim/soak_audit.py)가 결과를 거부한다.
+가속 시험과 주기 시험에 같은 실행 파일을 제공한다. 실행 파일이 바뀌면 [대조기](../../tools/hn_sim/scenarios/soak_audit.py)가 결과를 거부한다.
 
 ~~~bash
 soak=$(mktemp -d)
 bridge=("$run"/hn-m38.????????/hn-m22.????????/native/loop_bridge)
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
-python3 -B tools/m48_sim/soak.py --bridge "${bridge[0]}" --seconds 7200 --out "$soak/fast.json" >"$soak/fast.jsonl"
-python3 -B tools/m48_sim/soak.py --bridge "${bridge[0]}" --seconds 600 --paced --out "$soak/paced.json" >"$soak/paced.jsonl"
-python3 -B tools/m48_sim/soak_audit.py --bridge "${bridge[0]}" --fast "$soak/fast.json" --paced "$soak/paced.json"
-python3 -B tools/m48_sim/soak_monitor.py --out "$soak/wss-monitor.json" -- \
-  "${HN_CLOUD_PYTHON:-${HN_ACTOR_PYTHON:-python3}}" -B tools/m48_sim/soak_wss.py --seconds 600 --out "$soak/wss.json"
+python3 -B tools/hn_sim/scenarios/soak.py --bridge "${bridge[0]}" --seconds 7200 --out "$soak/fast.json" >"$soak/fast.jsonl"
+python3 -B tools/hn_sim/scenarios/soak.py --bridge "${bridge[0]}" --seconds 600 --paced --out "$soak/paced.json" >"$soak/paced.jsonl"
+python3 -B tools/hn_sim/scenarios/soak_audit.py --bridge "${bridge[0]}" --fast "$soak/fast.json" --paced "$soak/paced.json"
+python3 -B tools/hn_sim/scenarios/soak_monitor.py --out "$soak/wss-monitor.json" -- \
+  "${HN_CLOUD_PYTHON:-${HN_ACTOR_PYTHON:-python3}}" -B tools/hn_sim/scenarios/soak_wss.py --seconds 600 --out "$soak/wss.json"
 ~~~
 
-- [제어 주기 검사](../../tools/m48_sim/soak.py)는 고정된 가상 센서 입력과 실제 호스트 제어기, 가상 MCU 및 모터 12개를 사용한다.
+- [제어 주기 검사](../../tools/hn_sim/scenarios/soak.py)는 고정된 가상 센서 입력과 실제 호스트 제어기, 가상 MCU 및 모터 12개를 사용한다.
   2시간 모의 실행은 마이크로초 단위의 32비트 경계를 지난다. 10분 주기 실행은 한 주기의 처리 시간과 다음 주기까지의 실제 경과 시간을 따로 기록한다.
-- [장시간 관제](../../tools/m48_sim/soak_wss.py)는 로컬 MOCK에서 임무 대기열과 재접속을 확인한다.
+- [장시간 관제](../../tools/hn_sim/scenarios/soak_wss.py)는 로컬 MOCK에서 임무 대기열과 재접속을 확인한다.

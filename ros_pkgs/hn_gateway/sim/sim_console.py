@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Local M8/M9/M24/M25/M26/M32/M33/M34/M35/M36/M42 web console and Nav2 trial in a fresh workspace."""
+"""Interactive web console and scripted Nav2 acceptance on an isolated ROS domain."""
 import argparse
 from contextlib import ExitStack
 import os
@@ -19,30 +19,8 @@ from hn_gateway.sim_gateway import SimGateway
 from hn_patrol.engine import Patrol
 from hn_patrol.route import CampusMap
 from planar_world import World
-from sim_recorder import Recorder, isolate_startup_heap
+from sim_records.sim_recorder import isolate_startup_heap
 from sim_support import require_local_domain, terminate
-
-
-class RecordedGateway(SimGateway):
-    """Observe the applied 50 Hz input, not just intermittent browser polls."""
-
-    def __init__(self, patrol, world, stream):
-        super().__init__(patrol, world, teleop=True)
-        self.stream = stream
-
-    def tick(self, dt):
-        world, state = self.sim, self.patrol.state
-        row = {k: state[k] for k in ("phase", "queue_state", "run_id", "item", "charge_id", "reason")}
-        row.update(graph=self.driver.run, manual=self._manual.generation, owner=bool(self.token),
-                   generation=self.driver.gen, goal=self.driver.goal and self.driver.goal["id"],
-                   canceling=self.driver.canceling, deadline_ms=int(self.lease * 1000),
-                   manual_until_ms=int(self.motion * 1000))
-        super().tick(dt)
-        row.update(step=world.steps, xy=[world.x, world.y], yaw=world.yaw, soc=world.devices.power.percentage,
-                   velocity=world.commands[-1][1:], lease=world.last_lease, applied=world.lease_generation,
-                   charging=world.charging, docked=world.docked, blocked=world.blocked_reason,
-                   stopped=self.driver.diag.get("stop_confirmed") == "true")
-        self.stream.submit(row)
 
 
 def check_empty_domain():
@@ -61,7 +39,7 @@ def run(args, stack):
     require_local_domain()
     recovery = args.m36 in ("recover", "mismatch", "survey")
     if args.m32 or args.m33 or args.m36:
-        from m32_bundle import admit
+        from sim_bundle import admit
         admit(args.root, args.nav2, args.bridge, args.work,
               m33=bool(args.m33), m35=bool(args.m35), m36=bool(args.m36), serve=args.serve)
     rclpy.init(args=[], signal_handler_options=SignalHandlerOptions.NO)
@@ -73,35 +51,33 @@ def run(args, stack):
         inputs = CampusInputs.prepare(args.map, args.terrain, args.work, fault_trial=not (args.serve or recorded))
         campus = inputs.campus
         sensors = None
-        if args.m24 or args.m25:
-            stream = None if args.serve else stack.enter_context(Recorder(args.work/"ticks.jsonl"))
         if args.m36:
-            from m36_plant import PatrolRig
+            from sim_models.patrol_plant import PatrolRig
             rig = PatrolRig
             if recovery:
-                from m42_plant import RecoveryRig
+                from sim_models.recovery_plant import RecoveryRig
                 rig = RecoveryRig
             sensors = rig(stack, campus, args.m36, args.work, args.root, args.data, args.bridge,
                           record=not args.serve)
             stack.callback(sensors.save)
         if args.m33 and args.m33 != "corridor":
-            from m33_plant import PilotRig
+            from sim_models.pilot_plant import PilotRig
             sensors = PilotRig(stack, campus, args.m33, args.work, args.root, args.data,
                                args.bridge, record=not args.serve)
             stack.callback(sensors.save)
         if args.m32:
-            from m32_plant import SystemRig
+            from sim_models.mission_plant import SystemRig
             sensors = SystemRig(stack, campus, args.m32, args.work, args.root, args.data,
                                 args.bridge, record=not args.serve, m35=bool(args.m35))
             stack.callback(sensors.save)
         if args.m26:
-            from integrated_plant import IntegratedRig, route
+            from sim_models.integrated_plant import IntegratedRig, route
             sensors = IntegratedRig(stack, campus, args.m26, args.work, args.root, args.data,
-                                    args.bridge, record=not args.serve and args.m26 != "soak")
+                                    args.bridge, record=False)
             stack.callback(sensors.save)
         if args.m25:
-            from sensor_plant import SensorRig
-            sensors = SensorRig(campus, args.m25, stream)
+            from sim_models.sensor_plant import SensorRig
+            sensors = SensorRig(campus, args.m25, None)
         patrol_factory = Patrol
         if args.m36:
             from hn_patrol.sim_mission import drawn_patrol
@@ -119,12 +95,12 @@ def run(args, stack):
             sensors.source["guard_run_id"] = world.driver.run
         patrol = world.driver.patrol
         if args.m36:
-            from m36_routes import CAMPUS_SOC, INITIAL_SOC
+            from sim_scenarios.patrol_routes import CAMPUS_SOC, INITIAL_SOC
             world.devices.power.percentage = CAMPUS_SOC if args.m36 == "route12" else INITIAL_SOC
             world.charge_stalled = args.m36 == "stall"
         elif recorded:
             world.devices.power.percentage = .109 if args.m32 in ("complete", "stall") else .55
-            world.charge_stalled = args.case == "stall" or args.m32 == "stall"
+            world.charge_stalled = args.m32 == "stall"
     else:
         campus = CampusMap.synthetic()
         patrol = Patrol(":memory:", campus, mode="SIM", web_nav2=True)
@@ -132,7 +108,7 @@ def run(args, stack):
         world = World(stack, patrol, args.nav2, args.work, live=True)
     if args.m33 == "corridor":
         if args.serve:
-            from m33_corridor import points, home
+            from sim_scenarios.pilot_corridor import points, home
             saved = patrol.command("demo-route", "save", name="전정대 우회 시험", points=points(campus), home=home(campus))
             patrol.command("demo-approved", "approve", **saved)
     elif args.m36 and args.serve:
@@ -172,16 +148,13 @@ def run(args, stack):
     elif args.m33:
         from hn_gateway.video_gateway import CorridorGateway, PilotGateway
         if args.m33 == "corridor":
-            from m33_corridor import intrusion
+            from sim_scenarios.pilot_corridor import intrusion
             gateway = CorridorGateway(patrol, world, intrusion(campus))
         else:
             gateway = PilotGateway(patrol, world)
     elif args.m32:
         from hn_gateway.sensor_gateway import SystemGateway
         gateway = SystemGateway(patrol, world)
-    elif args.m26 == "soak":
-        from m26_load import LoadedGateway
-        gateway = LoadedGateway(patrol, world)
     elif args.m26:
         from hn_gateway.sensor_gateway import IntegratedGateway
         gateway = IntegratedGateway(patrol, world)
@@ -189,10 +162,7 @@ def run(args, stack):
         from hn_gateway.sensor_gateway import SensorGateway
         gateway = SensorGateway(patrol, world)
     elif args.m24:
-        if args.serve:
-            gateway = SimGateway(patrol, world, teleop=True)
-        else:
-            gateway = RecordedGateway(patrol, world, stream)
+        gateway = SimGateway(patrol, world, teleop=True)
         patrol.control_version = "M24-Web-Campus-v3"
     else:
         gateway = SimGateway(patrol, world)
@@ -205,44 +175,33 @@ def run(args, stack):
         output = "campus_trial.json" if args.campus else "web_trial.json"
         extra = (["--map", inputs.directory, "--terrain", inputs.directory / "sim_nogo.yaml"]
                  if args.campus else [])
-        if args.m24:
-            script, output = "m24_http_trial.py", "m24.json"
-            extra = ["--map", inputs.directory, "--case", args.case]
-        if args.m25:
-            script, output = "m25_http_trial.py", "m25.json"
-            extra = ["--map", inputs.directory, "--case", args.m25]
-        if args.m26:
-            script, output = "m26_http_trial.py", "m26.json"
-            extra = ["--case", args.m26]
         if args.m32:
-            script, output = "m32_http_trial.py", "m32.json"
+            script, output = "mission_http_trial.py", "m32.json"
             extra = ["--map", inputs.directory, "--case", args.m32]
         if args.m33:
-            script, output = "m33_http_trial.py", "m33.json"
+            script, output = "pilot_http_trial.py", "m33.json"
             extra = ["--map", inputs.directory, "--case", args.m33]
         if args.m36:
-            script, output = ("m42_http_trial.py", "m42.json") if recovery else ("m36_http_trial.py", "m36.json")
+            script, output = ("recovery_http_trial.py", "m42.json") if recovery else ("patrol_http_trial.py", "m36.json")
             extra = ["--map", inputs.directory, "--case", args.m36]
-        if args.m26 == "soak":
-            script, extra = "m26_load.py", []
         executable = sys.executable
         if args.remote:
             if not args.m36 or args.m36 not in ("patrol", "recover", "mismatch"):
                 raise ValueError("WSS trial requires an integrated M36/M42 case")
-            script = "m48_operator.py"
+            script = "relay_operator.py"
             if args.interrupt:
                 expected = "recover" if args.interrupt == "position" else "patrol"
                 if args.m36 != expected:
                     raise ValueError("incorrect interruption scenario")
                 extra += ["--fault", args.interrupt]
             executable = os.getenv("HN_CLOUD_PYTHON") or os.getenv("HN_ACTOR_PYTHON") or executable
-        trial = subprocess.Popen([executable, "-B", Path(__file__).with_name(script),
+        trial = subprocess.Popen([executable, "-B", Path(__file__).parent / "trials" / script,
                                   "--url", url, "--output", args.work / output, *extra])
         stack.callback(terminate, trial)
         def watch():
             try:
-                timeout = 250 if args.m26 or args.m32 or args.m33 else 170 if args.campus else 105
-                trial.wait(timeout=1300 if args.m24 else 420 if args.m36 else timeout)
+                timeout = 250 if args.m32 or args.m33 else 170 if args.campus else 105
+                trial.wait(timeout=420 if args.m36 else timeout)
             finally:
                 stopped.set()
         threading.Thread(target=watch, daemon=True).start()
@@ -279,8 +238,6 @@ def run(args, stack):
             raise RuntimeError("SIM shutdown stop unconfirmed")
     if not args.serve and trial.poll() != 0:
         raise SystemExit("SIM HTTP acceptance failed or interrupted")
-    if args.m26 == "soak":
-        gateway.finish(args.work)
 
 
 if __name__ == "__main__":
@@ -292,8 +249,8 @@ if __name__ == "__main__":
     data = Path.home() / "hypernova-data"
     parser.add_argument("--campus", action="store_true")
     parser.add_argument("--m24", action="store_true")
-    parser.add_argument("--m25", choices=("patrol", "crossing", "localization", "scan", "frame"))
-    parser.add_argument("--m26", choices=("patrol", "crossing", "scan", "crc", "crc_support", "soak"))
+    parser.add_argument("--m25", choices=("patrol",))
+    parser.add_argument("--m26", choices=("patrol",))
     parser.add_argument("--m32", choices=("complete", "stall", "crossing", "handoff", "crc", "mid", "blocked"))
     parser.add_argument("--m34", choices=("complete", "early", "frame", "scan", "disconnect", "crc"))
     parser.add_argument("--m35", choices=("handoff", "complete", "crc"))
@@ -304,7 +261,6 @@ if __name__ == "__main__":
     parser.add_argument("--root", type=Path)
     parser.add_argument("--bridge", type=Path)
     parser.add_argument("--data", type=Path, default=data)
-    parser.add_argument("--case", choices=("complete", "stall", "handoff"))
     parser.add_argument("--map", type=Path, default=data / "nav2_v3")
     parser.add_argument("--terrain", type=Path, default=data / "pair360_map_v3/derived/nav2_sim_nogo/sim_nogo.yaml")
     parser.add_argument("--serve", action="store_true")
@@ -327,13 +283,11 @@ if __name__ == "__main__":
     if args.m32 and (not args.campus or args.m24 or args.m25 or args.m26 or not args.root or not args.bridge
                      or (args.serve and args.m32 != "complete")):
         parser.error("M32 requires an isolated campus SIM and firmware bridge. Serve uses complete only.")
-    if args.m26 and (not args.campus or args.m24 or args.m25 or not args.root or not args.bridge
-                     or (args.serve and args.m26 != "patrol")):
-        parser.error("M26 requires an isolated campus SIM and firmware bridge. Serve uses patrol only.")
-    if args.m25 and (not args.campus or args.m24 or (args.serve and args.m25 != "patrol")):
-        parser.error("M25 requires a separate campus SIM. Interactive mode uses the patrol profile.")
-    if (args.m24 and (not args.campus or bool(args.case) == args.serve)) or (args.case and not args.m24):
-        parser.error("M24 requires campus SIM and either --serve or a test case")
+    if args.m24 or args.m25 or args.m26:
+        if not (args.campus and args.serve) or sum(map(bool, (args.m24, args.m25, args.m26))) != 1:
+            parser.error("Choose one interactive campus profile with --serve")
+        if args.m26 and (not args.root or not args.bridge):
+            parser.error("M26 requires the SIM root and firmware bridge")
     if not __debug__ or not 0 <= args.port <= 65535:
         parser.error("enable assertions and choose a valid loopback port")
     with ExitStack() as stack:

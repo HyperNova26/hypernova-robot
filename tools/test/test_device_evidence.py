@@ -6,8 +6,8 @@ import struct
 
 import pytest
 
-from m47_sim import hardware as hw
-from m47_sim.l3 import DRIVE_CASES, drive_evidence, observations, stream_evidence
+from hn_sim.replay import hardware as hw
+from hn_sim.replay.l3 import DRIVE_CASES, drive_evidence, observations, stream_evidence
 
 
 @pytest.fixture

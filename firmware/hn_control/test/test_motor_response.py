@@ -5,7 +5,7 @@ import struct
 import numpy as np
 import pytest
 
-from m23_motor import Motors
+from motor_peer import Motors
 
 
 # M22 thigh vectors, mirrored axes with identical output-side commands.
@@ -135,8 +135,8 @@ def test_reject_clock_reversal_and_inexact_measurements():
 def evaluate(n, modify=None):
     # Keep standalone wire-vector tests independent of the physics environment.
     from hn_policy.session import NOMINAL
-    from m23_audit import metrics
-    from m23_world import START, STEP
+    from motor_audit import metrics
+    from robot_world import START, STEP
 
     q = np.tile(NOMINAL, (n, 1))
     pose = np.zeros((n, 7))

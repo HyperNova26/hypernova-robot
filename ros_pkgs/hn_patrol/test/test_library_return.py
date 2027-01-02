@@ -10,8 +10,8 @@ from hn_patrol.energy import RESERVE
 from hn_patrol.engine import Observation, length
 from hn_patrol.route import CampusMap
 from hn_patrol.sim_mission import drawn_patrol
-from m33_corridor import offline_grid
-from m36_routes import campus_routes
+from sim_scenarios.pilot_corridor import offline_grid
+from sim_scenarios.patrol_routes import campus_routes
 
 
 @pytest.mark.parametrize("case", ["manual", "forward_closed", "continue", "auto", "pause"])

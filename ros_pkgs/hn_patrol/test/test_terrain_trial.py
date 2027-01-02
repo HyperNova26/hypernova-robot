@@ -5,7 +5,7 @@ import json
 import numpy as np
 import pytest
 
-from terrain_trial import check_contacts, configure
+from sim_scenarios.terrain_trial import check_contacts, configure
 
 
 mj = pytest.importorskip("mujoco")

@@ -60,7 +60,6 @@ class World:
         self.speed_scale = 1.
         self.grid_expired_during_step = False
         self.policy_input = (0., 0., 0.)
-        self.turn = None
         self.top_up = None
         if self.drive and self.inbox is None:
             # Keep the three state streams serviced even when physics uses
@@ -90,7 +89,7 @@ class World:
         if turn_first:
             if not self.drive or getattr(sensors, "scenario", None) != "route12":
                 raise ValueError("turn-first tracking requires the route12 rig")
-            from m36_route_odom import install
+            from sim_records.route_odometry import install
             install(self.node)
         self.driver = None
         self.campus_monitor = None
@@ -113,11 +112,7 @@ class World:
         stack.callback(self.clock.close)
         receiver = dict(run_id=run_id, mount_pos=gait.lidar.mount_pos if gait else (.2, 0., .1),
                         mount_rot=gait.lidar.mount_rot if gait else np.eye(3))
-        if gait and gait.trial and gait.trial.config.delay_ms:
-            from delay_trial import delayed_receiver
-            self.nav = delayed_receiver(GuardedSimNav, gait.trial.config.delay_ms, **receiver)
-        else:
-            self.nav = GuardedSimNav(**receiver)
+        self.nav = GuardedSimNav(**receiver)
         stack.callback(self.nav.close)
         if self.inbox is not None:
             self.nav.inbox = self.inbox
@@ -418,10 +413,6 @@ class World:
                     fault = self.blocked_reason = veto
                     self.driver.revoke()
                     self.freshness.revoked(veto)
-            if self.turn:
-                goal = self.driver.patrol.state["goal"] if self.driver else None
-                returning = phase == "NAV" and bool(goal) and goal["name"] == "HOME"
-                vx, vy, wz = self.turn.apply((vx, vy, wz), returning, self.lease_generation if self.driver else 0)
             self.policy_input = vx, vy, wz
             physical_fault = self._physics(t, self.policy_input, phase)
             # A rejected proposal uses stand. A fault discovered only after

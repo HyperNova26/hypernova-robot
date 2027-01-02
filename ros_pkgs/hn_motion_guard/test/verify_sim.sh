@@ -8,19 +8,14 @@ if [[ $# -gt 1 || ( $# -eq 1 && "$1" != "--physics" ) ]]; then
 fi
 
 pkg=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-root=$(git -C "$pkg" rev-parse --show-toplevel)
-revision=44c6847207db06d232d8eee19bccab473123f815
-git -C "$root" cat-file -e "$revision^{commit}" || {
-    echo "기준 커밋이 필요합니다. 저장소에서 git fetch origin main을 실행하십시오." >&2
-    exit 1
-}
+root=$(cd "$pkg/../.." && pwd)
 work=$(mktemp -d "${TMPDIR:-/tmp}/hn-guard.XXXXXXXX")
 echo "M1 build and logs: $work"
 paths=(ros_pkgs/hn_interfaces ros_pkgs/hn_robot_state policies/route_walk)
 if [[ ${1:-} == "--physics" ]]; then
     paths+=(tools/map/synthetic_hfield_scene.py policies/urdf_v1 description/hn_v1_hyper)
 fi
-git -C "$root" archive "$revision" "${paths[@]}" | tar -x -C "$work"
+python3 -B "$root/tools/sim_inputs.py" "$work" "${paths[@]}"
 cd "$work"
 
 source /opt/ros/jazzy/setup.bash

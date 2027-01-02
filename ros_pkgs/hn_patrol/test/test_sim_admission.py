@@ -13,7 +13,7 @@ import pytest
 import gait_assets as gait
 from hn_patrol.localization import ANGLES, MOUNT_X
 from hn_patrol.obstacle import CorridorGuard
-import m32_bundle as m
+import sim_bundle as m
 
 
 MESH = "collision/hip.stl"
@@ -156,8 +156,8 @@ def test_both_directions_use_body_coordinates(angle, distance, scale):
 
 @pytest.mark.parametrize("args", [("teleop",), ("crc", "patrol"), ("--serve", "scan"),
                                   ("--serve", "--port", "70000"), ("--m25",), ("--m24",)])
-def test_m26_bad_options_exit_before_build(args, tmp_path):
+def test_patrol_bad_options_exit_before_build(args, tmp_path):
     script = Path(__file__).with_name("verify_sim.sh")
-    outcome = subprocess.run(["/bin/bash", str(script), "--m26", *args],
+    outcome = subprocess.run(["/bin/bash", str(script), "--m36", *args],
                              env={"PATH": str(tmp_path)}, capture_output=True, timeout=3)
     assert outcome.returncode == 2 and b"Usage:" in outcome.stderr

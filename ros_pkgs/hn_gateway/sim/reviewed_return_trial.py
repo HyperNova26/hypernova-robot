@@ -9,9 +9,9 @@ from pathlib import Path
 import time
 from uuid import uuid4
 
-from m48_faults import prepare
-from m48_operator import RelayTrial, RemotePatrol
-from sim_http_trial import stopped, summary
+from trials.relay_faults import prepare
+from trials.relay_operator import RelayTrial, RemotePatrol
+from trials.sim_http_trial import stopped, summary
 
 
 def trial(op):

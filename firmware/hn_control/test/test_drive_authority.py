@@ -5,10 +5,10 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-import m26_loop as loop
+import drive_loop as loop
 from hn_policy.session import NOMINAL, Refused
-from m23_world import PERIOD, START, STEP
-from m26_loop import ZERO, Drive, StraightTrot
+from robot_world import PERIOD, START, STEP
+from drive_loop import ZERO, Drive, StraightTrot
 
 
 FORWARD, REVERSE = (.3, 0., 0.), (-.3, 0., 0.)

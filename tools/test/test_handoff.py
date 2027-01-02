@@ -9,7 +9,7 @@ import pytest
 
 from hn_patrol.engine import Observation, Patrol
 from hn_patrol.route import CampusMap
-from m6_sim.handoff import (CASES, Reading, Recovery, check_field, field_record, handoff,
+from hn_sim.fixtures.handoff import (CASES, Reading, Recovery, check_field, field_record, handoff,
                             run_scenarios, scenario)
 
 

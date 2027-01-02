@@ -272,7 +272,7 @@ outward = max(0, -hip)         # FR
 예를 들어 FL hip이 +300, FR hip이 −300이면 해당 앞다리 thigh의 명령 상한은 **905 mrad**다.
 906 mrad부터 위반한다. 뒤쪽 두 다리에는 이 연동식을 적용하지 않는다.
 12축 중 한 축이라도 누락·중복·초과되면 해당 명령 묶음 전체를 거부한다.
-[오프라인 검사기](../../tools/m18_joint_ranges.py)는 이 위치 조건만 평가하며 실제 MCU에 설치되는 코드가 아니다.
+[오프라인 검사기](../../tools/joint_ranges.py)는 이 위치 조건만 평가하며 실제 MCU에 설치되는 코드가 아니다.
 
 #### 원안과 반올림 결과
 
@@ -301,7 +301,7 @@ URDF에는 GO-M8010-6의 감속비 6.33, 종아리 벨트비 1:1, 출력축 기�
 Python 3.10 이상과 PyYAML 6으로 실행한다. 단위시험은 pytest를 사용한다. `W`는 `44c6847`의 고정 URDF와 [정책 정의](https://github.com/HyperNova26/hypernova-robot/blob/44c6847207db06d232d8eee19bccab473123f815/policies/urdf_v1/policy_io.yaml#L63-L90)가 들어 있는 소스 디렉터리다. ROS·장치·동역학 시뮬레이터는 실행하지 않는다.
 
 ```bash
-python3 -B tools/m18_joint_ranges.py --root "$W" --verify docs/architecture/m18-joint-ranges.json
+python3 -B tools/joint_ranges.py --root "$W" --verify docs/architecture/m18-joint-ranges.json
 HN_M18_ROOT="$W" python3 -B -m pytest -q -p no:cacheprovider tools/test/test_joint_ranges.py
 ```
 

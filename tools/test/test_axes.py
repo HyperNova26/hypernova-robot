@@ -4,7 +4,7 @@ import os
 
 import pytest
 
-from m6_sim.axes import _build, run_scenarios
+from hn_sim.fixtures.axes import _build, run_scenarios
 
 
 @pytest.fixture(scope="module")

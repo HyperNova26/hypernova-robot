@@ -14,8 +14,8 @@ import numpy as np
 import pytest
 
 from hn_patrol.blackbox import frame_at, history, pack_signals, page, path_for, summary
-from m36_blackbox import JointRecorder
-from sim_recorder import Recorder, _write, isolate_startup_heap
+from sim_records.joint_recorder import JointRecorder
+from sim_records.sim_recorder import Recorder, _write, isolate_startup_heap
 
 
 NAMES = tuple(f"joint_{i}" for i in range(12))
@@ -166,7 +166,7 @@ def test_plausible_axis_values_without_if12_wire_confirmation_are_not_feedback(t
     root = Path(__file__).resolve().parents[3]
     monkeypatch.syspath_prepend(str(root/"firmware/hn_control/sim"))
     monkeypatch.syspath_prepend(str(root/"runtime"))
-    from m38_feedback import decode_feedback
+    from if12_feedback import decode_feedback
     path = tmp_path/"patrol.db"
     with JointRecorder(path, "R7", NAMES, decode=decode_feedback) as log:
         capture(log, "unverified", 41)
@@ -182,7 +182,7 @@ def test_long_patrol_restores_only_its_own_startup_heap(monkeypatch, preexisting
     from types import SimpleNamespace
 
     calls = []
-    monkeypatch.setattr("sim_recorder.gc", SimpleNamespace(
+    monkeypatch.setattr("sim_records.sim_recorder.gc", SimpleNamespace(
         get_freeze_count=lambda: preexisting, collect=lambda: calls.append("collect"),
         freeze=lambda: calls.append("freeze"), unfreeze=lambda: calls.append("restore")))
     with pytest.raises(InterruptedError), ExitStack() as stack:
@@ -206,7 +206,7 @@ def _stalled(release, path, rows, ready):
 
 def test_real_writer_can_stall_for_a_burst_and_then_drain_in_order(tmp_path, monkeypatch):
     release = mp.get_context("spawn").Event()
-    monkeypatch.setattr("sim_recorder._write", partial(_stalled, release))
+    monkeypatch.setattr("sim_records.sim_recorder._write", partial(_stalled, release))
     path = tmp_path/"ticks.jsonl"
     # More bytes than the OS pipe can buffer. Never read until every sample
     # has been handed off by the producer, including the final STOP.

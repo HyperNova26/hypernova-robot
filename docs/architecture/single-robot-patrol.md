@@ -19,6 +19,19 @@
 | 모터와 안전 조건을 확인할 때 | [L3 관측·가상 제어](./l3-receiver.md) · [안전 제어](./firmware-system-acceptance.md#기동과-제어권) · [물리 차단 설계](./device-integration.md) |
 | 기능별 인수 기준을 확인할 때 | [F01~F20](./patrol-acceptance.md) · [이동 권한 결정](../decisions/0008-single-robot-motion-authority.md) · [장치 경계 결정](../decisions/0009-device-boundary.md) |
 
+## 코드 위치
+
+처음 실행할 때는 [순찰 화면](../../ros_pkgs/hn_patrol/sim/run.sh)과 [공통 검사](../../tools/verify_sim.py) 중 목적에 맞는 실행기를 고른다.
+환경 준비와 전체 명령은 [실행 안내](./simulation-guide.md)에 있다.
+
+| 작업 | 먼저 볼 폴더 | 관련 모의 실행과 검사 |
+| --- | --- | --- |
+| 펌웨어와 배선 | [공통 제어기](../../firmware/hn_control/src/) · [L3](../../firmware/hn_control/boards/l3/) · [PCBA·R7](../../firmware/hn_control/boards/pcba_r7/) | [가상 모터](../../firmware/hn_control/sim/) · [호스트 시험](../../firmware/hn_control/test/native/) · [ARM 시험](../../firmware/hn_control/test/arm/) |
+| 로봇 제어와 통신 | [호스트 제어](../../runtime/hn_runtime/) · [Jetson](../../runtime/jetson/) · [공통 통신](../../firmware/hn_link/) | [제어 시나리오](../../firmware/hn_control/test/control_trials/) · [수신 벤치](../../ros_pkgs/hn_device/test/bench/) |
+| 임무와 순찰 | [순찰 로직](../../ros_pkgs/hn_patrol/hn_patrol/) · [이동 허가](../../ros_pkgs/hn_motion_guard/src/) | [기체·센서](../../ros_pkgs/hn_patrol/sim/sim_models/) · [경로·상황](../../ros_pkgs/hn_patrol/sim/sim_scenarios/) · [기록·재생](../../ros_pkgs/hn_patrol/sim/sim_records/) |
+| 웹 관제와 중계 | [관제 API](../../ros_pkgs/hn_gateway/hn_gateway/) · [화면](../../ros_pkgs/hn_gateway/hn_gateway/static/) · [중계 서버](../../runtime/cloud/) | [운영자 동작](../../ros_pkgs/hn_gateway/sim/trials/) · [결과 대조](../../ros_pkgs/hn_gateway/sim/audits/) · [화면 검사](../../ros_pkgs/hn_gateway/test/web/) |
+| 통합 검증 | [기능별 도구](../../tools/hn_sim/) · [도구 단위 시험](../../tools/test/) | [시나리오](../../tools/hn_sim/scenarios/) · [기록 재생](../../tools/hn_sim/replay/) · [인수 평가](../../tools/hn_sim/acceptance/) |
+
 ## 현재 로컬 SIM의 실행 흐름
 
 1. **관제** · 노트북 웹과 로봇 측 클라이언트가 각각 [중계기](../../runtime/cloud/relay.py)에 연결한다.

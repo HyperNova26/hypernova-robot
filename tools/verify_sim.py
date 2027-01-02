@@ -11,8 +11,8 @@ import subprocess
 import sys
 import tempfile
 
-from m41_sim.safety import require, summarize
-from m47_sim import manifest
+from hn_sim.acceptance.safety import require, summarize
+from hn_sim.replay import manifest
 
 ROOT = Path(__file__).resolve().parents[1]
 FW = Path("firmware/hn_control/test")
@@ -37,10 +37,12 @@ QUICK = (
     CHECKS / "test_route12.py",
     CHECKS / "test_soak.py",
     CHECKS / "test_handoff.py",
+    CHECKS / "test_power_interlock.py",
+    CHECKS / "test_axes.py",
     CHECKS / "test_verify_sim.py",
     FW / "test_host_feedback.py",
     FW / "test_sim_workspace.py",
-    FW.parent / "m43_pins",
+    FW.parent / "boards/pcba_r7/pins",
     PATROL / "test_blackbox.py",
     PATROL / "test_control.py",
     PATROL / "test_control_delivery.py",
@@ -62,11 +64,11 @@ ASSETS = ("nav2_v3/map.yaml", "nav2_v3/map.png", "nav2_v3/keepout_mask.yaml", "n
 
 
 def preflight(full, env, l3=False):
-    commands = ["cc", "node", "bash"]
+    commands = ["cc", "g++", "node", "bash"]
     modules = ["pytest", "numpy", "scipy", "PIL", "yaml"]
     missing = []
     if full:
-        commands += ["git", "openssl", "ffmpeg", "ffprobe", "cmake", "colcon", "g++", "arm-none-eabi-gcc", "arm-none-eabi-ld",
+        commands += ["git", "openssl", "ffmpeg", "ffprobe", "cmake", "colcon", "arm-none-eabi-gcc", "arm-none-eabi-ld",
                      "arm-none-eabi-objcopy", "arm-none-eabi-nm", "arm-none-eabi-readelf"]
         modules += ["mujoco", "unicorn"]
         if not 1 <= int(env["ROS_DOMAIN_ID"]) <= 92:
@@ -81,7 +83,7 @@ def preflight(full, env, l3=False):
             missing.append(f"Git reference {SOURCE} and its assets (fetch main with history)")
         if l3:
             sys.path.insert(0, str(ROOT / FW.parent))
-            from m46_pins.generate import COMMIT, SOURCE as netlist
+            from boards.l3.pins.generate import COMMIT, SOURCE as netlist
             commands += ["qemu-aarch64", env.get("HN_AARCH64_CC") or "aarch64-linux-gnu-gcc"]
             if shutil.which("git") and subprocess.run(
                     ["git", "cat-file", "-e", f"{COMMIT}:{netlist}"], cwd=ROOT, stderr=subprocess.DEVNULL).returncode:
@@ -157,21 +159,21 @@ def run(out, env, full, l3=False):
     step("quick", sys.executable, "-B", "-m", "pytest", "-p", "no:cacheprovider", "-q",
          "--deselect=ros_pkgs/hn_patrol/test/test_engine.py::test_v3_sequential_with_charging",
          *QUICK, extra=extra)
-    step("web", "node", "--test", *sorted((ROOT / GATEWAY).glob("test_*.mjs")))
+    step("web", "node", "--test", *sorted((ROOT / GATEWAY).glob("web/test_*.mjs")))
     if full:
         pin("quick.log", "web.log")
-        step("operators", sys.executable, "-B", "tools/m34_ops/verify.py", "--output", out/"ops.json")
+        step("operators", sys.executable, "-B", "tools/hn_sim/operators/verify.py", "--output", out/"ops.json")
         pin("ops.json", "operators.log")
-        step("localization", sys.executable, "-B", "tools/m34_localization/verify.py",
+        step("localization", sys.executable, "-B", "tools/hn_sim/localization/verify.py",
              "--data", env["HN_DATA_DIR"], "--output", out/"localization.json")
         pin("localization.json", "localization.log")
         cloud = env.get("HN_CLOUD_PYTHON") or env.get("HN_ACTOR_PYTHON") or "python3"
         step("wss", cloud, "-B", "-m", "unittest", "discover", "-s", "runtime/cloud/test", "-v")
         pin("wss.log")
         for name in ("crash", "charge"):
-            step(name, sys.executable, "-B", f"tools/m48_sim/{name}.py", "--out", out/f"{name}.json")
+            step(name, sys.executable, "-B", f"tools/hn_sim/scenarios/{name}.py", "--out", out/f"{name}.json")
             pin(f"{name}.log", f"{name}.json")
-        step("campus", sys.executable, "-B", "tools/m48_sim/campus.py",
+        step("campus", sys.executable, "-B", "tools/hn_sim/scenarios/campus.py",
              "--data", env["HN_DATA_DIR"], "--out", out/"campus.json")
         pin("campus.log", "campus.json")
         step("firmware", "bash", FW / "verify_runtime.sh", "--contracts", "--arm")
@@ -186,12 +188,12 @@ def run(out, env, full, l3=False):
                           ASAN_OPTIONS="detect_leaks=0:halt_on_error=1", UBSAN_OPTIONS="halt_on_error=1")
         for mode in ("native", "sanitized"):
             name = "device" if mode == "native" else "device-sanitized"
-            step(name, sys.executable, "-B", "tools/m48_sim/device.py", "--bridge",
+            step(name, sys.executable, "-B", "tools/hn_sim/scenarios/device.py", "--bridge",
                  build/mode/"loop_bridge", "--output", out/f"{name}.json", extra=bridge_env)
             pin(f"{name}.log", f"{name}.json")
         require((out/"device.json").read_bytes() == (out/"device-sanitized.json").read_bytes(),
                 "device restart sanitizer mismatch")
-        step("patrol", sys.executable, "-B", "tools/m48_sim/soak_monitor.py",
+        step("patrol", sys.executable, "-B", "tools/hn_sim/scenarios/soak_monitor.py",
              "--out", out/"monitor.json", "--", "bash", PATROL / "verify_sim.sh", "--m48")
         pin("monitor.json")
         patrol = single_build(out, "m36")
@@ -206,12 +208,12 @@ def run(out, env, full, l3=False):
                     pin(f"{build}/{mode}/{program}")
                 pin(f"{build}/{mode}/vectors.bin", f"{build}/{mode}/*.jsonl")
         bus = patrol / "recover/bus.jsonl.gz"
-        step("observer", "bash", "tools/m43_sim/verify_sim.sh", out / "observer", bus)
+        step("observer", "bash", "tools/hn_sim/observer/verify_sim.sh", out / "observer", bus)
         pin("observer.log", "observer/*.json", "observer/reports/*", "observer/arm/**/*",
             "observer/bundles/**/*", "observer/replay/bench.json", "observer/replay/captures*",
             "observer/replay/captures/*", "observer/replay/arm/passive.o")
         if l3:
-            step("l3", "bash", "tools/m46_sim/verify_sim.sh", out/"l3", bus)
+            step("l3", "bash", "tools/hn_sim/l3/verify_sim.sh", out/"l3", bus)
             if (out/"l3/rx/report.json").is_file():
                 pin("l3/rx/*")
             pin("l3.log", "l3/L3/*", "l3/arm/*", "l3/jetson/*.json", "l3/pins/*", "l3/*",

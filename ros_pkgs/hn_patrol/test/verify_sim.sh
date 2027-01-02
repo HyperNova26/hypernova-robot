@@ -13,22 +13,9 @@ for arg in "$@"; do
 done
 usage() {
     echo "       For --m36, --m42, --m48 or --route12, prefix with [--board R7|L3_SIM] [--policy CampusTrot|OmniTrot|HYPER4999]" >&2
-    echo "Usage: bash test/verify_sim.sh [--mock|--physics|--web|--gait|--gait-stress [localization|crossing|library]|--serve [--port PORT]|--campus [--serve [--port PORT]]]" >&2
-    echo "       bash test/verify_sim.sh --gait-repeat [compound|patrol [2-9]|library [2-9]]" >&2
-    echo "       bash test/verify_sim.sh --gait-robust [baseline|friction|payload|gyro13|gyro37|delay20|delay120|combined13|combined37|library]" >&2
-    echo "       bash test/verify_sim.sh --gait-timing [delay20|delay120|combined13|library]" >&2
-    echo "       bash test/verify_sim.sh --gait-settle [library|combined13|delay20|delay120 [5|10|25 [1-9]]]" >&2
-    echo "       bash test/verify_sim.sh --gait-turn [library|combined13|delay20|delay120 [1-9]]" >&2
-    echo "       bash test/verify_sim.sh --gait-refine [library|combined13|delay20|delay120 [1-9]]" >&2
-    echo "       bash test/verify_sim.sh --gait-fastdds [delay20|combined13|delay120|library [1-4]]" >&2
-    echo "       bash test/verify_sim.sh --gait-fresh [combined13|delay20|delay120|library|gap|edge [1-4]]" >&2
-    echo "       bash test/verify_sim.sh --gait-queue [complete|stall [1-4]]" >&2
-    echo "       bash test/verify_sim.sh --m24 [complete|stall|handoff|--serve [--port PORT]]" >&2
-    echo "       bash test/verify_sim.sh --m25 [patrol|crossing|localization|scan|frame|--serve [--port PORT]]" >&2
-    echo "       bash test/verify_sim.sh --m26 [patrol|crossing|scan|crc|soak|--serve [--port PORT]]" >&2
+    echo "Usage: bash test/verify_sim.sh [--mock|--physics|--web|--campus|--serve [--port PORT]]" >&2
     echo "       bash test/verify_sim.sh --m32 [complete|stall|mid|blocked|crossing|handoff|crc|--serve [--port PORT]]" >&2
     echo "       bash test/verify_sim.sh --m33 [pilot|freeze|disconnect|corridor] [--serve [--port PORT]]" >&2
-    echo "       bash test/verify_sim.sh --m27 [--driver PORT | --replay EVIDENCE M26_WORK SANITIZED_BRIDGE]" >&2
     echo "       bash test/verify_sim.sh --m34 [complete|early|frame|scan|disconnect|crc]" >&2
     echo "       bash test/verify_sim.sh --m35 [handoff|complete|crc]" >&2
     echo "       bash test/verify_sim.sh --m36 [patrol|blocked|stall|missing|return|--serve [--port PORT]]" >&2
@@ -36,7 +23,6 @@ usage() {
     echo "       bash test/verify_sim.sh --route12 [--remote|--serve [--port PORT]]" >&2
     echo "       bash test/verify_sim.sh --m48|--timing-probe|--final-veto-probe [deadline|revoked]" >&2
     echo "       bash test/verify_sim.sh --m42 [recover|mismatch|--serve [--port PORT]]" >&2
-    echo "       bash test/verify_sim.sh --m27-1" >&2
     exit 2
 }
 milestone=m5
@@ -107,18 +93,7 @@ elif [[ ${1:-} == --m38 || ${1:-} == --m39 ]]; then
     contracts=1
     set -- --m36 patrol
 fi
-if [[ ${1:-} == --m27 ]]; then
-    shift
-    exec bash "$(dirname "$0")/../../../tools/m27_sim/verify_sim.sh" "$@"
-fi
-fault_support=0
-if [[ ${1:-} == --m27-1 || ${1:-} == --m27.1 ]]; then
-    (( $# == 1 )) || usage
-    shift
-    milestone=m26
-    fault_support=1
-    trials=(patrol crossing scan crc crc_support)
-elif [[ ${1:-} == --m36 ]]; then
+if [[ ${1:-} == --m36 ]]; then
     shift
     milestone=m36
     trials=(patrol blocked stall missing return)
@@ -166,31 +141,6 @@ elif [[ ${1:-} == --m32 ]]; then
         trials=("$1")
         set --
     fi
-elif [[ ${1:-} == --m26 ]]; then
-    shift
-    milestone=m26
-    trials=(patrol crossing scan crc)
-    if (( $# )); then
-        [[ $# == 1 && $1 =~ ^(patrol|crossing|scan|crc|soak)$ ]] || usage
-        trials=("$1")
-        set --
-    fi
-elif [[ ${1:-} == --m25 ]]; then
-    shift
-    milestone=m25
-    trials=(patrol crossing localization scan frame)
-    if (( $# )); then
-        [[ $# == 1 && $1 =~ ^(patrol|crossing|localization|scan|frame)$ ]] || usage
-        trials=("$1")
-        set --
-    fi
-fi
-if [[ ${1:-} == --m24 ]]; then
-    shift
-    milestone=m24
-    m24_case=${1:-complete}
-    [[ $# -le 1 && $m24_case =~ ^(complete|stall|handoff)$ ]] || usage
-    set --
 fi
 if [[ ${1:-} == --campus ]]; then
     shift
@@ -200,123 +150,36 @@ fi
 case "${1:-}" in
   --mock|--physics|"") (( $# <= 1 )) || usage ;;
   --web) (( $# == 1 )) || usage; milestone=m8 ;;
-  --gait) (( $# == 1 )) || usage; milestone=m10; trials=(strict patrol stale) ;;
-  --gait-queue)
-    milestone=m20
-    trials=(complete stall)
-    repeats=${3-1}
-    wait_ticks=5
-    [[ $# -le 3 && $repeats =~ ^[1-4]$ ]] || usage
-    if (( $# > 1 )); then
-        [[ $2 == complete || $2 == stall ]] || usage
-        trials=("$2")
-    fi ;;
-  --gait-fastdds|--gait-fresh)
-    if [[ $1 == --gait-fresh ]]; then
-        milestone=m19
-        audit=freshness
-        trials=("${2-combined13}")
-    else
-        milestone=m18
-        audit=fastdds
-        trials=("${2-delay20}")
-    fi
-    pairs=${3-2}
-    [[ $# -le 3 && $pairs =~ ^[1-4]$ ]] || usage
-    [[ ${trials[0]} =~ ^(delay20|combined13|delay120|library)$ || ($milestone == m19 && ${trials[0]} =~ ^(gap|edge)$) ]] || usage
-    wait_ticks=5
-    repeats=$((2*pairs)) ;;
-  --gait-settle|--gait-turn|--gait-refine)
-    trials=("${2-library}")
-    if [[ $1 != --gait-settle ]]; then
-        audit=${1#--gait-}
-        if [[ $audit == refine ]]; then milestone=m17; else milestone=m16; fi
-        (( $# <= 3 )) || usage
-        wait_ticks=5
-        repeats=${3-2}
-    else
-        milestone=m15
-        wait_ticks=${3-5}
-        repeats=${4-2}
-        [[ $# -le 4 && $wait_ticks =~ ^(5|10|25)$ ]] || usage
-    fi
-    [[ ${trials[0]} =~ ^(library|combined13|delay20|delay120)$ && $repeats =~ ^[1-9]$ ]] || usage ;;
-  --gait-timing)
-    milestone=m14
-    trials=(delay20 delay120 combined13)
-    if (( $# > 1 )); then
-        [[ $# == 2 && $2 =~ ^(delay20|delay120|combined13|library)$ ]] || usage
-        trials=("$2")
-    fi ;;
-  --gait-robust)
-    milestone=m13
-    trials=(baseline friction payload gyro13 gyro37 delay20 delay120 combined13 combined37)
-    if (( $# > 1 )); then
-        [[ $# == 2 && $2 =~ ^(baseline|friction|payload|gyro13|gyro37|delay20|delay120|combined13|combined37|library)$ ]] || usage
-        trials=("$2")
-    fi ;;
-  --gait-repeat)
-    milestone=m12
-    trials=(compound patrol library)
-    if (( $# > 1 )); then
-        [[ $2 =~ ^(compound|patrol|library)$ ]] || usage
-        trials=("$2")
-    fi
-    if (( $# > 2 )); then
-        [[ $# == 3 && $2 != compound && $3 =~ ^[2-9]$ ]] || usage
-    fi ;;
-  --gait-stress)
-    milestone=m11
-    trials=(localization crossing library)
-    if (( $# > 1 )); then
-        [[ $# == 2 && $2 =~ ^(localization|crossing|library)$ ]] || usage
-        trials=("$2")
-    fi ;;
   *) usage ;;
 esac
 pkg=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-root=$(git -C "$pkg" rev-parse --show-toplevel)
+root=$(cd "$pkg/../.." && pwd)
 export PYTHONDONTWRITEBYTECODE=1
 gateway="$root/ros_pkgs/hn_gateway"
 . "$pkg/sim/sim_paths.sh"
 export PYTHONPATH="$root/runtime:$pkg:$pkg/sim:$gateway:$gateway/sim:${PYTHONPATH:-}"
 python3 -B -m pytest -p no:cacheprovider -q "$pkg/test" "$gateway/test"
-if [[ $milestone == m3[23456] ]]; then node "$gateway/test/test_console_controls.mjs"; fi
+if [[ $milestone == m3[23456] ]]; then node "$gateway/test/web/test_console_controls.mjs"; fi
 if [[ $milestone == m3[3456] ]]; then
-    node "$gateway/test/test_console_history.mjs"
-    node "$gateway/test/test_console_map.mjs"
+    node "$gateway/test/web/test_console_history.mjs"
+    node "$gateway/test/web/test_console_map.mjs"
 fi
 if [[ $milestone == m36 ]]; then
-    node "$gateway/test/test_console_recovery.mjs"
-    node "$gateway/test/test_report_client.mjs"
+    node "$gateway/test/web/test_console_recovery.mjs"
+    node "$gateway/test/web/test_report_client.mjs"
 fi
 if [[ ${1:-} == --mock ]]; then exit 0; fi
 
 base=${ROS_DOMAIN_ID:-91}
 if [[ ! $base =~ ^[1-9][0-9]?$ ]] || ((base > 96)); then
-    echo "Choose ROS_DOMAIN_ID from 1 to 96. Reserve one local domain for M8/M9, three consecutive for M10/M11, four for M5." >&2
+    echo "Choose ROS_DOMAIN_ID from 1 to 96. Reserve one local domain for web or campus checks, four for the default run." >&2
     exit 2
 fi
-declare -A runs=([compound]=1 [patrol]=5 [library]=3)
 stage=${milestone#m}
-# M24 and M25 use independent profiles of the planar campus graph.
-if [[ $milestone == m24 || $milestone == m25 ]]; then stage=9; fi
-if [[ $milestone == m26 || $milestone == m3[23456] ]]; then stage=10; fi
-if [[ ( $milestone == m2[56] || $milestone == m3[23456] ) && $# == 0 ]] && ((base + ${#trials[@]} - 1 > 99)); then
-    echo "Reserve ${#trials[@]} consecutive local ${milestone^^} domains ending at or before 99." >&2
-    exit 2
-fi
-if ((stage >= 12)); then
-    needed=${#trials[@]}
-    if [[ $milestone == m12 ]]; then
-        if (( $# == 3 )); then runs[$2]=$3; fi
-        needed=0
-        for trial in "${trials[@]}"; do needed=$((needed + runs[$trial])); done
-    elif ((stage >= 15)); then
-        needed=$((needed * repeats))
-    fi
-    if ((base + needed - 1 > 99)); then
-        echo "Reserve $needed consecutive local ${milestone^^} domains ending at or before 99." >&2
+if [[ $milestone == m3[23456] ]]; then
+    stage=10
+    if ((base + ${#trials[@]} - 1 > 99)); then
+        echo "Reserve ${#trials[@]} consecutive local ${milestone^^} domains ending at or before 99." >&2
         exit 2
     fi
 fi
@@ -324,227 +187,96 @@ hn_prepare_workspace "$@"
 if ((stage >= 10)); then
     export MUJOCO_GL=disable OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
     export_actor
-    if [[ $milestone == m26 || $milestone == m3[23456] ]]; then
-        fw="$root/firmware/hn_control/test"
-        TMPDIR="$work" bash "$fw/verify_sim.sh" | tee "$work/m22.log"
-        build=$(sed -n 's/^M22 build and reports: //p' "$work/m22.log")
-        export PYTHONPATH="$root/policies:$root/tools:$root/firmware/hn_control/sim:$fw:$root/ros_pkgs/hn_device/test:$PYTHONPATH"
-        tests=("$fw"/test_motor_response.py "$fw"/test_drive_authority.py "$fw"/test_passive_support.py)
-        if [[ $milestone == m3[23456] ]]; then
-            python3 -B "$pkg/sim/m32_bundle.py" "$work" --build "$build" "${manifest_args[@]}"
-            tests+=("$fw"/test_steering_gait.py)
-            if [[ $milestone == m3[3456] ]]; then
-                tests+=("$fw"/test_omni_gait.py)
-            fi
-            if [[ $milestone == m3[56] ]]; then
-                tests+=("$root"/runtime/test "$fw"/test_host_feedback.py "$fw"/test_policy_*.py "$root"/policies/hn_policy/test/test_*.py)
-            fi
-        fi
-        python3 -B -m pytest -p no:cacheprovider -q "${tests[@]}"
-        export ROS_DOMAIN_ID=$base
-        if (( contracts )); then
-            python3 -B "$pkg/sim/m38_guard_probe.py" | tee "$work/m38-guard.json"
-        fi
-        data=${HN_DATA_DIR:-"$HOME/hypernova-data"}
-        if [[ $milestone == m35 ]]; then
-            python3 -B "$fw/m35_trial.py" --root "$work" --data "$data" \
-                --bridge "$build/native/loop_bridge" --output "$work/policy.json"
-            ASAN_OPTIONS=detect_leaks=0 python3 -B "$fw/m35_trial.py" --root "$work" --data "$data" \
-                --bridge "$build/sanitized/loop_bridge" --output "$work/policy-sanitized.json"
-            cmp "$work/policy.json" "$work/policy-sanitized.json"
-        fi
-        console=(python3 -Bu "$gateway/sim/sim_console.py" --nav2 "$work/$nav" --campus
-            --map "$data/nav2_v3" --terrain "$data/pair360_map_v3/derived/nav2_sim_nogo/sim_nogo.yaml"
-            --root "$work" --data "$data" --bridge "$build/native/$bridge_name")
-        if (( route12 )); then
-            exec python3 -Bu "$root/tools/m48_sim/route12.py" --root "$work" --out "$work/route12" --data "$data" "${route_args[@]}"
-        fi
-        if (( remote )); then
-            console+=(--remote)
-        fi
-        if [[ $milestone == m33 ]]; then
-            ASAN_OPTIONS=detect_leaks=0 python3 -B "$fw/m33_drive_check.py" --root "$work" --data "$data" \
-                --build "$build" --output "$work/six-key"
-            python3 -B "$pkg/sim/m33_corridor.py" --data "$data" --output "$work/routes"
-        fi
-        audit=$milestone
-        audit_args=()
-        restart_args=()
-        if [[ $milestone == m36 ]]; then restart_args=(--m36); fi
-        if [[ $milestone == m3[45] ]]; then audit=m32; fi
-        if [[ $milestone == m35 ]]; then audit_args=(--m35); fi
-        for i in "${!trials[@]}"; do
-            trial=${trials[i]}
-            export ROS_DOMAIN_ID=$((base + i))
-            folder="$work/$trial"
-            if (( stability )) && [[ $trial == patrol ]]; then folder="$work/patrol-$((i+1))"; fi
-            mkdir "$folder"
-            "${console[@]}" --work "$folder" "--$milestone" "$trial" 2>&1 | tee "$folder/web.log"
-            if [[ $trial == soak ]]; then continue; fi
-            if (( recovery )) && [[ $trial == recover || $trial == mismatch ]]; then
-                ASAN_OPTIONS=detect_leaks=0 python3 -B "$gateway/sim/m42_audit.py" "$folder" \
-                    --root "$work" --data "$data" --bridge "$build/sanitized/$bridge_name" --case "$trial"
-                python3 -B "$gateway/sim/m34_restart.py" "$folder" --m42
-                continue
-            fi
-            ASAN_OPTIONS=detect_leaks=0 python3 -B "$gateway/sim/${audit}_audit.py" "$folder" \
-                --root "$work" --data "$data" --bridge "$build/sanitized/$bridge_name" "${audit_args[@]}"
-            if [[ $milestone == m3[456] ]]; then
-                python3 -B "$gateway/sim/m34_restart.py" "$folder" "${restart_args[@]}"
-            fi
-        done
-        if (( remote )); then
-            # No parallel Nav2 graphs or injected failures in nominal replays.
-            for fault in auto position manual; do
-                case_name=patrol
-                if [[ $fault == position ]]; then case_name=recover; fi
-                folder="$work/link-$fault"
-                mkdir "$folder"
-                "${console[@]}" --work "$folder" --m36 "$case_name" --interrupt "$fault" 2>&1 | tee "$folder/web.log"
-            done
-        fi
-        if (( stability )); then
-            python3 -B "$gateway/sim/m40_stability.py" "$work"
-        fi
-        if (( fault_support )); then
-            support=(python3 -Bu "$fw/m271_trial.py" --root "$work" --data "$data" --output "$work/m271.json")
-            "${support[@]}" --bridge "$build/native/loop_bridge"
-            ASAN_OPTIONS=detect_leaks=0 "${support[@]}" --bridge "$build/sanitized/loop_bridge" --replay
-            echo "M27.1 matching native and ASan/UBSan evidence: $work/m271.json"
-        fi
-        exit
+    fw="$root/firmware/hn_control/test"
+    TMPDIR="$work" bash "$fw/verify_sim.sh" | tee "$work/m22.log"
+    build=$(sed -n 's/^M22 build and reports: //p' "$work/m22.log")
+    export PYTHONPATH="$root/policies:$root/tools:$root/firmware/hn_control/sim:$fw:$root/ros_pkgs/hn_device/test:$PYTHONPATH"
+    tests=("$fw"/test_motor_response.py "$fw"/test_drive_authority.py "$fw"/test_passive_support.py)
+    python3 -B "$pkg/sim/sim_bundle.py" "$work" --build "$build" "${manifest_args[@]}"
+    tests+=("$fw"/test_steering_gait.py)
+    if [[ $milestone == m3[3456] ]]; then
+        tests+=("$fw"/test_omni_gait.py)
     fi
-    if [[ $milestone == m1[89] ]]; then
-        # Reverse the first mode of every other pair.
-        modes=(sync async async sync)
+    if [[ $milestone == m3[56] ]]; then
+        tests+=("$root"/runtime/test "$fw"/test_host_feedback.py "$fw"/test_policy_*.py "$root"/policies/hn_policy/test/test_*.py)
     fi
-    failed=0
-    queue_records=()
-    for trial in "${trials[@]}"; do
-        count=1
-        args=(--case "$trial" --tracking reference)
-        if [[ $milestone == m12 ]]; then
-            args=(--case "$trial" --tracking margin)
-            count=${runs[$trial]}
-        elif ((stage >= 13)); then
-            route=patrol
-            if [[ $trial == library ]]; then route=library; fi
-            disturbance=$trial
-            freshness=latest
-            if [[ $milestone == m20 ]]; then
-                disturbance=combined13
-            elif [[ $milestone == m19 && $trial == gap ]]; then
-                disturbance=combined13
-                freshness=gap
-            elif [[ $milestone == m19 && $trial == edge ]]; then
-                disturbance=delay120
-                freshness=edge
-            fi
-            args=(--case "$route" --tracking margin --disturbance "$disturbance")
-            if [[ $milestone != m13 ]]; then args+=(--timing); fi
-            if ((stage >= 15)); then
-                args+=(--settle-wait "$wait_ticks")
-                if ((stage >= 16)); then args+=(--turn); fi
-                if ((stage >= 17)); then args+=(--refine); fi
-                if [[ $milestone == m20 ]]; then
-                    args+=(--fastdds sync --freshness latest --queue-case "$trial")
-                fi
-                count=$repeats
-            fi
-        fi
-        records=()
-        for ((i=1; i<=count; i++)); do
-            out="$work/$trial"
-            run_args=("${args[@]}")
-            if [[ $milestone == m1[89] ]]; then
-                mode=${modes[(i-1)%4]}
-                pair=$(((i+1)/2))
-                out="$out-$mode-$pair"
-                run_args+=(--fastdds "$mode")
-                if [[ $milestone == m19 ]]; then run_args+=(--freshness "$freshness"); fi
-                if [[ $mode == sync ]]; then
-                    export RMW_FASTRTPS_PUBLICATION_MODE=SYNCHRONOUS
-                else
-                    export RMW_FASTRTPS_PUBLICATION_MODE=ASYNCHRONOUS
-                fi
-            elif ((count > 1 || stage >= 15)); then
-                out="$out-$i"
-            fi
-            mkdir "$out"
-            records+=("$out")
-            export ROS_DOMAIN_ID=$base ROS_LOG_DIR="$out/ros-log" ROS_HOME="$out/ros-home"
-            base=$((base+1))
-            if python3 -Bu "$pkg/sim/campus_gait.py" --root "$work" --work "$out" \
-                --data "${HN_DATA_DIR:-$HOME/hypernova-data}" "${run_args[@]}" >"$out/log" 2>&1 &&
-                grep '^PASS' "$out/log"; then
-                echo "${milestone^^} report: $out/result.json"
-            else
-                status=$?
-                tail -40 "$out/log" >&2
-                if ((status >= 128 || stage < 12)); then exit "$status"; fi
-                # Preserve the whole preselected batch, including holds and incomplete logs.
-                failed=1
-            fi
-        done
-        if [[ $milestone == m20 ]]; then
-            queue_records+=("${records[@]}")
-        elif [[ $milestone == m1[6-9] ]]; then
-            python3 -B "$pkg/sim/${audit}_audit.py" --name "$trial" "${records[@]}" >"$work/$audit.json" || failed=1
-            echo "${milestone^^} report: $work/$audit.json"
-        elif [[ $milestone == m15 ]]; then
-            python3 -B "$pkg/sim/settle_audit.py" --name "$trial" --wait-ticks "$wait_ticks" \
-                "${records[@]}" >"$work/settle.json" || failed=1
-            echo "M15 report: $work/settle.json"
-        elif ((count > 1)); then
-            summary="$work/${trial}_summary.json"
-            python3 -B "$pkg/sim/repeat_audit.py" --case "$trial" "${records[@]}" >"$summary" || {
-                status=$?
-                if ((status >= 128)); then exit "$status"; fi
-                failed=1
-            }
-            echo "M12 batch report: $summary"
-        fi
-    done
-    if [[ $milestone == m13 ]]; then
-        python3 -B "$pkg/sim/robustness_audit.py" "$work" "${trials[@]}" >"$work/robustness.json" || failed=1
-        echo "M13 report: $work/robustness.json"
-    elif [[ $milestone == m14 ]]; then
-        python3 -B "$pkg/sim/robustness_audit.py" --timing "$work" "${trials[@]}" >"$work/timing.json" || failed=1
-        echo "M14 report: $work/timing.json"
-    elif [[ $milestone == m20 ]]; then
-        python3 -B "$pkg/sim/queue_audit.py" "${queue_records[@]}" >"$work/queue.json" || failed=1
-        echo "M20 report: $work/queue.json"
-    fi
-    exit "$failed"
-fi
-if [[ $milestone == m25 ]]; then
+    python3 -B -m pytest -p no:cacheprovider -q "${tests[@]}"
     export ROS_DOMAIN_ID=$base
+    if (( contracts )); then
+        python3 -B "$pkg/sim/guard_probe.py" | tee "$work/m38-guard.json"
+    fi
     data=${HN_DATA_DIR:-"$HOME/hypernova-data"}
+    if [[ $milestone == m35 ]]; then
+        python3 -B "$fw/control_trials/policy_trial.py" --root "$work" --data "$data" \
+            --bridge "$build/native/loop_bridge" --output "$work/policy.json"
+        ASAN_OPTIONS=detect_leaks=0 python3 -B "$fw/control_trials/policy_trial.py" --root "$work" --data "$data" \
+            --bridge "$build/sanitized/loop_bridge" --output "$work/policy-sanitized.json"
+        cmp "$work/policy.json" "$work/policy-sanitized.json"
+    fi
     console=(python3 -Bu "$gateway/sim/sim_console.py" --nav2 "$work/$nav" --campus
-        --map "$data/nav2_v3" --terrain "$data/pair360_map_v3/derived/nav2_sim_nogo/sim_nogo.yaml")
+        --map "$data/nav2_v3" --terrain "$data/pair360_map_v3/derived/nav2_sim_nogo/sim_nogo.yaml"
+        --root "$work" --data "$data" --bridge "$build/native/$bridge_name")
+    if (( route12 )); then
+        exec python3 -Bu "$root/tools/hn_sim/scenarios/route12.py" --root "$work" --out "$work/route12" --data "$data" "${route_args[@]}"
+    fi
+    if (( remote )); then
+        console+=(--remote)
+    fi
+    if [[ $milestone == m33 ]]; then
+        ASAN_OPTIONS=detect_leaks=0 python3 -B "$fw/control_trials/direction_check.py" --root "$work" --data "$data" \
+            --build "$build" --output "$work/six-key"
+        python3 -B "$pkg/sim/sim_scenarios/pilot_corridor.py" --data "$data" --output "$work/routes"
+    fi
+    case "$milestone" in
+        m33) audit=pilot ;;
+        m36) audit=patrol ;;
+        *)   audit=mission ;;
+    esac
+    audit_args=()
+    restart_args=()
+    if [[ $milestone == m36 ]]; then restart_args=(--m36); fi
+    if [[ $milestone == m35 ]]; then audit_args=(--m35); fi
     for i in "${!trials[@]}"; do
         trial=${trials[i]}
         export ROS_DOMAIN_ID=$((base + i))
-        mkdir "$work/$trial"
-        "${console[@]}" --work "$work/$trial" --m25 "$trial" 2>&1 | tee "$work/$trial/web.log"
-        python3 -B "$gateway/sim/m25_audit.py" "$work/$trial"
+        folder="$work/$trial"
+        if (( stability )) && [[ $trial == patrol ]]; then folder="$work/patrol-$((i+1))"; fi
+        mkdir "$folder"
+        "${console[@]}" --work "$folder" "--$milestone" "$trial" 2>&1 | tee "$folder/web.log"
+        if (( recovery )) && [[ $trial == recover || $trial == mismatch ]]; then
+            ASAN_OPTIONS=detect_leaks=0 python3 -B "$gateway/sim/audits/recovery_audit.py" "$folder" \
+                --root "$work" --data "$data" --bridge "$build/sanitized/$bridge_name" --case "$trial"
+            python3 -B "$gateway/sim/audits/restart_audit.py" "$folder" --m42
+            continue
+        fi
+        ASAN_OPTIONS=detect_leaks=0 python3 -B "$gateway/sim/audits/${audit}_audit.py" "$folder" \
+            --root "$work" --data "$data" --bridge "$build/sanitized/$bridge_name" "${audit_args[@]}"
+        if [[ $milestone == m3[456] ]]; then
+            python3 -B "$gateway/sim/audits/restart_audit.py" "$folder" "${restart_args[@]}"
+        fi
     done
+    if (( remote )); then
+        # No parallel Nav2 graphs or injected failures in nominal replays.
+        for fault in auto position manual; do
+            case_name=patrol
+            if [[ $fault == position ]]; then case_name=recover; fi
+            folder="$work/link-$fault"
+            mkdir "$folder"
+            "${console[@]}" --work "$folder" --m36 "$case_name" --interrupt "$fault" 2>&1 | tee "$folder/web.log"
+        done
+    fi
+    if (( stability )); then
+        python3 -B "$gateway/sim/audits/patrol_stability.py" "$work"
+    fi
     exit
 fi
-if [[ $milestone == m8 || $milestone == m9 || $milestone == m24 ]]; then
+if [[ $milestone == m8 || $milestone == m9 ]]; then
     export ROS_DOMAIN_ID=$base
     console=(python3 -Bu "$gateway/sim/sim_console.py" --nav2 "$work/$nav" --work "$work")
     report=web_trial
-    if [[ $milestone == m9 || $milestone == m24 ]]; then
+    if [[ $milestone == m9 ]]; then
         data=${HN_DATA_DIR:-"$HOME/hypernova-data"}
         console+=(--campus --map "$data/nav2_v3" --terrain "$data/pair360_map_v3/derived/nav2_sim_nogo/sim_nogo.yaml")
-        if [[ $milestone == m24 ]]; then
-            console+=(--m24)
-            "${console[@]}" --case "$m24_case" 2>&1 | tee "$work/web.log"
-            python3 -B "$gateway/sim/m24_audit.py" "$work"
-            echo "M24 report: $work/m24.json"
-            exit
-        fi
         report=campus_trial
     fi
     python3 -B "$gateway/test/ros_web_checks.py" -v

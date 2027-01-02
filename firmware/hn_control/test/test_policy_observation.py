@@ -9,9 +9,9 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-import m23_world
-from m23_world import PERIOD, START, World
-from m35_observation import Observations
+import robot_world
+from robot_world import PERIOD, START, World
+from policy_observation import Observations
 
 
 def frame(seq, payload, leg=None):
@@ -60,7 +60,7 @@ def at(world, seq):
 def world(monkeypatch):
     # The integrated SIM adapter runs here without the staged gait checkout,
     # firmware build or campus terrain.
-    monkeypatch.setattr(m23_world.mj, "mj_forward", lambda model, data: None)
+    monkeypatch.setattr(robot_world.mj, "mj_forward", lambda model, data: None)
     points = np.full((915, 3), np.inf)
     points[0] = [0., .3, 1.]
     lidar = SimpleNamespace(

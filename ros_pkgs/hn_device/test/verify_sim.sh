@@ -18,12 +18,7 @@ if [[ $# -gt 1 || ( $# -eq 1 && "$1" != "--physics" ) ]]; then
     exit 2
 fi
 pkg=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-root=$(git -C "$pkg" rev-parse --show-toplevel)
-revision=44c6847207db06d232d8eee19bccab473123f815
-git -C "$root" cat-file -e "$revision^{commit}" || {
-    echo "기준 커밋이 필요합니다. git fetch origin main으로 받으십시오." >&2
-    exit 1
-}
+root=$(cd "$pkg/../.." && pwd)
 if [[ ! $base =~ ^[1-9][0-9]?$ ]] || ((base > 83)); then
     echo "시험용 ROS_DOMAIN_ID 시작값은 1~83 중에 선택하십시오." >&2
     exit 2
@@ -37,7 +32,7 @@ fi
 if [[ $stage == M21 ]]; then
     paths+=(policies/urdf_v0 description/hn_v0_go2/hypernova_go2.urdf)
 fi
-git -C "$root" archive "$revision" "${paths[@]}" | tar -x -C "$work"
+python3 -B "$root/tools/sim_inputs.py" "$work" "${paths[@]}"
 cd "$work"
 source /opt/ros/jazzy/setup.bash
 export ROS_LOG_DIR="$work/ros-log" ROS_HOME="$work/ros-home"

@@ -9,7 +9,7 @@ import pytest
 
 from hn_patrol.obstacle import CorridorGuard
 from hn_patrol.route import STATION
-from moving_obstacle import HEIGHT, MovingObstacle, RADIUS, cylinder_ranges
+from sim_scenarios.moving_obstacle import HEIGHT, MovingObstacle, RADIUS, cylinder_ranges
 
 
 ANGLES = np.linspace(-math.pi, math.pi, 180, endpoint=False)

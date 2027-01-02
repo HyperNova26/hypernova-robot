@@ -8,9 +8,7 @@ HYPER 한 대의 대기열과 실행 기록을 관리합니다. **MOCK**은 ROS 
 노트북과 가상 기체가 각각 TLS 중계 서버에 연결합니다. 개인별 역할과 조종권을 확인하고, 모의 사건 전후 각 5초의 영상을 별도 HTTPS 연결로 전송합니다.
 기존 로컬 HTTP 서버의 공개 범위는 그대로입니다.
 
-[M10 캠퍼스 3D 보행 시험](../../docs/architecture/patrol-scenarios.md#기능별-시험-선택)은 같은 게이트웨이 API를 프로세스 내부에서 사용합니다.
-`--gait`는 HTTP 서버를 열지 않습니다. 보행 모델 고장 시 조종 응답이 유지돼도 시작·재개·귀환을 거절합니다.
-[M11 횡단 시험](../../docs/architecture/patrol-scenarios.md#기능별-시험-선택)에서도 같은 API를 사용합니다.
+[캠퍼스 12축 순찰](../../docs/architecture/simulation-guide.md#전정대-단거리부터-재현하기)은 보행 모델 고장 시 시작·재개·귀환을 거절합니다.
 위험을 감지하면 보류하고, 정지 및 통로 확인 전에는 일시정지로 화면 사유가 바뀌어도 재개와 귀환을 거절합니다.
 
 ## 수동 개입 후 귀환과 임무별 관절 기록
@@ -56,7 +54,7 @@ PYTHONPATH=runtime:ros_pkgs/hn_patrol:ros_pkgs/hn_patrol/sim:ros_pkgs/hn_gateway
 [모의 시험](../../docs/architecture/patrol-acceptance.md)에서 모터 응답 오류가 발생하면 축·다리 진단, 제동 응답 수, 기체 지지와 재출발 금지를 관제와 실행 이력에 함께 남깁니다.
 CAN 단절 중에는 마지막 정상 관측과 미확인을 구분합니다. 지지 판정은 시뮬레이션 전용입니다.
 
-[운영자와 회수 담당자의 상호 TLS 시험](../../tools/m34_ops/README.md)은 별도 루프백 MOCK 서버에서 진행합니다.
+[운영자와 회수 담당자의 상호 TLS 시험](../../tools/hn_sim/operators/README.md)은 별도 루프백 MOCK 서버에서 진행합니다.
 기본 로컬 HTTP 관제에는 인증서가 적용되지 않습니다. 외부망에 노출하지 마세요.
 
 ## M33 순찰 운용

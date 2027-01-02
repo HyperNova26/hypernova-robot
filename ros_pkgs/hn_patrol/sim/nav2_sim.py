@@ -29,7 +29,7 @@ def launch(stack, params, scratch, run_id, *, managed_shutdown=False, campus_dir
     if turn_first and reversible:
         raise ValueError("choose one integrated path follower")
     if turn_first:
-        from m36_route_odom import TOPIC
+        from sim_records.route_odometry import TOPIC
         controller["odom_topic"] = TOPIC
     if reversible or turn_first:
         if not crossing or not campus_dir or gait:

@@ -4,17 +4,17 @@ from collections import Counter
 from pathlib import Path
 import sys
 
-from m41_sim.evaluate import check_sources, localization, ops_gate, sim_only
-from m41_sim.safety import check_physical_evidence, require, summarize
-from m47_sim import hardware
-from m48_sim import evidence as restart_evidence, remote_evidence
-from m47_sim.features import features
-from m47_sim.records import equal, read
-from m47_sim.replay import CASES, replay
+from hn_sim.acceptance.evaluate import check_sources, localization, ops_gate, sim_only
+from hn_sim.acceptance.safety import check_physical_evidence, require, summarize
+from hn_sim.replay import hardware
+from hn_sim.scenarios import evidence as restart_evidence, remote_evidence
+from hn_sim.replay.features import features
+from hn_sim.replay.records import equal, read
+from hn_sim.replay.replay import CASES, replay
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ros_pkgs/hn_patrol/sim"))
 from gait_assets import SOURCE
-from m32_bundle import DDS, sha
+from sim_bundle import DDS, sha
 
 
 def read_sim(path):
@@ -72,8 +72,8 @@ def boundaries(root, patrol):
             and guard["diagnostic_grants"] == guard["nonzero"] == 0
             and min(guard["decisions"], guard["velocity_samples"]) > 0, "guard probe")
     ops, loc = read_sim(root/"ops.json"), read_sim(root/"localization.json")
-    for report, module in ((ops, "m34_ops"), (loc, "m34_localization")):
-        require(f"tools/{module}/verify.py" in report["sources"], "missing trial source")
+    for report, module in ((ops, "operators"), (loc, "localization")):
+        require(f"tools/hn_sim/{module}/verify.py" in report["sources"], "missing trial source")
         check_sources(report)
     ops_gate(ops)
     return dict(guard=guard, operator_checks=len(ops["checks"]), localization=localization(loc))
@@ -130,7 +130,7 @@ def evaluate(firmware, patrol, observer, *, data, l3=False):
     matrix["F12"]["evidence"]["attended_campus_mock"] = controls["restart"]["campus"]
     matrix["F16"]["evidence"]["grid_search"] = dict(source="localization.json", **controls["localization"])
     if l3:
-        from m47_sim.l3 import verify
+        from hn_sim.replay.l3 import verify
         shared["l3"] = verify(root/"l3", patrol/"recover/bus.jsonl.gz", cases["recover"]["steps"])
         matrix["F20"]["evidence"]["l3"] = shared["l3"]
     require(set(matrix) == {f"F{i:02}" for i in range(1, 21)} and matrix["F15"]["verdict"] == safety["f15"]

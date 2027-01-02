@@ -7,7 +7,7 @@ import pytest
 
 from hn_patrol.control import motion_budget
 from hn_patrol.velocity_lease import sample_once
-from m48_sim.route12_timing import ObserverGap, Timing, budget, interval_parts, reproduced
+from hn_sim.scenarios.route12_timing import ObserverGap, Timing, budget, interval_parts, reproduced
 
 
 NOW = 1000_000_001
@@ -47,7 +47,7 @@ def test_probe_only_drops_same_owner_forward_observations(monkeypatch, change):
         def _decision(self, msg):
             delivered.append(msg.seq)
 
-    monkeypatch.setattr("m48_sim.route12_timing.time.monotonic_ns", lambda: NOW)
+    monkeypatch.setattr("hn_sim.scenarios.route12_timing.time.monotonic_ns", lambda: NOW)
     gap = ObserverGap()
     gap.owner, gap.until_ns = (4, 2), NOW+1
     d = gap.observer(Observer)()
@@ -315,9 +315,9 @@ def test_callback_receipt_controls_the_gap_even_when_delivered_later(monkeypatch
     d = gap.observer(Reader)()
     world = SimpleNamespace(driver=d, drive=SimpleNamespace(command=MOVE, evidence=dict(grant_seq=1)),
                             timing=SimpleNamespace(counts=dict(commits=50)), steps=123)
-    monkeypatch.setattr("m48_sim.route12_timing.time.monotonic_ns", lambda: 1000*MS)
+    monkeypatch.setattr("hn_sim.scenarios.route12_timing.time.monotonic_ns", lambda: 1000*MS)
     gap.arm(world)
-    monkeypatch.setattr("m48_sim.route12_timing.time.monotonic_ns", lambda: 1100*MS)
+    monkeypatch.setattr("hn_sim.scenarios.route12_timing.time.monotonic_ns", lambda: 1100*MS)
     for seq, at in enumerate((999, 1000, 1079, 1080), 2):
         msg = SimpleNamespace(seq=seq, active=True, mode=1, AUTO=1, issued_ms=at, run_id=7, generation=2,
                               twist=SimpleNamespace(linear=SimpleNamespace(x=.45, y=0.)))

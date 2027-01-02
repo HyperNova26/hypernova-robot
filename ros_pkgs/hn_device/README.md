@@ -30,7 +30,7 @@ bash ros_pkgs/hn_device/test/verify_sim.sh --physics
 ~~~
 
 - Linux, ROS 2 Jazzy, Fast DDS, colcon, CMake 3.19 이상, C++17, Python 3.12와 ament gtest·pytest가 필요합니다.
-- [기준 커밋 44c6847](https://github.com/HyperNova26/hypernova-robot/tree/44c6847207db06d232d8eee19bccab473123f815)의 `hn_interfaces`를 임시 경로에 추출합니다. 객체가 없으면 `git fetch origin main`으로 받습니다.
+- [기준 커밋 44c6847](https://github.com/HyperNova26/hypernova-robot/tree/44c6847207db06d232d8eee19bccab473123f815)의 `hn_interfaces`를 임시 경로에 추출합니다. Git 이력이 없으면 [ZIP 안의 기준 파일을 검사](../../docs/architecture/simulation-guide.md#기준-코드)합니다.
 - 빌드할 때 [평지용 관절 기준 v0.1](../../policies/hyper/joint_limits_v0.1.json)을 읽습니다. 이 파일과 M1·M2·M3 패키지가 같은 저장소에 있어야 합니다.
 - `--physics`는 [M2 실행 환경](../hn_device_protocol/README.md)의 MuJoCo 3.12.0, NumPy, PyYAML, torch가 필요합니다. torch가 별도 환경이면 `HN_ACTOR_PYTHON`으로 그 환경의 Python을 지정합니다.
 - 스크립트는 로컬 검색과 `rmw_fastrtps_cpp`를 사용합니다. M3 시험은 기본 도메인 70부터 시나리오별로 하나씩 최대 93까지 사용합니다. `ROS_DOMAIN_ID`로 시작 번호를 바꿀 수 있습니다. 다른 로봇·브리지와 분리된 도메인에서 실행합니다.

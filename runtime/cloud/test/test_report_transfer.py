@@ -33,7 +33,7 @@ class Reports(CloudFixture):
     async def test_operator_and_observer_get_only_the_exact_run_and_cycle(self):
         from types import SimpleNamespace as Record
         with patch.object(sys, "path", [str(PKGS/"hn_patrol"/"sim"), *sys.path]):
-            from m36_blackbox import JointRecorder
+            from sim_records.joint_recorder import JointRecorder
         values = [i/100 for i in range(12)]
         drive = Record(world=Record(drives=Record(target=Record(tolist=lambda: values))),
                        report=dict(ok=True, valid=True, confirmed=7, applied=7, sample_ms=800,

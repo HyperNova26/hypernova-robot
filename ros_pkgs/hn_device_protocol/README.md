@@ -17,7 +17,7 @@ bash ros_pkgs/hn_device_protocol/test/verify_sim.sh
 ~~~
 
 [검증 스크립트](./test/verify_sim.sh)는 [기준 커밋 44c6847](https://github.com/HyperNova26/hypernova-robot/tree/44c6847207db06d232d8eee19bccab473123f815)의
-`hn_interfaces`를 임시 작업 경로에 추출하고 현재 패키지와 함께 빌드합니다. 해당 Git 객체가 없으면 먼저 `git fetch origin main`으로 받습니다.
+`hn_interfaces`를 임시 작업 경로에 추출하고 현재 패키지와 함께 빌드합니다. Git 이력이 없으면 [ZIP 안의 기준 파일을 검사](../../docs/architecture/simulation-guide.md#기준-코드)합니다.
 로컬 브랜치를 전환하지 않습니다. 출력 첫 줄의 경로에 빌드 결과와 `build/hn_device_protocol/test_results/`가 남습니다.
 
 ### MuJoCo 보행 기록을 포함하는 시험

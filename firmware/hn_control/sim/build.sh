@@ -39,10 +39,10 @@ hn_build_bridges() {
 }
 
 hn_prepare_motor() {
-    local root=$1 work=$2 revision=44c6847207db06d232d8eee19bccab473123f815
+    local root=$1 work=$2
     local motor=firmware/nucleo-g474-motor-test
     local -a pinned=("$motor/include/go_m8010.h" "$motor/src/go_m8010.c" "${@:3}")
-    git -C "$root" archive "$revision" "${pinned[@]}" | tar -x -C "$work"
+    python3 -B "$root/tools/sim_inputs.py" "$work" "${pinned[@]}"
     (cd "$work" && sha256sum "${pinned[@]}" > go.sha256)
 }
 
@@ -52,7 +52,7 @@ if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
         echo "Usage: bash firmware/hn_control/sim/build.sh" >&2
         exit 2
     fi
-    root=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
+    root=$(cd "$(dirname "$0")/../../.." && pwd)
     work=$(hn_new_sim_workspace m22)
     echo "M22 build and reports: $work"
     hn_prepare_motor "$root" "$work"

@@ -11,27 +11,27 @@ Jetson용 Linux ARM64 수신기가 이를 해석한다. 한 다리만 확인할 
 
 ## 관측과 가상 제어
 
-2027-01-02 · `aaabf8d` 이후 보강. [L3 전용 검사](../../tools/m46_sim/README.md)의 기본 빌드는 두 경로로 나뉜다.
+2027-01-02 · `aaabf8d` 이후 보강. [L3 전용 검사](../../tools/hn_sim/l3/README.md)의 기본 빌드는 두 경로로 나뉜다.
 
 | 프로그램 | 역할 | 확인 결과 |
 | --- | --- | --- |
 | 수신 전용 `0x83` | GO 응답 → 가상 Cortex-M4 → IF-12 → ARM64 수신기 | MCU 부적합 입력 28종 거부. 각 호스트 빌드에서 기록 90건, 스트림 25건 검사 |
 | 제어 SIM `0x84` | ARM64 목표·허가 → IF-12 → 가상 Cortex-M4 → GO 요청·응답 → 적용 확인 | 제어·정지·무응답·전원·잘못된 입력·이전 세션 등 20개 시나리오 통과 |
 
-[제어기](../../firmware/hn_control/m46_arm/drive_sim.c)는 가상 메모리에서 기존 펌웨어를 호출한다.
+[제어기](../../firmware/hn_control/boards/l3/arm/drive_sim.c)는 가상 메모리에서 기존 펌웨어를 호출한다.
 [Jetson 어댑터](../../runtime/jetson/l3/sim_adapter.c)는 로컬 파이프만 사용한다.
 관측 이미지와 제어 이미지의 식별자가 다르고, 두 빌드 설정을 동시에 지정하면 컴파일을 거부한다.
 제어 시험 파일은 수신 전용 실행 묶음에 포함되지 않는다. 두 이미지 모두 물리 송신은 0건이다.
 
 초기 단거리 순찰의 R7 기록 4,907주기를 두 경로에 입력했다. 각각 축 관측 58,884개와 모터 명령 58,884개를 대조했다.
 명령은 원본과 바이트 단위로 일치했고, 가상 MCU의 응답과 ARM64가 확인한 적용 순번도 일치했다.
-이때 관제와 MuJoCo를 연결한 주행에는 R7 모델을 사용했다. 이후 [L3 폐루프 시험](../../firmware/hn_control/test/l3_closed_loop.py)에서는
+이때 관제와 MuJoCo를 연결한 주행에는 R7 모델을 사용했다. 이후 [L3 폐루프 시험](../../firmware/hn_control/test/control_trials/l3_closed_loop.py)에서는
 호스트에서 실행한 가상 MCU의 직전 응답이 다음 정책 입력으로 전달되는지 별도로 확인한다.
 `summary.json`에는 수신기 결과가, `drive/report.json`에는 제어기 결과와 원본 기록의 해시가 남는다.
 
 ## 배선과 관측 가능한 값
 
-[핀 생성기](../../firmware/hn_control/m46_pins/generate.py)는 `origin/feat/poc-pcb-v1`의 `f6414cd`에서
+[핀 생성기](../../firmware/hn_control/boards/l3/pins/generate.py)는 `origin/feat/poc-pcb-v1`의 `f6414cd`에서
 `hardware/ee/nucleo-carrier-lite/kicad/netlist.json`을 읽는다.
 L3 판본, 원본 SHA-256, 송신 차단 회로, 커넥터, GPIO 40개와 [C 축 매핑](../../firmware/hn_link/src/mapping.c)을 대조한다.
 변경된 회로를 자동 채택하지 않는다.
@@ -54,7 +54,7 @@ J7~J10의 다리 배치는 임시로 정했다. 모터 ID 0~2, 방향, 영점, �
 
 ## 실행 경로와 차단 조건
 
-1. [Cortex-M4 이미지](../../firmware/hn_control/m46_arm/)를 전용 가상 주소에 링크하고 Unicorn에서 초기 스택과 리셋 벡터부터 실행한다.
+1. [Cortex-M4 이미지](../../firmware/hn_control/boards/l3/arm/)를 전용 가상 주소에 링크하고 Unicorn에서 초기 스택과 리셋 벡터부터 실행한다.
    초기화한 데이터와 0으로 지운 메모리, 가상 입출력 쓰기 순서 및 리셋 직후 이전 결과 폐기를 확인한다.
    이 ELF는 시뮬레이터용이며 보드에 플래시할 수 없다.
 2. 4 Mbps 가상 UART 네 개로 16바이트 GO 응답을 받는다. 기존 DMA 수신 코드와 `44c6847`의 GO 디코더가 네 다리의 12축을 조립한다.
@@ -66,7 +66,7 @@ J7~J10의 다리 배치는 임시로 정했다. 모터 ID 0~2, 방향, 영점, �
    안전 상태와 전압은 미확인으로 남기고 기체 지지는 `UNKNOWN`으로 표시한다.
 5. 시간 초과, 고장, 세션 변경이나 입력 종료 시 이전 축 값을 지운 종료 기록을 낸다. 재접속 시 호출자가 새 세션을 지정해야 한다.
    시험용 세션은 `123 / 456 / 1`이다. 세션 발급과 물리 통신선 단절은 검증 범위 밖이다.
-6. [호스트 진단기](../../tools/m46_sim/diagnostics.py)가 별도 프로세스에서 로컬 ROS 2 Fast DDS의 `/sim/l3/diagnostics`를 구독한다.
+6. [호스트 진단기](../../tools/hn_sim/l3/diagnostics.py)가 별도 프로세스에서 로컬 ROS 2 Fast DDS의 `/sim/l3/diagnostics`를 구독한다.
    기본 표본은 WARN 3건과 종료 STALE 1건이다. ARM64 수신기는 ROS에 의존하지 않는다.
 
 가상 DMA 콜백 시험에서는 20 ms마다 응답 12개를 40 µs 간격으로 배치하고 10 µs 뒤 콜백을 호출한다.
@@ -78,9 +78,9 @@ IF-12 밀리초 시각의 표현 범위를 넘기면 세션을 거부한다. 정
 
 ## L3 레지스터 수신부와 공통 처리기
 
-[레지스터 시험](../../tools/m46_sim/README.md#stm32g474re-수신부의-레지스터-시험)은
-[수신 드라이버](../../firmware/hn_control/l3_rx/receive.c)에서 네 UART의 원형 DMA 버퍼를 직접 읽는다.
-완성된 GO 응답을 가상 DMA 콜백과 동일한 [공통 처리기](../../firmware/hn_control/m34_bench/hn_l3_feedback.c)에 넘긴다.
+[레지스터 시험](../../tools/hn_sim/l3/README.md#stm32g474re-수신부의-레지스터-시험)은
+[수신 드라이버](../../firmware/hn_control/boards/l3/rx/receive.c)에서 네 UART의 원형 DMA 버퍼를 직접 읽는다.
+완성된 GO 응답을 가상 DMA 콜백과 동일한 [공통 처리기](../../firmware/hn_control/bench/hn_l3_feedback.c)에 넘긴다.
 시뮬레이터가 리셋 후 세션을 한 번 지정한다. CAN 감시 입력으로 세션을 설정하거나 모터 응답을 대체할 수 없다.
 
 TIM2에서 폴링 시각을 읽고, 네 UART에서 각각 최대 한 프레임을 처리한다. 입력이 없어도 만료를 검사한다.
@@ -94,14 +94,14 @@ L3 SIM 순찰 기록 4,862주기의 GO 응답 58,344개를 재생해 두 수신 
 
 ### 단일 다리 3축 진단
 
-[진단 이미지](../../firmware/hn_control/l3_rx/leg_diagnostic.c)는 같은 UART·DMA 드라이버와
-[GO 디코더 호출부](../../firmware/hn_control/m34_bench/hn_bench_rx.c)를 사용한다. 리셋 후 FL·FR·RL·RR 중 한 포트를 지정한다.
+[진단 이미지](../../firmware/hn_control/boards/l3/rx/leg_diagnostic.c)는 같은 UART·DMA 드라이버와
+[GO 디코더 호출부](../../firmware/hn_control/bench/hn_bench_rx.c)를 사용한다. 리셋 후 FL·FR·RL·RR 중 한 포트를 지정한다.
 선택한 세 관절값, 전역 축 비트맵, 순번과 보조 입력을 메모리에 남긴다. 12축 조립기와 IF-12 인코더는 링크하지 않는다.
 12축 이미지에 같은 세 응답만 넣으면 나머지 축을 기다리다가 만료된다.
 
 첫 응답부터 500 µs 안에 ID 0·1·2가 한 번씩 들어와야 한다. 연속된 묶음의 첫 응답 간격은 19.5 ms 이상 20.5 ms 미만이다.
 다른 포트 입력, 중복, 누락, CRC 오류 또는 세션 변경 시 결과를 지우고 리셋까지 중단한다.
-위 순찰 기록에서 [다리별로 응답을 분리해 재생](../../tools/m46_sim/README.md#단일-다리-3축-수신-진단)했다.
+위 순찰 기록에서 [다리별로 응답을 분리해 재생](../../tools/hn_sim/l3/README.md#단일-다리-3축-수신-진단)했다.
 네 다리에서 각각 4,862주기씩 읽은 관절 표본 58,344개의 위치·속도·토크·온도·고장 코드가 12축 기록과 일치했다.
 
 ## 연결을 유지한 채 수신이 멎는 경우
@@ -137,7 +137,7 @@ QEMU user, Python 3.12·pytest·Unicorn 2.1.4, ROS 2 Jazzy의 `rmw_fastrtps_cpp`
 git cat-file -e 'f6414cd:hardware/ee/nucleo-carrier-lite/kicad/netlist.json' || git fetch origin feat/poc-pcb-v1
 git cat-file -e '44c6847:firmware/nucleo-g474-motor-test/src/go_m8010.c' || git fetch origin main
 work=$(mktemp -d)/m46
-ROS_DOMAIN_ID=86 bash tools/m46_sim/verify_sim.sh "$work"
+ROS_DOMAIN_ID=86 bash tools/hn_sim/l3/verify_sim.sh "$work"
 cat "$work/summary.json" "$work/drive/report.json"
 ~~~
 
@@ -149,7 +149,7 @@ expected=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["mani
 python3 -IB runtime/jetson/l3_run.py "$work/L3" --sha256 "$expected" --emulate
 ~~~
 
-전용 검사는 위 패키지를 스트림 모드로도 실행한다. [시험 코드](../../tools/m46_sim/verify.py)가 가상 MCU의 출력을
+전용 검사는 위 패키지를 스트림 모드로도 실행한다. [시험 코드](../../tools/hn_sim/l3/verify.py)가 가상 MCU의 출력을
 최대 25주기까지 20 ms 간격으로 공급한 뒤 송신 측을 닫지 않고 만료 기록을 기다린다.
 `summary.json`의 `stream`에 비교한 축 수, 마지막 쓰기와 마지막 프레임부터 종료 관측까지의 시간, 이전 세션 거부 여부가 남는다.
 기본 표본으로 아래 명령을 실행하면 완성 기록 세 건 다음에 `TIMEOUT`이 출력되고 수신기는 종료 코드 1을 반환한다.
@@ -169,7 +169,7 @@ PY
 기존 순찰의 정상 모터 응답을 재생하려면 검사 명령의 두 번째 인자로 `patrol/bus.jsonl.gz`를 준다.
 위치 복구와 불일치 기록은 각각 `recover/bus.jsonl.gz`와 `mismatch/bus.jsonl.gz`를 사용한다.
 세 번째 인자는 원본 보드에 맞춰 지정한다. 기본값은 `R7`이며 L3 순찰에는 `L3_SIM`이 필요하다.
-출력 경로는 새로 지정한다. [대조 코드](../../tools/m46_sim/m46_capture.py)는 원래 명령을 제외하고 응답 바이트에 가상 시각을 다시 부여한다.
+출력 경로는 새로 지정한다. [대조 코드](../../tools/hn_sim/l3/capture.py)는 원래 명령을 제외하고 응답 바이트에 가상 시각을 다시 부여한다.
 원본이 없으면 기본 표본만 확인하고 `summary.json`의 `recorded`가 `null`로 남는다.
 
 ## PCBA·R7 수신 회귀
@@ -195,12 +195,12 @@ L3와 다른 배선 판본을 사용하는 호환성 시험이다. 해당 판본
 
 ~~~bash
 work=$(mktemp -d)/m43
-ROS_DOMAIN_ID=61 bash tools/m43_sim/verify_sim.sh "$work"
+ROS_DOMAIN_ID=61 bash tools/hn_sim/observer/verify_sim.sh "$work"
 cat "$work/summary.json"
 ~~~
 
 기록 재생까지 포함하려면 새 출력 경로를 사용하고 위 검증 명령의 마지막 인수로 R7 시뮬레이션의 `bus.jsonl.gz`를 추가한다.
-기록이 없으면 M34 합성 시험만 실행하며 `recorded`는 `null`이다. [검증 실행기](../../tools/m43_sim/verify_sim.sh)가 보드와 다리를 하나씩 바꿔 관측기를 기동하고 종료한다.
+기록이 없으면 M34 합성 시험만 실행하며 `recorded`는 `null`이다. [검증 실행기](../../tools/hn_sim/observer/verify_sim.sh)가 보드와 다리를 하나씩 바꿔 관측기를 기동하고 종료한다.
 
 [패키지 생성기](../../runtime/jetson/stage.py)가 만든 `bundles/PCBA` 또는 `bundles/R7`에는 STM32용 재배치 가능 객체와 헤더, 배선표, 관측기와 ROS 메시지 라이브러리가 들어 있다.
 원본 빌드의 `bundles/index.json`을 신뢰할 수 있는 곳에 별도 보관한다. SHA-256 대조는 파일의 변경·누락을 확인하며 배포자 서명을 제공하지 않는다.

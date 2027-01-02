@@ -17,9 +17,9 @@ from hn_patrol.patrol_scan import ScanClosures, detect, detour
 from hn_patrol.perception import Perception
 from hn_patrol.route import CampusMap, FRAME
 from hn_patrol.sim_mission import drawn_patrol
-from m36_profile import Profile
-from m36_routes import first, intrusion
-from sensor_plant import SensorPlant
+from patrol_profile import Profile
+from sim_scenarios.patrol_routes import first, intrusion
+from sim_models.sensor_plant import SensorPlant
 
 
 def test_bridge_and_actor_are_explicit_sim_choices(tmp_path):

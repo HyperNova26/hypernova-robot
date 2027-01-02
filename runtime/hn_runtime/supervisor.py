@@ -109,6 +109,17 @@ class Supervisor:
         if self.control:
             self.control.revoke()
 
+    def needs_feedback_round(self, generation):
+        """A new owner needs a completed sample strictly after installation.
+
+        This is a hold request only. It never grants motion or changes an
+        observation timestamp. The normal checks in _walk still apply.
+        """
+        c = self.control
+        return (c is not None and c.session.bound and generation == c.session.generation
+                and self.previous_ns is not None
+                and self.previous_ns // 1_000_000 <= c.ready_ns // 1_000_000)
+
     def request_hold(self):
         self._hold_only = True
         self.revoke()

@@ -4,19 +4,14 @@
 hn_protocol_workspace() {
     local testing=$1 physics=$2
     pkg=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-    root=$(git -C "$pkg" rev-parse --show-toplevel)
-    revision=44c6847207db06d232d8eee19bccab473123f815
-    git -C "$root" cat-file -e "$revision^{commit}" || {
-        echo "기준 커밋이 필요합니다. 저장소에서 git fetch origin main을 실행하십시오." >&2
-        exit 1
-    }
+    root=$(cd "$pkg/../.." && pwd)
     work=$(mktemp -d "${TMPDIR:-/tmp}/hn-link.XXXXXXXX")
     echo "M2 build and logs: $work"
     paths=(ros_pkgs/hn_interfaces)
     if [[ $physics == 1 ]]; then
         paths+=(policies/route_walk tools/map/synthetic_hfield_scene.py policies/urdf_v1 description/hn_v1_hyper)
     fi
-    git -C "$root" archive "$revision" "${paths[@]}" | tar -x -C "$work"
+    python3 -B "$root/tools/sim_inputs.py" "$work" "${paths[@]}"
     cd "$work"
     source /opt/ros/jazzy/setup.bash
     export CMAKE_BUILD_PARALLEL_LEVEL="${CMAKE_BUILD_PARALLEL_LEVEL:-4}"

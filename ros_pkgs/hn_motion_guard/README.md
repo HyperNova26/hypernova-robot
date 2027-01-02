@@ -28,7 +28,7 @@ ROS_DOMAIN_ID=87 bash ros_pkgs/hn_motion_guard/test/verify_sim.sh
 ~~~
 
 [검증 스크립트](./test/verify_sim.sh)는 [원격 main 44c6847](https://github.com/HyperNova26/hypernova-robot/tree/44c6847207db06d232d8eee19bccab473123f815)의
-`hn_interfaces`, `hn_robot_state`, `route_walk`을 Git 객체에서 임시 디렉터리로 꺼냅니다. 로컬 이력에 해당 커밋이 없으면 먼저 `git fetch origin main`으로 받습니다.
+`hn_interfaces`, `hn_robot_state`, `route_walk`을 임시 디렉터리로 꺼냅니다. Git 이력이 없으면 [ZIP 안의 기준 파일을 검사](../../docs/architecture/simulation-guide.md#기준-코드)합니다.
 현재 브랜치의 감시 노드를 함께 빌드하고 단위 시험, 격리된 ROS 그래프 시험, 기존 SimNav와 보행 상태 판정기를 사용하는 합성 궤적 시험을 수행합니다.
 실행 브랜치와 인터페이스 원본을 수정하지 않습니다. 빌드 결과와 시험 기록은 첫 줄에 출력한 임시 경로에 남습니다.
 

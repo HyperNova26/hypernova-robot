@@ -5,8 +5,8 @@ import json
 
 import pytest
 
-from m41_sim.evaluate import CASES, check_case, cumulative, manual_timing, shared_inputs, unique_runs
-from m41_sim.safety import HANDOVERS, PASSIVE, POWER, STOPS, summarize
+from hn_sim.acceptance.evaluate import CASES, check_case, cumulative, manual_timing, shared_inputs, unique_runs
+from hn_sim.acceptance.safety import HANDOVERS, PASSIVE, POWER, STOPS, summarize
 
 
 SIM = dict(simulation_only=True, hardware_approved=False, policy_approved=False)

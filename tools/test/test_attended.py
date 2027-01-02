@@ -9,8 +9,8 @@ from hn_patrol.attended import AttendedPatrol
 from hn_patrol.engine import Patrol
 from hn_patrol.route import CampusMap
 from hn_patrol.sim import Simulator
-from m6_sim.handoff import OPERATOR, field_record
-from m48_sim.charge import confirm, observe, park, reopen, scenario
+from hn_sim.fixtures.handoff import OPERATOR, field_record
+from hn_sim.scenarios.charge import confirm, observe, park, reopen, scenario
 
 
 @pytest.fixture

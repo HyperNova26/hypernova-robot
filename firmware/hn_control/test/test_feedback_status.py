@@ -7,9 +7,9 @@ import struct
 import numpy as np
 import pytest
 
-from m23_world import PERIOD, START
-from m35_observation import Observations, _feedback
-from m38_feedback import decode_feedback
+from robot_world import PERIOD, START
+from policy_observation import Observations, _feedback
+from if12_feedback import decode_feedback
 from test_policy_observation import at, feedback, frame, world  # noqa: F401
 
 NOW = START + PERIOD

@@ -21,7 +21,7 @@ import simulate_joint_limits as sim  # noqa: E402
 from check_hyper_joint_limits import require  # noqa: E402
 from hn_policy.catalog import ContractError, load_actor  # noqa: E402
 from hn_policy.session import Permit, Refused, Session  # noqa: E402
-from m18_joint_ranges import SLOTS  # noqa: E402
+from joint_ranges import SLOTS  # noqa: E402
 import numpy as np  # noqa: E402
 
 

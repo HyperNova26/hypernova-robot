@@ -11,7 +11,7 @@ from tempfile import TemporaryDirectory
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-PINS = ROOT / "firmware/hn_control/m43_pins"
+PINS = ROOT / "firmware/hn_control/boards/pcba_r7/pins"
 sys.path[:0] = [str(HERE), str(PINS)]
 from generate import BOARDS, descriptor, header, unique
 from observe import BINARY, LIBS, MODE, check, digest, require
@@ -27,7 +27,7 @@ def write(path, obj):
 
 def stage(host, pins, arm, output):
     require(not output.exists() and not output.is_symlink(), "output must be new")
-    routes = read(ROOT / "ros_pkgs/hn_device/test/m34_bench/profiles.json")
+    routes = read(ROOT / "ros_pkgs/hn_device/test/bench/profiles.json")
     profile = read(pins / "pins.json")
     report = read(arm / "report.json")
     for data in (profile, report):
@@ -38,7 +38,7 @@ def stage(host, pins, arm, output):
     api = arm / "hn_m43_passive.h"
     require(report["flashable"] is False and report["transmit_enabled"] is False
             and report["cpu"] == MODE["cpu"] and report["api_sha256"] == digest(api)
-            and digest(api) == digest(PINS.parent / "m43_arm/hn_m43_passive.h"), "invalid ARM report")
+            and digest(api) == digest(PINS.parent / "arm/hn_m43_passive.h"), "invalid ARM report")
     libs = host / "install/lib"
     jetson = {BINARY: libs / "hn_device/bench_observer", **{k: libs / Path(k).name for k in LIBS}}
     checked = (host / "verified.sha256").read_text().splitlines()

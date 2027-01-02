@@ -32,10 +32,9 @@ hn_patrol_use_nav2_prefix() {
 # Both launchers build an isolated ROS overlay from the same pinned inputs.
 # Keep work, nav and manifest_args available for the firmware build and launch.
 hn_prepare_workspace() {
-    local revision paths packages cmake_args
+    local paths packages cmake_args
     work=$(mktemp -d "${TMPDIR:-/tmp}/hn-$milestone.XXXXXXXX")
     echo "${milestone^^} build and reports: $work"
-    revision=44c6847207db06d232d8eee19bccab473123f815
     nav=ros_pkgs/hn_nav2_sim/config/nav2_params.yaml
     paths=(ros_pkgs/hn_interfaces ros_pkgs/hn_robot_state policies/route_walk "$nav")
     if [[ ${1:-} == --physics ]]; then
@@ -43,7 +42,7 @@ hn_prepare_workspace() {
     elif ((stage >= 10)); then
         paths+=(policies/urdf_v1 description/hn_v1_hyper sim_scenes/pair360_map_v3/checksums.json)
     fi
-    git -C "$root" archive "$revision" "${paths[@]}" | tar -x -C "$work"
+    python3 -B "$root/tools/sim_inputs.py" "$work" "${paths[@]}"
     cd "$work"
     manifest_args=()
     cmake_args=()
@@ -53,7 +52,7 @@ hn_prepare_workspace() {
     fi
     if [[ $milestone == m3[356] ]]; then manifest_args+=("--$milestone"); fi
     if [[ $milestone == m36 ]]; then manifest_args+=(--board "$board" --policy "$policy"); fi
-    if [[ $milestone == m3[23456] ]]; then python3 -B "$pkg/sim/m32_bundle.py" "$work" "${manifest_args[@]}"; fi
+    if [[ $milestone == m3[23456] ]]; then python3 -B "$pkg/sim/sim_bundle.py" "$work" "${manifest_args[@]}"; fi
     source /opt/ros/jazzy/setup.bash
     export ROS_LOG_DIR="$work/ros-log" ROS_HOME="$work/ros-home"
     export CMAKE_BUILD_PARALLEL_LEVEL="${CMAKE_BUILD_PARALLEL_LEVEL:-4}"

@@ -47,8 +47,8 @@ def test_v3_position_survives_sparse_near_scan_on_both_demo_routes(monkeypatch):
     from hn_patrol.localization import RANGE_M, ScanLocalizer
     from hn_patrol.perception import Perception
     from hn_patrol.route import CampusMap
-    from m36_plant import CampusSensors
-    from sensor_plant import dock_prior
+    from sim_models.patrol_plant import CampusSensors
+    from sim_models.sensor_plant import dock_prior
 
     campus = CampusMap.load(base, sim_nogo_yaml=terrain)
     sensor = CampusSensors(campus, "route12")

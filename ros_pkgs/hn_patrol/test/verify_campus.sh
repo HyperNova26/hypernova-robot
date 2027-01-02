@@ -7,13 +7,11 @@ if (( $# )) || [[ ! ${ROS_DOMAIN_ID:-12} =~ ^[1-9][0-9]?$ ]]; then
     exit 2
 fi
 pkg=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-root=$(git -C "$pkg" rev-parse --show-toplevel)
+root=$(cd "$pkg/../.." && pwd)
 . "$pkg/sim/sim_paths.sh"
 work=$(mktemp -d "${TMPDIR:-/tmp}/hn-campus.XXXXXXXX")
 echo "Campus costmap reports: $work"
-revision=44c6847207db06d232d8eee19bccab473123f815
-git -C "$root" archive "$revision" ros_pkgs/hn_nav2_sim/config/nav2_params.yaml \
-    tools/map/sim_nogo_mask.py | tar -x -C "$work"
+python3 -B "$root/tools/sim_inputs.py" "$work" ros_pkgs/hn_nav2_sim/config/nav2_params.yaml tools/map/sim_nogo_mask.py
 source /opt/ros/jazzy/setup.bash
 export PYTHONDONTWRITEBYTECODE=1 OPENBLAS_NUM_THREADS=1
 export ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-12} ROS_HOME="$work/ros-home" ROS_LOG_DIR="$work/ros-log"

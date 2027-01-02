@@ -9,12 +9,10 @@ from types import SimpleNamespace as Obj
 import numpy as np
 import pytest
 
-from campus_challenges import lethal_cells, physical_stop, verify_crossing
 from campus_runtime import CampusMonitor
-from compound_trial import ACTIONS, BLOCKED, Compound, verify_compound
-from hn_patrol.campus_guard import CampusGuard
+from hn_patrol.campus_guard import CampusGuard, MAX_AGE_MS
 from hn_patrol.route import CampusMap
-from moving_obstacle import MovingObstacle
+from sim_scenarios.moving_obstacle import MovingObstacle
 from test_obstacle import FlatScanner, attitude
 from test_route import bundle, costmap_message, terrain_case  # Register both grid fixtures with pytest.
 
@@ -227,6 +225,241 @@ def test_local_terrain_when_available():
             assert guard.clear(*campus.station) and guard.evidence['sim_nogo_cells'] == int(nogo.sum())
         stamp += NS
     assert guard.latched and guard.reason == 'NAV2_SIM_NOGO_MISMATCH'
+
+
+def physical_stop(world):
+    """M1 can confirm rest while it correctly refuses to authorize walking."""
+    d = world.driver
+    age = time.monotonic_ns() // 1_000_000 - int(d.diag.get("assessed_steady_ms", "0"))
+    return (0 <= age < 120 and d.diag.get("ODOM") == "CURRENT"
+            and d.diag.get("stop_confirmed") == "true" and world.gait.still
+            and not d.motion.active and not d.canceling and not d.goal)
+
+
+def reject_resume(client, expected):
+    try:
+        client.command("resume")
+    except ValueError as exc:
+        assert str(exc) == expected, exc
+        return str(exc)
+    raise AssertionError(f"unexpected resume during {expected}")
+
+
+def lethal_cells(guard, crossing):
+    """Count marked cells within 40 cm in the actual ROS OccupancyGrid."""
+    grid = guard.grid
+    u, v = guard.campus.world_to_pixel(crossing.tolist())
+    cost = np.asarray(grid.data, dtype=np.int8).reshape(grid.info.height, grid.info.width)[::-1]
+    row, col = np.ogrid[-4:5, -4:5]  # v3 has 10 cm cells, north-up after the flip.
+    return int(np.count_nonzero((cost[v-4:v+5, u-4:u+5] == 100) & (row**2 + col**2 <= 16)))
+
+
+class Crossing:
+    """Observe a real Nav2 map change, then request a fresh attempt on the same run."""
+
+    def __init__(self):
+        self.injected = self.held = self.stopped = self.clear = self.resumed = None
+        self.initial_generation = self.rejected = None
+        self.occupied_stamp = self.clear_stamp = None
+        self.occupied_cells = 0
+        self.min_gap = None
+
+    def step(self, k, world, obs, sample):
+        from sim_scenarios.moving_obstacle import BODY_RADIUS, RADIUS
+        o, d, t = world.crossing, world.driver, world.steps / 50
+        guard = world.campus_monitor.guard
+        xy = world.x, world.y
+        center = o.center(t)
+        sample.update(authorized=world.authorized, lease_generation=world.lease_generation,
+                      cylinder_xy=center or [0., 0.], cylinder_active=center is not None,
+                      cylinder_hits=o.visible, crossing_blocked=o.blocked, scale=world.speed_scale)
+        if center is not None:
+            gap = math.dist(xy, center) - BODY_RADIUS - RADIUS
+            self.min_gap = gap if self.min_gap is None else min(self.min_gap, gap)
+            assert gap > 0., "crossing footprint overlap"
+        if self.injected is None and math.dist(xy, d.patrol.map.station) > .65 and obs.speed > .2:
+            assert guard.clear(*o.crossing.tolist()), "crossing already blocked"
+            o.start(t)
+            self.injected, self.initial_generation = k, world.lease_generation
+        if o.blocked and guard.evidence and guard.evidence["stamp_ns"] / 1e9 >= o.blocked_s:
+            count = lethal_cells(guard, o.crossing)
+            if count > self.occupied_cells:
+                self.occupied_stamp = guard.evidence["stamp_ns"]
+                self.occupied_cells = count
+
+    def finish(self, world):
+        return dict(injection_step=self.injected, resume_rejected=self.rejected, crossing=dict(
+            **world.crossing.snapshot(world.steps / 50), min_gap_50hz_m=self.min_gap,
+            held_step=self.held, stopped_step=self.stopped, clear_step=self.clear,
+            resumed_step=self.resumed, initial_generation=self.initial_generation,
+            occupied_stamp_ns=self.occupied_stamp, peak_lethal_cells=self.occupied_cells,
+            clear_stamp_ns=self.clear_stamp))
+
+
+def verify_crossing(r, arrays, report):
+    c = r["crossing"]
+    start, stop, clear, resume = (c[k] for k in ("held_step", "stopped_step", "clear_step", "resumed_step"))
+    assert r["resume_rejected"] == "MOVING_OBSTACLE"
+    assert r["injection_step"] < start < stop <= clear < resume and resume - clear >= 25
+    assert c["first_seen_s"] <= c["slowed_s"] < c["blocked_s"] < c["cleared_s"]
+    assert c["peak_lethal_cells"] > 0 and c["occupied_stamp_ns"] < c["clear_stamp_ns"]
+    assert c["clear_stamp_ns"] / 1e9 >= c["cleared_s"]
+    assert arrays["joint_dwell"][stop] and arrays["stopped"][stop]
+    assert arrays["joint_dwell"][resume] and arrays["stopped"][resume]
+    assert c["min_gap_50hz_m"] > 0 and c["max_visible"] > 0
+    assert np.any((arrays["scale"] == .7) & (arrays["command"][:, 0] > 0))
+    moving = arrays["policy_input"].any(axis=1)
+    assert np.allclose(arrays["authorized"][moving] * arrays["scale"][moving, None],
+                       arrays["policy_input"][moving])
+    assert not arrays["policy_input"][start+1:resume+1].any()
+    assert not arrays["command"][start+1:resume+1].any()
+    assert not arrays["authorized"][stop:resume+1].any()
+    assert report["run"]["attempt"] == 2 and all(v["attempt"] == 2 for v in report["visits"])
+    generations = arrays["lease_generation"]
+    restart = np.flatnonzero(moving & (np.arange(len(moving)) > resume))
+    assert len(restart), "no motion after explicit resume"
+    first = restart[0]
+    assert c["initial_generation"] > 0
+    assert (generations[:start][moving[:start]] == c["initial_generation"]).all()
+    assert generations[first] > c["initial_generation"]
+    c["resumed_generation"] = int(generations[first])
+    c["first_motion_step"] = int(first)
+    assert any(e["kind"] == "REACTIVATED" for e in report["events"])
+
+
+STALE = "NAV2_COSTMAP_STALE"
+BLOCKED = "MOVING_OBSTACLE"
+ACTIONS = ("arm", "resume", "return")
+DWELL = 25  # Observe another half second after the last operator request.
+
+
+class Compound(Crossing):
+    """Use the same scan, veto and cancellation path as Crossing, without rearming."""
+
+    def __init__(self):
+        super().__init__()
+        self.stale = self.probed = self.done = None
+        self.denied = {}
+
+    def step(self, k, world, obs, sample):
+        super().step(k, world, obs, sample)
+        m, d = world.campus_monitor, world.driver
+        if self.held is not None:
+            assert d.patrol.state["phase"] == "HELD" and world.crossing_pending
+            assert not any(sample["policy_input"]) and not any(sample["command"]), "motion during hold"
+            assert sample["generation"] == world.lease_generation == self.initial_generation
+        sample.update(grid_sim_ns=world.steps * 20_000_000, grid_latched=m.guard.latched,
+                      grid_frozen=m.inputs.freeze.exists(), grid_accepted=m.received,
+                      grid_delivered_ns=m.last_received_stamp_ns, authority_active=d.motion.active,
+                      crossing_pending=world.crossing_pending,
+                      local_clear=world.crossing.can_resume(world.steps / 50, obs.still))
+
+    def wait(self, k, world, client, stopped):
+        d, m, o = world.driver, world.campus_monitor, world.crossing
+        s, guard = d.patrol.state, m.guard
+        assert s["phase"] == s["queue_state"] == "HELD" and s["reason"] == BLOCKED
+        assert world.crossing_pending and not s["goal"]
+        if self.held is None:
+            assert self.injected is not None and o.blocked and guard.reason == "READY"
+            self.held = k
+            self.rejected = reject_resume(client, BLOCKED)
+            self.accepted, self.last_stamp = m.received, m.last_received_stamp_ns
+            self.run, self.version = s["run_id"], s["queue_version"]
+            m.inputs.freeze.touch(exist_ok=False)
+            return False
+        assert k - self.held <= 600, "missing overlap, stop, scan clearance or post-clear grid delivery"
+        assert (s["run_id"], s["queue_version"]) == (self.run, self.version)
+        assert m.received == self.accepted and d.actions == 1
+        if stopped and self.stopped is None:
+            self.stopped = k
+        if self.stale is None:
+            assert o.blocked and m.last_received_stamp_ns == self.last_stamp
+            if not guard.latched:
+                return False
+            assert guard.reason == STALE and guard.age_ms >= MAX_AGE_MS
+            self.stale = k
+            m.inputs.freeze.unlink()
+            return False
+
+        # The callback must run again. A new *delivered* grid is deliberately
+        # not an admitted one: a stale CampusGuard needs a fresh startup.
+        assert guard.latched and guard.reason == STALE and guard.grid is None
+        if not o.can_resume(world.steps / 50, stopped):
+            assert self.clear is None, "lost measured stop or fresh local clearance"
+            return False
+        if self.clear is None:
+            self.clear = k
+        assert d.canceled == 1 and not world.crossing_clear(stopped)
+        if self.probed is None:
+            stamp = m.last_received_stamp_ns
+            if stamp < round(o.cleared_s * 1e9):
+                return False
+            assert 0 <= world.steps * 20_000_000 - stamp < MAX_AGE_MS * 1_000_000
+            self.probed, self.delivery = k, stamp
+            client.beat()
+            for action in ACTIONS:
+                try:
+                    client.command(action, run_id=self.run, expected_queue_version=self.version)
+                except ValueError as exc:
+                    assert str(exc) == STALE, (action, exc)
+                    self.denied[action] = str(exc)
+                else:
+                    raise AssertionError(f"{action} accepted with a stale costmap")
+        if k - self.probed < DWELL:
+            return False
+        self.done = k
+        return True
+
+    def finish(self, world):
+        assert self.done is not None and physical_stop(world)
+        extra = super().finish(world)
+        extra.update(held_step=self.held, compound=dict(
+            freeze_step=self.held, stale_step=self.stale, restore_step=self.stale,
+            last_accepted_stamp_ns=self.last_stamp, accepted_before_freeze=self.accepted,
+            post_clear_delivery_ns=self.delivery, probe_step=self.probed,
+            rejected=self.denied, verified_step=self.done))
+        return extra
+
+
+def verify_compound(result, arrays, report):
+    """Check the persisted trace independently of the live wait loop."""
+    c, proof, a = result["crossing"], result["compound"], arrays
+    held, stop, clear = c["held_step"], c["stopped_step"], c["clear_step"]
+    stale, probe, end = (proof[key] for key in ("stale_step", "probe_step", "verified_step"))
+    assert result["injection_step"] < held < stale == proof["restore_step"] < clear <= probe
+    assert held == proof["freeze_step"] == result["held_step"] and held < stop <= clear
+    assert end == len(a["command"]) - 1 and end - probe >= DWELL
+    assert c["first_seen_s"] <= c["slowed_s"] < c["blocked_s"] < c["cleared_s"]
+    assert c["max_visible"] > 0 and c["min_gap_50hz_m"] > 0 and c["resumed_step"] is None
+    assert a["crossing_blocked"][held:stale+1].all() and a["cylinder_hits"][held] > 0
+    assert a["local_clear"][clear:].all() and not a["crossing_blocked"][clear:].any()
+    assert a["crossing_pending"][held:].all()
+    assert np.any((a["scale"][:held] == .7) & (a["command"][:held, 0] > 0))
+    assert np.allclose(a["policy_input"], a["authorized"] * a["scale"][:, None])
+    assert not a["policy_input"][held+1:].any() and not a["command"][held+1:].any()
+    assert not a["authorized"][stop:].any() and not a["authority_active"][stop:].any()
+    assert a["stopped"][stop:].all() and a["joint_dwell"][stop:].all()
+    for key in ("generation", "lease_generation"):
+        assert c["initial_generation"] > 0 and (a[key][held:] == c["initial_generation"]).all()
+
+    grid = result["campus"]
+    assert grid["latched"] and not grid["ready"] and grid["reason"] == STALE
+    assert not a["grid_latched"][:stale].any() and a["grid_latched"][stale:].all()
+    assert a["grid_age_ms"][stale] >= MAX_AGE_MS
+    assert a["grid_frozen"][held+1:stale+1].all() and not a["grid_frozen"][stale+1:].any()
+    assert (a["grid_accepted"][held:] == proof["accepted_before_freeze"]).all()
+    assert grid["received"] == proof["accepted_before_freeze"] > 0
+    assert (a["grid_delivered_ns"][held:stale+1] == proof["last_accepted_stamp_ns"]).all()
+    stamp = proof["post_clear_delivery_ns"]
+    assert proof["last_accepted_stamp_ns"] > 0 and stamp == a["grid_delivered_ns"][probe]
+    assert a["grid_sim_ns"][stale] < round(c["cleared_s"] * 1e9) <= stamp
+    assert 0 <= a["grid_sim_ns"][probe] - stamp < MAX_AGE_MS * 1_000_000
+    assert result["resume_rejected"] == result["last_reason"] == BLOCKED
+    assert proof["rejected"] == dict.fromkeys(ACTIONS, STALE)
+    assert result["measured_stop"] and result["nav_actions"] == result["canceled"] == 1
+    assert result["events"] == ["acquire", "FollowPath", "revoke", "canceled"]
+    assert report["run"]["attempt"] == 1 and report["run"]["status"] == "HELD" and not report["visits"]
+    assert not any(e["kind"] == "REACTIVATED" for e in report["events"])
 
 
 def test_physical_rest_is_independent_of_permission_but_needs_fresh_feedback():

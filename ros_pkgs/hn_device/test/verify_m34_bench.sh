@@ -6,9 +6,8 @@ if [[ $# != 1 && $# != 2 ]]; then
     echo "Usage: bash verify_m34_bench.sh OUTPUT_DIR [R7_BUS_JSONL_GZ]" >&2
     exit 2
 fi
-here=$(cd "$(dirname "$0")"/m34_bench && pwd)
-root=$(git -C "$here" rev-parse --show-toplevel)
-revision=44c6847207db06d232d8eee19bccab473123f815
+here=$(cd "$(dirname "$0")"/bench && pwd)
+root=$(cd "$here/../../../.." && pwd)
 bus=()
 if [[ $# == 2 ]]; then bus+=(--bus "$(realpath -e "$2")"); fi
 mkdir -p "$1"
@@ -17,11 +16,11 @@ if [[ -n "$(ls -A)" ]]; then echo "Expected empty output directory" >&2; exit 2;
 out=$PWD
 echo "M34 passive BENCH build and reports: $out"
 motor=firmware/nucleo-g474-motor-test
-git -C "$root" archive "$revision" ros_pkgs/hn_interfaces "$motor"/{include/go_m8010.h,src/go_m8010.c} | tar -x
+python3 -B "$root/tools/sim_inputs.py" "$out" ros_pkgs/hn_interfaces "$motor"/{include/go_m8010.h,src/go_m8010.c}
 control="$root/firmware/hn_control"
 link="$root/firmware/hn_link"
 mkdir arm
-for src in "$control"/m34_bench/hn_bench_rx.c "$control"/src/{hn_uart,hn_motor}.c \
+for src in "$control"/bench/hn_bench_rx.c "$control"/src/{hn_uart,hn_motor}.c \
            "$link"/src/{mapping,receiver,codec}.c "$motor"/src/go_m8010.c; do
     arm-none-eabi-gcc -mcpu=cortex-m4 -mthumb -std=c11 -Os -ffreestanding -ffunction-sections -fdata-sections \
         -Wall -Wextra -Wpedantic -Werror -I"$control/include" -I"$link/include" -I"$motor/include" \

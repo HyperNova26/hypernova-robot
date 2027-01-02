@@ -1,17 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 """Offline registration and inference against both pinned, same-shape actors."""
-from io import BytesIO
 import json
 import os
 from pathlib import Path
 import subprocess
 import sys
-import tarfile
 
 import numpy as np
 import pytest
 
-from hn_policy.catalog import ContractError, SOURCE, load_actor
+from hn_policy.catalog import ContractError, load_actor
 
 
 @pytest.fixture(scope="module")
@@ -19,12 +17,10 @@ def assets(tmp_path_factory):
     if os.getenv("HN_M21_ASSETS"):
         return Path(os.environ["HN_M21_ASSETS"])
     root = tmp_path_factory.mktemp("policy-assets")
-    archive = subprocess.check_output(
-        ["git", "archive", SOURCE, "policies/route_walk", "policies/urdf_v0", "policies/urdf_v1",
-         "description/hn_v0_go2/hypernova_go2.urdf", "description/hn_v1_hyper/hypernova_hyper.urdf"],
-        cwd=Path(__file__).resolve().parents[3])
-    with tarfile.open(fileobj=BytesIO(archive)) as files:
-        files.extractall(root, filter="data")
+    helper = Path(__file__).resolve().parents[3] / "tools/sim_inputs.py"
+    subprocess.run([sys.executable, "-B", helper, root, "policies/route_walk", "policies/urdf_v0",
+                    "policies/urdf_v1", "description/hn_v0_go2/hypernova_go2.urdf",
+                    "description/hn_v1_hyper/hypernova_hyper.urdf"], check=True)
     for version, iteration in enumerate((3849, 4999)):
         model = root / f"policies/urdf_v{version}"
         checkpoint, = (model / "pretrained").glob("*.pt")
